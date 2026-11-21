@@ -60,6 +60,7 @@ class Token(DockbModel):  # pylint: disable=too-many-instance-attributes
     is_stop: bool = False
     lemma: str = ""
     pos: POS = POS._
+    dep: str = ""
     style: Style = Style._
     weight: Weight = Weight._
     family: Family = Family._
@@ -108,6 +109,7 @@ class Token(DockbModel):  # pylint: disable=too-many-instance-attributes
         self.is_stop = False
         self.lemma = ""
         self.pos = POS._
+        self.dep = ""
 
         if not text:
             # text cannot be empty
@@ -192,6 +194,10 @@ class Token(DockbModel):  # pylint: disable=too-many-instance-attributes
     def set_lemma(self, lemma: str) -> None:
         """Set the lemmatized form of the token text."""
         self.lemma = lemma
+
+    def set_dep(self, dep: str) -> None:
+        """Set the spaCy dependency label for the token."""
+        self.dep = dep
 
     def set_trailing_ws(self, trailing_ws: str) -> None:
         """

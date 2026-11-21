@@ -82,6 +82,7 @@ class SentenceTokenizer:
             token = Token()
             token.set_text(spacy_token.text)
             token.trailing_ws = spacy_token.whitespace_
+            token.set_dep(spacy_token.dep_)
             if token.type != Type.EXTENDED:
                 if spacy_token.pos_:
                     token.set_pos(spacy_token.pos_)

@@ -39,6 +39,7 @@ TOKEN_A_DICT = {
     "type": "word",
     "pos": "PROPN",
     "lemma": "hello",
+    "dep": "nsubj",
     "is_alpha": True,
     "is_digit": False,
     "like_num": False,
@@ -51,6 +52,7 @@ TOKEN_B_DICT = {
     "type": "word",
     "pos": "NOUN",
     "lemma": "world",
+    "dep": "obj",
     "is_alpha": True,
     "is_digit": False,
     "like_num": False,
@@ -102,7 +104,7 @@ class TestSaveNewSentence:
 
     def test_passes_token_params(self, repo, neo4j_session, sentence):
         sentence.state = DataState.NEW
-        sentence.tokens.append(make_token("Hello", pos=POS.PROPN, lemma="hello", is_alpha=True))
+        sentence.tokens.append(make_token("Hello", pos=POS.PROPN, lemma="hello", dep="nsubj", is_alpha=True))
 
         repo.save(sentence, paragraph_id="p1", owner=_OWNER)
 
@@ -110,6 +112,15 @@ class TestSaveNewSentence:
         tokens = params["tokens"]
         assert len(tokens) == 1
         assert_token_dict(tokens[0], TOKEN_A_DICT, index=0)
+
+    def test_writes_dependency_label_in_cypher(self, repo, neo4j_session, sentence):
+        sentence.state = DataState.NEW
+        sentence.tokens.append(make_token("Mary", pos=POS.PROPN, dep="nsubj", is_alpha=True))
+
+        repo.save(sentence, paragraph_id="p1", owner=_OWNER)
+
+        cypher, _ = extract_call(neo4j_session)
+        assert "tok.dep = t.dep" in cypher
 
     def test_passes_token_formatting_params(self, repo, neo4j_session, sentence):
         sentence.state = DataState.NEW
@@ -126,8 +137,8 @@ class TestSaveNewSentence:
 
     def test_preserves_token_order(self, repo, neo4j_session, sentence):
         sentence.state = DataState.NEW
-        sentence.tokens.append(make_token("Hello", pos=POS.PROPN, lemma="hello", is_alpha=True))
-        sentence.tokens.append(make_token("world", pos=POS.NOUN, lemma="world", is_alpha=True))
+        sentence.tokens.append(make_token("Hello", pos=POS.PROPN, lemma="hello", dep="nsubj", is_alpha=True))
+        sentence.tokens.append(make_token("world", pos=POS.NOUN, lemma="world", dep="obj", is_alpha=True))
 
         repo.save(sentence, paragraph_id="p1", owner=_OWNER)
 
@@ -162,8 +173,8 @@ class TestSaveChangedSentence:
 
     def test_passes_only_current_tokens_after_removal(self, repo, neo4j_session, sentence):
         sentence.state = DataState.CHANGED
-        token_a = make_token("Hello", pos=POS.PROPN, lemma="hello", is_alpha=True)
-        token_b = make_token("world", pos=POS.NOUN, lemma="world", is_alpha=True)
+        token_a = make_token("Hello", pos=POS.PROPN, lemma="hello", dep="nsubj", is_alpha=True)
+        token_b = make_token("world", pos=POS.NOUN, lemma="world", dep="obj", is_alpha=True)
         sentence.tokens.append(token_a)
         sentence.tokens.append(token_b)
         sentence.delete_child(token_a.id)
@@ -376,6 +387,53 @@ class TestLoadSentence:
         assert s.dialogue_end_token == 6
         assert s.dialogue_checked_at == "2026-01-02T03:04:05+00:00"
         assert s.dialogue_spans == [(2, 6), (9, 12)]
+
+    def test_loads_dependency_label(self, repo, neo4j_session):
+        neo4j_session.run.return_value = [
+            {
+                "sentence_id": "s-1",
+                "token_id": "t-1",
+                "token_index": 0,
+                "token_text": "Mary",
+                "token_type": "word",
+                "token_trailing_ws": " ",
+                "token_pos": "PROPN",
+                "token_lemma": "Mary",
+                "token_dep": "nsubj",
+                "token_is_digit": False,
+                "token_like_num": False,
+                "token_is_alpha": True,
+                "token_is_stop": False,
+            }
+        ]
+
+        s = repo.load("s-1", _OWNER)
+
+        assert s is not None
+        assert s.tokens[0].dep == "nsubj"
+
+    def test_load_defaults_missing_dependency_label_to_empty(self, repo, neo4j_session):
+        neo4j_session.run.return_value = [
+            {
+                "sentence_id": "s-1",
+                "token_id": "t-1",
+                "token_index": 0,
+                "token_text": "Mary",
+                "token_type": "word",
+                "token_trailing_ws": " ",
+                "token_pos": "PROPN",
+                "token_lemma": "Mary",
+                "token_is_digit": False,
+                "token_like_num": False,
+                "token_is_alpha": True,
+                "token_is_stop": False,
+            }
+        ]
+
+        s = repo.load("s-1", _OWNER)
+
+        assert s is not None
+        assert s.tokens[0].dep == ""
 
     def test_load_defaults_missing_dialogue_attrs(self, repo, neo4j_session):
         neo4j_session.run.return_value = [{"sentence_id": "s-1"}]

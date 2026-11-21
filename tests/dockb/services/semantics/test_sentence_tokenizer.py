@@ -370,6 +370,23 @@ def test_sentence_tokenizer_sets_pos_and_lemma(nlp):
             assert tok_item.lemma != "" or tok_item.text in {".", "fast"}
 
 
+def test_sentence_tokenizer_sets_dependency_labels(nlp):
+    tokens = SentenceTokenizer().tokenize("Mary saw John.", DocCache(nlp))
+
+    by_text = {token.text: token for token in tokens}
+    assert by_text["Mary"].dep == "nsubj"
+    assert by_text["John"].dep in {"dobj", "obj"}
+
+
+def test_tokens_from_doc_sets_dependency_labels(nlp):
+    doc = nlp("Mary saw John. Next sentence.")
+    span = list(doc.sents)[0]
+
+    tokens = SentenceTokenizer().tokens_from_doc(span)
+
+    assert [token.dep for token in tokens[:3]] == [span[0].dep_, span[1].dep_, span[2].dep_]
+
+
 def test_sentence_tokenizer_raises_if_cancelled_during_loop():
     cache = MagicMock(spec=DocCache)
     tok = SentenceTokenizer()

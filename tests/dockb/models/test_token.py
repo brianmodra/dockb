@@ -414,6 +414,19 @@ def test_set_lemma_on_noun():
     # that's probably enough tests for lemma
 
 
+def test_dep_defaults_to_empty_and_can_be_set():
+    token = Token()
+    assert token.dep == ""
+    token.set_dep("nsubj")
+    assert token.dep == "nsubj"
+
+
+def test_set_text_clears_dependency_label():
+    token = Token(dep="nsubj")
+    token.set_text("Mary")
+    assert token.dep == ""
+
+
 @pytest.mark.parametrize(
     "text, expected_is_stop",
     [
