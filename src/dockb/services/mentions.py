@@ -23,6 +23,7 @@ import json
 import logging
 import os
 import threading
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from typing import Any
 
@@ -30,8 +31,10 @@ import httpx2
 
 from dockb.models.chapter import Chapter, name_entries, name_words
 from dockb.models.paragraph import Paragraph
+from dockb.models.sentence import Sentence
 from dockb.models.token import POS
 from dockb.services.dialogue_pipeline import evaluate_chapter_dialogue
+from dockb.services.speakers import resolve_pronoun
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +68,7 @@ def _ambiguity(characters: list[Chapter]) -> dict[str, list[str]]:
     return owners
 
 
-def evaluate_chapter_tier1(  # pylint: disable=too-many-positional-arguments,too-many-arguments
+def evaluate_chapter_tier1(  # pylint: disable=too-many-positional-arguments,too-many-arguments,too-many-locals
     chapter_id: str,
     *,
     owner: str,
@@ -89,14 +92,18 @@ def evaluate_chapter_tier1(  # pylint: disable=too-many-positional-arguments,too
         return
 
     now = datetime.now(timezone.utc).isoformat()
+    paragraph_indexes = {paragraph.id: index for index, paragraph in enumerate(chapter.paragraphs)}
+    paragraph_sentences = [list(paragraph.sentences) for paragraph in chapter.paragraphs]
     stamps: list[dict[str, Any]] = []
     for paragraph_id in pending:
         if _stop_requested(cancel):
             return
-        paragraph = next((p for p in chapter.paragraphs if p.id == paragraph_id), None)
-        if paragraph is None:
+        paragraph_index = paragraph_indexes.get(paragraph_id)
+        if paragraph_index is None:
             continue
+        paragraph = chapter.paragraphs[paragraph_index]
         verdicts, waiting = _judge_paragraph(paragraph, characters, ambiguity)
+        waiting = _merge_pronoun_verdicts(verdicts, waiting, paragraph_index, paragraph_sentences, characters)
         if waiting:
             # Tier 2 must judge the ambiguous evidence; the settled verdicts
             # are written without the stamp so the paragraph stays un-evaluated.
@@ -190,6 +197,48 @@ def _judge_paragraph(  # pylint: disable=too-many-locals,too-many-branches
         else:
             verdicts.append({"character_id": character_id, "method": "name", "confidence": 1.0})
     return verdicts, waiting
+
+
+def _pronoun_verdicts(
+    paragraphs: Sequence[Sequence[Sentence]],
+    paragraph_index: int,
+    characters: Sequence[Chapter],
+) -> list[dict[str, Any]]:
+    """Pronoun evidence settled against nsubj names in this and earlier paragraphs."""
+    verdicts: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for sentence_index, sentence in enumerate(paragraphs[paragraph_index]):
+        for token_index, token in enumerate(sentence.tokens):
+            if token.pos != POS.PRON:
+                continue
+            character = resolve_pronoun(
+                token.text,
+                paragraphs,
+                (paragraph_index, sentence_index, token_index),
+                characters,
+            )
+            if character is None or character.id in seen:
+                continue
+            seen.add(character.id)
+            verdicts.append({"character_id": character.id, "method": "pronoun", "confidence": 0.8})
+    return verdicts
+
+
+def _merge_pronoun_verdicts(
+    verdicts: list[dict[str, Any]],
+    waiting: list[Chapter],
+    paragraph_index: int,
+    paragraphs: Sequence[Sequence[Sentence]],
+    characters: Sequence[Chapter],
+) -> list[Chapter]:
+    """Fold settled pronoun evidence into verdicts, removing settled candidates."""
+    found = _pronoun_verdicts(paragraphs, paragraph_index, characters)
+    existing = {verdict["character_id"] for verdict in verdicts}
+    for verdict in found:
+        if verdict["character_id"] not in existing:
+            verdicts.append(verdict)
+            existing.add(verdict["character_id"])
+    return [character for character in waiting if character.id not in existing]
 
 
 def _name_entries(characters: list[Chapter], ambiguity: dict[str, list[str]]) -> list[tuple[tuple[str, ...], Chapter, bool, int]]:
@@ -319,20 +368,20 @@ def evaluate_chapter_tier2(  # pylint: disable=too-many-arguments,too-many-posit
     if pending is None or chapter is None or _stop_requested(cancel):
         return
 
-    api_key = os.environ.get(_KEY_ENV_VAR)
-    if not api_key or not api_key.strip():
-        logger.warning("OPENAI_API_KEY is not set: the ambiguous mention candidates stay un-evaluated")
-        return
     if complete is None:
         complete = _openai_complete
 
+    paragraph_indexes = {paragraph.id: index for index, paragraph in enumerate(chapter.paragraphs)}
+    paragraph_sentences = [list(paragraph.sentences) for paragraph in chapter.paragraphs]
     candidates: list[dict[str, Any]] = []
     per_paragraph: dict[str, tuple[list[dict[str, Any]], list[Chapter]]] = {}
     for paragraph_id in pending:
-        paragraph = next((p for p in chapter.paragraphs if p.id == paragraph_id), None)
-        if paragraph is None:
+        paragraph_index = paragraph_indexes.get(paragraph_id)
+        if paragraph_index is None:
             continue
+        paragraph = chapter.paragraphs[paragraph_index]
         settled, waiting = _judge_paragraph(paragraph, characters, ambiguity)
+        waiting = _merge_pronoun_verdicts(settled, waiting, paragraph_index, paragraph_sentences, characters)
         text = _paragraph_text(paragraph)
         settled, still_waiting = _settle_by_ner(text, settled, waiting, ambiguity, nlp)
         per_paragraph[paragraph_id] = (settled, still_waiting)
@@ -346,7 +395,16 @@ def evaluate_chapter_tier2(  # pylint: disable=too-many-arguments,too-many-posit
                 }
             )
 
-    if not candidates or _stop_requested(cancel):
+    if not candidates:
+        if not _stamps_tier2_verdicts(per_paragraph, {}, mentions_repo=mentions_repo, owner=owner, cancel=cancel):
+            _refresh_rollup(chapter_id, owner=owner, mentions_repo=mentions_repo, chapter_repo=chapter_repo, chapter_title=chapter.title)
+        return
+    if _stop_requested(cancel):
+        return
+
+    api_key = os.environ.get(_KEY_ENV_VAR)
+    if not api_key or not api_key.strip():
+        logger.warning("OPENAI_API_KEY is not set: the ambiguous mention candidates stay un-evaluated")
         return
 
     if no_ai and candidates:

@@ -187,6 +187,28 @@ def test_resolves_a_pronoun_by_gender() -> None:
     repo.find_character_by_name.assert_not_called()
 
 
+def test_resolves_an_ambiguous_pronoun_from_a_prior_subject() -> None:
+    context = _sentence("s0", _token("Mary", POS.PROPN, dep="nsubj"), _token("arrived", POS.VERB, trailing_ws=""))
+    sentence = _sentence(
+        "s1",
+        _token('"', POS.PUNCT, trailing_ws=""),
+        _token("Hello", POS.INTJ, trailing_ws=""),
+        _token('"', POS.PUNCT),
+        _token("she", POS.PRON),
+        _token("said", POS.VERB, lemma="say", trailing_ws=""),
+        _token(".", POS.PUNCT, trailing_ws=""),
+    )
+
+    verdicts = _run(
+        [[context], [sentence]],
+        [_span(sentence, 1, 2, paragraph=1)],
+        [_character("c1", gender="female", name="Mary"), _character("c2", gender="female", name="Jane")],
+        _repo(),
+    )
+
+    assert verdicts == [SpeakerVerdict("s1", 0, "she", "c1", "pronoun", 0.8)]
+
+
 def test_resolves_a_male_pronoun_by_gender() -> None:
     sentence = _sentence(
         "s1",

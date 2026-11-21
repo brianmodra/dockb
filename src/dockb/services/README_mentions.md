@@ -11,12 +11,12 @@ The reason it exists: an MCP tool (or any future reader) wants to ask "which par
 A mention is stored as a relationship from the paragraph to the character chapter's node, never as a property list:
 
 ```
-(:Paragraph)-[:MENTIONS {method: "name" | "model", confidence: float}]->(:Chapter)
+(:Paragraph)-[:MENTIONS {method: "name" | "pronoun" | "model", confidence: float}]->(:Chapter)
 ```
 
 - **A relationship**, because a paragraph can mention several characters and because the search then is a one-hop query.
 - **Paragraph granularity**, the unit the tools return, even when a judgement was made from a sentence's context.
-- `method` says how the verdict was reached: a deterministic name match, or the model's judgement.
+- `method` says how the verdict was reached: a deterministic name or pronoun match, or the model's judgement.
 
 Sentences carry the speaker result beside the paragraph verdicts:
 
@@ -24,7 +24,7 @@ Sentences carry the speaker result beside the paragraph verdicts:
 (:Sentence)-[:SPOKEN_BY {method, confidence, stale, reference}]->(:Chapter)
 ```
 
-- `method` is `name`, `gender`, or `unresolved`; `confidence` is 1.0, 0.8, or 0.0 respectively.
+- `method` is `name`, `pronoun`, `gender`, or `unresolved`; `confidence` is 1.0, 0.8, 0.8, or 0.0 respectively.
 - `reference` keeps the raw name or pronoun that was found, even when no character resolved.
 - `stale` follows the same keep-old-verdict convention as MENTIONS: a text change marks the old edge stale, and the next evaluation refreshes it.
 - Unresolved speakers point at a sentinel Chapter with `id: 'unresolved'`, so no sentence is left without an edge.
@@ -68,6 +68,14 @@ Possessive clitics are ignored when matching ("Jael's" names Jael); titles
 (Mr, Dr, Inspector) do not disambiguate a shared surname — both characters
 answer to "Mr Adams" — so they are left for tier 3.
 
+**Pronouns — deterministic context.** Each pronoun is resolved against the
+nearest earlier `PROPN` token with `dep: "nsubj"` whose character's `gender`
+agrees, searching the current paragraph first and then earlier paragraphs. The
+search stops at the first agreeing match; a wrong-gender subject is passed by.
+When the antecedent is in an earlier paragraph, the character is still stamped
+as a MENTIONS verdict on the pronoun's own paragraph. A pronoun that cannot be
+resolved this way stays for the dialogue pass's gender fallback or the model.
+
 **Tier 3 — NER, then the model.** First a NER pass (spaCy's entity spans,
 already computed by the model the save pipeline loads) runs on the candidate
 sentence: a `PERSON` span whose text exactly equals one candidate's name-set
@@ -75,7 +83,7 @@ entry resolves that character — deterministically, with no model call. NER is
 never a rejector: a name the small model fails to tag as a person ("Tobi",
 "Jer-bear" — fiction is exactly where it misses) must not conclude "not a
 mention", so everything else falls through. The remainder — shared names with
-no completing span, pronouns — are sent to OpenAI in one batched prompt
+no completing span — are sent to OpenAI in one batched prompt
 (numbered sentences, the character's names stated once, JSON verdicts back:
 `{"1": true, "2": false, ...}`), and each verdict is written as
 `method: "model"`. The key is `OPENAI_API_KEY` from the environment; a missing
@@ -132,7 +140,7 @@ people as if they were written into the text.
 
 A dialogue pass reads each paragraph as its sentences' reconstructed text. Any of the supported double-quote characters may open or close a span; position, not glyph, decides which. A leading quote in the following paragraph continues the same logical dialogue as another span of that group, while an unclosed quote without such a leader produces no span and leaves its mark alone. Opening marks become `“` and closing marks `”`; the rewritten text is stored on Token nodes only, never in the canonical markdown.
 
-Each sentence records `is_dialogue`, `dialogue_checked_at`, the first span's `dialogue_start_token`/`dialogue_end_token`, and every inclusive token range in `dialogue_spans` (stored flat on the graph node). Speaker detection looks for a speech verb near the span and takes the nearest proper name or pronoun beside it: names are resolved through `ChapterRepository.find_character_by_name`, pronouns through the single character of the matching gender in `ChapterRepository.list_characters`. Zero, several, or no candidates resolve to the `unresolved` sentinel while keeping the raw `reference` on the edge.
+Each sentence records `is_dialogue`, `dialogue_checked_at`, the first span's `dialogue_start_token`/`dialogue_end_token`, and every inclusive token range in `dialogue_spans` (stored flat on the graph node). Speaker detection looks for a speech verb near the span and takes the nearest proper name or pronoun beside it: names are resolved through `ChapterRepository.find_character_by_name`. Pronouns use the same backward `nsubj` context as the mention pass first, falling back to the single character of the matching gender in `ChapterRepository.list_characters`. Zero, several, or no candidates resolve to the `unresolved` sentinel while keeping the raw `reference` on the edge.
 
 ## 7. Phase 2 work for later
 
