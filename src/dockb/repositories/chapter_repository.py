@@ -5,7 +5,7 @@ from typing import Any
 
 from dockb.infrastructure.neo4j.base import BaseRepository
 from dockb.models.base import DataState
-from dockb.models.chapter import Chapter
+from dockb.models.chapter import Chapter, name_words
 from dockb.models.formatting import Family, Style, Weight
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence, sentence_from_record
@@ -87,35 +87,24 @@ RETURN c.title AS title
 LIMIT 1
 """
 
-# The pov matcher: one word matches the first name, then a nickname, then the
-# surname (precedence by ORDER BY); two words are the first and surname in that
-# order; three or more are the full name, first name, middle names, and surname
-# joined with spaces.
-_FIND_BY_ONE_WORD_CYPHER = """
+# Character-name matching: nickname, first name, surname, then the full name.
+# Callers pass already-split words; hyphens are treated as word separators so
+# "Jer-bear" and "Jer bear" reach the same query.
+_FIND_BY_NAME_CYPHER = """
 MATCH (c:Chapter {category: 'Character'})-[r:PART_OF]->(d:Document {id: $document_id, owner: $owner})
-WITH c, CASE
-  WHEN toLower(c.first_name) = $w0 THEN 0
-  WHEN toLower($w0) IN [n IN c.nicknames | toLower(n)] THEN 1
-  WHEN toLower(c.surname) = $w0 THEN 2
-  ELSE 3
+WITH c, r, CASE
+  WHEN any(n IN coalesce(c.nicknames, []) WHERE [w IN split(replace(toLower(n), '-', ' '), ' ') WHERE w <> ''] = $words) THEN 0
+  WHEN [w IN split(replace(toLower(c.first_name), '-', ' '), ' ') WHERE w <> ''] = $words THEN 1
+  WHEN [w IN split(replace(toLower(c.surname), '-', ' '), ' ') WHERE w <> ''] = $words THEN 2
+  WHEN [w IN split(replace(
+    toLower(reduce(s = c.first_name, n IN coalesce(c.middle_names, []) | s + ' ' + n) + ' ' + c.surname),
+    '-', ' '
+  ), ' ') WHERE w <> ''] = $words THEN 3
+  ELSE 4
 END AS priority
-WHERE priority < 3
+WHERE priority < 4
 RETURN c.id AS id, c.title AS title
-ORDER BY priority
-LIMIT 1
-"""
-
-_FIND_BY_TWO_WORDS_CYPHER = """
-MATCH (c:Chapter {category: 'Character'})-[r:PART_OF]->(d:Document {id: $document_id, owner: $owner})
-WHERE toLower(c.first_name + ' ' + c.surname) = $full
-RETURN c.id AS id, c.title AS title
-LIMIT 1
-"""
-
-_FIND_BY_FULL_NAME_CYPHER = """
-MATCH (c:Chapter {category: 'Character'})-[r:PART_OF]->(d:Document {id: $document_id, owner: $owner})
-WHERE toLower(reduce(s = c.first_name, n IN coalesce(c.middle_names, []) | s + ' ' + n) + ' ' + c.surname) = $full
-RETURN c.id AS id, c.title AS title
+ORDER BY priority, r.index
 LIMIT 1
 """
 
@@ -204,15 +193,6 @@ RETURN
   t.family AS token_family, t.size AS token_size
 ORDER BY paragraph_index, sentence_index, token_index
 """
-
-
-def _find_by_name_cypher(word_count: int) -> str:
-    """The pov matcher's Cypher for *word_count* typed words (see find_character_by_name)."""
-    if word_count == 1:
-        return _FIND_BY_ONE_WORD_CYPHER
-    if word_count == 2:
-        return _FIND_BY_TWO_WORDS_CYPHER
-    return _FIND_BY_FULL_NAME_CYPHER
 
 
 class ChapterRepository(BaseRepository[Chapter]):
@@ -407,19 +387,11 @@ class ChapterRepository(BaseRepository[Chapter]):
     def find_character_by_name(self, document_id: str, words: list[str], owner: str) -> dict[str, str] | None:
         """Return the Character chapter *words* name, or None when none does.
 
-        The words are the caller's already-split, already-case-preserved text:
-        one word matches the first name, then a nickname, then the surname; two
-        words are the first name and surname in that order; three or more are
-        the full name, first name, middle names, and surname joined with
-        spaces. All comparisons are case-insensitive.
+        Words are matched in nickname, first-name, surname, first+surname, full-name
+        order. Hyphenated names match the same word list as spaced names.
         """
-        cypher = _find_by_name_cypher(len(words))
-        params: dict[str, Any] = {"document_id": document_id, "owner": owner}
-        if len(words) == 1:
-            params["w0"] = words[0].lower()
-        else:
-            params["full"] = " ".join(word.lower() for word in words)
-        records = list(self._session.run(cypher, params))
+        params: dict[str, Any] = {"document_id": document_id, "owner": owner, "words": name_words(" ".join(words))}
+        records = list(self._session.run(_FIND_BY_NAME_CYPHER, params))
         if not records:
             return None
         record = records[0]

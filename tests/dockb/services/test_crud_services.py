@@ -1487,6 +1487,27 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
         content = store.read_chapter("T", "", "Opening 1")
         assert content is not None and "pov: Karakas" in content
 
+    def test_set_pov_normalizes_a_hyphenated_character_name(self, tmp_path) -> None:
+        chapter = Chapter(id="c1", title="Opening 1", state=DataState.SYNC)
+        self.repo._store["c1"] = chapter
+        self.repo.set_document("c1", "d1")
+        self.repo._pov_matches[("jer", "bear")] = {"id": "k1", "title": "Jer-bear"}
+        doc_repo = StubDocumentRepo()
+        doc_repo._store["d1"] = Document(id="d1", title="T", author="A", owner=self._OWNER, state=DataState.SYNC)
+        store = DocumentStore(base_dir=tmp_path, account_id=self._OWNER)
+        store.write_chapter("T", "", "Opening 1", "---\nid: c1\ntitle: Opening 1\n---\n\nbody\n")
+        svc = ChapterService(
+            uow_factory=self.factory,
+            chapter_repo=self.repo,
+            document_repo=doc_repo,
+            document_store_factory=DocumentStoreFactory(base_dir=tmp_path),
+        )
+
+        result = svc.set_pov("c1", "Jer-bear", owner=self._OWNER)
+
+        assert result == {"applied": True, "pov": {"id": "k1", "title": "Jer-bear"}, "warning": None}
+        assert chapter.pov == "k1"
+
     def test_set_pov_suggests_instead_of_applying_when_only_a_substring_matches(self) -> None:
         chapter = Chapter(id="c1", title="Opening 1", state=DataState.SYNC)
         self.repo._store["c1"] = chapter

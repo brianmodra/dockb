@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from dockb.models.chapter import Chapter
+from dockb.models.chapter import Chapter, name_words
 from dockb.models.sentence import Sentence
 from dockb.models.token import POS, Token
 from dockb.services.dialogue import DialogueSpan
@@ -52,6 +52,8 @@ SPEECH_VERBS = frozenset(
 
 _FEMALE_PRONOUNS = frozenset({"she", "her", "hers", "herself"})
 _MALE_PRONOUNS = frozenset({"he", "him", "his", "himself"})
+_NAME_HYPHENS = frozenset({"-", "–", "—"})
+_NAME_PARTS = frozenset({"compound", "nsubj"})
 
 
 @dataclass(frozen=True)
@@ -179,6 +181,79 @@ def _nearest_candidate(
     return None
 
 
+def _usable_token(
+    flat: Sequence[tuple[int, int, int, Token]],
+    inside: set[tuple[int, int, int]],
+    paragraph: int,
+    sentence: int,
+    position: int,
+) -> Token | None:
+    """The token at *position* when it is in the same sentence and outside dialogue."""
+    if not 0 <= position < len(flat):
+        return None
+    token_paragraph, token_sentence, token_index, token = flat[position]
+    if (token_paragraph, token_sentence) != (paragraph, sentence):
+        return None
+    if (token_paragraph, token_sentence, token_index) in inside:
+        return None
+    return token
+
+
+def _is_name_hyphen(token: Token) -> bool:
+    """Whether *token* is a dependency-marked hyphen inside a name."""
+    return token.pos == POS.PUNCT and token.text in _NAME_HYPHENS and token.dep == "punct"
+
+
+def _hyphenated_part(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    flat: Sequence[tuple[int, int, int, Token]],
+    inside: set[tuple[int, int, int]],
+    paragraph: int,
+    sentence: int,
+    position: int,
+    direction: int,
+) -> str | None:
+    """The PROPN joined across a hyphen at *position*, when the tags allow it."""
+    token = _usable_token(flat, inside, paragraph, sentence, position)
+    if token is None or not _is_name_hyphen(token):
+        return None
+    neighbour = _usable_token(flat, inside, paragraph, sentence, position + direction)
+    if neighbour is None or neighbour.pos != POS.PROPN or neighbour.dep not in _NAME_PARTS:
+        return None
+    return neighbour.text
+
+
+def _extend_name(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    words: list[str],
+    flat: Sequence[tuple[int, int, int, Token]],
+    inside: set[tuple[int, int, int]],
+    paragraph: int,
+    sentence: int,
+    position: int,
+    direction: int,
+) -> None:
+    """Extend *words* from *position* in one direction across name tokens."""
+    cursor = position + direction
+    while True:
+        token = _usable_token(flat, inside, paragraph, sentence, cursor)
+        if token is None:
+            return
+        word: str | None
+        if token.pos == POS.PROPN:
+            word = token.text
+        elif _is_name_hyphen(token):
+            word = _hyphenated_part(flat, inside, paragraph, sentence, cursor, direction)
+            cursor += direction
+        else:
+            return
+        if word is None:
+            return
+        if direction < 0:
+            words.insert(0, word)
+        else:
+            words.append(word)
+        cursor += direction
+
+
 def _proper_name(
     flat: Sequence[tuple[int, int, int, Token]],
     inside: set[tuple[int, int, int]],
@@ -187,20 +262,8 @@ def _proper_name(
     """Collect adjacent PROPN tokens around *position* into one name."""
     paragraph, sentence, _, _ = flat[position]
     words = [flat[position][3].text]
-    for candidate_position in range(position - 1, -1, -1):
-        candidate_paragraph, candidate_sentence, candidate_index, token = flat[candidate_position]
-        if (candidate_paragraph, candidate_sentence) != (paragraph, sentence) or token.pos != POS.PROPN:
-            break
-        if (candidate_paragraph, candidate_sentence, candidate_index) in inside:
-            break
-        words.insert(0, token.text)
-    for candidate_position in range(position + 1, len(flat)):
-        candidate_paragraph, candidate_sentence, candidate_index, token = flat[candidate_position]
-        if (candidate_paragraph, candidate_sentence) != (paragraph, sentence) or token.pos != POS.PROPN:
-            break
-        if (candidate_paragraph, candidate_sentence, candidate_index) in inside:
-            break
-        words.append(token.text)
+    _extend_name(words, flat, inside, paragraph, sentence, position, -1)
+    _extend_name(words, flat, inside, paragraph, sentence, position, 1)
     return " ".join(words)
 
 
@@ -218,7 +281,7 @@ def _resolve(  # pylint: disable=too-many-arguments
         return UNRESOLVED_ID, "unresolved", 0.0
 
     if kind == "name":
-        words = reference.split()
+        words = name_words(reference)
         found = chapter_repo.find_character_by_name(document_id, [word.lower() for word in words], owner)
         if found and found.get("id"):
             return str(found["id"]), "name", 1.0

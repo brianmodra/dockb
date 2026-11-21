@@ -2,11 +2,11 @@
 ambiguous remainder.
 
 Tier 1: a paragraph mentions a character when one of the character's **name
-set** entries — first name, surname, first+surname, the full name, each
-nickname — appears in it as whole words, read from the graph's `PROPN` tokens.
-Tier 1 settles every unambiguous case without a model call; a match on a name
-that two or more of the document's characters share ("Adams" as Jael's surname
-and Jeremiah's nickname) is left for tier 2, the model, to judge.
+set** entries — nickname, first name, surname, first+surname, the full name —
+appears in it as whole words, read from the graph's `PROPN` tokens. Tier 1
+settles every unambiguous case without a model call; a match on a name that two
+or more of the document's characters share at the same precedence level is left
+for tier 2, the model, to judge.
 
 Tier 2: the ambiguous candidates' sentences go to OpenAI in one batched prompt
 (numbered sentences, JSON verdicts back). Any failure — no API key, network,
@@ -28,7 +28,7 @@ from typing import Any
 
 import httpx2
 
-from dockb.models.chapter import Chapter
+from dockb.models.chapter import Chapter, name_entries, name_words
 from dockb.models.paragraph import Paragraph
 from dockb.models.token import POS
 from dockb.services.dialogue_pipeline import evaluate_chapter_dialogue
@@ -38,29 +38,13 @@ logger = logging.getLogger(__name__)
 _MENTIONS_MODEL_ENV_VAR = "DOCKB_MENTIONS_MODEL"
 _DEFAULT_MODEL = "gpt-4o-mini"
 _KEY_ENV_VAR = "OPENAI_API_KEY"
+_NAME_HYPHENS = frozenset({"-", "–", "—"})
+_NAME_PARTS = frozenset({"compound", "nsubj"})
 
 
 def name_set(chapter: Chapter) -> list[str]:
-    """Every string that can count as naming *chapter*'s character.
-
-    first name, surname, first+surname, the full name (first name, middle
-    names, surname joined with spaces), and each nickname — de-duplicated,
-    order-preserving.
-    """
-    first = chapter.first_name
-    surname = chapter.surname
-    entries = [
-        first,
-        surname,
-        " ".join([first, *chapter.middle_names, surname]).strip(),
-        *(chapter.nicknames or []),
-    ]
-    seen: list[str] = []
-    for entry in entries:
-        entry = entry.strip()
-        if entry and entry.lower() not in [seen_entry.lower() for seen_entry in seen]:
-            seen.append(entry)
-    return seen
+    """Every string that can count as naming *chapter*'s character."""
+    return name_entries(chapter)
 
 
 def _paragraph_text(paragraph: Paragraph) -> str:
@@ -73,12 +57,11 @@ def _is_proper_noun(token: Any) -> bool:
 
 
 def _ambiguity(characters: list[Chapter]) -> dict[str, list[str]]:
-    """Which characters' name sets contain each entry (the document's own)."""
+    """Which characters share each name entry at the same precedence level."""
     owners: dict[str, list[str]] = {}
     for chapter in characters:
-        for entry in name_set(chapter):
-            key = " ".join(_entry_words(entry))
-            owners.setdefault(key, []).append(chapter.id)
+        for rank, entry in enumerate(name_set(chapter)):
+            owners.setdefault(_ambiguity_key(entry, rank), []).append(chapter.id)
     return owners
 
 
@@ -160,9 +143,9 @@ def _judge_paragraph(  # pylint: disable=too-many-locals,too-many-branches
     The paragraph's sentences are read as token runs: at each position, the
     LONGEST name-set entry matching an adjacent run of tokens wins, and the
     defeated shorter matches (a nickname "Adams" completed by "Jael" before
-    it) create no verdict for the character they would have named. When the
-    winning run's length is tied between characters — a shared surname alone —
-    every tied character waits on tier 2.
+    it) create no verdict for the character they would have named. Equal-length
+    ties are resolved by name-entry precedence (nickname, first name, surname,
+    full name); only characters tied at the same precedence wait on tier 2.
     """
     by_id = {character.id: character for character in characters}
     entries = _name_entries(characters, ambiguity)
@@ -171,18 +154,13 @@ def _judge_paragraph(  # pylint: disable=too-many-locals,too-many-branches
     waiting: list[Chapter] = []
     matched: dict[str, bool] = {}  # character id -> pending anywhere in the paragraph?
     for sentence in paragraph.sentences:
-        words: list[tuple[str, bool]] = []
-        for token in sentence.tokens:
-            if token.pos in (POS.PUNCT, POS.PART):
-                continue
-            # spaCy already splits "Jer-bear" into "Jer" "-" "bear" (the hyphen
-            # is a skipped PUNCT token), so a name token never carries a hyphen.
-            words.append((token.text.lower(), token.pos == POS.PROPN))
+        words = _matching_words(sentence)
         position = 0
         while position < len(words):
             best_length = 0
+            best_rank = len(entries) + 1
             winners: dict[str, bool] = {}
-            for entry_words, character, unique in entries:
+            for entry_words, character, unique, rank in entries:
                 length = len(entry_words)
                 if length < best_length or position + length > len(words):
                     continue
@@ -191,12 +169,15 @@ def _judge_paragraph(  # pylint: disable=too-many-locals,too-many-branches
                     continue
                 if not run[0][1]:  # a name run starts at a proper noun
                     continue
-                if length == best_length:
-                    # a tie at the winning length: both characters are candidates
-                    winners[character.id] = winners.get(character.id, False) or unique
-                else:
+                if length > best_length:
                     best_length = length
+                    best_rank = rank
                     winners = {character.id: unique}
+                elif length == best_length and rank < best_rank:
+                    best_rank = rank
+                    winners = {character.id: unique}
+                elif length == best_length and rank == best_rank:
+                    winners[character.id] = winners.get(character.id, False) or unique
             for character_id, unique in winners.items():
                 matched[character_id] = matched.get(character_id, False) or not unique
             # the winning run consumes its tokens: a defeated shorter match
@@ -211,23 +192,55 @@ def _judge_paragraph(  # pylint: disable=too-many-locals,too-many-branches
     return verdicts, waiting
 
 
-def _name_entries(characters: list[Chapter], ambiguity: dict[str, list[str]]) -> list[tuple[tuple[str, ...], Chapter, bool]]:
-    """Every character's name-set entries as word tuples: (words, character, unambiguous?)."""
-    entries: list[tuple[tuple[str, ...], Chapter, bool]] = []
+def _name_entries(characters: list[Chapter], ambiguity: dict[str, list[str]]) -> list[tuple[tuple[str, ...], Chapter, bool, int]]:
+    """Every name-set entry as words, character, uniqueness, and precedence."""
+    entries: list[tuple[tuple[str, ...], Chapter, bool, int]] = []
     for character in characters:
-        for entry in name_set(character):
+        for rank, entry in enumerate(name_set(character)):
             entry_words = _entry_words(entry)
             if entry_words:
-                unique = len(ambiguity.get(" ".join(entry_words), [])) <= 1
-                entries.append((tuple(entry_words), character, unique))
+                unique = len(ambiguity.get(_ambiguity_key(entry, rank), [])) <= 1
+                entries.append((tuple(entry_words), character, unique, rank))
     return entries
 
 
 def _entry_words(entry: str) -> list[str]:
     """An entry split into words, hyphenated pieces split apart, lowercased."""
-    words: list[str] = []
-    for word in entry.lower().split():
-        words.extend(word.split("-"))
+    return name_words(entry)
+
+
+def _ambiguity_key(entry: str, rank: int) -> str:
+    return f"{rank}:{' '.join(_entry_words(entry))}"
+
+
+def _matching_words(sentence: Any) -> list[tuple[str, bool]]:
+    """A sentence's name-matching words, skipping only dep-licensed hyphens."""
+    words: list[tuple[str, bool]] = []
+    tokens = list(sentence.tokens)
+    previous_dep = ""
+    position = 0
+    while position < len(tokens):
+        token = tokens[position]
+        if token.pos in (POS.PUNCT, POS.PART):
+            if token.pos == POS.PUNCT and token.dep and token.text in _NAME_HYPHENS:
+                following = tokens[position + 1] if position + 1 < len(tokens) else None
+                licensed = (
+                    token.dep == "punct"
+                    and previous_dep in _NAME_PARTS
+                    and following is not None
+                    and following.pos == POS.PROPN
+                    and following.dep in _NAME_PARTS
+                )
+                if not licensed:
+                    words.append((token.text.lower(), False))
+                    previous_dep = ""
+                position += 1
+                continue
+            position += 1
+            continue
+        words.append((token.text.lower(), token.pos == POS.PROPN))
+        previous_dep = token.dep if token.pos == POS.PROPN else ""
+        position += 1
     return words
 
 
@@ -407,12 +420,12 @@ def _settle_by_ner(
     settled = list(settled)
     still_waiting: list[Chapter] = []
     for character in waiting:
-        claimed = [
-            span.text
-            for span in person_spans
-            if span.label_ == "PERSON" and _normalised(span.text) in [_normalised(entry) for entry in name_set(character)]
+        claimed_keys = [
+            _ambiguity_key(entry, rank)
+            for rank, entry in enumerate(name_set(character))
+            if any(span.label_ == "PERSON" and _normalised(span.text) == _normalised(entry) for span in person_spans)
         ]
-        if claimed and len(ambiguity.get(_normalised(claimed[0]), [])) <= 1:
+        if claimed_keys and all(len(ambiguity.get(key, [])) <= 1 for key in claimed_keys):
             settled.append({"character_id": character.id, "method": "name", "confidence": 1.0})
         else:
             still_waiting.append(character)

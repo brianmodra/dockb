@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 from dockb.infrastructure.markdown import front_matter
 from dockb.infrastructure.markdown import writer as markdown_writer
 from dockb.models.base import DataState
-from dockb.models.chapter import Chapter
+from dockb.models.chapter import Chapter, name_words
 
 if TYPE_CHECKING:
     from spacy.language import Language
@@ -180,7 +180,7 @@ def set_pov(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     typed = name.strip()
     if not typed:
         return apply_pov(chapter, document_id, None, uow_factory=uow_factory, store=store, document=document, owner=owner)
-    match = chapter_repo.find_character_by_name(document_id, typed.split(), owner)
+    match = chapter_repo.find_character_by_name(document_id, name_words(typed), owner)
     if match is not None:
         return apply_pov(chapter, document_id, match, uow_factory=uow_factory, store=store, document=document, owner=owner)
     suggestion: dict[str, str] | None = None

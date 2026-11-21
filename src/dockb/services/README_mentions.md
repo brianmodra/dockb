@@ -51,18 +51,19 @@ not.
 
 ## 2. The name set, and the two judgement tiers
 
-A character's **name set** is every string that can count as naming them: `first_name`, `surname`, `first_name + surname`, the full name (first name, middle names, surname joined with spaces), and each nickname. For Jeremiah Edgar Adams (nicknames: Adams, Jer, Jer-bear) that is: *Jeremiah*, *Adams*, *Jer*, *Jer-bear*, *Jeremiah Adams*, *Jeremiah Edgar Adams*.
+A character's **name set** is every string that can count as naming them, in precedence order: each nickname, `first_name`, `surname`, then the full name (`first_name`, `middle_names`, `surname` joined with spaces). For Jeremiah Edgar Adams (nicknames: Adams, Jer, Jer-bear) that is: *Adams*, *Jer*, *Jer-bear*, *Jeremiah*, *Jeremiah Edgar Adams*. A hyphenated entry matches its PROPN token run when the hyphen is a `punct` token between `compound`/`nsubj` name tokens.
 
-When the only evidence is **ambiguous** — a name shared by two or more of the document's characters ("Mordecai" could be Tobias or Ian; "Adams" is Jael's surname and Jeremiah's nickname), then after using Tier 1 logic, Tier 2 will be tried, and if it is still not 100% certain, then Tier 3.
+When the only evidence is **ambiguous** — the same name shared by two or more of the document's characters at the same precedence ("Mordecai" could be Tobias or Ian; "Adams" could be two characters' nickname) — then after using Tier 1 logic, Tier 2 will be tried, and if it is still not 100% certain, then Tier 3. A nickname outranks another character's surname, so that case is not ambiguous.
 
-**Tier 1 — deterministic.** A paragraph mentions a character when one of the name set's entries appears in it as whole words, matched against the graph's `PROPN` tokens. This settles every unambiguous case and never calls the model.
+**Tier 1 — deterministic.** A paragraph mentions a character when one of the name set's entries appears in it as whole words, matched against the graph's `PROPN` tokens and dependency-labelled token runs. This settles every unambiguous case and never calls the model.
 
 **Tier 2 — deterministic context.** Within a candidate sentence, the token
 sequence may complete a *longer* name-set entry of another character: "Jael"
 before "Adams", or "Jeremiah Edgar" before it. At each position of the
 sentence, the **longest adjacent-run match** wins, and the defeated shorter
 match (the nickname "Adams") creates no verdict for the character it would
-have named. A shared name with no longer run to complete it stays unresolved.
+have named. A name shared at the same precedence with no longer run to complete
+it stays unresolved.
 Possessive clitics are ignored when matching ("Jael's" names Jael); titles
 (Mr, Dr, Inspector) do not disambiguate a shared surname — both characters
 answer to "Mr Adams" — so they are left for tier 3.

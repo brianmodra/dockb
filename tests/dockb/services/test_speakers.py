@@ -14,8 +14,8 @@ _OWNER = "acct-1"
 _DOC = "d-1"
 
 
-def _token(text: str, pos: POS, *, lemma: str = "", trailing_ws: str = " ") -> Token:
-    return Token(text=text, pos=pos, lemma=lemma or text.lower(), trailing_ws=trailing_ws)
+def _token(text: str, pos: POS, *, lemma: str = "", trailing_ws: str = " ", dep: str = "") -> Token:
+    return Token(text=text, pos=pos, lemma=lemma or text.lower(), trailing_ws=trailing_ws, dep=dep)
 
 
 def _sentence(sentence_id: str, *tokens: Token) -> Sentence:
@@ -125,6 +125,46 @@ def test_resolves_a_full_proper_name() -> None:
     verdicts = _run([[sentence]], [_span(sentence, 4, 5)], [_character("c1", name="Mary Jane")], repo)
 
     assert verdicts[0].reference == "Mary Jane"
+    assert verdicts[0].character_id == "c1"
+
+
+def test_resolves_a_hyphenated_proper_name() -> None:
+    sentence = _sentence(
+        "s1",
+        _token('"', POS.PUNCT, trailing_ws=""),
+        _token("Hello", POS.INTJ, trailing_ws=""),
+        _token(",", POS.PUNCT, trailing_ws=""),
+        _token('"', POS.PUNCT),
+        _token("Jer", POS.PROPN, dep="compound", trailing_ws=""),
+        _token("-", POS.PUNCT, dep="punct", trailing_ws=""),
+        _token("bear", POS.PROPN, dep="nsubj"),
+        _token("said", POS.VERB, lemma="say", trailing_ws=""),
+        _token(".", POS.PUNCT, trailing_ws=""),
+    )
+    repo = _repo({"jer bear": "c1"})
+
+    verdicts = _run([[sentence]], [_span(sentence, 1, 3)], [_character("c1", name="Jer-bear")], repo)
+
+    assert verdicts == [SpeakerVerdict("s1", 0, "Jer bear", "c1", "name", 1.0)]
+    repo.find_character_by_name.assert_called_once_with(_DOC, ["jer", "bear"], _OWNER)
+
+
+def test_does_not_join_a_proper_name_across_a_non_punct_hyphen() -> None:
+    sentence = _sentence(
+        "s1",
+        _token('"', POS.PUNCT, trailing_ws=""),
+        _token("Hello", POS.INTJ, trailing_ws=""),
+        _token('"', POS.PUNCT),
+        _token("Mary", POS.PROPN, dep="nsubj", trailing_ws=""),
+        _token("-", POS.PUNCT, dep="root", trailing_ws=""),
+        _token("Jane", POS.PROPN, dep="appos"),
+        _token("said", POS.VERB, lemma="say", trailing_ws=""),
+    )
+    repo = _repo({"jane": "c1"})
+
+    verdicts = _run([[sentence]], [_span(sentence, 1, 2)], [_character("c1", name="Jane")], repo)
+
+    assert verdicts[0].reference == "Jane"
     assert verdicts[0].character_id == "c1"
 
 

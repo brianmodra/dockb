@@ -631,39 +631,42 @@ class TestLoadChapter:  # pylint: disable=too-many-public-methods
         neo4j_session.run.return_value = []
         assert chapter_repo.find_character_title("d-1", "ghost", _OWNER) is None
 
-    def test_finds_a_character_by_first_name_before_nickname_then_surname(self, chapter_repo, neo4j_session):
+    def test_finds_a_character_by_name_with_nickname_first_precedence(self, chapter_repo, neo4j_session):
         neo4j_session.run.return_value = [{"id": "k1", "title": "Karakas"}]
 
         found = chapter_repo.find_character_by_name("d-1", ["kiral"], _OWNER)
 
         assert found == {"id": "k1", "title": "Karakas"}
         cypher, params = extract_call(neo4j_session)
-        assert "toLower(c.first_name) = $w0" in cypher
-        assert "IN [n IN c.nicknames | toLower(n)]" in cypher
-        assert "toLower(c.surname) = $w0" in cypher
+        assert "coalesce(c.nicknames" in cypher
+        assert "toLower(c.first_name)" in cypher
+        assert "toLower(c.surname)" in cypher
+        assert "toLower(c.first_name + ' ' + c.surname)" not in cypher
+        assert "reduce" in cypher
+        assert cypher.index("coalesce(c.nicknames") < cypher.index("toLower(c.first_name)")
+        assert cypher.index("toLower(c.first_name)") < cypher.index("toLower(c.surname)")
         assert "ORDER BY priority" in cypher
         assert "LIMIT 1" in cypher
-        assert params["w0"] == "kiral"
+        assert params["words"] == ["kiral"]
         assert params["document_id"] == "d-1"
         assert params["owner"] == _OWNER
 
-    def test_finds_a_character_by_two_words_as_first_then_surname(self, chapter_repo, neo4j_session):
+    def test_finds_a_character_by_two_words_with_the_word_list(self, chapter_repo, neo4j_session):
         neo4j_session.run.return_value = [{"id": "k1", "title": "Karakas"}]
 
         chapter_repo.find_character_by_name("d-1", ["kiral", "karakas"], _OWNER)
 
-        cypher, params = extract_call(neo4j_session)
-        assert "toLower(c.first_name + ' ' + c.surname) = $full" in cypher
-        assert params["full"] == "kiral karakas"
+        _, params = extract_call(neo4j_session)
+        assert params["words"] == ["kiral", "karakas"]
+        assert "full" not in params
 
-    def test_finds_a_character_by_three_words_as_the_full_name(self, chapter_repo, neo4j_session):
+    def test_finds_a_character_by_three_words_with_the_word_list(self, chapter_repo, neo4j_session):
         neo4j_session.run.return_value = [{"id": "k1", "title": "Karakas"}]
 
         chapter_repo.find_character_by_name("d-1", ["kiral", "edgar", "karakas"], _OWNER)
 
-        cypher, params = extract_call(neo4j_session)
-        assert "reduce" in cypher
-        assert params["full"] == "kiral edgar karakas"
+        _, params = extract_call(neo4j_session)
+        assert params["words"] == ["kiral", "edgar", "karakas"]
 
     def test_character_by_name_is_none_when_nothing_matches(self, chapter_repo, neo4j_session):
         neo4j_session.run.return_value = []

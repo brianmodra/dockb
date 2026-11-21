@@ -11,7 +11,7 @@ from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.models.token import POS, Token
 from dockb.services.crud_services import ChapterService
-from dockb.services.mentions import evaluate_chapter_tier1
+from dockb.services.mentions import evaluate_chapter_tier1, name_set
 
 _OWNER = "acct-1"
 
@@ -21,6 +21,15 @@ def _paragraph(par_id: str, words_and_pos: list[tuple[str, POS]]) -> Paragraph:
     sentence = Sentence(state=DataState.SYNC)
     for text, pos in words_and_pos:
         sentence.tokens.append(Token(text=text, trailing_ws=" ", pos=pos, state=DataState.SYNC))
+    paragraph.sentences.append(sentence)
+    return paragraph
+
+
+def _dep_paragraph(par_id: str, words_and_deps: list[tuple[str, POS, str]]) -> Paragraph:
+    paragraph = Paragraph(id=par_id, state=DataState.SYNC)
+    sentence = Sentence(state=DataState.SYNC)
+    for text, pos, dep in words_and_deps:
+        sentence.tokens.append(Token(text=text, trailing_ws=" ", pos=pos, dep=dep, state=DataState.SYNC))
     paragraph.sentences.append(sentence)
     return paragraph
 
@@ -91,8 +100,8 @@ def test_a_first_name_match_becomes_a_name_verdict() -> None:
     assert stamps[0]["verdicts"] == [{"character_id": "k1", "method": "name", "confidence": 1.0}]
 
 
-def test_an_ambiguous_name_is_left_pending_not_stamped() -> None:
-    # "Adams" is Jeremiah's nickname AND Jael's surname: tier 1 may not judge it.
+def test_a_nickname_wins_over_a_surname_of_the_same_length() -> None:
+    # "Adams" is Jeremiah's nickname and Jael's surname: nickname priority wins.
     mentions_repo, chapter_repo, _characters, _chapter = _fixture([{"id": "p3", "state": 1}])
 
     evaluate_chapter_tier1(
@@ -102,7 +111,11 @@ def test_an_ambiguous_name_is_left_pending_not_stamped() -> None:
         chapter_repo=chapter_repo,
     )
 
-    mentions_repo.stamp_many.assert_not_called()
+    stamped = mentions_repo.stamp_many.call_args
+    assert stamped is not None
+    stamps = stamped.args[0]
+    assert stamps[0]["paragraph_id"] == "p3"
+    assert [verdict["character_id"] for verdict in stamps[0]["verdicts"]] == ["k1"]
 
 
 def test_a_hyphenated_nickname_matches_through_its_tokens() -> None:
@@ -122,6 +135,70 @@ def test_a_hyphenated_nickname_matches_through_its_tokens() -> None:
     stamps = stamped.args[0]
     assert stamps[0]["paragraph_id"] == "p4"
     assert [v["character_id"] for v in stamps[0]["verdicts"]] == ["k1"]
+
+
+def test_a_hyphenated_name_with_dependency_tags_matches() -> None:
+    mentions_repo, chapter_repo, _characters, chapter = _fixture([{"id": "p8", "state": 1}])
+    chapter.paragraphs.append(
+        _dep_paragraph(
+            "p8",
+            [
+                ("Jer", POS.PROPN, "compound"),
+                ("-", POS.PUNCT, "punct"),
+                ("bear", POS.PROPN, "nsubj"),
+                ("smiled", POS.VERB, "ROOT"),
+            ],
+        )
+    )
+
+    evaluate_chapter_tier1(
+        "c1",
+        owner=_OWNER,
+        mentions_repo=mentions_repo,
+        chapter_repo=chapter_repo,
+    )
+
+    stamps = _stamps(mentions_repo)
+    assert [verdict["character_id"] for verdict in stamps[0]["verdicts"]] == ["k1"]
+
+
+def test_a_hyphen_without_a_punct_dependency_does_not_join_a_name() -> None:
+    mentions_repo, chapter_repo, _characters, chapter = _fixture([{"id": "p9", "state": 1}])
+    chapter_repo.list_characters.return_value = [_character("k3", "Jabber", first_name="Jabber", nicknames=["Bear-hug"])]
+    chapter.paragraphs.append(
+        _dep_paragraph(
+            "p9",
+            [
+                ("Bear", POS.PROPN, "compound"),
+                ("-", POS.PUNCT, "root"),
+                ("Hug", POS.PROPN, "nsubj"),
+                ("smiled", POS.VERB, "ROOT"),
+            ],
+        )
+    )
+
+    evaluate_chapter_tier1(
+        "c1",
+        owner=_OWNER,
+        mentions_repo=mentions_repo,
+        chapter_repo=chapter_repo,
+    )
+
+    stamps = _stamps(mentions_repo)
+    assert stamps[0]["verdicts"] == []
+
+
+def test_name_set_uses_the_shared_nickname_first_order() -> None:
+    character = _character(
+        "k1",
+        "Jeremiah",
+        first_name="Jeremiah",
+        surname="Adams",
+        middle_names=["Edgar"],
+        nicknames=["Bear", "Jer-bear"],
+    )
+
+    assert name_set(character) == ["Bear", "Jer-bear", "Jeremiah", "Adams", "Jeremiah Edgar Adams"]
 
 
 def test_a_paragraph_with_no_name_tokens_becomes_state_2() -> None:
@@ -439,15 +516,6 @@ def test_the_full_name_run_beats_both_the_first_name_and_the_nickname() -> None:
     assert stamps[0]["paragraph_id"] == "p6"
     assert [v["character_id"] for v in stamps[0]["verdicts"]] == ["k1"]
     assert stamps[0]["checked_at"]
-
-
-def test_a_shared_name_with_no_completing_run_stays_pending() -> None:
-    # "Adams entered" alone: shared by Jeremiah (nickname) and Jael (surname).
-    mentions_repo, chapter_repo, _characters, _chapter = _fixture([{"id": "p3", "state": 1}])
-
-    evaluate_chapter_tier1("c1", owner=_OWNER, mentions_repo=mentions_repo, chapter_repo=chapter_repo)
-
-    mentions_repo.stamp_many.assert_not_called()  # pending for tier 3
 
 
 def test_a_possessive_clitic_does_not_block_the_name_match() -> None:

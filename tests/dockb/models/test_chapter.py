@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from dockb.models.chapter import Chapter
+from dockb.models.chapter import Chapter, name_entries, name_words
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.models.utils.dockb_collection import InsertionMode
@@ -116,3 +116,18 @@ def test_insert_child_raises_type_error_for_wrong_type(chapter):
         chapter.insert_child(Sentence(), InsertionMode.LAST)
     with pytest.raises(TypeError, match="Expected Paragraph"):
         chapter.insert_child(Sentence(), InsertionMode.LAST)
+
+
+def test_name_entries_put_nicknames_before_first_name_surname_and_full_name():
+    chapter = Chapter(
+        first_name="Jeremiah",
+        surname="Adams",
+        middle_names=["Edgar"],
+        nicknames=["Bear", "Jer-bear", "Jeremiah"],
+    )
+
+    assert name_entries(chapter) == ["Bear", "Jer-bear", "Jeremiah", "Adams", "Jeremiah Edgar Adams"]
+
+
+def test_name_words_splits_hyphens_and_casefolds():
+    assert name_words("Jer-bear O'Malley") == ["jer", "bear", "o'malley"]

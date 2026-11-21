@@ -178,7 +178,8 @@ def test_no_ai_is_passed_down_and_a_warning_is_logged(wired, monkeypatch, caplog
     tier2_kwargs = {}
     real_tier2 = cli.evaluate_chapter_tier2
 
-    # a paragraph whose only evidence is the SHARED surname: a tier-3 candidate
+    # a paragraph whose only evidence is a nickname shared at the same precedence: a tier-3 candidate
+
     ambiguous_document = Document(id="d-uuid-1", title="Linchpin", owner="acct-1", state=DataState.SYNC)
     ambiguous_chapter = Chapter(id="c1", title="Opening 1", act="Act I", state=DataState.SYNC)
     ambiguous_paragraph = Paragraph(id="p1", state=DataState.SYNC)
@@ -194,6 +195,7 @@ def test_no_ai_is_passed_down_and_a_warning_is_logged(wired, monkeypatch, caplog
     jael = Chapter(id="k2", title="Jael", category="Character", state=DataState.SYNC)
     jael.first_name = "Jael"
     jael.surname = "Adams"
+    jael.nicknames = ["Adams"]
     for node in (ambiguous_chapter, jeremiah, jael):
         ambiguous_document.chapters.append(node)
     document_repo.load.return_value = ambiguous_document

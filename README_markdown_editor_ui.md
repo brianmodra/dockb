@@ -146,8 +146,8 @@ stays on for the session and turns the mode toggle on.
   for a manuscript chapter; a character chapter drops **Move**, **Renumber**, and **POV** (they
   are not a manuscript's to move or number, and a character has no point of view). **POV** opens
   a name modal: the typed name is matched case-insensitively against the document's characters —
-  one word against first name, then a nickname, then the surname; two words the first and
-  surname in order; three or more the full name — and a near miss suggests a character
+  each nickname, then the first name, then the surname, then the full first-plus-middle-plus-surname
+  name, with hyphens treated as word separators — and a near miss suggests a character
   (replacing the typed text, warning shown, the modal staying open). An empty name clears.
   (A metadata YAML entry is a later addition once per-chapter `*.yaml` meta files exist.)
 - **Edit** — opens the chapter (`GET /api/chapters/{id}/document`) in the edit panel. Clicking the

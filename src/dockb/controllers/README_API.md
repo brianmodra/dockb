@@ -536,10 +536,9 @@ The body of a POST to `/api/chapters/{id}/pov` is the typed character name:
 ```
 
 An empty name clears the POV. A name matching a `Character` chapter of the same document —
-one word matching the first name, then a nickname, then the surname; two words the first name
-and surname in that order; three or more the full first-plus-middle-plus-surname name, all
-case-insensitively — is applied: the graph stores the character chapter's **id**, the file's
-front matter `pov:` its **title**. The response is
+each nickname, then the first name, then the surname, then the full first-plus-middle-plus-surname
+name, all case-insensitively with hyphens treated as word separators — is applied: the graph
+stores the character chapter's **id**, the file's front matter `pov:` its **title**. The response is
 `{ "applied": true, "pov": {"id": "...", "title": "..."}, "warning": null }`.
 A name matching nothing but sitting inside some character's name (at least three characters)
 is **not** applied: `applied: false` with a `warning` suggesting the character

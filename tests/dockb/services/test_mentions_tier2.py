@@ -85,6 +85,7 @@ def _ambiguity_fixture(monkeypatch):
     jael = Chapter(id="k2", title="Jael", category="Character", state=DataState.SYNC)
     jael.first_name = "Jael"
     jael.surname = "Adams"
+    jael.nicknames = ["Adams"]
 
     mentions_repo = MagicMock()
     mentions_repo.paragraph_states.return_value = [{"id": "p1", "state": 1}]

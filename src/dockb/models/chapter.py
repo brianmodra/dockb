@@ -14,6 +14,27 @@ from .base import DockbModel
 Gender = Literal["male", "female"]
 
 
+def name_entries(chapter: Chapter) -> list[str]:
+    """Names that can identify a character, ordered by matching precedence."""
+    entries = [
+        *(chapter.nicknames or []),
+        chapter.first_name,
+        chapter.surname,
+        " ".join([chapter.first_name, *chapter.middle_names, chapter.surname]).strip(),
+    ]
+    seen: list[str] = []
+    for entry in entries:
+        entry = entry.strip()
+        if entry and entry.casefold() not in [seen_entry.casefold() for seen_entry in seen]:
+            seen.append(entry)
+    return seen
+
+
+def name_words(value: str) -> list[str]:
+    """A name's lowercase word list, with hyphens treated as separators."""
+    return [word for word in value.casefold().replace("-", " ").split() if word]
+
+
 class Chapter(DockbModel):
     """A chapter containing a list of paragraphs.
 
