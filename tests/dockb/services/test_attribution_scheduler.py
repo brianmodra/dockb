@@ -1,0 +1,114 @@
+"""Tests for delayed structured-attribution scheduling."""
+
+from unittest.mock import MagicMock
+
+from dockb.services.attribution_scheduler import DelayedAttributionScheduler
+
+
+class _Timer:  # pylint: disable=too-few-public-methods
+    def __init__(self, delay: float, callback: object) -> None:
+        self.delay = delay
+        self.callback = callback
+        self.started = False
+        self.cancelled = False
+
+    def start(self) -> None:
+        self.started = True
+
+    def cancel(self) -> None:
+        self.cancelled = True
+
+
+def _scheduler(now: list[float], timers: list[_Timer]) -> DelayedAttributionScheduler:
+    def start_timer(delay: float, callback: object) -> _Timer:
+        timer = _Timer(delay, callback)
+        timers.append(timer)
+        return timer
+
+    return DelayedAttributionScheduler(clock=lambda: now[0], start_timer=start_timer)
+
+
+def test_a_trigger_sets_a_one_minute_deadline_and_runs_once_when_due() -> None:
+    now = [100.0]
+    timers: list[_Timer] = []
+    scheduler = _scheduler(now, timers)
+    job = MagicMock()
+
+    scheduler.schedule("c1", job)
+
+    assert scheduler.deadline("c1") == 160.0
+    assert len(timers) == 1
+    assert timers[0].delay == 60.0
+    assert timers[0].started
+    timers[0].callback()
+
+    job.assert_called_once_with()
+    assert scheduler.deadline("c1") is None
+
+
+def test_a_second_trigger_refreshes_the_deadline_and_cancels_the_first_timer() -> None:
+    now = [100.0]
+    timers: list[_Timer] = []
+    scheduler = _scheduler(now, timers)
+    first = MagicMock()
+    second = MagicMock()
+
+    scheduler.schedule("c1", first)
+    now[0] = 130.0
+    scheduler.schedule("c1", second)
+
+    assert timers[0].cancelled
+    assert scheduler.deadline("c1") == 190.0
+    assert len(timers) == 2
+    assert timers[1].delay == 60.0
+
+    timers[0].callback()
+    first.assert_not_called()
+
+    timers[1].callback()
+    second.assert_called_once_with()
+    assert scheduler.deadline("c1") is None
+
+
+def test_distinct_chapters_have_independent_deadlines() -> None:
+    timers: list[_Timer] = []
+    scheduler = _scheduler([0.0], timers)
+    first = MagicMock()
+    second = MagicMock()
+
+    scheduler.schedule("c1", first)
+    scheduler.schedule("c2", second)
+
+    assert scheduler.deadline("c1") == 60.0
+    assert scheduler.deadline("c2") == 60.0
+    timers[0].callback()
+    timers[1].callback()
+    first.assert_called_once_with()
+    second.assert_called_once_with()
+
+
+def test_shutdown_cancels_every_pending_deadline() -> None:
+    timers: list[_Timer] = []
+    scheduler = _scheduler([0.0], timers)
+    job = MagicMock()
+
+    scheduler.schedule("c1", job)
+    scheduler.shutdown()
+
+    assert timers[0].cancelled
+    assert scheduler.deadline("c1") is None
+    timers[0].callback()
+    job.assert_not_called()
+
+
+def test_a_failed_job_leaves_the_chapter_slot_free(monkeypatch) -> None:  # pylint: disable=unused-argument
+    timers: list[_Timer] = []
+    scheduler = _scheduler([0.0], timers)
+    job = MagicMock(side_effect=ValueError("boom"))
+
+    scheduler.schedule("c1", job)
+    timers[0].callback()
+
+    assert scheduler.deadline("c1") is None
+    scheduler.schedule("c1", job)
+    assert scheduler.deadline("c1") == 60.0

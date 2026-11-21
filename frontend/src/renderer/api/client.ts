@@ -237,6 +237,13 @@ export class ApiClient {
     );
   }
 
+  async scheduleChapterAttribution(chapterId: string): Promise<MutationResponse> {
+    return request<MutationResponse>(
+      this.url(`/chapters/${encodeURIComponent(chapterId)}/attribution/schedule`),
+      { method: "POST" },
+    );
+  }
+
   async reorderChapter(chapterId: string, afterChapterId: string | null): Promise<MutationResponse> {
     return request<MutationResponse>(
       this.url(`/chapters/${encodeURIComponent(chapterId)}/reorder`),

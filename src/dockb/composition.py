@@ -52,6 +52,7 @@ from dockb.repositories.paragraph_repository import ParagraphRepository
 from dockb.repositories.paragraph_search_repository import ParagraphSearchRepository
 from dockb.repositories.sentence_repository import SentenceRepository
 from dockb.services.ai_chat import AiChatService
+from dockb.services.attribution_scheduler import DelayedAttributionScheduler
 from dockb.services.auth_service import AuthService
 from dockb.services.crud_services import ChapterService, DocumentService, ParagraphService, SentenceService
 from dockb.services.document_locks import DocumentLocks
@@ -66,6 +67,8 @@ _stack: ExitStack | None = None
 _ctx: SessionContext | None = None
 
 _wired_factory: Any | None = None
+
+_attribution_scheduler: DelayedAttributionScheduler | None = None
 
 _mcp_issuer: PromptTokenIssuer | None = None
 
@@ -211,7 +214,7 @@ def wire(  # pylint: disable=too-many-locals
     re-wires (the previous wiring is replaced, as before this guard existed);
     ``unwire`` returns the module to the unwired state.
     """
-    global _ctx, _stack, _wired_factory  # noqa: PLW0603
+    global _ctx, _stack, _wired_factory, _attribution_scheduler  # noqa: PLW0603
     if _stack is not None and _ctx is not None and session_factory is _wired_factory:
         return _ctx
     _stack = ExitStack()
@@ -245,6 +248,7 @@ def wire(  # pylint: disable=too-many-locals
     document_store_factory = DocumentStoreFactory(base_dir=document_base_dir) if document_base_dir is not None else None
     nlp = spacy.load("en_core_web_sm") if (document_base_dir is not None or snapshot_base_dir is not None) else None
     document_locks = DocumentLocks()
+    _attribution_scheduler = DelayedAttributionScheduler()
     ch_svc = ChapterService(
         uow_factory=uow_factory,
         chapter_repo=repos[Chapter],
@@ -254,6 +258,7 @@ def wire(  # pylint: disable=too-many-locals
         mentions_repo=MentionsRepository(mentions_session),
         mentions_chapter_repo=mentions_chapter_repo,
         mentions_sentence_repo=mentions_sentence_repo,
+        attribution_scheduler=_attribution_scheduler,
         document_locks=document_locks,
     )
     doc_svc = DocumentService(
@@ -315,7 +320,10 @@ def wire(  # pylint: disable=too-many-locals
 
 def unwire() -> None:
     """Clear all route-level DI globals and release resources."""
-    global _ctx, _stack, _wired_factory  # noqa: PLW0603
+    global _ctx, _stack, _wired_factory, _attribution_scheduler  # noqa: PLW0603
+    if _attribution_scheduler is not None:
+        _attribution_scheduler.shutdown()
+        _attribution_scheduler = None
     proofreading = get_proofreading_service()
     if proofreading is not None:
         proofreading.close()

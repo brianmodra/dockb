@@ -42,6 +42,7 @@ from dockb.models.formatting import FormatRun, LayoutKind, LayoutVariant, valida
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.narrative_perspectives import validate_narrative_perspective
+from dockb.services.attribution_scheduler import DelayedAttributionScheduler
 from dockb.services.chapter_front_matter import set_pov as apply_set_pov
 from dockb.services.chapter_renumber import plan_renumber
 from dockb.services.document_locks import DocumentLocks
@@ -50,6 +51,7 @@ from dockb.services.mentions import DocumentMentionsJob, MentionsJob
 from dockb.services.mentions_scheduler import MentionsScheduler
 from dockb.services.semantics.async_reconstructor import AsyncReconstructor
 from dockb.services.semantics.commit_job import CommitJob
+from dockb.services.structured_attribution import evaluate_chapter_structured_attribution
 from dockb.timing import measure
 
 if TYPE_CHECKING:
@@ -470,6 +472,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         mentions_scheduler: MentionsScheduler | None = None,
         mentions_chapter_repo: ChapterRepository | None = None,
         mentions_sentence_repo: Any | None = None,
+        attribution_scheduler: DelayedAttributionScheduler | None = None,
         document_locks: DocumentLocks | None = None,
     ) -> None:
         self._uow_factory = uow_factory
@@ -484,6 +487,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         self._mentions_chapter_repo = mentions_chapter_repo if mentions_chapter_repo is not None else chapter_repo
         self._mentions_sentence_repo = mentions_sentence_repo
         self._mentions_scheduler = mentions_scheduler or MentionsScheduler()
+        self._attribution_scheduler = attribution_scheduler or DelayedAttributionScheduler()
         self._session_context = session_context
         self._document_locks = document_locks or DocumentLocks()
         self._save_locks: dict[str, threading.Lock] = {}
@@ -742,6 +746,29 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
                     owner=owner,
                 ),
             )
+
+    def schedule_attribution(self, chapter_id: str, *, owner: str) -> bool:
+        """Schedule delayed structured attribution for *chapter_id*.
+
+        Only a chapter the account owns and a fully wired mention pipeline can
+        be scheduled. The editor calls this after it has saved a chapter and is
+        opening a different one; the scheduler delays the model call by one
+        minute and coalesces further triggers for the same chapter.
+        """
+        if self._mentions_repo is None or self._mentions_sentence_repo is None:
+            return False
+        if self._chapter_repo.load(chapter_id, owner) is None:
+            return False
+        make_job = partial(
+            evaluate_chapter_structured_attribution,
+            chapter_id,
+            owner=owner,
+            mentions_repo=self._mentions_repo,
+            chapter_repo=self._mentions_chapter_repo,
+            sentence_repo=self._mentions_sentence_repo,
+        )
+        self._attribution_scheduler.schedule(chapter_id, make_job)
+        return True
 
     def open_document(self, chapter_id: str, *, owner: str, readonly: bool = False) -> str | None:
         """Read a chapter's owned file as canonical text, reconciling it first.

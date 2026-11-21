@@ -4,10 +4,10 @@
 
 This is the guide to DockB's editor: how to run it, which module owns each area, and why the window
 is built that way. The browser build is a thin API client for sign-in, two-factor verification,
-password reset, document and chapter editing, import, and proofreading. The Electron build adds a
-local Markdown cache and offline mode; the backend still owns the manuscript, git history, and
-import write. The backend serves the editor itself so the API and interface share an origin and the
-session cookie reaches gated routes.
+password reset, document and chapter editing, deferred attribution scheduling, import, and
+proofreading. The Electron build adds a local Markdown cache and offline mode; the backend still
+owns the manuscript, git history, and import write. The backend serves the editor itself so the API
+and interface share an origin and the session cookie reaches gated routes.
 
 This note also records the parts a screenshot does not show: context menus, dialogs, the read-only
 reference shelf, the response strip, the shared canonical buffer behind raw and WYSIWYG views, the
@@ -26,7 +26,7 @@ routes and removes the need for both `credentials: "include"` and any CORS grant
 
 The renderer talks to the backend through a typed client in
 `src/renderer/api/`: `client.ts` (documents, chapters, chapter-document
-lifecycle, reorder, app state, auth), `http.ts` (`ApiError` on non-2xx), and `session.ts`
+lifecycle, reorder, delayed attribution scheduling, app state, auth), `http.ts` (`ApiError` on non-2xx), and `session.ts`
 (`checkSession`, `signInWithPassword`, `changePassword`, `signOut`, password-reset requests and
 confirmation, 2FA verification, and enrollment). Auth types include `two_factor_enabled` and
 `two_factor_method` on sessions and a `two_factor_required` sign-in result carrying the challenge.
@@ -257,7 +257,12 @@ DOM as HTML.
   chapter selects it **and** loads its text into the editor (via `onEdit` →
   `editPanel.open` → the `.../document` GET); a dirty buffer is saved first, and
   a failed save keeps the editor on the open chapter rather than losing the
-     text. Re-clicking the chapter already shown saves and reads nothing. Above the text (in the same scroll) sits the chapter's identity line
+     text. A successful online save of a different chapter also posts
+  `scheduleChapterAttribution` for the chapter just saved, so the server can
+  run a delayed whole-chapter attribution pass. No trigger is sent for a clean
+  chapter, a failed save, a cache-only offline save, or a same-chapter open;
+  a failed trigger is reported and the switch continues. Re-clicking the
+  chapter already shown saves and reads nothing. Above the text (in the same scroll) sits the chapter's identity line
   (`characterHeader.ts`, read-only): a character's name parts as one prose
   line, or the title in green and its point of view in pastel amber, with the
   chapter's word count ("This chapter contains n words.", counted in the front

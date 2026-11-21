@@ -37,7 +37,10 @@ import {
 import type { Mode } from "./menubar";
 import { openModal } from "./modals";
 
-export type EditPanelApi = Pick<ApiClient, "getChapterDocument" | "saveChapterDocument">;
+export type EditPanelApi = Pick<
+  ApiClient,
+  "getChapterDocument" | "saveChapterDocument" | "scheduleChapterAttribution"
+>;
 
 export interface CacheContext {
   documentTitle: string;
@@ -333,9 +336,17 @@ export class EditPanel {
       return;
     }
     if (this.isDirty()) {
+      const savedChapterId = this.chapterId;
       const saved = await this.save();
       if (saved === null) {
         return;
+      }
+      if (!this.isOffline() && savedChapterId !== null) {
+        try {
+          await this.api.scheduleChapterAttribution(savedChapterId);
+        } catch (error) {
+          reportError("Schedule attribution", error, this.onMessage);
+        }
       }
     }
     await this.load(chapterId);

@@ -235,6 +235,17 @@ describe("ApiClient chapters and lifecycle", () => {
     expect(call.init.body).toContain('"content":"edits"');
   });
 
+  it("schedules delayed attribution for a saved chapter", async () => {
+    mockFetch(200, { status: { code: "ok", message: "success" } });
+    const client = new ApiClient();
+
+    await client.scheduleChapterAttribution("ch-1");
+
+    const call = fetchCalls()[0];
+    expect(call.url).toBe("/api/chapters/ch-1/attribution/schedule");
+    expect(call.init.method).toBe("POST");
+  });
+
   it("reorders a chapter after a sibling (null moves first)", async () => {
     mockFetch(200, { status: { code: "ok", message: "success" } });
     const client = new ApiClient();
