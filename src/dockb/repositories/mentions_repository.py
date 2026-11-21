@@ -32,6 +32,19 @@ RETURN
   mentions
 """
 
+_CHAPTER_VERDICTS_CYPHER = """
+MATCH (p:Paragraph)-[pr:PART_OF]->(ch:Chapter {id: $chapter_id})-[:PART_OF]->(d:Document {owner: $owner})
+OPTIONAL MATCH (p)-[m:MENTIONS]->(target:Chapter)
+WITH p.id AS id,
+     collect(CASE WHEN target IS NULL THEN null ELSE {
+         character_id: target.id,
+         method: coalesce(m.method, "name"),
+         confidence: coalesce(m.confidence, 1.0),
+         stale: coalesce(m.stale, false)
+     } END) AS mentions
+RETURN id, mentions
+"""
+
 _DOCUMENT_STATES_CYPHER = """
 MATCH (p:Paragraph)-[pr:PART_OF]->(ch:Chapter)-[:PART_OF]->(d:Document {id: $document_id, owner: $owner})
 OPTIONAL MATCH (p)-[m:MENTIONS]->(target:Chapter)
@@ -177,6 +190,25 @@ class MentionsRepository:
                 }
             )
         return states
+
+    def paragraph_verdicts(self, owner: str, *, chapter_id: str) -> dict[str, list[dict[str, Any]]]:
+        """Every paragraph's valid MENTIONS verdicts, keyed by paragraph id.
+
+        The structured attribution pass merges model roles into these verdicts
+        without losing the method and confidence of the deterministic matches.
+        """
+        result: dict[str, list[dict[str, Any]]] = {}
+        for record in self._session.run(_CHAPTER_VERDICTS_CYPHER, {"chapter_id": chapter_id, "owner": owner}):
+            result[str(record["id"])] = [
+                {
+                    "character_id": str(mention["character_id"]),
+                    "method": str(mention["method"]),
+                    "confidence": float(mention["confidence"]),
+                }
+                for mention in record.get("mentions") or []
+                if mention is not None and not mention.get("stale")
+            ]
+        return result
 
     def document_mentions(self, document_id: str, owner: str) -> dict[str, list[str]]:
         """Return the document's paragraph id → mentioned character-chapter ids.

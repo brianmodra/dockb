@@ -253,7 +253,7 @@ def test_dialogue_fields_have_safe_defaults():
     assert sentence.dialogue_start_token == -1
     assert sentence.dialogue_end_token == -1
     assert sentence.dialogue_checked_at == ""
-    assert sentence.dialogue_spans == []
+    assert not sentence.dialogue_spans
 
 
 def test_flatten_dialogue_spans():

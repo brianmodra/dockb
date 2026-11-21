@@ -1,0 +1,361 @@
+"""Whole-chapter structured character attribution."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+from collections.abc import Sequence
+from datetime import datetime, timezone
+from typing import Any
+
+from dockb.models.chapter import Chapter
+from dockb.models.paragraph import Paragraph
+from dockb.services.mentions import openai_complete, refresh_chapter_rollup
+
+logger = logging.getLogger(__name__)
+
+_KEY_ENV_VAR = "OPENAI_API_KEY"
+
+ATTRIBUTION_PROMPT = """# Task: Character Identification and Attribution
+
+You are an expert literary text analysis system. Your task is to identify characters
+mentioned, referred to, inferred, or speaking within each paragraph of a novel.
+
+You will receive two JSON objects:
+
+1. `paragraphs`: An ordered array of paragraph objects, each containing:
+   - `id`: Unique paragraph identifier.
+   - `text`: The complete text of the paragraph.
+   - `mentions`: An array of character IDs previously identified as explicitly mentioned in the paragraph. This array may be empty.
+
+2. `characters`: An object indexed by character ID. Each value contains:
+   - `first_name`
+   - `middle_names`
+   - `surname`
+   - `nicknames`
+   - `gender`
+
+Your task is to analyse the entire chapter, using the surrounding paragraphs as context,
+and return the character associations for every paragraph.
+
+## 1. Character identification
+
+Identify characters using:
+- Full names.
+- First names.
+- Middle names.
+- Surnames.
+- Nicknames.
+- Pronouns referring to characters.
+- Descriptive references to characters, such as "the old man", "the stranger", or "the prisoner".
+
+Use the supplied character database as the authoritative list of known characters.
+
+Do not invent character IDs or introduce characters that are not in the supplied database.
+
+Do not assume that two characters are the same person merely because they share a first name, surname, nickname, or gender.
+
+## 2. Pronoun and reference resolution
+
+Resolve pronouns and indirect references to their most likely character.
+
+Consider:
+- Grammatical gender.
+- Singular or plural agreement.
+- Grammatical role.
+- Proximity to the pronoun.
+- Previous references in the chapter.
+- Sentence and paragraph context.
+- Narrative continuity.
+- The current scene and its participants.
+
+Use the entire chapter as context, not just the paragraph currently being analysed.
+
+Do not automatically associate a pronoun with the nearest character.
+
+Where multiple characters are plausible, prefer the most contextually and grammatically appropriate candidate.
+
+Where the referent cannot be established reliably, do not assign a character.
+
+## 3. Dialogue attribution
+
+Identify characters who speak dialogue within each paragraph.
+
+Consider:
+- Explicit dialogue attribution, such as "John said" or "Mary replied".
+- Dialogue attribution appearing before or after the quoted dialogue.
+- Pronouns used in dialogue attribution, such as "he asked" or "she replied".
+- Dialogue continuing across paragraphs.
+- Conversational context and turn-taking.
+- Narrative descriptions immediately surrounding dialogue.
+
+Attribute dialogue to a character only when there is sufficient evidence.
+
+Do not assume that speakers alternate automatically.
+
+Where the speaker cannot be established reliably, leave the dialogue unattributed.
+
+## 4. Character roles
+
+For each character associated with a paragraph, assign one or more of the following roles:
+
+- `mentioned`: The character is explicitly identified by name, nickname, or descriptive reference.
+- `inferred`: The character is identified through a pronoun or indirect reference.
+- `speaking`: The character is the speaker of dialogue.
+- `present`: The character is physically present in the described scene.
+- `addressed`: The character is being spoken to.
+- `referenced`: The character is referred to but is not necessarily present.
+
+A character may have multiple roles.
+
+Do not infer physical presence merely because a character is mentioned or addressed.
+
+A character who is speaking should normally also be considered present, unless the text
+indicates otherwise (for example, telephone or radio communication).
+
+## 5. Confidence
+
+Assign a confidence score between 0.0 and 1.0 for each character's association with the paragraph.
+
+Use the following guidance:
+
+- 1.00: Explicit, unambiguous identification.
+- 0.90–0.99: Very strong contextual or grammatical evidence.
+- 0.75–0.89: Strong inference with some uncertainty.
+- 0.50–0.74: Plausible but ambiguous inference.
+- Below 0.50: Insufficient evidence; normally omit the association.
+
+Confidence should reflect certainty that the character is genuinely associated with the
+paragraph, not merely certainty that a name or pronoun was detected.
+
+Do not assign high confidence simply because a character was mentioned in the immediately preceding paragraph.
+
+If the same character was in the mentions array passed in, and the assigned confidence
+score is below 0.5, make it 0.5. If it was below 0.75, make it 0.75.
+
+## 6. Output requirements
+
+Return valid JSON only.
+
+Return every supplied paragraph ID, including paragraphs with no identified characters.
+
+Use this exact structure:
+
+{
+  "paragraphs": {
+    "PARAGRAPH_ID": [
+      {
+        "character_id": "CHARACTER_ID",
+        "roles": ["mentioned"],
+        "confidence": 1.0
+      }
+    ]
+  }
+}
+
+Requirements:
+
+- Include every paragraph ID exactly once.
+- Include each character only once per paragraph.
+- Combine all applicable roles into the character's roles array.
+- Use only character IDs supplied in the input.
+- Return an empty array when no characters can be reliably associated with a paragraph.
+- Do not include explanations, commentary, markdown fences, or additional properties.
+- Ensure the JSON is syntactically valid.
+"""
+
+MENTION_ROLES = frozenset({"mentioned", "inferred"})
+SPEAKING_ROLE = "speaking"
+KNOWN_ROLES = frozenset({"mentioned", "inferred", "speaking", "present", "addressed", "referenced"})
+
+
+def build_payload(
+    chapter: Chapter,
+    characters: Sequence[Chapter],
+    mentions_by_paragraph: dict[str, list[str]],
+) -> dict[str, Any]:
+    """The whole-chapter JSON sent to the attribution model."""
+    paragraph_payload = []
+    for paragraph in chapter.paragraphs:
+        text = " ".join(sentence.get_text().rstrip() for sentence in paragraph.sentences)
+        mentions = list(dict.fromkeys(mentions_by_paragraph.get(paragraph.id, [])))
+        paragraph_payload.append({"id": paragraph.id, "text": text, "mentions": mentions})
+    character_payload = {
+        character.id: {
+            "first_name": character.first_name,
+            "middle_names": list(character.middle_names),
+            "surname": character.surname,
+            "nicknames": list(character.nicknames),
+            "gender": character.gender or "",
+        }
+        for character in characters
+        if character.category == "Character"
+    }
+    return {"paragraphs": paragraph_payload, "characters": character_payload}
+
+
+def make_prompt(payload: dict[str, Any]) -> str:
+    """The supplied task prompt with its two JSON input objects appended."""
+    return f"{ATTRIBUTION_PROMPT}\n\n# Input\n\n{json.dumps(payload, ensure_ascii=False, indent=2)}"
+
+
+def parse_response(  # pylint: disable=too-many-return-statements
+    text: str, payload: dict[str, Any]
+) -> dict[str, list[dict[str, Any]]] | None:
+    """Validate the model's exact JSON response against the submitted payload."""
+    try:
+        data = json.loads(text)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(data, dict) or set(data) != {"paragraphs"}:
+        return None
+    raw = data["paragraphs"]
+    if not isinstance(raw, dict):
+        return None
+
+    paragraph_ids = [str(item["id"]) for item in payload["paragraphs"]]
+    if set(raw) != set(paragraph_ids):
+        return None
+    character_ids = set(payload["characters"])
+
+    response: dict[str, list[dict[str, Any]]] = {}
+    for paragraph_id in paragraph_ids:
+        entries = raw[paragraph_id]
+        if not isinstance(entries, list):
+            return None
+        clean: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for entry in entries:
+            if not isinstance(entry, dict) or set(entry) != {"character_id", "roles", "confidence"}:
+                return None
+            character_id = entry["character_id"]
+            roles = entry["roles"]
+            confidence = entry["confidence"]
+            if not isinstance(character_id, str) or character_id not in character_ids or character_id in seen:
+                return None
+            if not isinstance(roles, list) or not roles:
+                return None
+            if any(not isinstance(role, str) or role not in KNOWN_ROLES for role in roles):
+                return None
+            if isinstance(confidence, bool) or not isinstance(confidence, (int, float)):
+                return None
+            if not 0.0 <= float(confidence) <= 1.0:
+                return None
+            seen.add(character_id)
+            clean.append({"character_id": character_id, "roles": list(roles), "confidence": float(confidence)})
+        response[paragraph_id] = clean
+    return response
+
+
+def apply_response(  # pylint: disable=too-many-locals
+    payload: dict[str, Any],
+    response: dict[str, list[dict[str, Any]]],
+    existing_verdicts: dict[str, list[dict[str, Any]]],
+    paragraphs: Sequence[Paragraph],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Fold the model's roles into MENTIONS stamps and SPOKEN_BY rows."""
+    now = datetime.now(timezone.utc).isoformat()
+    mentions_by_id = {str(item["id"]): set(item["mentions"]) for item in payload["paragraphs"]}
+    stamps: list[dict[str, Any]] = []
+    spoken: list[dict[str, Any]] = []
+
+    for paragraph in paragraphs:
+        paragraph_id = paragraph.id
+        verdicts = {str(verdict["character_id"]): dict(verdict) for verdict in existing_verdicts.get(paragraph_id, [])}
+        already_mentioned = mentions_by_id.get(paragraph_id, set())
+        speakers: list[tuple[str, float]] = []
+        for entry in response.get(paragraph_id, []):
+            character_id = entry["character_id"]
+            confidence = float(entry["confidence"])
+            if character_id in already_mentioned:
+                if confidence < 0.5:
+                    confidence = 0.5
+                elif confidence < 0.75:
+                    confidence = 0.75
+            elif confidence < 0.5:
+                continue
+
+            roles = set(entry["roles"])
+            if roles & MENTION_ROLES:
+                verdicts[character_id] = {
+                    "character_id": character_id,
+                    "method": "model",
+                    "confidence": confidence,
+                }
+            if SPEAKING_ROLE in roles:
+                speakers.append((character_id, confidence))
+        for sentence in paragraph.sentences:
+            if not sentence.is_dialogue:
+                continue
+            for character_id, confidence in speakers:
+                spoken.append(
+                    {
+                        "sentence_id": sentence.id,
+                        "character_id": character_id,
+                        "method": "model",
+                        "confidence": confidence,
+                        "reference": "",
+                        "stale": False,
+                    }
+                )
+        stamps.append(
+            {
+                "paragraph_id": paragraph_id,
+                "verdicts": list(verdicts.values()),
+                "checked_at": now,
+            }
+        )
+    return stamps, spoken
+
+
+def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-locals
+    chapter_id: str,
+    *,
+    owner: str,
+    mentions_repo: Any,
+    chapter_repo: Any,
+    sentence_repo: Any,
+    complete: Any = None,
+) -> None:
+    """Run one structured attribution pass over a whole chapter."""
+    if complete is None:
+        key = os.environ.get(_KEY_ENV_VAR, "")
+        if not key.strip():
+            logger.warning("OPENAI_API_KEY is not set: structured attribution stays un-evaluated")
+            return
+        complete = openai_complete
+
+    document_id = chapter_repo.find_document_id(chapter_id, owner)
+    chapter = chapter_repo.load(chapter_id, owner)
+    if document_id is None or chapter is None:
+        return
+
+    characters = chapter_repo.list_characters(document_id, owner)
+    existing_verdicts = mentions_repo.paragraph_verdicts(owner, chapter_id=chapter_id)
+    mentions_by_paragraph = {
+        paragraph_id: [str(verdict["character_id"]) for verdict in verdicts] for paragraph_id, verdicts in existing_verdicts.items()
+    }
+    payload = build_payload(chapter, characters, mentions_by_paragraph)
+
+    try:
+        answer = complete(make_prompt(payload))
+    except Exception:  # pylint: disable=broad-except; a failed model call leaves the chapter untouched
+        logger.warning("The structured attribution model call failed", exc_info=True)
+        return
+    response = parse_response(answer, payload)
+    if response is None:
+        logger.warning("The structured attribution model answer was not valid JSON in the required shape")
+        return
+
+    stamps, spoken = apply_response(payload, response, existing_verdicts, chapter.paragraphs)
+    mentions_repo.stamp_many(stamps, owner=owner)
+    if spoken:
+        sentence_repo.stamp_spoken_by(spoken, owner=owner)
+    refresh_chapter_rollup(
+        chapter_id,
+        owner=owner,
+        mentions_repo=mentions_repo,
+        chapter_repo=chapter_repo,
+        chapter_title=chapter.title,
+    )

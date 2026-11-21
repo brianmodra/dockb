@@ -70,6 +70,33 @@ class TestParagraphStates:
         assert states == [{"id": "p1", "state": 4, "index": 0, "mentions": []}]
 
 
+class TestParagraphVerdicts:  # pylint: disable=too-few-public-methods
+    """The structured pass reads full valid verdicts, not just character ids."""
+
+    def test_returns_methods_and_confidences_without_stale_verdicts(self, repo, neo4j_session):
+        neo4j_session.run.return_value = [
+            {
+                "id": "p1",
+                "mentions": [
+                    {"character_id": "k1", "method": "name", "confidence": 1.0, "stale": False},
+                    {"character_id": "k2", "method": "model", "confidence": 0.8, "stale": True},
+                    None,
+                ],
+            },
+            {"id": "p2", "mentions": []},
+        ]
+
+        verdicts = repo.paragraph_verdicts(_OWNER, chapter_id="c1")
+
+        assert verdicts == {
+            "p1": [{"character_id": "k1", "method": "name", "confidence": 1.0}],
+            "p2": [],
+        }
+        cypher, params = extract_call(neo4j_session)
+        assert "coalesce(m.method" in cypher
+        assert params == {"chapter_id": "c1", "owner": _OWNER}
+
+
 class TestDocumentMentions:  # pylint: disable=too-few-public-methods
     """The document's paragraph → character map, valid verdicts only."""
 

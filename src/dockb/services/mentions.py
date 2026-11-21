@@ -523,6 +523,11 @@ def _openai_complete(prompt: str) -> str:
     return str(payload["choices"][0]["message"]["content"])
 
 
+def openai_complete(prompt: str) -> str:
+    """The shared chat-completion call used by the model-backed passes."""
+    return _openai_complete(prompt)
+
+
 def _stop_requested(cancel: threading.Event | None) -> bool:
     """Whether *cancel* has been asked to stop (never for a None cancel)."""
     return cancel is not None and cancel.is_set()
@@ -715,3 +720,21 @@ def _refresh_rollup(
                 mentioned.add(character_id)
     mentions_repo.stamp_chapter(chapter_id, sorted(mentioned), owner=owner)
     logger.info("Mentions for chapter '%s': %d", chapter_title or chapter_id, total)
+
+
+def refresh_chapter_rollup(
+    chapter_id: str,
+    *,
+    owner: str,
+    mentions_repo: Any,
+    chapter_repo: Any,
+    chapter_title: str | None = None,
+) -> None:
+    """Refresh a chapter's MENTIONS rollup from its paragraph verdicts."""
+    _refresh_rollup(
+        chapter_id,
+        owner=owner,
+        mentions_repo=mentions_repo,
+        chapter_repo=chapter_repo,
+        chapter_title=chapter_title,
+    )

@@ -76,6 +76,20 @@ When the antecedent is in an earlier paragraph, the character is still stamped
 as a MENTIONS verdict on the pronoun's own paragraph. A pronoun that cannot be
 resolved this way stays for the dialogue pass's gender fallback or the model.
 
+**Structured attribution — whole chapter.** A separate pass sends the entire
+chapter as JSON: paragraphs in order with `id`, `text`, and the character ids
+already in their valid MENTIONS, plus a character map keyed by id with
+`first_name`, `middle_names`, `surname`, `nicknames`, and `gender`. The model
+must answer with one exact JSON object mapping every supplied paragraph id to
+an array of `{character_id, roles, confidence}` entries; anything else is
+rejected and leaves the chapter untouched. Only `mentioned` and `inferred`
+roles become MENTIONS, and only `speaking` becomes SPOKEN_BY — every returned
+speaker is written to every dialogue sentence in its paragraph. A character
+already in the paragraph's MENTIONS gets confidence `0.5` when the model
+returned below `0.5`, `0.75` when it returned between `0.5` and `0.75`, and is
+otherwise left as returned. Below `0.5` with no incoming mention is omitted.
+The pass refreshes the chapter rollup after writing.
+
 **Tier 3 — NER, then the model.** First a NER pass (spaCy's entity spans,
 already computed by the model the save pipeline loads) runs on the candidate
 sentence: a `PERSON` span whose text exactly equals one candidate's name-set
