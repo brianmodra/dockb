@@ -2,20 +2,17 @@
 
 ## Executive Summary
 
-This note explains how DockB edits a document after the text is already saved: the session queues,
-re-tokenization, sentence splits, and deletion. It also covers the chapter-file front matter the
-graph mirrors by hand — a character's identity properties and a chapter's point of view — and the
-whole-document chapter operations beside them, including renumbering in reading order. Renames and
-renumbering move both git and the graph, which cannot share a transaction, so each is journaled
-first and replayed idempotently on the next boot. Every structural edit holds a per-document lock
-so it never interleaves with a save.
+This note explains how DockB edits a document after its text is saved: queued tokenization and
+sentence splits, model deletion, chapter front matter for character identity and point of view, and
+whole-document chapter operations such as renumbering. Renames and renumbering move git and the
+graph, which cannot share a transaction, so they are journaled and replayed on boot; per-document
+locks keep structural edits from interleaving with saves.
 
-Interactive proofreading and the glossary live here too. `ProofreadingService` checks one
-paragraph with LanguageTool from one shared server, using the writer's saved language and falling
-back to `DOCKB_PROOFREADING_LANGUAGE`, while `GlossaryService` merges each document's accepted
-words with its character names at check time. Every service method names the account it acts for
-as a required keyword argument, so a service cannot be handed a document id and quietly guess
-whose work it is. The note is for someone changing those services, not the files on disk.
+Proofreading and glossary services live here too: one shared LanguageTool server checks a paragraph
+in the writer's saved language, and each document's accepted words are merged with its character
+names only at check time. Every service method names its account explicitly. Mention evaluation has
+its own note in [README_mentions.md](README_mentions.md); this note is for changing the services,
+not the files on disk.
 
 ### Publishing
 

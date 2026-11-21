@@ -3,14 +3,14 @@
 ## Executive Summary
 
 This note is the contract between DockB's editor and server: what the editor may send, what the
-server replies, and what it refuses. It explains how manuscripts travel on the wire, including
-document attributes and narrative perspective, and how every manuscript route is scoped to the
-signed-in account.
+server replies, and what it refuses. Manuscripts travel as ProseMirror JSON trees plus plain document
+attributes, tokens stay server-side, and every manuscript route is scoped to the signed-in account;
+another account's resource is absent, not forbidden.
 
 It covers document, chapter, paragraph, and sentence lifecycles, reordering, point of view, delayed
-chapter attribution scheduling, history, notifications, and the editor shell. It also covers
-password sign-in, two-factor verification and enrollment, password recovery, proofreading,
-glossaries, AI chat, and import. Read it before changing either side of the HTTP boundary.
+chapter attribution scheduling, history, notifications, and the editor shell, alongside sign-in and
+two-factor flows, password recovery, proofreading, glossaries, AI chat, and import. Read it before
+changing either side of the HTTP boundary.
 
 ## Core Principle
 
@@ -546,9 +546,9 @@ is **not** applied: `applied: false` with a `warning` suggesting the character
 (`"...perhaps you meant \"Karakas\""` and `"suggestion": "Karakas"`); no near match gives the
 warning alone. The editor's own chapter-file saves validate a hand-edited front-matter `pov`
 the same way: an invalid title warns (the stored id is kept, the save continues), an absent
-  one clears, and a pov id whose character chapter was deleted warns on read and is emptied
-  from the front matter until a save clears it. Both the save and the read of a chapter's
-  document carry a `warnings` list for this.
+one clears, and a pov id whose character chapter was deleted warns on read and is emptied
+from the front matter until a save clears it. Both the save and the read of a chapter's
+document carry a `warnings` list for this.
 
 #### Schedule Chapter Attribution
 

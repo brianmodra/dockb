@@ -2,17 +2,17 @@
 
 ## Executive Summary
 
-This is the guide to DockB's editor: how to run it, which module owns each area, and why the window
-is built that way. The browser build is a thin API client for sign-in, two-factor verification,
-password reset, document and chapter editing, deferred attribution scheduling, import, and
-proofreading. The Electron build adds a local Markdown cache and offline mode; the backend still
-owns the manuscript, git history, and import write. The backend serves the editor itself so the API
-and interface share an origin and the session cookie reaches gated routes.
+This is the implementation guide to DockB's editor: how to run it, which module owns each area, and
+why the window is built that way. The browser build is a typed API client for sign-in, two-factor
+verification, password reset, document and chapter editing, delayed attribution scheduling, import,
+and proofreading. Electron adds a confined Markdown cache and offline mode; the backend still owns
+the manuscript, git history, and import write, and serves the editor from the same origin as the API
+so the session cookie reaches gated routes.
 
-This note also records the parts a screenshot does not show: context menus, dialogs, the read-only
-reference shelf, the response strip, the shared canonical buffer behind raw and WYSIWYG views, the
-file cache, and sign-out. Commands and a file map are here too. The visual design is in
-`../README_markdown_editor_ui.md`, and the wire contract is in
+It also records what a screenshot does not show: context menus, dialogs, the read-only reference
+shelf, the response strip, the shared canonical buffer behind raw and WYSIWYG views, file-cache
+conflicts, offline switching, and sign-out. Commands and a file map are here; writer-visible design
+is in `../README_markdown_editor_ui.md`, and the wire contract is in
 `../src/dockb/controllers/README_API.md`.
 
 ## API client and session

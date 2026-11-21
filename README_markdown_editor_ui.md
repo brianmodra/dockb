@@ -2,17 +2,16 @@
 
 ## Executive Summary
 
-This document describes the writing window a DockB user sees: menubar, chapter list, editor,
-message panel, right-hand reference shelf, and the dialogs behind each command. It explains why
-each click behaves as it does, including opening a chapter, renaming or moving one, switching
-between WYSIWYG and raw Markdown, setting a point of view, and choosing the Electron cache
-directory. It also covers sign-in, forgotten-password recovery, two-factor challenges and
-enrollment, proofreading corrections, and the per-account language choice.
+This document specifies the DockB writing window: menubar, chapter list, editor, message panel,
+right-hand reference shelf, and the dialogs behind each command. It records why each interaction
+behaves as it does, including chapter open/save, rename/move/renumber/POV, WYSIWYG and raw Markdown
+modes, proofreading corrections, AI chat, sign-in/recovery/two-factor flows, and the delayed
+attribution pass scheduled when the writer leaves a saved chapter.
 
-The browser window is a thin client; the Electron window keeps a local Markdown cache so writing
-can continue when the backend is unreachable. The backend remains the writer of record, and the
-save icon still means "unsaved on the backend". Read it for what the writer sees; the file design is
-in `README_markdown_redesign.md`, and the account rules are in `README_auth.md`.
+The browser is a thin API client; Electron adds a confined local Markdown cache for writing when the
+backend is unreachable. The backend remains the writer of record and of git, so the save icon still
+means "unsaved on the backend". Read it for writer-visible behavior; file design is in
+`README_markdown_redesign.md`, and account rules are in `README_auth.md`.
 
 ## 1. Context and constraints
 
