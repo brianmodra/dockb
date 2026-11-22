@@ -236,8 +236,27 @@ def test_evaluate_writes_attribution_and_refreshes_the_rollup() -> None:
     mentions_repo.stamp_chapter.assert_called_once_with("c1", ["c1"], owner=_OWNER)
 
 
+def test_evaluate_refreshes_markup_after_writing() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture()
+    answer = json.dumps({"paragraphs": {"p1": [{"character_id": "c1", "roles": ["mentioned", "speaking"], "confidence": 0.9}], "p2": []}})
+    refresh = MagicMock()
+
+    evaluate_chapter_structured_attribution(
+        "c1",
+        owner=_OWNER,
+        mentions_repo=mentions_repo,
+        chapter_repo=chapter_repo,
+        sentence_repo=sentence_repo,
+        complete=lambda _prompt: answer,
+        refresh_markup=refresh,
+    )
+
+    refresh.assert_called_once_with("c1")
+
+
 def test_invalid_model_output_leaves_state_untouched() -> None:
     mentions_repo, chapter_repo, sentence_repo = _fixture()
+    refresh = MagicMock()
 
     evaluate_chapter_structured_attribution(
         "c1",
@@ -246,11 +265,13 @@ def test_invalid_model_output_leaves_state_untouched() -> None:
         chapter_repo=chapter_repo,
         sentence_repo=sentence_repo,
         complete=lambda _prompt: "not json",
+        refresh_markup=refresh,
     )
 
     mentions_repo.stamp_many.assert_not_called()
     sentence_repo.stamp_spoken_by.assert_not_called()
     mentions_repo.stamp_chapter.assert_not_called()
+    refresh.assert_not_called()
 
 
 def test_invalid_model_output_logs_the_raw_answer(caplog: pytest.LogCaptureFixture) -> None:

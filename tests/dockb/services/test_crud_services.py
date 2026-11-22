@@ -12,6 +12,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -2099,6 +2100,92 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
         )
         assert log.returncode == 0
         assert log.stdout.strip()
+
+    def test_refresh_mentions_markup_writes_and_commits_data_mentions(self, tmp_path, nlp, doc_repo) -> None:
+        ch = Chapter(id="c1", title="Intro", state=DataState.SYNC)
+        doc = Document(id="d1", title="Faith", author="Paul", owner=self._OWNER, state=DataState.SYNC)
+        doc.chapters.append(ch)
+        doc_repo._store["d1"] = doc
+        self.repo._store["c1"] = ch
+        self.repo.set_document("c1", "d1")
+        store = DocumentStore(base_dir=tmp_path, account_id=self._OWNER)
+        mentions_repo = MagicMock()
+        mentions_repo.document_mentions.return_value = {}
+        mentions_chapter_repo = MagicMock()
+        mentions_chapter_repo.list_characters.return_value = [Chapter(id="k1", title="Jael", category="Character")]
+        svc = ChapterService(
+            uow_factory=self.factory,
+            chapter_repo=self.repo,
+            document_repo=doc_repo,
+            document_store_factory=DocumentStoreFactory(base_dir=tmp_path),
+            nlp=nlp,
+            mentions_repo=mentions_repo,
+            mentions_chapter_repo=mentions_chapter_repo,
+            mentions_sentence_repo=MagicMock(),
+            mentions_scheduler=MagicMock(),
+        )
+        saved = svc.save_document("c1", "Hello there.", owner=self._OWNER)
+        assert saved is not None
+        paragraph_id = saved.content.split('data-par-id="')[1].split('"')[0]
+        mentions_repo.document_mentions.return_value = {paragraph_id: ["k1"]}
+
+        svc._refresh_mentions_markup("c1", owner=self._OWNER)
+
+        content = store.read_chapter("Faith", "", "Intro")
+        assert content is not None
+        assert 'data-mentions="Jael"' in content
+        log = subprocess.run(
+            ["git", "log", "--format=%s"],
+            cwd=str(store.account_dir()),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert log.returncode == 0
+        assert f"mentions: chapter {ch.id[:8]}" in log.stdout
+
+    def test_trigger_mentions_passes_a_markup_refresh_callback(self, monkeypatch) -> None:
+        ch = Chapter(id="c1", title="Intro", category="Chapter", state=DataState.SYNC)
+        scheduler = MagicMock()
+        svc = ChapterService(
+            uow_factory=self.factory,
+            chapter_repo=self.repo,
+            mentions_repo=MagicMock(),
+            mentions_scheduler=scheduler,
+        )
+        refresh = MagicMock()
+        monkeypatch.setattr(svc, "_refresh_mentions_markup", refresh)
+
+        svc._trigger_mentions(ch, "d1", ("", "", (), ()), self._OWNER)
+
+        factory = scheduler.schedule.call_args.args[1]
+        factory.keywords["refresh_markup"]("c1")
+
+        refresh.assert_called_once_with("c1", owner=self._OWNER)
+
+    def test_schedule_attribution_passes_a_markup_refresh_callback(self, monkeypatch) -> None:
+        ch = Chapter(id="c1", title="Intro", category="Chapter", state=DataState.SYNC)
+        self.repo._store["c1"] = ch
+        self.repo.set_document("c1", "d1")
+        scheduler = MagicMock()
+        evaluate = MagicMock()
+        monkeypatch.setattr("dockb.services.crud_services.evaluate_chapter_structured_attribution", evaluate)
+        svc = ChapterService(
+            uow_factory=self.factory,
+            chapter_repo=self.repo,
+            mentions_repo=MagicMock(),
+            mentions_sentence_repo=MagicMock(),
+            attribution_scheduler=scheduler,
+        )
+        refresh = MagicMock()
+        monkeypatch.setattr(svc, "_refresh_mentions_markup", refresh)
+
+        assert svc.schedule_attribution("c1", owner=self._OWNER)
+        job = scheduler.schedule.call_args.args[1]
+        job()
+        evaluate.call_args.kwargs["refresh_markup"]("c1")
+
+        refresh.assert_called_once_with("c1", owner=self._OWNER)
 
     def test_save_document_forces_act_into_front_matter(self, tmp_path, nlp, doc_repo) -> None:
         ch = Chapter(id="c1", title="Intro", act="Act I", state=DataState.SYNC)

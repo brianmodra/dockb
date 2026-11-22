@@ -44,6 +44,7 @@ from dockb.models.sentence import Sentence
 from dockb.narrative_perspectives import validate_narrative_perspective
 from dockb.services.attribution_scheduler import DelayedAttributionScheduler
 from dockb.services.chapter_front_matter import set_pov as apply_set_pov
+from dockb.services.chapter_front_matter import write_back_chapter_file
 from dockb.services.chapter_renumber import plan_renumber
 from dockb.services.document_locks import DocumentLocks
 from dockb.services.markdown_import import ChapterImportSummary, apply_chapter_file
@@ -568,6 +569,31 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
             chapter_repo=self._mentions_chapter_repo,
         )
 
+    def _refresh_mentions_markup(self, chapter_id: str, *, owner: str) -> None:
+        """Refresh one chapter file's derived mention attributes."""
+        store = self._store(owner)
+        if store is None or self._nlp is None or self._document_repo is None or self._mentions_repo is None:
+            return
+        ch = self._chapter_repo.load(chapter_id, owner)
+        if ch is None:
+            return
+        document_id = self._chapter_repo.find_document_id(chapter_id, owner)
+        if document_id is None:
+            return
+        document = self._document_repo.load_shell(document_id, owner)
+        if document is None:
+            return
+        with self._document_locks.shared(document_id), self._save_scope(chapter_id):
+            if not store.chapter_exists(document.title, ch.act, ch.title, ch.category):
+                return
+            write_back_chapter_file(
+                store.chapter_file(document.title, ch.act, ch.title, ch.category),
+                ch,
+                self._nlp,
+                mentions=self._mentions_markup(document_id, owner),
+            )
+            store.git_commit(document.title, f"mentions: chapter {chapter_id[:8]}")
+
     def _save_lock(self, chapter_id: str) -> threading.Lock:
         """Return the per-chapter save lock, registering *chapter_id* as in use.
 
@@ -745,6 +771,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
                     chapter_repo=self._mentions_chapter_repo,
                     sentence_repo=self._mentions_sentence_repo,
                     owner=owner,
+                    refresh_markup=partial(self._refresh_mentions_markup, owner=owner),
                 ),
             )
         else:
@@ -757,6 +784,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
                     chapter_repo=self._mentions_chapter_repo,
                     sentence_repo=self._mentions_sentence_repo,
                     owner=owner,
+                    refresh_markup=partial(self._refresh_mentions_markup, owner=owner),
                 ),
             )
 
@@ -779,6 +807,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
             mentions_repo=self._mentions_repo,
             chapter_repo=self._mentions_chapter_repo,
             sentence_repo=self._mentions_sentence_repo,
+            refresh_markup=partial(self._refresh_mentions_markup, owner=owner),
         )
         self._attribution_scheduler.schedule(chapter_id, make_job)
         return True

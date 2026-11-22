@@ -23,7 +23,7 @@ import json
 import logging
 import os
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime, timezone
 from typing import Any
 
@@ -37,6 +37,8 @@ from dockb.services.dialogue_pipeline import evaluate_chapter_dialogue
 from dockb.services.speakers import resolve_pronoun
 
 logger = logging.getLogger(__name__)
+
+MarkupRefresh = Callable[[str], None]
 
 _MENTIONS_MODEL_ENV_VAR = "DOCKB_MENTIONS_MODEL"
 _DEFAULT_MODEL = "gpt-4o-mini"
@@ -574,12 +576,14 @@ class MentionsJob:  # pylint: disable=too-few-public-methods
         chapter_id: str,
         sentence_repo: Any | None = None,
         cancel: threading.Event | None = None,
+        refresh_markup: MarkupRefresh | None = None,
     ) -> None:
         self.chapter_id = chapter_id
         self._repos = (mentions_repo, chapter_repo)
         self._sentence_repo = sentence_repo
         self._owner = owner
         self.cancel = cancel
+        self._refresh_markup = refresh_markup
 
     def run(self) -> None:
         """Evaluate every pending paragraph of the job's chapter, both tiers."""
@@ -592,6 +596,8 @@ class MentionsJob:  # pylint: disable=too-few-public-methods
             sentence_repo=self._sentence_repo,
             cancel=self.cancel,
         )
+        if self._refresh_markup is not None and not _stop_requested(self.cancel):
+            self._refresh_markup(self.chapter_id)
 
 
 class DocumentMentionsJob:  # pylint: disable=too-few-public-methods
@@ -612,12 +618,14 @@ class DocumentMentionsJob:  # pylint: disable=too-few-public-methods
         document_id: str,
         sentence_repo: Any | None = None,
         cancel: threading.Event | None = None,
+        refresh_markup: MarkupRefresh | None = None,
     ) -> None:
         self.document_id = document_id
         self._repos = (mentions_repo, chapter_repo)
         self._sentence_repo = sentence_repo
         self._owner = owner
         self.cancel = cancel
+        self._refresh_markup = refresh_markup
 
     def run(self) -> None:
         """Evaluate every manuscript chapter of the document, both tiers."""
@@ -629,6 +637,7 @@ class DocumentMentionsJob:  # pylint: disable=too-few-public-methods
             chapter_repo=chapter_repo,
             sentence_repo=self._sentence_repo,
             cancel=self.cancel,
+            refresh_markup=self._refresh_markup,
         )
 
 
@@ -640,6 +649,7 @@ def _evaluate_document(  # pylint: disable=too-many-arguments,too-many-positiona
     chapter_repo: Any,
     sentence_repo: Any | None = None,
     cancel: threading.Event | None = None,
+    refresh_markup: MarkupRefresh | None = None,
 ) -> None:
     """Both tiers for every manuscript chapter of *document_id*, in order.
 
@@ -659,6 +669,8 @@ def _evaluate_document(  # pylint: disable=too-many-arguments,too-many-positiona
             sentence_repo=sentence_repo,
             cancel=cancel,
         )
+        if refresh_markup is not None and not _stop_requested(cancel):
+            refresh_markup(row["id"])
 
 
 def _evaluate_chapter(  # pylint: disable=too-many-arguments,too-many-positional-arguments

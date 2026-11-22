@@ -202,7 +202,7 @@ def test_span_layout_attributes_parse_into_changed_paragraph():
 
 def test_data_mentions_attribute_is_ignored():
     old = _chapter([("par-1", ["First sentence. ", "Second sentence."])])
-    body = '<span data-par-id="par-1" data-mentions="Veronica,Jael">' "\nFirst sentence changed.\nSecond sentence.\n</span>"
+    body = '<span data-par-id="par-1" data-mentions="Veronica,Jael">' + "\nFirst sentence changed.\nSecond sentence.\n</span>"
 
     diff = detect_changes(_front_matter() + body, _get_old(old), _no_create)
 

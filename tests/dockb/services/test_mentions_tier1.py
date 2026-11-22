@@ -341,6 +341,78 @@ def test_a_document_job_passes_the_sentence_repository_to_each_chapter(monkeypat
     assert all(kwargs["sentence_repo"] is sentence_repo for _, kwargs in seen)
 
 
+def test_a_job_refreshes_markup_when_finished(monkeypatch) -> None:
+    from dockb.services import mentions as mentions_module
+
+    evaluated: list[str] = []
+    refreshed: list[str] = []
+    monkeypatch.setattr(
+        mentions_module,
+        "_evaluate_chapter",
+        lambda chapter_id, **_kwargs: evaluated.append(chapter_id),
+    )
+    job = mentions_module.MentionsJob(
+        chapter_id="c1",
+        mentions_repo=MagicMock(),
+        chapter_repo=MagicMock(),
+        owner="acct-1",
+        refresh_markup=refreshed.append,
+    )
+
+    job.run()
+
+    assert evaluated == ["c1"]
+    assert refreshed == ["c1"]
+
+
+def test_a_document_job_refreshes_markup_for_every_chapter(monkeypatch) -> None:
+    from dockb.services import mentions as mentions_module
+
+    refreshed: list[str] = []
+    monkeypatch.setattr(
+        mentions_module,
+        "_evaluate_chapter",
+        lambda chapter_id, **_kwargs: None,
+    )
+    chapter_repo = MagicMock()
+    chapter_repo.list_by_document.return_value = [
+        {"id": "c1", "category": "Chapter"},
+        {"id": "k1", "category": "Character"},
+        {"id": "c2", "category": "Chapter"},
+    ]
+    job = mentions_module.DocumentMentionsJob(
+        document_id="d1",
+        mentions_repo=MagicMock(),
+        chapter_repo=chapter_repo,
+        owner="acct-1",
+        refresh_markup=refreshed.append,
+    )
+
+    job.run()
+
+    assert refreshed == ["c1", "c2"]
+
+
+def test_a_cancelled_chapter_does_not_refresh_markup() -> None:
+    from dockb.services import mentions as mentions_module
+
+    cancel = MagicMock()
+    cancel.is_set.return_value = True
+    refresh = MagicMock()
+    job = mentions_module.MentionsJob(
+        chapter_id="c1",
+        mentions_repo=MagicMock(),
+        chapter_repo=MagicMock(),
+        owner="acct-1",
+        cancel=cancel,
+        refresh_markup=refresh,
+    )
+
+    job.run()
+
+    refresh.assert_not_called()
+
+
 def test_the_job_logs_the_mentions_found_for_the_finished_chapter(caplog) -> None:
     from dockb.services import mentions as mentions_module
 

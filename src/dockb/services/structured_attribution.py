@@ -11,7 +11,7 @@ from typing import Any
 
 from dockb.models.chapter import Chapter
 from dockb.models.paragraph import Paragraph
-from dockb.services.mentions import openai_complete, parse_json_reply, refresh_chapter_rollup
+from dockb.services.mentions import MarkupRefresh, openai_complete, parse_json_reply, refresh_chapter_rollup
 
 logger = logging.getLogger(__name__)
 
@@ -317,6 +317,7 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
     chapter_repo: Any,
     sentence_repo: Any,
     complete: Any = None,
+    refresh_markup: MarkupRefresh | None = None,
 ) -> None:
     """Run one structured attribution pass over a whole chapter."""
     if complete is None:
@@ -362,3 +363,5 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
         chapter_repo=chapter_repo,
         chapter_title=chapter.title,
     )
+    if refresh_markup is not None:
+        refresh_markup(chapter_id)

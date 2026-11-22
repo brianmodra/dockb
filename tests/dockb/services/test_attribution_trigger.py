@@ -33,13 +33,13 @@ def test_scheduling_attribution_builds_a_job_for_the_saved_chapter() -> None:
         make_job = scheduler.schedule.call_args.args[1]
         make_job()
 
-    evaluate.assert_called_once_with(
-        "c1",
-        owner="acct-1",
-        mentions_repo=mentions_repo,
-        chapter_repo=_repo,
-        sentence_repo=sentence_repo,
-    )
+    evaluate.assert_called_once()
+    assert evaluate.call_args.args == ("c1",)
+    assert evaluate.call_args.kwargs["owner"] == "acct-1"
+    assert evaluate.call_args.kwargs["mentions_repo"] is mentions_repo
+    assert evaluate.call_args.kwargs["chapter_repo"] is _repo
+    assert evaluate.call_args.kwargs["sentence_repo"] is sentence_repo
+    assert callable(evaluate.call_args.kwargs["refresh_markup"])
 
 
 def test_a_chapter_outside_the_account_is_not_scheduled() -> None:
