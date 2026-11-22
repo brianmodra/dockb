@@ -293,6 +293,20 @@ def _matching_words(sentence: Any) -> list[tuple[str, bool]]:
     return words
 
 
+def parse_json_reply(text: str) -> Any:
+    """Load a model JSON reply, allowing one surrounding markdown code fence."""
+    stripped = text.strip()
+    if stripped.startswith("```"):
+        newline = stripped.find("\n")
+        if newline < 0:
+            raise ValueError("empty JSON code fence")
+        stripped = stripped[newline + 1 :]
+        if not stripped.endswith("```"):
+            raise ValueError("unterminated JSON code fence")
+        stripped = stripped[:-3].strip()
+    return json.loads(stripped)
+
+
 def judge_ambiguous(candidates: list[dict[str, Any]], *, complete: Any) -> dict[str, bool | None]:
     """Ask the model to judge each ambiguous candidate; answer per candidate key.
 
@@ -325,11 +339,14 @@ def judge_ambiguous(candidates: list[dict[str, Any]], *, complete: Any) -> dict[
         logger.warning("The mention judge's model call failed; the candidates stay un-evaluated", exc_info=True)
         return {candidate["key"]: None for candidate in candidates}
     try:
-        verdicts = json.loads(answer)
+        verdicts = parse_json_reply(answer)
         if not isinstance(verdicts, dict):
             raise ValueError("not a JSON object")
     except (ValueError, TypeError):
-        logger.warning("The mention judge's answer was not a JSON verdict object")
+        logger.warning(
+            "The mention judge's answer was not a JSON verdict object; raw answer: %s",
+            answer,
+        )
         return {candidate["key"]: None for candidate in candidates}
     out: dict[str, bool | None] = {}
     for number, candidate in enumerate(candidates, start=1):
@@ -738,3 +755,20 @@ def refresh_chapter_rollup(
         chapter_repo=chapter_repo,
         chapter_title=chapter_title,
     )
+
+
+def mentions_titles_by_paragraph(
+    document_id: str,
+    *,
+    owner: str,
+    mentions_repo: Any,
+    chapter_repo: Any,
+) -> dict[str, str]:
+    """Map paragraph ids to the comma-separated titles of their valid MENTIONS."""
+    titles = {character.id: character.title for character in chapter_repo.list_characters(document_id, owner) if character.title}
+    markup: dict[str, str] = {}
+    for paragraph_id, character_ids in mentions_repo.document_mentions(document_id, owner).items():
+        names = sorted({titles[character_id] for character_id in character_ids if character_id in titles})
+        if names:
+            markup[paragraph_id] = ",".join(names)
+    return markup

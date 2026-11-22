@@ -1,6 +1,9 @@
 """Tier 2 of the mention pipeline: the model judges the ambiguous candidates."""
 
+import logging
 from unittest.mock import MagicMock
+
+import pytest
 
 from dockb.models.base import DataState
 from dockb.models.chapter import Chapter
@@ -36,6 +39,20 @@ def test_one_call_judges_every_candidate_and_returns_the_verdicts() -> None:
     assert "2. Mordecai waited outside." in calls[0]
 
 
+def test_a_fenced_json_answer_is_accepted() -> None:
+    answer = '```json\n{"1": true, "2": false}\n```'
+
+    verdicts = judge_ambiguous(
+        [
+            _candidate("p1:k1", "Adams entered the study.", "Jeremiah", ["Jeremiah", "Adams"]),
+            _candidate("p2:k2", "Mordecai waited outside.", "Tobias", ["Tobias", "Mordecai"]),
+        ],
+        complete=lambda prompt: answer,
+    )
+
+    assert verdicts == {"p1:k1": True, "p2:k2": False}
+
+
 def test_a_model_or_network_failure_is_benign() -> None:
     def complete(prompt: str) -> str:
         raise RuntimeError("the model is down")
@@ -55,6 +72,20 @@ def test_an_unparseable_answer_is_benign() -> None:
     )
 
     assert verdicts == {"p1:k1": None}
+
+
+def test_an_unparseable_answer_logs_the_raw_answer(caplog: pytest.LogCaptureFixture) -> None:
+    raw_answer = "I cannot help with that."
+
+    with caplog.at_level(logging.WARNING, logger="dockb.services.mentions"):
+        verdicts = judge_ambiguous(
+            [_candidate("p1:k1", "Adams entered.", "Jeremiah", ["Adams"])],
+            complete=lambda prompt: raw_answer,
+        )
+
+    assert verdicts == {"p1:k1": None}
+    assert "The mention judge's answer was not a JSON verdict object" in caplog.text
+    assert raw_answer in caplog.text
 
 
 def test_no_candidates_makes_no_call() -> None:

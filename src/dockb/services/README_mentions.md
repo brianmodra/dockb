@@ -49,6 +49,13 @@ the chapter's rollup stale with them. The rollup is a view, not a separate
 judgement: nothing about a chapter is ever judged that its paragraphs did
 not.
 
+**The markdown file carries the same view.** A canonical paragraph span may
+have `data-mentions`, a comma-separated, HTML-escaped list of the character
+chapter titles named by that paragraph's valid MENTIONS. The graph supplies the
+list; save, open reconciliation, materialization, and the asynchronous
+mention/structured passes refresh the attribute. Readers ignore it, so it never
+becomes paragraph text and a hand edit of it never creates a graph change.
+
 ## 2. The name set, and the two judgement tiers
 
 A character's **name set** is every string that can count as naming them, in precedence order: each nickname, `first_name`, `surname`, then the full name (`first_name`, `middle_names`, `surname` joined with spaces). For Jeremiah Edgar Adams (nicknames: Adams, Jer, Jer-bear) that is: *Adams*, *Jer*, *Jer-bear*, *Jeremiah*, *Jeremiah Edgar Adams*. A hyphenated entry matches its PROPN token run when the hyphen is a `punct` token between `compound`/`nsubj` name tokens.
@@ -81,10 +88,12 @@ chapter as JSON: paragraphs in order with `id`, `text`, and the character ids
 already in their valid MENTIONS, plus a character map keyed by id with
 `first_name`, `middle_names`, `surname`, `nicknames`, and `gender`. The model
 must answer with one exact JSON object mapping every supplied paragraph id to
-an array of `{character_id, roles, confidence}` entries; anything else is
-rejected and leaves the chapter untouched. Only `mentioned` and `inferred`
-roles become MENTIONS, and only `speaking` becomes SPOKEN_BY — every returned
-speaker is written to every dialogue sentence in its paragraph. A character
+an array of `{character_id, roles, confidence}` entries; one surrounding JSON
+code fence is accepted. Anything else is rejected and leaves the chapter
+untouched, and the rejected answer is logged verbatim at warning level.
+`mentioned`, `inferred`, and `speaking` roles become MENTIONS; `speaking` also
+becomes SPOKEN_BY — every returned speaker is written to every dialogue sentence
+in its paragraph. A character
 already in the paragraph's MENTIONS gets confidence `0.5` when the model
 returned below `0.5`, `0.75` when it returned between `0.5` and `0.75`, and is
 otherwise left as returned. Below `0.5` with no incoming mention is omitted.
@@ -99,10 +108,12 @@ never a rejector: a name the small model fails to tag as a person ("Tobi",
 mention", so everything else falls through. The remainder — shared names with
 no completing span — are sent to OpenAI in one batched prompt
 (numbered sentences, the character's names stated once, JSON verdicts back:
-`{"1": true, "2": false, ...}`), and each verdict is written as
-`method: "model"`. The key is `OPENAI_API_KEY` from the environment; a missing
-key, a network failure, or an unparseable answer is **benign**: the paragraph
-simply stays un-evaluated and is retried by the next trigger.
+`{"1": true, "2": false, ...}`); one surrounding JSON code fence is accepted,
+and each verdict is written as `method: "model"`. The key is
+`OPENAI_API_KEY` from the environment; a missing key, a network failure, or an
+unparseable answer is **benign**: the paragraph
+simply stays un-evaluated and is retried by the next trigger. A rejected answer
+is logged verbatim at warning level.
 
 ## 3. What invalidates a verdict
 

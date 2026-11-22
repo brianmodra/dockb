@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+from collections.abc import Mapping
 from pathlib import Path
 
 from spacy.language import Language
@@ -14,17 +15,18 @@ from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 
 
-def serialize_body(chapter: Chapter, _nlp: Language | None) -> str:
+def serialize_body(chapter: Chapter, _nlp: Language | None, mentions: Mapping[str, str] | None = None) -> str:
     """Serialize *chapter*'s text as one id-span per paragraph, blank-line separated.
 
     A ``dirty`` chapter keeps its raw text: each blank-line block becomes a fresh
     id-span paragraph. Otherwise every paragraph is a single ``data-par-id`` span
-    holding its sentences, one per line.
+    holding its sentences, one per line. *mentions* maps paragraph ids to the
+    comma-separated character titles written as ``data-mentions``.
     """
     if chapter.dirty:
         blocks = [_serialize_plain_text(block) for block in chapter.text.split("\n\n")]
     elif chapter.paragraphs:
-        blocks = [_serialize_paragraph(paragraph) for paragraph in chapter.paragraphs]
+        blocks = [_serialize_paragraph(paragraph, mentions) for paragraph in chapter.paragraphs]
     else:
         blocks = []
     return "\n\n".join(block for block in blocks if block)
@@ -34,12 +36,14 @@ def render_chapter_markdown(
     chapter: Chapter,
     nlp: Language | None,
     attrs: dict[str, object] | None = None,
+    mentions: Mapping[str, str] | None = None,
 ) -> str:
     """Render *chapter* as a complete markdown file: front matter block plus body.
 
     *attrs* becomes the front matter; it defaults to the chapter's own ``id``
     and ``title`` (plus ``act`` when set and ``category`` always), joined by the
-    chapter's character properties when it has any. The body is
+    chapter's character properties when it has any. *mentions* becomes
+    ``data-mentions`` on the matching paragraph spans. The body is
     appended after a blank
     line (or omitted entirely when the chapter has no text), mirroring the
     history snapshot format.
@@ -53,7 +57,7 @@ def render_chapter_markdown(
             front_attrs["act"] = chapter.act
         front_attrs["category"] = chapter.category
         front_attrs.update(character_front_matter(chapter))
-    body = serialize_body(chapter, nlp)
+    body = serialize_body(chapter, nlp, mentions=mentions)
     parts = [front_matter.render(front_attrs)]
     if body:
         parts.append("\n")
@@ -91,12 +95,13 @@ def write_chapter_markdown(
     path: str | Path,
     nlp: Language | None,
     attrs: dict[str, object] | None = None,
+    mentions: Mapping[str, str] | None = None,
 ) -> None:
     """Write *chapter*'s rendered markdown to *path*, overwriting it."""
-    Path(path).write_text(render_chapter_markdown(chapter, nlp, attrs=attrs), encoding="utf-8")
+    Path(path).write_text(render_chapter_markdown(chapter, nlp, attrs=attrs, mentions=mentions), encoding="utf-8")
 
 
-def _serialize_paragraph(paragraph: Paragraph) -> str:
+def _serialize_paragraph(paragraph: Paragraph, mentions: Mapping[str, str] | None = None) -> str:
     """Serialize one paragraph as a single identity span around its sentence lines."""
     if not paragraph.sentences:
         return _serialize_plain_text(
@@ -112,6 +117,7 @@ def _serialize_paragraph(paragraph: Paragraph) -> str:
         "\n".join(lines),
         layout_kind=paragraph.layout_kind,
         layout_variant=paragraph.layout_variant,
+        mentions=(mentions or {}).get(paragraph.id, ""),
         escape=False,
     )
 
@@ -168,14 +174,16 @@ def _serialize_plain_text(text: str, layout_kind: LayoutKind = "normal", layout_
     return _paragraph_span(str(Paragraph().id), text, layout_kind=layout_kind, layout_variant=layout_variant)
 
 
-def _paragraph_span(
+def _paragraph_span(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     paragraph_id: str,
     text: str,
     layout_kind: LayoutKind = "normal",
     layout_variant: LayoutVariant = "",
+    mentions: str | None = None,
     escape: bool = True,
 ) -> str:
     par_id = html.escape(paragraph_id, quote=True)
     escaped = html.escape(text, quote=True) if escape else text
     layout_attrs = layout.render_layout_attributes(layout_kind, layout_variant)
-    return f'<span data-par-id="{par_id}"{layout_attrs}>\n{escaped}\n</span>'
+    mention_attrs = f' data-mentions="{html.escape(mentions, quote=True)}"' if mentions else ""
+    return f'<span data-par-id="{par_id}"{mention_attrs}{layout_attrs}>\n{escaped}\n</span>'

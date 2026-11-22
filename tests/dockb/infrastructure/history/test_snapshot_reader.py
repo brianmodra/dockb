@@ -46,6 +46,18 @@ def test_read_chapter_text(reader, git_repo):
     assert chapter.get_text() == "Hello world."
 
 
+def test_read_ignores_data_mentions_attribute(reader, git_repo):
+    _write_snapshot(
+        git_repo,
+        chapter_id="c-iii",
+        title="T",
+        body='<span data-par-id="par-1" data-mentions="Veronica,Jael">\nDialogue.\n</span>',
+    )
+    chapter = reader.read_chapter("c-iii")
+    assert chapter.paragraphs[0].id == "par-1"
+    assert chapter.get_text() == "Dialogue."
+
+
 def test_read_front_matter_attrs(reader, git_repo):
     _write_snapshot(git_repo, chapter_id="c-bbb", title="My Title", body="Text.")
     chapter = reader.read_chapter("c-bbb")

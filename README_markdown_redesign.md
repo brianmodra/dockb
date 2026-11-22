@@ -296,6 +296,11 @@ The rules, stated symmetrically:
 - **Write side:** emit one paragraph-span with its sentences one per line;
   span-free content (a `dirty` chapter, a sentence-less paragraph) is wrapped
   raw in a fresh-id span. Sentences are never split at write time.
+- Derived paragraph verdicts ride on the same span as attributes, never as
+  text: `data-mentions` carries the comma-separated character-chapter titles of
+  the paragraph's valid MENTIONS. The graph supplies the list, the writer
+  HTML-escapes it, and readers and change detection ignore it so the attribute
+  stays a projection rather than becoming prose.
 
 The one whitespace distinction to keep straight:
 

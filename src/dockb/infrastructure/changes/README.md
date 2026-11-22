@@ -129,8 +129,9 @@ old chapter to diff against: `get_chapter` is not called and `create_chapter` bu
   the paragraph text. `data-par-id` is paragraph identity **only** — never part of the paragraph
   text. `data-layout-kind="quoted"` plus `data-layout-variant="reading"`/`"writing"` on that
   span describe the paragraph's layout (absent means normal); a legacy
-  `data-quote-type="…"` is still accepted. Like the id they are never part of the paragraph
-  text. Loose (unspanned)
+  `data-quote-type="…"` is still accepted. `data-mentions` is a derived,
+  comma-separated list of character-chapter titles and is ignored like the id
+  and layout attributes — never prose, never a change. Loose (unspanned)
   text before, between, and after spans is kept at its position; nothing
   is dropped. The paragraph id is taken from the first `data-par-id` span in the block.
 - A **span-free block** (hand-typed, pre-hydration) yields no paragraph id.

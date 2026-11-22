@@ -1,6 +1,7 @@
 """Structured whole-chapter character attribution tests."""
 
 import json
+import logging
 from unittest.mock import MagicMock
 
 import pytest
@@ -102,6 +103,14 @@ def test_parse_response_accepts_the_exact_shape() -> None:
     }
 
 
+@pytest.mark.parametrize("language", ["json", ""])
+def test_parse_response_accepts_a_json_code_fence(language: str) -> None:
+    body = json.dumps({"paragraphs": {"p1": [], "p2": []}})
+    text = f"```{language}\n{body}\n```"
+
+    assert parse_response(text, _payload()) == {"p1": [], "p2": []}
+
+
 @pytest.mark.parametrize(
     "answer",
     [
@@ -148,11 +157,27 @@ def test_apply_response_floors_confidence_and_folds_roles() -> None:
     stamps, spoken = apply_response(payload, response, existing, _chapter().paragraphs)
 
     assert stamps[0]["paragraph_id"] == "p1"
-    assert stamps[0]["verdicts"] == [{"character_id": "c1", "method": "model", "confidence": 0.75}]
+    assert stamps[0]["verdicts"] == [
+        {"character_id": "c1", "method": "model", "confidence": 0.75},
+        {"character_id": "c2", "method": "model", "confidence": 0.9},
+    ]
     assert stamps[1]["paragraph_id"] == "p2"
     assert stamps[1]["verdicts"] == [{"character_id": "c1", "method": "model", "confidence": 0.5}]
     assert [row["character_id"] for row in spoken] == ["c2"]
     assert all(row["sentence_id"] == "s-p1" for row in spoken)
+
+
+def test_speaking_only_role_also_stamps_a_mention() -> None:
+    payload = _payload()
+    response = {
+        "p1": [{"character_id": "c2", "roles": ["speaking"], "confidence": 0.8}],
+        "p2": [],
+    }
+
+    stamps, spoken = apply_response(payload, response, {"p1": [], "p2": []}, _chapter().paragraphs)
+
+    assert stamps[0]["verdicts"] == [{"character_id": "c2", "method": "model", "confidence": 0.8}]
+    assert [row["character_id"] for row in spoken] == ["c2"]
 
 
 def test_every_speaker_writes_to_every_dialogue_sentence() -> None:
@@ -226,3 +251,21 @@ def test_invalid_model_output_leaves_state_untouched() -> None:
     mentions_repo.stamp_many.assert_not_called()
     sentence_repo.stamp_spoken_by.assert_not_called()
     mentions_repo.stamp_chapter.assert_not_called()
+
+
+def test_invalid_model_output_logs_the_raw_answer(caplog: pytest.LogCaptureFixture) -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture()
+    raw_answer = '{"paragraphs": {"p1": []}}'
+
+    with caplog.at_level(logging.WARNING, logger="dockb.services.structured_attribution"):
+        evaluate_chapter_structured_attribution(
+            "c1",
+            owner=_OWNER,
+            mentions_repo=mentions_repo,
+            chapter_repo=chapter_repo,
+            sentence_repo=sentence_repo,
+            complete=lambda _prompt: raw_answer,
+        )
+
+    assert "The structured attribution model answer was not valid JSON in the required shape" in caplog.text
+    assert raw_answer in caplog.text

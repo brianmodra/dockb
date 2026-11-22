@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-This note describes the markdown format of one chapter file: a short header, then a body the system can recognize again later. Import, history, and change detection all use this same format so they cannot drift apart. The body wraps every paragraph in an identity span; a paragraph may also carry a layout on its span (`data-layout-kind` plus `data-layout-variant` for a quote), which reads and writes exactly like the id — attributes, never text. Inline formatting is a `<span style="...">` nested inside the paragraph span, so readers scan outermost spans rather than stopping at the first closing tag. A legacy `data-quote-type` is still read. The header (front matter) carries a character chapter's name parts and a manuscript chapter's point-of-view character by title.
+This note describes the markdown format of one chapter file: a short header, then a body the system can recognize again later. Import, history, and change detection all use this same format so they cannot drift apart. The body wraps every paragraph in an identity span; a paragraph may also carry a layout on its span (`data-layout-kind` plus `data-layout-variant` for a quote) or the derived `data-mentions` attribute (comma-separated character-chapter titles), both attributes rather than text. Inline formatting is a `<span style="...">` nested inside the paragraph span, so readers scan outermost spans rather than stopping at the first closing tag. A legacy `data-quote-type` is still read. The header (front matter) carries a character chapter's name parts and a manuscript chapter's point-of-view character by title.
 
 It does not talk to the database. Whoever calls it loads the chapter first, then asks this package to read or write the text.
 
@@ -78,6 +78,10 @@ Rendering rules:
   layouts existed. The reader takes the layout from the first `data-par-id`
   span of the block and still accepts a legacy `data-quote-type` (`reading` or
   `writing` maps to a quoted layout; absent or empty maps to normal).
+- A paragraph with valid MENTIONS writes `data-mentions` as a comma-separated,
+  HTML-escaped list of the mentioned characters' chapter titles. It is derived
+  from the graph, omitted when empty, and ignored by every reader and change
+  detector, so a hand edit cannot turn it into prose or a graph change.
 - A paragraph with sentences emits one rstripped sentence per line.
 - A paragraph without sentences, and a `dirty` chapter's blank-line block, is
   wrapped as raw text in a **fresh-id** span (a paragraph id is never reused);

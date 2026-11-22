@@ -34,7 +34,7 @@ def _chapter(*paragraphs: Paragraph, c_id: str = "c1", title: str = "T", act: st
     return chapter
 
 
-class TestSerializeBody:
+class TestSerializeBody:  # pylint: disable=too-many-public-methods
     def test_single_paragraph(self, nlp):
         chapter = _chapter(_make_paragraph("First paragraph.", p_id="p1"))
         assert writer.serialize_body(chapter, nlp) == '<span data-par-id="p1">\nFirst paragraph.\n</span>'
@@ -60,6 +60,30 @@ class TestSerializeBody:
     def test_normal_layout_writes_no_layout_attributes(self, nlp):
         chapter = _chapter(_make_paragraph("Plain.", p_id="p1"))
         assert writer.serialize_body(chapter, nlp) == '<span data-par-id="p1">\nPlain.\n</span>'
+
+    def test_spans_carry_escaped_mentions(self, nlp):
+        chapter = _chapter(
+            _make_paragraph("First.", p_id="p1"),
+            _make_paragraph("Second.", p_id="p2"),
+            _make_paragraph("Third.", p_id="p3"),
+        )
+        chapter.paragraphs[1].layout_kind = "quoted"
+        chapter.paragraphs[1].layout_variant = "reading"
+        assert writer.serialize_body(
+            chapter,
+            nlp,
+            mentions={"p1": "Veronica,Jael", "p2": 'Mary & "Joe"', "p3": ""},
+        ) == (
+            '<span data-par-id="p1" data-mentions="Veronica,Jael">\nFirst.\n</span>\n\n'
+            '<span data-par-id="p2" data-mentions="Mary &amp; &quot;Joe&quot;" data-layout-kind="quoted"'
+            ' data-layout-variant="reading">\nSecond.\n</span>\n\n'
+            '<span data-par-id="p3">\nThird.\n</span>'
+        )
+
+    def test_render_writes_mentions_into_the_body(self, nlp):
+        chapter = _chapter(_make_paragraph("First.", p_id="p1"))
+        rendered = writer.render_chapter_markdown(chapter, nlp, mentions={"p1": "Veronica"})
+        assert '<span data-par-id="p1" data-mentions="Veronica">\nFirst.\n</span>' in rendered
 
     def test_character_front_matter_is_written_back(self, nlp):
         chapter = _chapter(_make_paragraph("Name: Kiral Karakas.", p_id="p1"), c_id="ch1", title="Karakas")

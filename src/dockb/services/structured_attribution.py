@@ -11,7 +11,7 @@ from typing import Any
 
 from dockb.models.chapter import Chapter
 from dockb.models.paragraph import Paragraph
-from dockb.services.mentions import openai_complete, refresh_chapter_rollup
+from dockb.services.mentions import openai_complete, parse_json_reply, refresh_chapter_rollup
 
 logger = logging.getLogger(__name__)
 
@@ -205,7 +205,7 @@ def parse_response(  # pylint: disable=too-many-return-statements
 ) -> dict[str, list[dict[str, Any]]] | None:
     """Validate the model's exact JSON response against the submitted payload."""
     try:
-        data = json.loads(text)
+        data = parse_json_reply(text)
     except (TypeError, ValueError):
         return None
     if not isinstance(data, dict) or set(data) != {"paragraphs"}:
@@ -277,7 +277,7 @@ def apply_response(  # pylint: disable=too-many-locals
                 continue
 
             roles = set(entry["roles"])
-            if roles & MENTION_ROLES:
+            if roles & MENTION_ROLES or SPEAKING_ROLE in roles:
                 verdicts[character_id] = {
                     "character_id": character_id,
                     "method": "model",
@@ -345,7 +345,10 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
         return
     response = parse_response(answer, payload)
     if response is None:
-        logger.warning("The structured attribution model answer was not valid JSON in the required shape")
+        logger.warning(
+            "The structured attribution model answer was not valid JSON in the required shape; raw answer: %s",
+            answer,
+        )
         return
 
     stamps, spoken = apply_response(payload, response, existing_verdicts, chapter.paragraphs)

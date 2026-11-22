@@ -72,7 +72,9 @@ Paragraph two first sentence.
   elements nested inside the paragraph span carry token formatting; they never
   end the paragraph span. The parser turns them into transient `FormatRun`s on
   the paragraph and its sentences, and the serializer renders those runs when a
-  sentence has no tokens. Other attributes the NLP layer may derive
+  sentence has no tokens. Derived span attributes such as `data-mentions` are
+  not snapshot metadata; the writer does not emit them, and the reader ignores
+  them when present. Other attributes the NLP layer may derive
   (`data-triple` / `data-spo`, etc.) are not interpreted today.
 - **Newlines join sentences, never sentence delimiters.** The canonical layout
   is one sentence per line inside the span; the parser keeps the inter-sentence

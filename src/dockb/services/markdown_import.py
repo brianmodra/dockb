@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import re
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -74,6 +74,7 @@ def apply_chapter_file(  # pylint: disable=too-many-arguments,too-many-positiona
     *,
     owner: str,
     preloaded: Chapter | None = None,
+    mentions: Mapping[str, str] | None = None,
 ) -> ChapterImportSummary:
     """Persist the changes a markdown chapter file makes to *document*.
 
@@ -104,6 +105,10 @@ def apply_chapter_file(  # pylint: disable=too-many-arguments,too-many-positiona
     the diff reads it as the existing chapter instead of paying a second
     repository round trip. It only answers for its own id — a file naming a
     different chapter still loads that one from the repository.
+
+    *mentions* is passed to the write-back so paragraph spans carry the derived
+    ``data-mentions`` attribute; the change detector ignores that attribute, so
+    it never becomes paragraph text or a change.
     """
     path = Path(file_path)
     with measure("stage.parse_file"):
@@ -200,6 +205,7 @@ def apply_chapter_file(  # pylint: disable=too-many-arguments,too-many-positiona
                 chapter,
                 nlp,
                 pov_title=reconcile_pov_title(chapter, document.id, chapter_repo, owner),
+                mentions=mentions,
             )
 
     return ChapterImportSummary(

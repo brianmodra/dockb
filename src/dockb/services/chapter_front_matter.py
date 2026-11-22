@@ -10,6 +10,7 @@ its **title** in the file.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -129,6 +130,7 @@ def write_back_chapter_file(
     chapter: Chapter,
     nlp: Language | None,
     pov_title: str | None = None,
+    mentions: Mapping[str, str] | None = None,
 ) -> None:
     """Rewrite *chapter_file* so its text mirrors *chapter*.
 
@@ -138,7 +140,8 @@ def write_back_chapter_file(
     not None — is the chapter's POV character's title: a non-empty value is
     written as the ``pov`` line, an empty one removes the line, which is how a
     dangling POV (or a cleared one) empties out of the file. Left as None the
-    file's own pov line is untouched.
+    file's own pov line is untouched. *mentions* maps paragraph ids to their
+    comma-separated character titles for the derived ``data-mentions`` attribute.
     """
     existing = chapter_file.read_text(encoding="utf-8")
     attrs, _body = front_matter.parse(existing)
@@ -153,7 +156,10 @@ def write_back_chapter_file(
             attrs["pov"] = pov_title
         else:
             attrs.pop("pov", None)
-    chapter_file.write_text(markdown_writer.render_chapter_markdown(chapter, nlp, attrs=attrs), encoding="utf-8")
+    chapter_file.write_text(
+        markdown_writer.render_chapter_markdown(chapter, nlp, attrs=attrs, mentions=mentions),
+        encoding="utf-8",
+    )
 
 
 def set_pov(  # pylint: disable=too-many-arguments,too-many-positional-arguments

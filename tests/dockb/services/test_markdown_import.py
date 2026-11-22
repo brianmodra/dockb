@@ -431,6 +431,27 @@ class TestExistingChapter:
         character = Chapter(id="k1", title="Karakas", category="Character", state=DataState.SYNC)
         return _make_document("d1", chapter, character)
 
+    def test_write_back_includes_mentions_for_changed_paragraphs(self, nlp, tmp_path):
+        chapter = _make_chapter("c1", _make_paragraph("par-1", "Old."))
+        chapter_repo, uow_factory = _setup(chapter)
+        uow = MagicMock()
+        uow_factory.get_unit_of_work.return_value = uow
+        file = tmp_path / "Opening 1.md"
+        file.write_text('---\nid: c1\n---\n\n<span data-par-id="par-1">\nNew.\n</span>')
+        document = _make_document("d1", chapter)
+
+        apply_chapter_file(
+            document,
+            file,
+            nlp,
+            chapter_repo,
+            uow_factory,
+            owner=_OWNER,
+            mentions={"par-1": "Veronica"},
+        )
+
+        assert '<span data-par-id="par-1" data-mentions="Veronica">\nNew.\n</span>' in file.read_text()
+
     def test_pov_title_resolves_to_the_character_chapter_id(self, nlp, tmp_path):
         chapter = _make_chapter("c1", _make_paragraph("par-1", "First sentence."))
         chapter.pov = ""
