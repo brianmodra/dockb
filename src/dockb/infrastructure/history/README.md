@@ -7,7 +7,8 @@ that edits can be undone or restored. This document describes that snapshot file
 and stored in git, what its markdown structure carries, and how the snapshot writer and reader
 produce and consume it. The snapshot's markdown format is the same canonical per-paragraph span
 format owned by `infrastructure/markdown/`; the writer here delegates serialization to that shared
-package.
+package. Derived `data-mentions` are not snapshot metadata: the writer omits them and the reader
+ignores them if present.
 
 Every edit to a chapter rewrites a **snapshot file** of the chapter's full content
 *before* the edit is applied. This enables:

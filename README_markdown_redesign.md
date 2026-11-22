@@ -8,8 +8,9 @@ shaped the product, including the ones that were rejected: markdown is canonical
 projection, save-and-rehydrate is synchronous rather than a background loop, act chapters are
 numbered by their file names and can be renumbered in reading order once moves shuffle them, and
 each account's manuscript lives in its own directory and git repository, so no commit can span two
-writers. Proofreading follows the same rule: one shared LanguageTool server, a language stored per
-account, and diagnostics that never enter the save path.
+writers. Derived character mentions ride on paragraph spans as `data-mentions`, refreshed from the
+graph but ignored by readers. Proofreading follows the same rule: one shared LanguageTool server, a
+language stored per account, and diagnostics that never enter the save path.
 
 Read it when you need the reason rather than current function names. The live behavior is in the
 code and in the shorter notes beside it — the per-account document store, the repositories, and

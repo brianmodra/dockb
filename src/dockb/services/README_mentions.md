@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-This note describes how DockB decides which paragraphs mention which characters and remembers the answer in the graph. MENTIONS relationships carry the verdict in four paragraph states, SPOKEN_BY names dialogue speakers, and search reads those cached verdicts instead of judging text. Deterministic name and pronoun rules settle what they can; NER and the model handle the ambiguous remainder asynchronously after a save or operator sweep.
+This note describes how DockB decides which paragraphs mention which characters and remembers the answer in the graph. MENTIONS relationships carry the verdict in four paragraph states, SPOKEN_BY names dialogue speakers, and search reads those cached verdicts instead of judging text. The same verdicts are mirrored to canonical markdown as `data-mentions`, which readers ignore, and refreshed after asynchronous passes. Deterministic name and pronoun rules settle what they can; NER and the model handle the ambiguous remainder asynchronously after a save or operator sweep.
 
 The reason is that a question like "which paragraphs involve Karakas?" must distinguish Jael Adams from Jeremiah's nickname "Adams" and shared surnames from two people. A whole-chapter structured pass folds authoritative roles into the same edges, and a separate one-minute, process-local trigger schedules it when the editor leaves a saved chapter; multiple triggers coalesce, and a restart drops pending deadlines.
 
