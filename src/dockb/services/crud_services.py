@@ -748,7 +748,8 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
     ) -> None:
         """Schedule the mention evaluation the save made necessary.
 
-        A manuscript save schedules its own chapter; a character save whose
+        A manuscript save schedules its own chapter, and a delayed structured
+        attribution pass for it; a character save whose
         identity changed schedules one job for the whole document (the
         ambiguity of a shared name is decided by every character's name set);
         anything else schedules nothing. The scheduler coalesces jobs by the
@@ -787,19 +788,17 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
                     refresh_markup=partial(self._refresh_mentions_markup, owner=owner),
                 ),
             )
+            self._schedule_attribution(ch.id, owner=owner)
 
-    def schedule_attribution(self, chapter_id: str, *, owner: str) -> bool:
-        """Schedule delayed structured attribution for *chapter_id*.
+    def _schedule_attribution(self, chapter_id: str, *, owner: str) -> None:
+        """Schedule delayed structured attribution for a saved manuscript chapter.
 
-        Only a chapter the account owns and a fully wired mention pipeline can
-        be scheduled. The editor calls this after it has saved a chapter and is
-        opening a different one; the scheduler delays the model call by one
-        minute and coalesces further triggers for the same chapter.
+        The scheduler debounces: further saves of the chapter restart its
+        countdown, so an editing burst ends in one model call. It needs the
+        sentence repository, because the pass writes SPOKEN_BY verdicts.
         """
         if self._mentions_repo is None or self._mentions_sentence_repo is None:
-            return False
-        if self._chapter_repo.load(chapter_id, owner) is None:
-            return False
+            return
         make_job = partial(
             evaluate_chapter_structured_attribution,
             chapter_id,
@@ -810,7 +809,6 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
             refresh_markup=partial(self._refresh_mentions_markup, owner=owner),
         )
         self._attribution_scheduler.schedule(chapter_id, make_job)
-        return True
 
     def open_document(self, chapter_id: str, *, owner: str, readonly: bool = False) -> str | None:
         """Read a chapter's owned file as canonical text, reconciling it first.

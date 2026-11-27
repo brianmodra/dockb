@@ -437,7 +437,6 @@ chapter's `act` attribute, so the editor can group chapters under act headers.
 | `POST` | `/api/chapters/{id}/reorder` | Move the chapter to follow another chapter (See **POST Reorder Data**) |
 | `POST` | `/api/chapters/renumber` | Renumber every act chapter of a document, from a requested start (See **POST Renumber Data**) |
 | `POST` | `/api/chapters/{id}/pov` | Set, suggest, or clear the chapter's point-of-view character (See **POST POV Data**) |
-| `POST` | `/api/chapters/{id}/attribution/schedule` | Schedule one delayed structured-attribution pass (See **Schedule Chapter Attribution**) |
 | `DELETE` | `/api/chapters/{id}` | Delete chapter + all children |
 
 `GET /api/chapters/{id}/document` returns the chapter's owned markdown file as
@@ -549,22 +548,6 @@ the same way: an invalid title warns (the stored id is kept, the save continues)
 one clears, and a pov id whose character chapter was deleted warns on read and is emptied
 from the front matter until a save clears it. Both the save and the read of a chapter's
 document carry a `warnings` list for this.
-
-#### Schedule Chapter Attribution
-
-`POST /api/chapters/{id}/attribution/schedule` takes no body and answers the standard status
-envelope. It asks the server to run one whole-chapter structured-attribution pass one minute
-later, after the editor has saved a dirty chapter and opened a different one. The route is
-owner-scoped like every chapter route: a chapter the account cannot reach answers `404` as
-if it did not exist.
-
-The deadline lives only in server memory. Repeated triggers for the same chapter within the
-minute replace the earlier deadline, so an editing burst produces one pass, one minute after
-its last trigger; chapters have independent deadlines. A server restart drops every pending
-deadline. There is no notification when the pass finishes — it caches its verdicts in the
-graph, and the next read sees them. The editor does not call the route for a clean chapter, a
-failed save, a cache-only offline save, or a same-chapter open, and reports a failed trigger
-without interrupting the chapter switch.
 
 ### Paragraph CRUD
 

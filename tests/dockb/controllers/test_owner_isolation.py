@@ -127,10 +127,6 @@ class StubChapterService(_Recording):
         # An unknown chapter reads as absent: the route's 404.
         self._record("set_pov", owner=owner, chapter_id=chapter_id)
 
-    def schedule_attribution(self, chapter_id: str, owner: str = "") -> bool:
-        self._record("schedule_attribution", owner=owner, chapter_id=chapter_id)
-        return False
-
     def update(self, chapter_id: str, title: str, owner: str = "") -> None:
         self._record("update", owner=owner, chapter_id=chapter_id)
 
@@ -270,7 +266,6 @@ ROUTES = [
     Route("POST", "/api/chapters/c1/reorder", json={"after_chapter_id": None}),
     Route("POST", "/api/chapters/renumber", json={"document_id": "d1"}),
     Route("POST", "/api/chapters/c1/pov", json={"name": "Karakas"}),
-    Route("POST", "/api/chapters/c1/attribution/schedule"),
     Route("PUT", "/api/chapters/c1", json={"attrs": {"title": "Renamed"}}),
     Route("DELETE", "/api/chapters/c1"),
     Route("GET", "/api/paragraphs", params={"chapter": "ch1"}, expect=200, expect_json=[]),

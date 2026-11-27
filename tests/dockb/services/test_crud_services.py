@@ -2163,10 +2163,8 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
 
         refresh.assert_called_once_with("c1", owner=self._OWNER)
 
-    def test_schedule_attribution_passes_a_markup_refresh_callback(self, monkeypatch) -> None:
+    def test_scheduled_attribution_passes_a_markup_refresh_callback(self, monkeypatch) -> None:
         ch = Chapter(id="c1", title="Intro", category="Chapter", state=DataState.SYNC)
-        self.repo._store["c1"] = ch
-        self.repo.set_document("c1", "d1")
         scheduler = MagicMock()
         evaluate = MagicMock()
         monkeypatch.setattr("dockb.services.crud_services.evaluate_chapter_structured_attribution", evaluate)
@@ -2174,13 +2172,14 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
             uow_factory=self.factory,
             chapter_repo=self.repo,
             mentions_repo=MagicMock(),
+            mentions_scheduler=MagicMock(),
             mentions_sentence_repo=MagicMock(),
             attribution_scheduler=scheduler,
         )
         refresh = MagicMock()
         monkeypatch.setattr(svc, "_refresh_mentions_markup", refresh)
 
-        assert svc.schedule_attribution("c1", owner=self._OWNER)
+        svc._trigger_mentions(ch, "d1", ("", "", (), ()), self._OWNER)
         job = scheduler.schedule.call_args.args[1]
         job()
         evaluate.call_args.kwargs["refresh_markup"]("c1")

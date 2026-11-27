@@ -126,18 +126,6 @@ def get_chapter_document(
     return ChapterDocumentResponse(content=content).model_dump()
 
 
-@router.post("/{chapter_id}/attribution/schedule")
-def schedule_attribution(
-    chapter_id: str,
-    svc: Any = Depends(get_ch_service),
-    owner: str = Depends(get_owner),
-) -> dict[str, Any]:
-    """Schedule delayed structured attribution for *chapter_id*."""
-    if not svc.schedule_attribution(chapter_id, owner=owner):
-        raise HTTPException(status_code=404, detail=f"chapter_not_found: {chapter_id}")
-    return {"status": {"code": "ok", "message": "success"}}
-
-
 @router.post("/{chapter_id}/pov")
 def set_pov(
     chapter_id: str,

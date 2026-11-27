@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TextSelection } from "prosemirror-state";
-import type { DocumentContentResponse, MutationResponse } from "../src/renderer/api/types";
+import type { DocumentContentResponse } from "../src/renderer/api/types";
 import { EditPanel, type EditPanelApi } from "../src/renderer/layout/editPanel";
 import type { WysiwygDiagnostic, WysiwygView } from "../src/renderer/layout/wysiwyg";
 
@@ -13,9 +13,6 @@ function fakeApi(overrides: Partial<EditPanelApi> = {}): EditPanelApi {
     getChapterDocument: vi.fn(async (): Promise<DocumentContentResponse> => doc("")),
     saveChapterDocument: vi.fn(
       async (_id: string, content: string): Promise<DocumentContentResponse> => doc(content),
-    ),
-    scheduleChapterAttribution: vi.fn(
-      async (): Promise<MutationResponse> => ({ status: { code: "ok", message: "success" } }),
     ),
     ...overrides,
   };
@@ -559,88 +556,6 @@ describe("EditPanel", () => {
     expect(api.getChapterDocument).toHaveBeenLastCalledWith("c2");
   });
 
-  it("open schedules delayed attribution for the chapter it just saved", async () => {
-    const api = fakeApi({
-      getChapterDocument: vi.fn(async (id: string) => doc(id === "c1" ? "First" : "Second")),
-    });
-    const panel = new EditPanel({ api });
-    document.body.append(panel.element);
-    await panel.load("c1");
-    panel.setContent("# Edited\n");
-
-    await panel.open("c2");
-
-    expect(api.saveChapterDocument).toHaveBeenCalledWith("c1", "# Edited\n");
-    expect(api.scheduleChapterAttribution).toHaveBeenCalledWith("c1");
-    expect(panel.lastCanonical()).toBe("Second");
-  });
-
-  it("open schedules nothing when the buffer was already clean", async () => {
-    const api = fakeApi({
-      getChapterDocument: vi.fn(async (id: string) => doc(id === "c1" ? "First" : "Second")),
-    });
-    const panel = new EditPanel({ api });
-    document.body.append(panel.element);
-    await panel.load("c1");
-
-    await panel.open("c2");
-
-    expect(api.scheduleChapterAttribution).not.toHaveBeenCalled();
-  });
-
-  it("open schedules nothing when the save failed", async () => {
-    const api = fakeApi({
-      getChapterDocument: vi.fn(async () => doc("First")),
-      saveChapterDocument: vi.fn(async () => {
-        throw new Error("backend down");
-      }),
-    });
-    const panel = new EditPanel({ api });
-    document.body.append(panel.element);
-    await panel.load("c1");
-    panel.setContent("# Edited\n");
-
-    await panel.open("c2");
-
-    expect(api.scheduleChapterAttribution).not.toHaveBeenCalled();
-  });
-
-  it("open schedules nothing for an offline cache-only save", async () => {
-    let offline = false;
-    const api = fakeApi({
-      getChapterDocument: vi.fn(async () => doc("First")),
-    });
-    const panel = new EditPanel({ api, offline: () => offline });
-    document.body.append(panel.element);
-    await panel.load("c1");
-    panel.setContent("# Edited\n");
-    offline = true;
-
-    await panel.open("c2");
-
-    expect(api.saveChapterDocument).not.toHaveBeenCalled();
-    expect(api.scheduleChapterAttribution).not.toHaveBeenCalled();
-  });
-
-  it("open still loads the chapter when scheduling the trigger fails", async () => {
-    const onMessage = vi.fn();
-    const api = fakeApi({
-      getChapterDocument: vi.fn(async (id: string) => doc(id === "c1" ? "First" : "Second")),
-      scheduleChapterAttribution: vi.fn(async () => {
-        throw new Error("schedule down");
-      }),
-    });
-    const panel = new EditPanel({ api, onMessage });
-    document.body.append(panel.element);
-    await panel.load("c1");
-    panel.setContent("# Edited\n");
-
-    await panel.open("c2");
-
-    expect(panel.lastCanonical()).toBe("Second");
-    expect(onMessage).toHaveBeenCalledWith(expect.stringContaining("schedule down"));
-  });
-
   it("open saves and reads nothing when the chapter is already open", async () => {
     const api = fakeApi({
       getChapterDocument: vi.fn(async () => doc("First")),
@@ -654,7 +569,6 @@ describe("EditPanel", () => {
     await panel.open("c1");
 
     expect(api.saveChapterDocument).not.toHaveBeenCalled();
-    expect(api.scheduleChapterAttribution).not.toHaveBeenCalled();
     expect(api.getChapterDocument).toHaveBeenCalledTimes(1);
     expect(panel.isDirty()).toBe(true);
     expect(panel.content()).toContain("# Edited");
