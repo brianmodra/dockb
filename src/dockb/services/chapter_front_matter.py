@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 
     from dockb.infrastructure.document_store.store import DocumentStore
     from dockb.infrastructure.neo4j.unit_of_work_factory import UnitOfWorkFactory
+    from dockb.models.document import Document
     from dockb.repositories.chapter_repository import ChapterRepository
     from dockb.services.markdown_import import ChapterDiff
 
@@ -36,6 +37,7 @@ __all__ = [
     "reconcile_pov_title",
     "set_pov",
     "write_back_chapter_file",
+    "write_mentions_markup",
 ]
 
 
@@ -160,6 +162,32 @@ def write_back_chapter_file(
         markdown_writer.render_chapter_markdown(chapter, nlp, attrs=attrs, mentions=mentions),
         encoding="utf-8",
     )
+
+
+def write_mentions_markup(
+    store: DocumentStore,
+    document: Document,
+    chapter: Chapter,
+    nlp: Language,
+    *,
+    mentions: Mapping[str, str],
+) -> bool:
+    """Rewrite *chapter*'s file with its ``data-mentions`` markup and git-commit it.
+
+    *mentions* maps paragraph ids to their comma-separated character titles.
+    A chapter whose file does not exist yet is left alone and answers False:
+    opening it materialises the file with the markup already in it.
+    """
+    if not store.chapter_exists(document.title, chapter.act, chapter.title, chapter.category):
+        return False
+    write_back_chapter_file(
+        store.chapter_file(document.title, chapter.act, chapter.title, chapter.category),
+        chapter,
+        nlp,
+        mentions=mentions,
+    )
+    store.git_commit(document.title, f"mentions: chapter {chapter.id[:8]}")
+    return True
 
 
 def set_pov(  # pylint: disable=too-many-arguments,too-many-positional-arguments

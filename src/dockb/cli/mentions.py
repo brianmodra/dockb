@@ -20,16 +20,25 @@ import sys
 from contextlib import ExitStack
 from pathlib import Path
 
+import spacy
 from dotenv import load_dotenv
+from spacy.language import Language
 
 from dockb.cli.import_document import account_id_for
+from dockb.cli.startup import SPACY_MODEL
+from dockb.composition import resolve_document_base_dir
+from dockb.infrastructure.document_store.factory import DocumentStoreFactory
+from dockb.infrastructure.document_store.store import DocumentStore
 from dockb.infrastructure.neo4j.session_factory import SessionFactory
 from dockb.models.chapter import Chapter
 from dockb.models.document import Document
 from dockb.repositories.chapter_repository import ChapterRepository
 from dockb.repositories.document_repository import DocumentRepository
 from dockb.repositories.mentions_repository import MentionsRepository
-from dockb.services.mentions import evaluate_chapter_tier1, evaluate_chapter_tier2
+from dockb.repositories.sentence_repository import SentenceRepository
+from dockb.services.chapter_front_matter import write_mentions_markup
+from dockb.services.mentions import evaluate_chapter_tier1, evaluate_chapter_tier2, mentions_titles_by_paragraph
+from dockb.services.structured_attribution import evaluate_chapter_structured_attribution
 
 _STATE_NAMES = {1: "never evaluated", 2: "no mentions", 3: "mentions", 4: "stale"}
 
@@ -111,7 +120,7 @@ def _option_summary(child: argparse.ArgumentParser) -> list[str]:
     return lines
 
 
-def _build(stack: ExitStack) -> tuple[ChapterRepository, DocumentRepository, MentionsRepository]:
+def _build(stack: ExitStack) -> tuple[ChapterRepository, DocumentRepository, MentionsRepository, SentenceRepository]:
     """The repositories the sweep reads and writes through, in its own session.
 
     The session is entered on the caller's stack, so it stays open for the whole
@@ -128,7 +137,30 @@ def _build(stack: ExitStack) -> tuple[ChapterRepository, DocumentRepository, Men
     )
     stack.callback(session_factory.close)
     session = stack.enter_context(session_factory.session())
-    return ChapterRepository(session), DocumentRepository(session), MentionsRepository(session)
+    return ChapterRepository(session), DocumentRepository(session), MentionsRepository(session), SentenceRepository(session)
+
+
+def _markup_context(owner: str) -> tuple[DocumentStore, Language]:
+    """The account's document store and the spaCy model the markup write-back renders with."""
+    return DocumentStoreFactory(base_dir=resolve_document_base_dir()).for_account(owner), spacy.load(SPACY_MODEL)
+
+
+def _refresh_markup(  # pylint: disable=too-many-arguments
+    chapter_id: str,
+    *,
+    owner: str,
+    document: Document,
+    store: DocumentStore,
+    nlp: Language,
+    chapter_repo: ChapterRepository,
+    mentions_repo: MentionsRepository,
+) -> None:
+    """Rewrite one manuscript chapter's file so its ``data-mentions`` match the verdicts just stamped."""
+    chapter = chapter_repo.load(chapter_id, owner)
+    if chapter is None:
+        return
+    mentions = mentions_titles_by_paragraph(document.id, owner=owner, mentions_repo=mentions_repo, chapter_repo=chapter_repo)
+    write_mentions_markup(store, document, chapter, nlp, mentions=mentions)
 
 
 def _log_chapter_mentions(
@@ -200,7 +232,9 @@ def main(argv: list[str] | None = None) -> int:  # pylint: disable=too-many-loca
 
     owner = account_id_for(args.owner)
     with ExitStack() as stack:
-        chapter_repo, document_repo, mentions_repo = _build(stack)
+        chapter_repo, document_repo, mentions_repo, sentence_repo = _build(stack)
+        markup_store: DocumentStore | None = None
+        markup_nlp: Language | None = None
 
         document_id = _resolve_document(args.document, owner, document_repo)
         if document_id is None:
@@ -231,6 +265,28 @@ def main(argv: list[str] | None = None) -> int:  # pylint: disable=too-many-loca
                 chapter_repo=chapter_repo,
                 no_ai=args.no_ai,
             )
+            if chapter.category == "Chapter":
+                if args.no_ai:
+                    logger.info("Structured attribution skipped for chapter '%s' (--no-ai)", chapter.title)
+                else:
+                    evaluate_chapter_structured_attribution(
+                        chapter.id,
+                        owner=owner,
+                        mentions_repo=mentions_repo,
+                        chapter_repo=chapter_repo,
+                        sentence_repo=sentence_repo,
+                    )
+                if markup_store is None or markup_nlp is None:
+                    markup_store, markup_nlp = _markup_context(owner)
+                _refresh_markup(
+                    chapter.id,
+                    owner=owner,
+                    document=document,
+                    store=markup_store,
+                    nlp=markup_nlp,
+                    chapter_repo=chapter_repo,
+                    mentions_repo=mentions_repo,
+                )
             _log_chapter_mentions(chapter, owner=owner, mentions_repo=mentions_repo, document=document)
 
             after_rows = mentions_repo.paragraph_states(owner, chapter_id=chapter.id)

@@ -44,7 +44,7 @@ from dockb.models.sentence import Sentence
 from dockb.narrative_perspectives import validate_narrative_perspective
 from dockb.services.attribution_scheduler import DelayedAttributionScheduler
 from dockb.services.chapter_front_matter import set_pov as apply_set_pov
-from dockb.services.chapter_front_matter import write_back_chapter_file
+from dockb.services.chapter_front_matter import write_mentions_markup
 from dockb.services.chapter_renumber import plan_renumber
 from dockb.services.document_locks import DocumentLocks
 from dockb.services.markdown_import import ChapterImportSummary, apply_chapter_file
@@ -584,15 +584,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         if document is None:
             return
         with self._document_locks.shared(document_id), self._save_scope(chapter_id):
-            if not store.chapter_exists(document.title, ch.act, ch.title, ch.category):
-                return
-            write_back_chapter_file(
-                store.chapter_file(document.title, ch.act, ch.title, ch.category),
-                ch,
-                self._nlp,
-                mentions=self._mentions_markup(document_id, owner),
-            )
-            store.git_commit(document.title, f"mentions: chapter {chapter_id[:8]}")
+            write_mentions_markup(store, document, ch, self._nlp, mentions=self._mentions_markup(document_id, owner))
 
     def _save_lock(self, chapter_id: str) -> threading.Lock:
         """Return the per-chapter save lock, registering *chapter_id* as in use.

@@ -1,6 +1,8 @@
 """The mentions sweep CLI: backfill a document's paragraphs, states 1 and 4 (or all)."""
 
+import logging
 from contextlib import ExitStack
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -80,7 +82,21 @@ def document():
 
 
 @pytest.fixture()
-def wired(document, monkeypatch):
+def hooks(monkeypatch):
+    """The sweep's model call and file write-back, replaced so no test reaches either."""
+    replaced = SimpleNamespace(
+        attribute=MagicMock(),
+        markup_context=MagicMock(return_value=(MagicMock(), MagicMock())),
+        write_markup=MagicMock(),
+    )
+    monkeypatch.setattr(cli, "evaluate_chapter_structured_attribution", replaced.attribute)
+    monkeypatch.setattr(cli, "_markup_context", replaced.markup_context)
+    monkeypatch.setattr(cli, "write_mentions_markup", replaced.write_markup)
+    return replaced
+
+
+@pytest.fixture()
+def wired(document, monkeypatch, hooks):  # pylint: disable=unused-argument
     """The CLI's world: repos over the fixture document, no database touched."""
     chapter_repo = MagicMock()
     chapter_repo.find_document_id.return_value = document.id
@@ -115,9 +131,56 @@ def wired(document, monkeypatch):
 
     mentions_repo.paragraph_states.side_effect = states
 
-    monkeypatch.setattr(cli, "_build", lambda _stack: (chapter_repo, document_repo, mentions_repo))
+    sentence_repo = MagicMock()
+    monkeypatch.setattr(cli, "_build", lambda _stack: (chapter_repo, document_repo, mentions_repo, sentence_repo))
     monkeypatch.setattr(cli, "account_id_for", lambda _username: "acct-1")
     return chapter_repo, document_repo, mentions_repo
+
+
+def test_the_sweep_runs_attribution_on_each_manuscript_chapter_only(wired, hooks):
+    chapter_repo, _, mentions_repo = wired
+
+    cli.main(["sweep", "Linchpin", "--owner", "abby"])
+
+    attribute = hooks.attribute
+    assert [call.args for call in attribute.call_args_list] == [("c1",)]
+    kwargs = attribute.call_args.kwargs
+    assert kwargs["owner"] == "acct-1"
+    assert kwargs["mentions_repo"] is mentions_repo
+    assert kwargs["chapter_repo"] is chapter_repo
+    assert kwargs["sentence_repo"] is not None
+
+
+def test_no_ai_skips_attribution_and_says_so(wired, hooks, caplog):  # pylint: disable=unused-argument
+    with caplog.at_level(logging.INFO, logger="dockb.cli.mentions"):
+        cli.main(["sweep", "Linchpin", "--owner", "abby", "--no-ai"])
+
+    hooks.attribute.assert_not_called()
+    assert "Structured attribution skipped for chapter 'Opening 1' (--no-ai)" in caplog.text
+
+
+@pytest.mark.parametrize("flags", [[], ["--no-ai"]])
+def test_the_sweep_refreshes_each_manuscript_chapters_markup_after_attribution(
+    wired, hooks, document, flags
+):  # pylint: disable=unused-argument
+    events: list[str] = []
+    hooks.attribute.side_effect = lambda *_a, **_k: events.append("attribution")
+    store, nlp = hooks.markup_context.return_value
+    titles = MagicMock(return_value={"p1": "Karakas"})
+
+    def write(*args, **kwargs):
+        events.append("markup")
+        assert args[0] is store and args[3] is nlp
+        assert args[1] is document and args[2].id == "c1"
+        assert kwargs["mentions"] == {"p1": "Karakas"}
+
+    hooks.write_markup.side_effect = write
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(cli, "mentions_titles_by_paragraph", titles)
+        cli.main(["sweep", "Linchpin", "--owner", "abby", *flags])
+
+    hooks.markup_context.assert_called_once_with("acct-1")
+    assert events == (["markup"] if flags else ["attribution", "markup"])
 
 
 def test_the_sweep_evaluates_the_documents_pending_chapters(wired, capsys):
