@@ -99,7 +99,9 @@ and missing paragraphs keep their verdicts, stamps and SPOKEN_BY rows; the
 accepted ones are written. Paragraph ids the payload did not supply, and extra
 top-level keys, are ignored. Whenever a paragraph is skipped, or the whole
 answer is rejected, the warning names the skipped ids and logs the raw answer.
-`mentioned`, `inferred`, and `speaking` roles become MENTIONS; `speaking` also
+`mentioned`, `inferred`, `addressed`, `referenced`, and `speaking` roles become
+MENTIONS, so a character spoken to ("Pleased to meet you Mr Mordecai") is
+mentioned; `present` alone is not. `speaking` also
 becomes SPOKEN_BY — every returned speaker is written to every dialogue sentence
 in its paragraph. A character
 already in the paragraph's MENTIONS gets confidence `0.5` when the model

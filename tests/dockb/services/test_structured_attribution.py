@@ -226,6 +226,24 @@ def test_speaking_only_role_also_stamps_a_mention() -> None:
     assert [row["character_id"] for row in spoken] == ["c2"]
 
 
+@pytest.mark.parametrize("role", ["addressed", "referenced"])
+def test_an_addressed_or_referenced_character_is_a_mention(role: str) -> None:
+    response = {"p1": [], "p2": [{"character_id": "c2", "roles": [role], "confidence": 0.8}]}
+
+    stamps, spoken = apply_response(_payload(), response, {"p1": [], "p2": []}, _chapter().paragraphs)
+
+    assert stamps[1]["verdicts"] == [{"character_id": "c2", "method": "model", "confidence": 0.8}]
+    assert not spoken
+
+
+def test_a_character_only_present_is_not_a_mention() -> None:
+    response = {"p1": [], "p2": [{"character_id": "c2", "roles": ["present"], "confidence": 0.8}]}
+
+    stamps, _spoken = apply_response(_payload(), response, {"p1": [], "p2": []}, _chapter().paragraphs)
+
+    assert stamps[1]["verdicts"] == []
+
+
 def test_every_speaker_writes_to_every_dialogue_sentence() -> None:
     payload = _payload()
     paragraph = _paragraph("p1", "One.", dialogue=True)

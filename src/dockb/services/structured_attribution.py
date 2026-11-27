@@ -166,7 +166,7 @@ Requirements:
 - Ensure the JSON is syntactically valid.
 """
 
-MENTION_ROLES = frozenset({"mentioned", "inferred"})
+MENTION_ROLES = frozenset({"mentioned", "inferred", "addressed", "referenced"})
 SPEAKING_ROLE = "speaking"
 KNOWN_ROLES = frozenset({"mentioned", "inferred", "speaking", "present", "addressed", "referenced"})
 
