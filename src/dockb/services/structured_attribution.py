@@ -6,6 +6,7 @@ import json
 import logging
 import os
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
@@ -170,6 +171,20 @@ SPEAKING_ROLE = "speaking"
 KNOWN_ROLES = frozenset({"mentioned", "inferred", "speaking", "present", "addressed", "referenced"})
 
 
+@dataclass
+class ParsedAttribution:
+    """The paragraphs of a model answer that passed validation, and those that did not.
+
+    ``accepted`` maps paragraph ids to their validated entries. ``rejected``
+    names the supplied paragraphs whose answer held an invalid entry, and
+    ``missing`` the supplied paragraphs the answer left out; neither is written.
+    """
+
+    accepted: dict[str, list[dict[str, Any]]]
+    rejected: list[str] = field(default_factory=list)
+    missing: list[str] = field(default_factory=list)
+
+
 def build_payload(
     chapter: Chapter,
     characters: Sequence[Chapter],
@@ -200,52 +215,67 @@ def make_prompt(payload: dict[str, Any]) -> str:
     return f"{ATTRIBUTION_PROMPT}\n\n# Input\n\n{json.dumps(payload, ensure_ascii=False, indent=2)}"
 
 
-def parse_response(  # pylint: disable=too-many-return-statements
-    text: str, payload: dict[str, Any]
-) -> dict[str, list[dict[str, Any]]] | None:
-    """Validate the model's exact JSON response against the submitted payload."""
+def parse_response(text: str, payload: dict[str, Any]) -> ParsedAttribution | None:
+    """Validate the model's answer paragraph by paragraph against the submitted payload.
+
+    Only an answer that is not a JSON object with a ``paragraphs`` object is
+    rejected whole. Within it, each supplied paragraph is accepted or rejected
+    on its own, so one malformed entry costs that paragraph and not the chapter.
+    Paragraph ids the payload did not supply are ignored.
+    """
     try:
         data = parse_json_reply(text)
     except (TypeError, ValueError):
         return None
-    if not isinstance(data, dict) or set(data) != {"paragraphs"}:
+    if not isinstance(data, dict) or not isinstance(data.get("paragraphs"), dict):
         return None
     raw = data["paragraphs"]
-    if not isinstance(raw, dict):
-        return None
-
-    paragraph_ids = [str(item["id"]) for item in payload["paragraphs"]]
-    if set(raw) != set(paragraph_ids):
-        return None
     character_ids = set(payload["characters"])
 
-    response: dict[str, list[dict[str, Any]]] = {}
-    for paragraph_id in paragraph_ids:
-        entries = raw[paragraph_id]
-        if not isinstance(entries, list):
+    parsed = ParsedAttribution(accepted={})
+    for item in payload["paragraphs"]:
+        paragraph_id = str(item["id"])
+        if paragraph_id not in raw:
+            parsed.missing.append(paragraph_id)
+            continue
+        entries = _valid_entries(raw[paragraph_id], character_ids)
+        if entries is None:
+            parsed.rejected.append(paragraph_id)
+        else:
+            parsed.accepted[paragraph_id] = entries
+    return parsed
+
+
+def _valid_entries(entries: object, character_ids: set[str]) -> list[dict[str, Any]] | None:
+    """One paragraph's entries normalised, or None when any entry is invalid."""
+    if not isinstance(entries, list):
+        return None
+    clean: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for entry in entries:
+        if not _is_valid_entry(entry, character_ids - seen):
             return None
-        clean: list[dict[str, Any]] = []
-        seen: set[str] = set()
-        for entry in entries:
-            if not isinstance(entry, dict) or set(entry) != {"character_id", "roles", "confidence"}:
-                return None
-            character_id = entry["character_id"]
-            roles = entry["roles"]
-            confidence = entry["confidence"]
-            if not isinstance(character_id, str) or character_id not in character_ids or character_id in seen:
-                return None
-            if not isinstance(roles, list) or not roles:
-                return None
-            if any(not isinstance(role, str) or role not in KNOWN_ROLES for role in roles):
-                return None
-            if isinstance(confidence, bool) or not isinstance(confidence, (int, float)):
-                return None
-            if not 0.0 <= float(confidence) <= 1.0:
-                return None
-            seen.add(character_id)
-            clean.append({"character_id": character_id, "roles": list(roles), "confidence": float(confidence)})
-        response[paragraph_id] = clean
-    return response
+        seen.add(entry["character_id"])
+        clean.append({"character_id": entry["character_id"], "roles": list(entry["roles"]), "confidence": float(entry["confidence"])})
+    return clean
+
+
+def _is_valid_entry(entry: object, allowed_character_ids: set[str]) -> bool:
+    """Whether *entry* has exactly the three fields, a known character, known roles, and a 0-1 confidence."""
+    if not isinstance(entry, dict) or set(entry) != {"character_id", "roles", "confidence"}:
+        return False
+    roles = entry["roles"]
+    confidence = entry["confidence"]
+    return (
+        isinstance(entry["character_id"], str)
+        and entry["character_id"] in allowed_character_ids
+        and isinstance(roles, list)
+        and bool(roles)
+        and all(isinstance(role, str) and role in KNOWN_ROLES for role in roles)
+        and not isinstance(confidence, bool)
+        and isinstance(confidence, (int, float))
+        and 0.0 <= float(confidence) <= 1.0
+    )
 
 
 def apply_response(  # pylint: disable=too-many-locals
@@ -262,6 +292,8 @@ def apply_response(  # pylint: disable=too-many-locals
 
     for paragraph in paragraphs:
         paragraph_id = paragraph.id
+        if paragraph_id not in response:
+            continue
         verdicts = {str(verdict["character_id"]): dict(verdict) for verdict in existing_verdicts.get(paragraph_id, [])}
         already_mentioned = mentions_by_id.get(paragraph_id, set())
         speakers: list[tuple[str, float]] = []
@@ -344,15 +376,26 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
     except Exception:  # pylint: disable=broad-except; a failed model call leaves the chapter untouched
         logger.warning("The structured attribution model call failed", exc_info=True)
         return
-    response = parse_response(answer, payload)
-    if response is None:
+    parsed = parse_response(answer, payload)
+    if parsed is None:
         logger.warning(
             "The structured attribution model answer was not valid JSON in the required shape; raw answer: %s",
             answer,
         )
         return
+    if parsed.rejected or parsed.missing:
+        logger.warning(
+            "The structured attribution answer for chapter '%s' skipped some paragraphs; "
+            "rejected paragraphs: %s; missing paragraphs: %s; raw answer: %s",
+            chapter.title,
+            ", ".join(parsed.rejected) or "none",
+            ", ".join(parsed.missing) or "none",
+            answer,
+        )
+    if not parsed.accepted:
+        return
 
-    stamps, spoken = apply_response(payload, response, existing_verdicts, chapter.paragraphs)
+    stamps, spoken = apply_response(payload, parsed.accepted, existing_verdicts, chapter.paragraphs)
     mentions_repo.stamp_many(stamps, owner=owner)
     if spoken:
         sentence_repo.stamp_spoken_by(spoken, owner=owner)

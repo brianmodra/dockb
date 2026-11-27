@@ -87,10 +87,18 @@ resolved this way stays for the dialogue pass's gender fallback or the model.
 chapter as JSON: paragraphs in order with `id`, `text`, and the character ids
 already in their valid MENTIONS, plus a character map keyed by id with
 `first_name`, `middle_names`, `surname`, `nicknames`, and `gender`. The model
-must answer with one exact JSON object mapping every supplied paragraph id to
-an array of `{character_id, roles, confidence}` entries; one surrounding JSON
-code fence is accepted. Anything else is rejected and leaves the chapter
-untouched, and the rejected answer is logged verbatim at warning level.
+answers with a JSON object whose `paragraphs` object maps each supplied
+paragraph id to an array of `{character_id, roles, confidence}` entries; one
+surrounding JSON code fence is accepted. Only an answer that is not such an
+object is rejected whole. Otherwise each paragraph is validated on its own, so
+one malformed entry costs that paragraph and not the chapter: a paragraph whose
+entries include an unknown character, a duplicate character, a key other than
+the three, an unknown or empty role list, or a confidence outside 0–1 is
+rejected, and a supplied paragraph the answer leaves out is missing. Rejected
+and missing paragraphs keep their verdicts, stamps and SPOKEN_BY rows; the
+accepted ones are written. Paragraph ids the payload did not supply, and extra
+top-level keys, are ignored. Whenever a paragraph is skipped, or the whole
+answer is rejected, the warning names the skipped ids and logs the raw answer.
 `mentioned`, `inferred`, and `speaking` roles become MENTIONS; `speaking` also
 becomes SPOKEN_BY — every returned speaker is written to every dialogue sentence
 in its paragraph. A character

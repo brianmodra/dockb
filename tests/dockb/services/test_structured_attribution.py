@@ -11,6 +11,7 @@ from dockb.models.chapter import Chapter
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.services.structured_attribution import (
+    ParsedAttribution,
     apply_response,
     build_payload,
     evaluate_chapter_structured_attribution,
@@ -97,10 +98,16 @@ def test_parse_response_accepts_the_exact_shape() -> None:
         }
     )
 
-    assert parse_response(text, _payload()) == {
-        "p1": [{"character_id": "c1", "roles": ["mentioned", "speaking"], "confidence": 1.0}],
-        "p2": [],
-    }
+    parsed = parse_response(text, _payload())
+
+    assert parsed == ParsedAttribution(
+        accepted={
+            "p1": [{"character_id": "c1", "roles": ["mentioned", "speaking"], "confidence": 1.0}],
+            "p2": [],
+        },
+        rejected=[],
+        missing=[],
+    )
 
 
 @pytest.mark.parametrize("language", ["json", ""])
@@ -108,32 +115,71 @@ def test_parse_response_accepts_a_json_code_fence(language: str) -> None:
     body = json.dumps({"paragraphs": {"p1": [], "p2": []}})
     text = f"```{language}\n{body}\n```"
 
-    assert parse_response(text, _payload()) == {"p1": [], "p2": []}
+    parsed = parse_response(text, _payload())
+
+    assert parsed is not None
+    assert parsed.accepted == {"p1": [], "p2": []}
 
 
 @pytest.mark.parametrize(
-    "answer",
+    "text",
     [
-        {"paragraphs": {"p1": []}},
-        {"paragraphs": {"p1": [], "p2": [], "extra": []}},
-        {"paragraphs": {"p1": [], "p2": []}, "notes": "none"},
-        {"paragraphs": {"p1": [{"character_id": "missing", "roles": ["mentioned"], "confidence": 1.0}], "p2": []}},
-        {"paragraphs": {"p1": [{"character_id": "c1", "roles": ["invented"], "confidence": 1.0}], "p2": []}},
-        {"paragraphs": {"p1": [{"character_id": "c1", "roles": ["mentioned"], "confidence": 1.0, "why": "x"}], "p2": []}},
-        {"paragraphs": {"p1": [{"character_id": "c1", "roles": ["mentioned"], "confidence": 2.0}], "p2": []}},
-        {
-            "paragraphs": {
-                "p1": [
-                    {"character_id": "c1", "roles": ["mentioned"], "confidence": 1.0},
-                    {"character_id": "c1", "roles": ["inferred"], "confidence": 0.8},
-                ],
-                "p2": [],
-            }
-        },
+        "not json",
+        json.dumps(["p1", "p2"]),
+        json.dumps({"notes": "none"}),
+        json.dumps({"paragraphs": [[], []]}),
     ],
 )
-def test_parse_response_rejects_invalid_output(answer: dict) -> None:
-    assert parse_response(json.dumps(answer), _payload()) is None
+def test_parse_response_rejects_an_answer_without_a_paragraphs_object(text: str) -> None:
+    assert parse_response(text, _payload()) is None
+
+
+@pytest.mark.parametrize(
+    "bad_p1",
+    [
+        "not a list",
+        [{"character_id": "missing", "roles": ["mentioned"], "confidence": 1.0}],
+        [{"character_id": "c1", "roles": ["invented"], "confidence": 1.0}],
+        [{"character_id": "c1", "roles": [], "confidence": 1.0}],
+        [{"character_id": "c1", "roles": ["mentioned"], "confidence": 1.0, "why": "x"}],
+        [{"character_id": "c1", "roles": ["mentioned"], "confidence": 2.0}],
+        [{"character_id": "c1", "roles": ["mentioned"], "confidence": True}],
+        [
+            {"character_id": "c1", "roles": ["mentioned"], "confidence": 1.0},
+            {"character_id": "c1", "roles": ["inferred"], "confidence": 0.8},
+        ],
+    ],
+)
+def test_parse_response_rejects_only_the_paragraph_with_an_invalid_entry(bad_p1: object) -> None:
+    good_p2 = [{"character_id": "c2", "roles": ["mentioned"], "confidence": 0.9}]
+    text = json.dumps({"paragraphs": {"p1": bad_p1, "p2": good_p2}})
+
+    parsed = parse_response(text, _payload())
+
+    assert parsed == ParsedAttribution(accepted={"p2": good_p2}, rejected=["p1"], missing=[])
+
+
+def test_parse_response_reports_a_paragraph_the_answer_left_out() -> None:
+    parsed = parse_response(json.dumps({"paragraphs": {"p1": []}}), _payload())
+
+    assert parsed == ParsedAttribution(accepted={"p1": []}, rejected=[], missing=["p2"])
+
+
+def test_parse_response_ignores_invented_paragraph_ids_and_extra_top_level_keys() -> None:
+    text = json.dumps({"paragraphs": {"p1": [], "p2": [], "p9": []}, "notes": "none"})
+
+    parsed = parse_response(text, _payload())
+
+    assert parsed == ParsedAttribution(accepted={"p1": [], "p2": []}, rejected=[], missing=[])
+
+
+def test_apply_response_leaves_a_paragraph_without_an_accepted_answer_unstamped() -> None:
+    response = {"p2": [{"character_id": "c2", "roles": ["mentioned"], "confidence": 0.9}]}
+
+    stamps, spoken = apply_response(_payload(), response, {"p1": [], "p2": []}, _chapter().paragraphs)
+
+    assert [stamp["paragraph_id"] for stamp in stamps] == ["p2"]
+    assert not spoken
 
 
 def test_apply_response_floors_confidence_and_folds_roles() -> None:
@@ -274,9 +320,57 @@ def test_invalid_model_output_leaves_state_untouched() -> None:
     refresh.assert_not_called()
 
 
+def test_a_partly_invalid_answer_writes_only_the_accepted_paragraphs() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture()
+    answer = json.dumps(
+        {
+            "paragraphs": {
+                "p1": [{"character_id": "c1", "roles": ["invented"], "confidence": 0.9}],
+                "p2": [{"character_id": "c2", "roles": ["mentioned"], "confidence": 0.9}],
+            }
+        }
+    )
+    refresh = MagicMock()
+
+    evaluate_chapter_structured_attribution(
+        "c1",
+        owner=_OWNER,
+        mentions_repo=mentions_repo,
+        chapter_repo=chapter_repo,
+        sentence_repo=sentence_repo,
+        complete=lambda _prompt: answer,
+        refresh_markup=refresh,
+    )
+
+    stamps = mentions_repo.stamp_many.call_args.args[0]
+    assert [stamp["paragraph_id"] for stamp in stamps] == ["p2"]
+    sentence_repo.stamp_spoken_by.assert_not_called()
+    refresh.assert_called_once_with("c1")
+
+
+def test_a_partly_invalid_answer_logs_the_skipped_paragraphs_and_the_raw_answer(caplog: pytest.LogCaptureFixture) -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture()
+    raw_answer = json.dumps({"paragraphs": {"p1": [{"character_id": "nobody", "roles": ["mentioned"], "confidence": 1.0}]}})
+
+    with caplog.at_level(logging.WARNING, logger="dockb.services.structured_attribution"):
+        evaluate_chapter_structured_attribution(
+            "c1",
+            owner=_OWNER,
+            mentions_repo=mentions_repo,
+            chapter_repo=chapter_repo,
+            sentence_repo=sentence_repo,
+            complete=lambda _prompt: raw_answer,
+        )
+
+    assert "rejected paragraphs: p1" in caplog.text
+    assert "missing paragraphs: p2" in caplog.text
+    assert raw_answer in caplog.text
+    mentions_repo.stamp_many.assert_not_called()
+
+
 def test_invalid_model_output_logs_the_raw_answer(caplog: pytest.LogCaptureFixture) -> None:
     mentions_repo, chapter_repo, sentence_repo = _fixture()
-    raw_answer = '{"paragraphs": {"p1": []}}'
+    raw_answer = '{"paragraphs": ["p1"]}'
 
     with caplog.at_level(logging.WARNING, logger="dockb.services.structured_attribution"):
         evaluate_chapter_structured_attribution(
