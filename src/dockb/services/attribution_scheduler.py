@@ -44,15 +44,18 @@ class DelayedAttributionScheduler:  # pylint: disable=too-few-public-methods
     """Coalesce chapter attribution deadlines in process memory.
 
     Each chapter has at most one pending timer. A new trigger cancels its
-    predecessor and starts a fresh one-minute countdown, so an editing burst
-    evaluates the chapter once, one minute after its last trigger. Nothing is
+    predecessor and starts a fresh countdown, so an editing burst evaluates
+    the chapter once, a delay after its last trigger. A chapter never runs two
+    passes at once: a timer that fires while its chapter's pass is still
+    waiting on the model is held, and the freshest held job runs as soon as
+    that pass ends, so the delay need not outlast a model call. Nothing is
     written to disk; a restart clears every pending deadline.
     """
 
     def __init__(
         self,
         *,
-        delay: float = 60.0,
+        delay: float = 20.0,
         clock: Callable[[], float] = monotonic,
         start_timer: TimerFactory = _make_timer,
     ) -> None:
@@ -60,6 +63,8 @@ class DelayedAttributionScheduler:  # pylint: disable=too-few-public-methods
         self._clock = clock
         self._start_timer = start_timer
         self._pending: dict[str, _Pending] = {}
+        self._running: set[str] = set()
+        self._held: dict[str, AttributionJobFactory] = {}
         self._guard = threading.Lock()
         self._token = 0
 
@@ -83,10 +88,11 @@ class DelayedAttributionScheduler:  # pylint: disable=too-few-public-methods
             return None if pending is None else pending.deadline
 
     def shutdown(self) -> None:
-        """Cancel every scheduled deadline."""
+        """Cancel every scheduled deadline and drop every held job."""
         with self._guard:
             pending = list(self._pending.values())
             self._pending.clear()
+            self._held.clear()
         for entry in pending:
             entry.timer.cancel()
 
@@ -96,7 +102,20 @@ class DelayedAttributionScheduler:  # pylint: disable=too-few-public-methods
             if pending is None or pending.token != token:
                 return
             del self._pending[chapter_id]
-            make_job = pending.make_job
+            if chapter_id in self._running:
+                self._held[chapter_id] = pending.make_job
+                return
+            self._running.add(chapter_id)
+        make_job: AttributionJobFactory | None = pending.make_job
+        while make_job is not None:
+            self._run(chapter_id, make_job)
+            with self._guard:
+                make_job = self._held.pop(chapter_id, None)
+                if make_job is None:
+                    self._running.discard(chapter_id)
+
+    @staticmethod
+    def _run(chapter_id: str, make_job: AttributionJobFactory) -> None:
         try:
             make_job()
         except Exception:  # pylint: disable=broad-exception-caught
