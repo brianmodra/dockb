@@ -29,6 +29,16 @@ Sentences carry the speaker result beside the paragraph verdicts:
 - `stale` follows the same keep-old-verdict convention as MENTIONS: a text change marks the old edge stale, and the next evaluation refreshes it.
 - Unresolved speakers point at a sentinel Chapter with `id: 'unresolved'`, so no sentence is left without an edge.
 
+The tokens of a character's actual name link to that character:
+
+```
+(:Token)-[:NAMES]->(:Chapter)
+```
+
+- A name is one winning tier-1 match: every token of it, whether or not spaCy tagged it `PROPN`, plus a hyphen joining its words, so "Jer-bear" links three tokens. Pronouns and descriptions ("he", "the older man") are never name matches, so they are never linked, even when a verdict names their character.
+- A name is linked when exactly one of the characters it could name is among the paragraph's verdicts. A unique name is linked as soon as tier 1 matches it; a name several characters share ("Mordecai") is linked once tier 2 or structured attribution picks one of them, and stays unlinked while two remain.
+- Each pass writes the paragraph's links with its verdicts and replaces the old ones, so a name that is removed or no longer resolves loses its link. A changed sentence drops its tokens' links at save, because a kept token id can hold new text, and a reset drops them with the verdicts.
+
 Each paragraph is in exactly one of four states, and every part of the pipeline asks for paragraphs by state:
 
 | State | Meaning | Encoding |

@@ -25,7 +25,9 @@ _CLEANUP_CYPHER = """
 MATCH (d:Document {id: $document_id, owner: $owner})
 OPTIONAL MATCH (ch:Chapter)-[:PART_OF]->(d)
 OPTIONAL MATCH (p:Paragraph)-[:PART_OF]->(ch)
-DETACH DELETE d, ch, p
+OPTIONAL MATCH (s:Sentence)-[:PART_OF]->(p)
+OPTIONAL MATCH (t:Token)-[:PART_OF]->(s)
+DETACH DELETE d, ch, p, s, t
 """
 
 _SETUP_DOCUMENT_CYPHER = """
@@ -77,3 +79,75 @@ def test_stamping_no_verdicts_replaces_existing_mentions(repo, neo4j_session):
     repo.stamp(PARAGRAPH_ID, [], owner=OWNER, checked_at=_CHECKED_AT)
 
     assert _states(repo)[0]["state"] == 2
+
+
+SENTENCE_ID = "s-test-mentions-repository"
+TOKEN_ID = "t-test-mentions-repository"
+OTHER_OWNER = "acct-test-mentions-repository-other"
+OTHER_DOCUMENT_ID = "d-test-mentions-repository-other"
+OTHER_CHARACTER_ID = "k-test-mentions-repository-other"
+
+_SETUP_TOKEN_CYPHER = """
+MATCH (p:Paragraph {id: $paragraph_id})
+MERGE (s:Sentence {id: $sentence_id})-[:PART_OF {index: 0}]->(p)
+MERGE (t:Token {id: $token_id, text: 'Jael'})-[:PART_OF {index: 0}]->(s)
+"""
+
+_NAMES_CYPHER = """
+MATCH (:Token {id: $token_id})-[:NAMES]->(c:Chapter)
+RETURN c.id AS id
+"""
+
+
+def _named(neo4j_session) -> list[str]:
+    return [str(record["id"]) for record in neo4j_session.run(_NAMES_CYPHER, {"token_id": TOKEN_ID})]
+
+
+def _stamp_with_names(repo: MentionsRepository, character_id: str, names: list[dict[str, str]]) -> None:
+    repo.stamp_many(
+        [
+            {
+                "paragraph_id": PARAGRAPH_ID,
+                "verdicts": [{"character_id": character_id, "method": "name", "confidence": 1.0}],
+                "checked_at": _CHECKED_AT,
+                "names": names,
+            }
+        ],
+        owner=OWNER,
+    )
+
+
+@pytest.fixture()
+def tokened_repo(repo, neo4j_session):
+    """The repository fixture plus a sentence with one token and a character."""
+    neo4j_session.run(_SETUP_CHARACTER_CYPHER, {**_PARAMS, "character_id": CHARACTER_ID})
+    neo4j_session.run(_SETUP_TOKEN_CYPHER, {**_PARAMS, "sentence_id": SENTENCE_ID, "token_id": TOKEN_ID})
+    return repo
+
+
+def test_stamping_name_links_writes_and_replaces_them(tokened_repo, neo4j_session):
+    _stamp_with_names(tokened_repo, CHARACTER_ID, [{"token_id": TOKEN_ID, "character_id": CHARACTER_ID}])
+    assert _named(neo4j_session) == [CHARACTER_ID]
+
+    _stamp_with_names(tokened_repo, CHARACTER_ID, [])
+
+    assert not _named(neo4j_session)
+
+
+def test_a_name_link_to_another_owners_character_is_not_written(tokened_repo, neo4j_session):
+    other = {"document_id": OTHER_DOCUMENT_ID, "owner": OTHER_OWNER, "character_id": OTHER_CHARACTER_ID}
+    neo4j_session.run(_SETUP_CHARACTER_CYPHER, other)
+    try:
+        _stamp_with_names(tokened_repo, CHARACTER_ID, [{"token_id": TOKEN_ID, "character_id": OTHER_CHARACTER_ID}])
+
+        assert not _named(neo4j_session)
+    finally:
+        neo4j_session.run(_CLEANUP_CYPHER, {**_PARAMS, **other})
+
+
+def test_a_reset_forgets_the_name_links(tokened_repo, neo4j_session):
+    _stamp_with_names(tokened_repo, CHARACTER_ID, [{"token_id": TOKEN_ID, "character_id": CHARACTER_ID}])
+
+    tokened_repo.reset(OWNER, chapter_id=CHAPTER_ID)
+
+    assert not _named(neo4j_session)

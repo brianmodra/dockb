@@ -66,12 +66,18 @@ SET spoken.stale = true
 SET s.dialogue_checked_at = null
 """
 
+_INVALIDATE_NAMES_CYPHER = """
+WITH DISTINCT s
+OPTIONAL MATCH (s)<-[:PART_OF]-(:Token)-[names:NAMES]->()
+DELETE names
+"""
+
 _CHANGED_CYPHER = _NEW_CYPHER + """
 WITH s, COLLECT(t.id) AS keep_ids
 OPTIONAL MATCH (s)<-[r:PART_OF]-(orphan:Token)
 WHERE NOT orphan.id IN keep_ids
 DETACH DELETE orphan
-""" + _INVALIDATE_DIALOGUE_CYPHER
+""" + _INVALIDATE_DIALOGUE_CYPHER + _INVALIDATE_NAMES_CYPHER
 
 _DELETE_CYPHER = """
 MATCH (s:Sentence {id: $sentence_id})-[:PART_OF]->(:Paragraph)-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: $owner})
@@ -129,7 +135,7 @@ WITH s, COLLECT(t.id) AS keep_ids
 OPTIONAL MATCH (s)<-[r:PART_OF]-(orphan:Token)
 WHERE NOT orphan.id IN keep_ids
 DETACH DELETE orphan
-""" + _INVALIDATE_DIALOGUE_CYPHER
+""" + _INVALIDATE_DIALOGUE_CYPHER + _INVALIDATE_NAMES_CYPHER
 
 _DELETE_ROWS_CYPHER = """
 UNWIND $rows AS row

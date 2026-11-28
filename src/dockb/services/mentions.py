@@ -24,6 +24,7 @@ import logging
 import os
 import threading
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
@@ -110,14 +111,24 @@ def evaluate_chapter_tier1(  # pylint: disable=too-many-positional-arguments,too
             # Tier 2 must judge the ambiguous evidence; the settled verdicts
             # are written without the stamp so the paragraph stays un-evaluated.
             if verdicts:
-                stamps.append({"paragraph_id": paragraph_id, "verdicts": verdicts, "checked_at": None})
+                stamps.append(_stamp(paragraph, verdicts, None, characters))
         else:
-            stamps.append({"paragraph_id": paragraph_id, "verdicts": verdicts, "checked_at": now})
+            stamps.append(_stamp(paragraph, verdicts, now, characters))
     if _stop_requested(cancel):
         return
     if stamps:
         mentions_repo.stamp_many(stamps, owner=owner)
     _refresh_rollup(chapter_id, owner=owner, mentions_repo=mentions_repo, chapter_repo=chapter_repo, chapter_title=chapter.title)
+
+
+def _stamp(paragraph: Paragraph, verdicts: list[dict[str, Any]], checked_at: str | None, characters: list[Chapter]) -> dict[str, Any]:
+    """One paragraph's stamp: its verdicts, its check time, and its NAMES links."""
+    return {
+        "paragraph_id": paragraph.id,
+        "verdicts": verdicts,
+        "checked_at": checked_at,
+        "names": paragraph_names(paragraph, characters, _verdict_ids(verdicts)),
+    }
 
 
 def _gather(
@@ -157,48 +168,112 @@ def _judge_paragraph(  # pylint: disable=too-many-locals,too-many-branches
     full name); only characters tied at the same precedence wait on tier 2.
     """
     by_id = {character.id: character for character in characters}
-    entries = _name_entries(characters, ambiguity)
+    matched: dict[str, bool] = {}  # character id -> pending anywhere in the paragraph?
+    for run in _name_runs(paragraph, _name_entries(characters, ambiguity)):
+        for character_id, unique in run.candidates.items():
+            matched[character_id] = matched.get(character_id, False) or not unique
 
     verdicts: list[dict[str, Any]] = []
     waiting: list[Chapter] = []
-    matched: dict[str, bool] = {}  # character id -> pending anywhere in the paragraph?
-    for sentence in paragraph.sentences:
-        words = _matching_words(sentence)
-        position = 0
-        while position < len(words):
-            best_length = 0
-            best_rank = len(entries) + 1
-            winners: dict[str, bool] = {}
-            for entry_words, character, unique, rank in entries:
-                length = len(entry_words)
-                if length < best_length or position + length > len(words):
-                    continue
-                run = words[position : position + length]
-                if [word for word, _proper in run] != list(entry_words):
-                    continue
-                if not run[0][1]:  # a name run starts at a proper noun
-                    continue
-                if length > best_length:
-                    best_length = length
-                    best_rank = rank
-                    winners = {character.id: unique}
-                elif length == best_length and rank < best_rank:
-                    best_rank = rank
-                    winners = {character.id: unique}
-                elif length == best_length and rank == best_rank:
-                    winners[character.id] = winners.get(character.id, False) or unique
-            for character_id, unique in winners.items():
-                matched[character_id] = matched.get(character_id, False) or not unique
-            # the winning run consumes its tokens: a defeated shorter match
-            # inside it (the "Adams" of "Jeremiah Edgar Adams") counts no more
-            position += max(best_length, 1)
-
     for character_id, is_pending in matched.items():
         if is_pending:
             waiting.append(by_id[character_id])
         else:
             verdicts.append({"character_id": character_id, "method": "name", "confidence": 1.0})
     return verdicts, waiting
+
+
+@dataclass(frozen=True)
+class _NameRun:
+    """The tokens of one winning name match, and the characters it could name.
+
+    ``candidates`` maps each character id to whether the matched entry is
+    unique to that character at its precedence level.
+    """
+
+    token_ids: tuple[str, ...]
+    candidates: dict[str, bool]
+
+
+def _name_runs(paragraph: Paragraph, entries: list[tuple[tuple[str, ...], Chapter, bool, int]]) -> list[_NameRun]:
+    """Every winning name match in *paragraph*, read as token runs.
+
+    At each position the LONGEST name-set entry matching an adjacent run of
+    words wins, and the winning run consumes its words, so a defeated shorter
+    match inside it (the "Adams" of "Jael Adams") is no run of its own.
+    Equal-length ties are resolved by name-entry precedence; characters tied at
+    the same precedence are all candidates of the one run. A run's tokens are
+    its words plus the hyphens joining them.
+    """
+    runs: list[_NameRun] = []
+    for sentence in paragraph.sentences:
+        tokens = list(sentence.tokens)
+        words = _matching_words(sentence)
+        position = 0
+        while position < len(words):
+            best_length, winners = _winning_entry(words, position, entries)
+            if winners:
+                runs.append(_NameRun(_run_token_ids(tokens, words[position : position + best_length]), winners))
+            position += max(best_length, 1)
+    return runs
+
+
+def _winning_entry(
+    words: list[tuple[str, bool, int]],
+    position: int,
+    entries: list[tuple[tuple[str, ...], Chapter, bool, int]],
+) -> tuple[int, dict[str, bool]]:
+    """The length of the longest entry matching at *position*, and the characters it names."""
+    best_length = 0
+    best_rank = len(entries) + 1
+    winners: dict[str, bool] = {}
+    for entry_words, character, unique, rank in entries:
+        length = len(entry_words)
+        if length < best_length or position + length > len(words):
+            continue
+        run = words[position : position + length]
+        if [word for word, _proper, _index in run] != list(entry_words):
+            continue
+        if not run[0][1]:  # a name run starts at a proper noun
+            continue
+        if length > best_length:
+            best_length = length
+            best_rank = rank
+            winners = {character.id: unique}
+        elif length == best_length and rank < best_rank:
+            best_rank = rank
+            winners = {character.id: unique}
+        elif length == best_length and rank == best_rank:
+            winners[character.id] = winners.get(character.id, False) or unique
+    return best_length, winners
+
+
+def _run_token_ids(tokens: list[Any], run: list[tuple[str, bool, int]]) -> tuple[str, ...]:
+    """The ids of a run's word tokens and of the hyphens between them."""
+    word_indexes = {index for _word, _proper, index in run}
+    first, last = run[0][2], run[-1][2]
+    return tuple(str(tokens[index].id) for index in range(first, last + 1) if index in word_indexes or tokens[index].text in _NAME_HYPHENS)
+
+
+def paragraph_names(paragraph: Paragraph, characters: list[Chapter], character_ids: set[str]) -> list[dict[str, str]]:
+    """The NAMES links of *paragraph*: each name run's tokens, linked to its one verdict character.
+
+    *character_ids* are the characters the paragraph's verdicts name. A run is
+    linked when exactly one of its candidates is among them, so a name shared
+    by several characters is linked once a judgement has picked one of them,
+    and never while two remain. Pronouns and descriptions are not name runs,
+    so they are never linked.
+    """
+    names: list[dict[str, str]] = []
+    for run in _name_runs(paragraph, _name_entries(characters, _ambiguity(characters))):
+        chosen = [character_id for character_id in run.candidates if character_id in character_ids]
+        if len(chosen) == 1:
+            names.extend({"token_id": token_id, "character_id": chosen[0]} for token_id in run.token_ids)
+    return names
+
+
+def _verdict_ids(verdicts: list[dict[str, Any]]) -> set[str]:
+    return {str(verdict["character_id"]) for verdict in verdicts}
 
 
 def _pronoun_verdicts(
@@ -264,9 +339,9 @@ def _ambiguity_key(entry: str, rank: int) -> str:
     return f"{rank}:{' '.join(_entry_words(entry))}"
 
 
-def _matching_words(sentence: Any) -> list[tuple[str, bool]]:
-    """A sentence's name-matching words, skipping only dep-licensed hyphens."""
-    words: list[tuple[str, bool]] = []
+def _matching_words(sentence: Any) -> list[tuple[str, bool, int]]:
+    """A sentence's name-matching words with their token indexes, skipping only dep-licensed hyphens."""
+    words: list[tuple[str, bool, int]] = []
     tokens = list(sentence.tokens)
     previous_dep = ""
     position = 0
@@ -283,13 +358,13 @@ def _matching_words(sentence: Any) -> list[tuple[str, bool]]:
                     and following.dep in _NAME_PARTS
                 )
                 if not licensed:
-                    words.append((token.text.lower(), False))
+                    words.append((token.text.lower(), False, position))
                     previous_dep = ""
                 position += 1
                 continue
             position += 1
             continue
-        words.append((token.text.lower(), token.pos == POS.PROPN))
+        words.append((token.text.lower(), token.pos == POS.PROPN, position))
         previous_dep = token.dep if token.pos == POS.PROPN else ""
         position += 1
     return words
@@ -393,7 +468,7 @@ def evaluate_chapter_tier2(  # pylint: disable=too-many-arguments,too-many-posit
     paragraph_indexes = {paragraph.id: index for index, paragraph in enumerate(chapter.paragraphs)}
     paragraph_sentences = [list(paragraph.sentences) for paragraph in chapter.paragraphs]
     candidates: list[dict[str, Any]] = []
-    per_paragraph: dict[str, tuple[list[dict[str, Any]], list[Chapter]]] = {}
+    per_paragraph: dict[str, tuple[Paragraph, list[dict[str, Any]], list[Chapter]]] = {}
     for paragraph_id in pending:
         paragraph_index = paragraph_indexes.get(paragraph_id)
         if paragraph_index is None:
@@ -403,7 +478,7 @@ def evaluate_chapter_tier2(  # pylint: disable=too-many-arguments,too-many-posit
         waiting = _merge_pronoun_verdicts(settled, waiting, paragraph_index, paragraph_sentences, characters)
         text = _paragraph_text(paragraph)
         settled, still_waiting = _settle_by_ner(text, settled, waiting, ambiguity, nlp)
-        per_paragraph[paragraph_id] = (settled, still_waiting)
+        per_paragraph[paragraph_id] = (paragraph, settled, still_waiting)
         for character in still_waiting:
             candidates.append(
                 {
@@ -415,7 +490,7 @@ def evaluate_chapter_tier2(  # pylint: disable=too-many-arguments,too-many-posit
             )
 
     if not candidates:
-        if not _stamps_tier2_verdicts(per_paragraph, {}, mentions_repo=mentions_repo, owner=owner, cancel=cancel):
+        if not _stamps_tier2_verdicts(per_paragraph, {}, characters, mentions_repo=mentions_repo, owner=owner, cancel=cancel):
             _refresh_rollup(chapter_id, owner=owner, mentions_repo=mentions_repo, chapter_repo=chapter_repo, chapter_title=chapter.title)
         return
     if _stop_requested(cancel):
@@ -434,14 +509,15 @@ def evaluate_chapter_tier2(  # pylint: disable=too-many-arguments,too-many-posit
         )
         return
     verdicts = judge_ambiguous(candidates, complete=complete)
-    if _stamps_tier2_verdicts(per_paragraph, verdicts, mentions_repo=mentions_repo, owner=owner, cancel=cancel):
+    if _stamps_tier2_verdicts(per_paragraph, verdicts, characters, mentions_repo=mentions_repo, owner=owner, cancel=cancel):
         return
     _refresh_rollup(chapter_id, owner=owner, mentions_repo=mentions_repo, chapter_repo=chapter_repo, chapter_title=chapter.title)
 
 
-def _stamps_tier2_verdicts(
-    per_paragraph: dict[str, tuple[list[dict[str, Any]], list[Chapter]]],
+def _stamps_tier2_verdicts(  # pylint: disable=too-many-arguments
+    per_paragraph: dict[str, tuple[Paragraph, list[dict[str, Any]], list[Chapter]]],
     verdicts: dict[str, bool | None],
+    characters: list[Chapter],
     *,
     mentions_repo: Any,
     owner: str,
@@ -457,7 +533,7 @@ def _stamps_tier2_verdicts(
     """
     now = datetime.now(timezone.utc).isoformat()
     stamps: list[dict[str, Any]] = []
-    for paragraph_id, (settled, waiting) in per_paragraph.items():
+    for paragraph_id, (paragraph, settled, waiting) in per_paragraph.items():
         if _stop_requested(cancel):
             return True
         settled = list(settled)
@@ -470,9 +546,9 @@ def _stamps_tier2_verdicts(
                 unresolved = True
         if unresolved:
             if settled:
-                stamps.append({"paragraph_id": paragraph_id, "verdicts": settled, "checked_at": None})
+                stamps.append(_stamp(paragraph, settled, None, characters))
         else:
-            stamps.append({"paragraph_id": paragraph_id, "verdicts": settled, "checked_at": now})
+            stamps.append(_stamp(paragraph, settled, now, characters))
     if _stop_requested(cancel):
         return True
     if stamps:

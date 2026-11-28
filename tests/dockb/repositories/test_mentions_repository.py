@@ -177,10 +177,43 @@ class TestStampVerdicts:
         assert "owner: $owner" in cypher
         assert params == {"owner": _OWNER, "stamps": stamps}
 
+    def test_stamp_many_replaces_the_name_links_of_stamps_that_carry_them(self, repo, neo4j_session):
+        with_names = {
+            "paragraph_id": "p1",
+            "verdicts": [{"character_id": "k1", "method": "name", "confidence": 1.0}],
+            "checked_at": "2026-11-05T00:00:00Z",
+            "names": [{"token_id": "t1", "character_id": "k1"}],
+        }
+        without_names = {"paragraph_id": "p2", "verdicts": [], "checked_at": "2026-11-05T00:00:00Z"}
+
+        repo.stamp_many([with_names, without_names], owner=_OWNER)
+
+        assert neo4j_session.run.call_count == 2
+        cypher, params = extract_call(neo4j_session, 1)
+        assert "DELETE n" in cypher
+        assert "CREATE (t)-[:NAMES]->(c)" in cypher
+        assert cypher.count("owner: $owner") == 2
+        assert params["owner"] == _OWNER
+        assert params["stamps"] == [with_names]
+
+    def test_stamp_many_without_name_links_runs_only_the_verdict_write(self, repo, neo4j_session):
+        repo.stamp_many([{"paragraph_id": "p1", "verdicts": [], "checked_at": "2026-11-05T00:00:00Z"}], owner=_OWNER)
+
+        assert neo4j_session.run.call_count == 1
+
     def test_stamp_many_with_no_stamps_writes_nothing(self, repo, neo4j_session):
         repo.stamp_many([], owner=_OWNER)
 
         neo4j_session.run.assert_not_called()
+
+
+@pytest.mark.parametrize("scope", [{"chapter_id": "c1"}, {"document_id": "d1"}])
+def test_a_reset_deletes_the_scopes_name_links(repo, neo4j_session, scope):
+    repo.reset(_OWNER, **scope)
+
+    cypher, _params = extract_call(neo4j_session)
+    assert "[n:NAMES]" in cypher
+    assert "DELETE n" in cypher
 
 
 class TestMarkStale:

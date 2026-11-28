@@ -520,6 +520,25 @@ class TestOwnershipScoping:
         assert "spoken.stale = true" in cypher
         assert "s.dialogue_checked_at = null" in cypher
 
+    def test_changed_sentence_drops_its_tokens_name_links(self, repo, neo4j_session, sentence):
+        sentence.state = DataState.CHANGED
+        sentence.tokens.append(make_token("Hello"))
+
+        repo.save(sentence, paragraph_id="p1", owner=_OWNER)
+
+        cypher, _ = extract_call(neo4j_session)
+        assert "(s)<-[:PART_OF]-(:Token)-[names:NAMES]->()" in cypher
+        assert "DELETE names" in cypher
+
+    def test_a_changed_batch_drops_its_tokens_name_links(self, repo, neo4j_session):
+        changed = Sentence(id="s1", state=DataState.CHANGED, text="Hello")
+        changed.tokens.append(make_token("Hello"))
+
+        repo.save_many([(changed, {"paragraph_id": "p1", "owner": _OWNER})])
+
+        cypher, _ = extract_call(neo4j_session)
+        assert "DELETE names" in cypher
+
     def test_load_joins_to_the_owning_document(self, repo, neo4j_session):
         neo4j_session.run.return_value = []
 

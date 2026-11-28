@@ -90,6 +90,9 @@ MATCH (p:Paragraph)-[pr:PART_OF]->(ch:Chapter {id: $chapter_id})-[:PART_OF]->(d:
 OPTIONAL MATCH (p)-[m:MENTIONS]->()
 DELETE m
 WITH DISTINCT p
+OPTIONAL MATCH (p)<-[:PART_OF]-(:Sentence)<-[:PART_OF]-(:Token)-[n:NAMES]->()
+DELETE n
+WITH DISTINCT p
 SET p.mentions_checked_at = null
 """
 
@@ -97,6 +100,9 @@ _DOCUMENT_RESET_CYPHER = """
 MATCH (p:Paragraph)-[pr:PART_OF]->(ch:Chapter)-[:PART_OF]->(d:Document {id: $document_id, owner: $owner})
 OPTIONAL MATCH (p)-[m:MENTIONS]->()
 DELETE m
+WITH DISTINCT p
+OPTIONAL MATCH (p)<-[:PART_OF]-(:Sentence)<-[:PART_OF]-(:Token)-[n:NAMES]->()
+DELETE n
 WITH DISTINCT p
 SET p.mentions_checked_at = null
 """
@@ -134,6 +140,19 @@ WITH p, stamp
 UNWIND stamp.verdicts AS verdict
 MATCH (c:Chapter {id: verdict.character_id, category: 'Character'})
 CREATE (p)-[:MENTIONS {method: verdict.method, confidence: verdict.confidence}]->(c)
+"""
+
+
+_STAMP_NAMES_CYPHER = """
+UNWIND $stamps AS stamp
+MATCH (p:Paragraph {id: stamp.paragraph_id})-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: $owner})
+OPTIONAL MATCH (p)<-[:PART_OF]-(:Sentence)<-[:PART_OF]-(:Token)-[n:NAMES]->()
+DELETE n
+WITH DISTINCT p, stamp
+UNWIND stamp.names AS name
+MATCH (p)<-[:PART_OF]-(:Sentence)<-[:PART_OF]-(t:Token {id: name.token_id})
+MATCH (c:Chapter {id: name.character_id, category: 'Character'})-[:PART_OF]->(:Document {owner: $owner})
+CREATE (t)-[:NAMES]->(c)
 """
 
 
@@ -253,11 +272,17 @@ class MentionsRepository:
 
         *stamps* is `[{paragraph_id, verdicts, checked_at}]` — the same shape one
         :meth:`stamp` call takes, batched so a whole chapter's evaluation is one
-        write instead of one per paragraph. An empty list writes nothing.
+        write instead of one per paragraph. An empty list writes nothing. A
+        stamp that also carries `names` (`[{token_id, character_id}]`) replaces
+        the NAMES links of its paragraph's tokens with those; a stamp without
+        the key leaves them as they are.
         """
         if not stamps:
             return
         self._session.run(_STAMP_MANY_CYPHER, {"owner": owner, "stamps": stamps})
+        named = [stamp for stamp in stamps if "names" in stamp]
+        if named:
+            self._session.run(_STAMP_NAMES_CYPHER, {"owner": owner, "stamps": named})
 
     def reset(self, owner: str, *, chapter_id: str | None = None, document_id: str | None = None) -> None:
         """Forget every verdict in the scope: no stamp, no MENTIONS (all state 1).

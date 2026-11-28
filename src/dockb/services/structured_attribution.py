@@ -12,7 +12,7 @@ from typing import Any
 
 from dockb.models.chapter import Chapter
 from dockb.models.paragraph import Paragraph
-from dockb.services.mentions import MarkupRefresh, openai_complete, parse_json_reply, refresh_chapter_rollup
+from dockb.services.mentions import MarkupRefresh, openai_complete, paragraph_names, parse_json_reply, refresh_chapter_rollup
 
 logger = logging.getLogger(__name__)
 
@@ -396,6 +396,10 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
         return
 
     stamps, spoken = apply_response(payload, parsed.accepted, existing_verdicts, chapter.paragraphs)
+    paragraphs_by_id = {paragraph.id: paragraph for paragraph in chapter.paragraphs}
+    for stamp in stamps:
+        verdict_ids = {str(verdict["character_id"]) for verdict in stamp["verdicts"]}
+        stamp["names"] = paragraph_names(paragraphs_by_id[stamp["paragraph_id"]], list(characters), verdict_ids)
     mentions_repo.stamp_many(stamps, owner=owner)
     if spoken:
         sentence_repo.stamp_spoken_by(spoken, owner=owner)
