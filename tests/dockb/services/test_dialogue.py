@@ -97,6 +97,43 @@ def test_dialogue_spanning_sentences_is_reported_per_sentence() -> None:
     ]
 
 
+def test_a_quote_in_a_later_sentence_is_corrected_at_its_offset_in_that_sentence() -> None:
+    first_sentence = "Tobias Mordecai frowned. "
+    second_sentence = '"Why are you helping us to investigate?"'
+    opening, closing = _quote_offsets(second_sentence)
+
+    result = find_dialogue([[first_sentence, second_sentence]])
+
+    assert _corrections(result) == [
+        (0, 1, opening, OPENING_QUOTE),
+        (0, 1, closing, CLOSING_QUOTE),
+    ]
+
+
+def test_correcting_a_later_sentences_quotes_rewrites_only_the_quotes() -> None:
+    first_sentence = [("Tobias", " "), ("Mordecai", " "), ("frowned", ""), (".", " ")]
+    second_sentence = [
+        ("“", ""),
+        ("Why", " "),
+        ("are", " "),
+        ("you", " "),
+        ("helping", " "),
+        ("us", " "),
+        ("to", " "),
+        ("investigate", ""),
+        ("?", ""),
+        ("”", ""),
+    ]
+
+    def text(tokens: list[tuple[str, str]]) -> str:
+        return "".join(token + trailing for token, trailing in tokens)
+
+    result = find_dialogue([[text(first_sentence), text(second_sentence)]])
+    fixes = token_quote_fixes(second_sentence, [fix for fix in result.corrections if fix.sentence == 1])
+
+    assert fixes == {0: ("“", ""), 9: ("”", "")}
+
+
 def test_dialogue_spanning_paragraphs_keeps_one_group() -> None:
     first = 'He said, "It was a fine day'
     second = '"And then it rained," she said.'

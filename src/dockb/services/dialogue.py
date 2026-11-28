@@ -156,8 +156,9 @@ def _continuation(
 
 
 def _correction(paragraph: int, offsets: list[int], offset: int, replacement: str) -> QuoteCorrection:
+    """The correction for the quote at paragraph-level *offset*, addressed inside its sentence."""
     sentence = max(index for index, start in enumerate(offsets) if start <= offset)
-    return QuoteCorrection(paragraph=paragraph, sentence=sentence, offset=offset, replacement=replacement)
+    return QuoteCorrection(paragraph=paragraph, sentence=sentence, offset=offset - offsets[sentence], replacement=replacement)
 
 
 def _fragments(  # pylint: disable=too-many-arguments,too-many-positional-arguments
