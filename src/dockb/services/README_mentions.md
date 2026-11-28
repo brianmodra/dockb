@@ -65,6 +65,12 @@ chapter titles named by that paragraph's valid MENTIONS. The graph supplies the
 list; save, open reconciliation, materialization, and the asynchronous
 mention/structured passes refresh the attribute. Readers ignore it, so it never
 becomes paragraph text and a hand edit of it never creates a graph change.
+The NAMES links are mirrored the same way: each character name is wrapped in a
+`<span character="Title">`, the title of the character the tokens name. The
+same writes refresh it, readers ignore it, and the editor drops it on save.
+A paragraph the save itself changed or added is written without name spans,
+because its tokens were just re-read; the mention passes that the save
+schedules link them again and their markup refresh writes the spans.
 
 ## 2. The name set, and the two judgement tiers
 

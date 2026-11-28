@@ -241,3 +241,73 @@ class TestRenderChapterMarkdown:
         chapter = _chapter(_make_paragraph("Hi.", p_id="p1"))
         writer.write_chapter_markdown(chapter, target, nlp)
         assert target.read_text() == writer.render_chapter_markdown(chapter, nlp)
+
+
+def _named_sentence(*tokens: tuple[str, str, str], weight: Weight = Weight._) -> Sentence:
+    """A sentence from (token id, text, trailing whitespace) tuples, all with *weight*."""
+    sentence = Sentence()
+    for token_id, text, trailing_ws in tokens:
+        sentence.tokens.append(Token(id=token_id, text=text, trailing_ws=trailing_ws, weight=weight))
+    return sentence
+
+
+def _body(sentence: Sentence, names: dict[str, str]) -> str:
+    paragraph = Paragraph(id="p1")
+    paragraph.sentences.append(sentence)
+    body = writer.serialize_body(_chapter(paragraph), None, names=names)
+    return body.removeprefix('<span data-par-id="p1">\n').removesuffix("\n</span>")
+
+
+class TestNameSpans:
+    """A character's name is wrapped in a write-only ``<span character="Title">``."""
+
+    def test_a_name_is_wrapped_and_its_trailing_space_stays_outside(self):
+        sentence = _named_sentence(("t1", "Jael", " "), ("t2", "waited", ""), ("t3", ".", ""))
+
+        assert _body(sentence, {"t1": "Jael"}) == '<span character="Jael">Jael</span> waited.'
+
+    def test_the_words_of_one_name_share_one_span(self):
+        sentence = _named_sentence(("t1", "Jeremiah", " "), ("t2", "Edgar", " "), ("t3", "Adams", " "), ("t4", "spoke", ""))
+
+        assert _body(sentence, {"t1": "Jeremiah", "t2": "Jeremiah", "t3": "Jeremiah"}) == (
+            '<span character="Jeremiah">Jeremiah Edgar Adams</span> spoke'
+        )
+
+    def test_a_hyphenated_name_is_one_span(self):
+        sentence = _named_sentence(("t1", "Jer", ""), ("t2", "-", ""), ("t3", "bear", " "), ("t4", "smiled", ""))
+
+        assert _body(sentence, {"t1": "Jeremiah", "t2": "Jeremiah", "t3": "Jeremiah"}) == (
+            '<span character="Jeremiah">Jer-bear</span> smiled'
+        )
+
+    def test_adjacent_names_of_different_characters_get_their_own_spans(self):
+        sentence = _named_sentence(("t1", "Ian", ""), ("t2", ",", " "), ("t3", "Jael", ""))
+
+        assert _body(sentence, {"t1": "Ian", "t3": "Jael"}) == ('<span character="Ian">Ian</span>, <span character="Jael">Jael</span>')
+
+    def test_the_title_is_escaped(self):
+        sentence = _named_sentence(("t1", "Mary", ""))
+
+        assert _body(sentence, {"t1": 'Mary & "Joe"'}) == '<span character="Mary &amp; &quot;Joe&quot;">Mary</span>'
+
+    def test_formatting_nests_inside_the_name_span(self):
+        sentence = _named_sentence(("t1", "Hello", " "), ("t2", "Jael", " "), ("t3", "there", ""), weight=Weight.BOLD)
+
+        assert _body(sentence, {"t2": "Jael"}) == (
+            '<span style="font-weight: bold">Hello </span>'
+            '<span character="Jael"><span style="font-weight: bold">Jael</span></span>'
+            '<span style="font-weight: bold"> there</span>'
+        )
+
+    def test_a_sentence_without_names_is_written_as_before(self):
+        sentence = _named_sentence(("t1", "Jael", " "), ("t2", "waited", ""))
+
+        assert _body(sentence, {"t9": "Jael"}) == "Jael waited"
+
+    def test_render_writes_the_name_spans(self, nlp):
+        paragraph = Paragraph(id="p1")
+        paragraph.sentences.append(_named_sentence(("t1", "Jael", " "), ("t2", "waited", "")))
+
+        rendered = writer.render_chapter_markdown(_chapter(paragraph), nlp, names={"t1": "Jael"})
+
+        assert '<span character="Jael">Jael</span> waited' in rendered

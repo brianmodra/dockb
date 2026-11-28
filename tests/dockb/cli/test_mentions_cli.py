@@ -173,8 +173,10 @@ def test_the_sweep_refreshes_each_manuscript_chapters_markup_after_attribution(
         assert args[0] is store and args[3] is nlp
         assert args[1] is document and args[2].id == "c1"
         assert kwargs["mentions"] == {"p1": "Karakas"}
+        assert kwargs["names"] == {"t1": "Karakas"}
 
     hooks.write_markup.side_effect = write
+    wired[2].token_names.return_value = {"t1": "Karakas"}
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(cli, "mentions_titles_by_paragraph", titles)
         cli.main(["sweep", "Linchpin", "--owner", "abby", *flags])

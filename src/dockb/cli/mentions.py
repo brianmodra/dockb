@@ -160,7 +160,8 @@ def _refresh_markup(  # pylint: disable=too-many-arguments
     if chapter is None:
         return
     mentions = mentions_titles_by_paragraph(document.id, owner=owner, mentions_repo=mentions_repo, chapter_repo=chapter_repo)
-    write_mentions_markup(store, document, chapter, nlp, mentions=mentions)
+    names = mentions_repo.token_names(owner, chapter_id=chapter_id)
+    write_mentions_markup(store, document, chapter, nlp, mentions=mentions, names=names)
 
 
 def _log_chapter_mentions(

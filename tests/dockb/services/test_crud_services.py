@@ -2101,6 +2101,37 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
         assert log.returncode == 0
         assert log.stdout.strip()
 
+    def test_a_resave_writes_the_name_spans_of_unchanged_paragraphs(self, tmp_path, nlp, doc_repo) -> None:
+        ch = Chapter(id="c1", title="Intro", state=DataState.SYNC)
+        doc = Document(id="d1", title="Faith", author="Paul", owner=self._OWNER, state=DataState.SYNC)
+        doc.chapters.append(ch)
+        doc_repo._store["d1"] = doc
+        self.repo._store["c1"] = ch
+        self.repo.set_document("c1", "d1")
+        mentions_repo = MagicMock()
+        mentions_repo.document_mentions.return_value = {}
+        mentions_repo.token_names.return_value = {}
+        svc = ChapterService(
+            uow_factory=self.factory,
+            chapter_repo=self.repo,
+            document_repo=doc_repo,
+            document_store_factory=DocumentStoreFactory(base_dir=tmp_path),
+            nlp=nlp,
+            mentions_repo=mentions_repo,
+            mentions_chapter_repo=MagicMock(),
+            mentions_sentence_repo=MagicMock(),
+            mentions_scheduler=MagicMock(),
+        )
+        first = svc.save_document("c1", "Hello there.", owner=self._OWNER)
+        assert first is not None
+        hello_token = self.repo._store["c1"].paragraphs[0].sentences[0].tokens[0]
+        mentions_repo.token_names.return_value = {hello_token.id: "Jael"}
+
+        again = svc.save_document("c1", first.content + "\n\nA new paragraph.", owner=self._OWNER)
+
+        assert again is not None
+        assert f'<span character="Jael">{hello_token.text}</span>' in again.content
+
     def test_refresh_mentions_markup_writes_and_commits_data_mentions(self, tmp_path, nlp, doc_repo) -> None:
         ch = Chapter(id="c1", title="Intro", state=DataState.SYNC)
         doc = Document(id="d1", title="Faith", author="Paul", owner=self._OWNER, state=DataState.SYNC)
@@ -2128,12 +2159,16 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
         assert saved is not None
         paragraph_id = saved.content.split('data-par-id="')[1].split('"')[0]
         mentions_repo.document_mentions.return_value = {paragraph_id: ["k1"]}
+        hello_token = self.repo._store["c1"].paragraphs[0].sentences[0].tokens[0]
+        mentions_repo.token_names.return_value = {hello_token.id: "Jael"}
 
         svc._refresh_mentions_markup("c1", owner=self._OWNER)
 
         content = store.read_chapter("Faith", "", "Intro")
         assert content is not None
         assert 'data-mentions="Jael"' in content
+        assert f'<span character="Jael">{hello_token.text}</span>' in content
+        mentions_repo.token_names.assert_called_with(self._OWNER, chapter_id="c1")
         log = subprocess.run(
             ["git", "log", "--format=%s"],
             cwd=str(store.account_dir()),

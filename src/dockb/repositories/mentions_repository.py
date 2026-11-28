@@ -156,6 +156,14 @@ CREATE (t)-[:NAMES]->(c)
 """
 
 
+_TOKEN_NAMES_CYPHER = """
+MATCH (ch:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
+MATCH (t:Token)-[:PART_OF]->(:Sentence)-[:PART_OF]->(:Paragraph)-[:PART_OF]->(ch)
+MATCH (t)-[:NAMES]->(c:Chapter)
+RETURN t.id AS token_id, c.title AS title
+"""
+
+
 class MentionsRepository:
     """Reads and writes the mention verdicts; not a model repository.
 
@@ -228,6 +236,11 @@ class MentionsRepository:
                 if mention is not None and not mention.get("stale")
             ]
         return result
+
+    def token_names(self, owner: str, *, chapter_id: str) -> dict[str, str]:
+        """The chapter's NAMES links as token id -> the named character's title."""
+        records = self._session.run(_TOKEN_NAMES_CYPHER, {"chapter_id": chapter_id, "owner": owner})
+        return {str(record["token_id"]): str(record["title"]) for record in records}
 
     def document_mentions(self, document_id: str, owner: str) -> dict[str, list[str]]:
         """Return the document's paragraph id → mentioned character-chapter ids.

@@ -452,6 +452,40 @@ class TestExistingChapter:
 
         assert '<span data-par-id="par-1" data-mentions="Veronica">\nNew.\n</span>' in file.read_text()
 
+    def test_write_back_keeps_name_spans_only_for_unchanged_paragraphs(self, nlp, tmp_path):
+        kept = Paragraph(id="par-1", state=DataState.SYNC)
+        kept_sentence = Sentence(state=DataState.SYNC)
+        kept_sentence.tokens.append(Token(id="t1", text="Jael", trailing_ws=" ", state=DataState.SYNC))
+        kept_sentence.tokens.append(Token(id="t2", text="waited.", state=DataState.SYNC))
+        kept.sentences.append(kept_sentence)
+        edited = Paragraph(id="par-2", state=DataState.SYNC)
+        edited_sentence = Sentence(state=DataState.SYNC)
+        edited_sentence.tokens.append(Token(id="t3", text="Ian", trailing_ws=" ", state=DataState.SYNC))
+        edited_sentence.tokens.append(Token(id="t4", text="left.", state=DataState.SYNC))
+        edited.sentences.append(edited_sentence)
+        chapter = _make_chapter("c1", kept, edited)
+        chapter_repo, uow_factory = _setup(chapter)
+        uow_factory.get_unit_of_work.return_value = MagicMock()
+        file = tmp_path / "Opening 1.md"
+        file.write_text(
+            '---\nid: c1\n---\n\n<span data-par-id="par-1">\nJael waited.\n</span>\n\n' '<span data-par-id="par-2">\nIan stayed.\n</span>'
+        )
+
+        apply_chapter_file(
+            _make_document("d1", chapter),
+            file,
+            nlp,
+            chapter_repo,
+            uow_factory,
+            owner=_OWNER,
+            names={"t1": "Jael", "t3": "Ian"},
+        )
+
+        written = file.read_text()
+        assert '<span character="Jael">Jael</span> waited.' in written
+        assert "Ian stayed." in written
+        assert 'character="Ian"' not in written
+
     def test_pov_title_resolves_to_the_character_chapter_id(self, nlp, tmp_path):
         chapter = _make_chapter("c1", _make_paragraph("par-1", "First sentence."))
         chapter.pov = ""

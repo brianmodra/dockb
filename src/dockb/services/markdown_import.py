@@ -75,6 +75,7 @@ def apply_chapter_file(  # pylint: disable=too-many-arguments,too-many-positiona
     owner: str,
     preloaded: Chapter | None = None,
     mentions: Mapping[str, str] | None = None,
+    names: Mapping[str, str] | None = None,
 ) -> ChapterImportSummary:
     """Persist the changes a markdown chapter file makes to *document*.
 
@@ -108,7 +109,10 @@ def apply_chapter_file(  # pylint: disable=too-many-arguments,too-many-positiona
 
     *mentions* is passed to the write-back so paragraph spans carry the derived
     ``data-mentions`` attribute; the change detector ignores that attribute, so
-    it never becomes paragraph text or a change.
+    it never becomes paragraph text or a change. *names* (token id -> character
+    title) becomes the ``<span character>`` around each name the write-back
+    writes, except in the paragraphs this file changed or added: their tokens
+    were just re-read, so their names wait for the next mention evaluation.
     """
     path = Path(file_path)
     with measure("stage.parse_file"):
@@ -206,6 +210,7 @@ def apply_chapter_file(  # pylint: disable=too-many-arguments,too-many-positiona
                 nlp,
                 pov_title=reconcile_pov_title(chapter, document.id, chapter_repo, owner),
                 mentions=mentions,
+                names=_names_of_unchanged_tokens(names, changed_paragraphs + added_paragraphs),
             )
 
     return ChapterImportSummary(
@@ -714,3 +719,9 @@ def _place_new_paragraphs(chapter: Chapter, new_paragraphs: list[NewParagraph], 
         placed.append(paragraph)
         previous_new, previous_placed = new, paragraph
     return placed
+
+
+def _names_of_unchanged_tokens(names: Mapping[str, str] | None, rewritten: list[Paragraph]) -> dict[str, str]:
+    """*names* without the tokens of the *rewritten* paragraphs."""
+    rewritten_ids = {str(token.id) for paragraph in rewritten for sentence in paragraph.sentences for token in sentence.tokens}
+    return {token_id: title for token_id, title in (names or {}).items() if token_id not in rewritten_ids}

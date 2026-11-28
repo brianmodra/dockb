@@ -261,3 +261,16 @@ class TestChapterRollup:
         cypher, _ = extract_call(neo4j_session)
         assert "(ch)-[cm:MENTIONS" in cypher
         assert "cm.stale = true" in cypher
+
+
+def test_token_names_maps_a_chapters_name_tokens_to_character_titles(repo, neo4j_session):
+    neo4j_session.run.return_value = [{"token_id": "t1", "title": "Jael"}, {"token_id": "t2", "title": "Ian"}]
+
+    names = repo.token_names(_OWNER, chapter_id="c1")
+
+    assert names == {"t1": "Jael", "t2": "Ian"}
+    cypher, params = extract_call(neo4j_session)
+    assert "Chapter {id: $chapter_id}" in cypher
+    assert "Document {owner: $owner}" in cypher
+    assert "-[:NAMES]->" in cypher
+    assert params == {"chapter_id": "c1", "owner": _OWNER}

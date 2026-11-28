@@ -127,12 +127,14 @@ def reconcile_pov_title(chapter: Chapter, document_id: str, chapter_repo: Chapte
     return chapter_repo.find_character_title(document_id, chapter.pov, owner) or ""
 
 
-def write_back_chapter_file(
+def write_back_chapter_file(  # pylint: disable=too-many-arguments
     chapter_file: Path,
     chapter: Chapter,
     nlp: Language | None,
     pov_title: str | None = None,
+    *,
     mentions: Mapping[str, str] | None = None,
+    names: Mapping[str, str] | None = None,
 ) -> None:
     """Rewrite *chapter_file* so its text mirrors *chapter*.
 
@@ -143,7 +145,9 @@ def write_back_chapter_file(
     written as the ``pov`` line, an empty one removes the line, which is how a
     dangling POV (or a cleared one) empties out of the file. Left as None the
     file's own pov line is untouched. *mentions* maps paragraph ids to their
-    comma-separated character titles for the derived ``data-mentions`` attribute.
+    comma-separated character titles for the derived ``data-mentions`` attribute,
+    and *names* maps token ids to the title written as a ``<span character>``
+    around each character name.
     """
     existing = chapter_file.read_text(encoding="utf-8")
     attrs, _body = front_matter.parse(existing)
@@ -159,22 +163,24 @@ def write_back_chapter_file(
         else:
             attrs.pop("pov", None)
     chapter_file.write_text(
-        markdown_writer.render_chapter_markdown(chapter, nlp, attrs=attrs, mentions=mentions),
+        markdown_writer.render_chapter_markdown(chapter, nlp, attrs=attrs, mentions=mentions, names=names),
         encoding="utf-8",
     )
 
 
-def write_mentions_markup(
+def write_mentions_markup(  # pylint: disable=too-many-arguments
     store: DocumentStore,
     document: Document,
     chapter: Chapter,
     nlp: Language,
     *,
     mentions: Mapping[str, str],
+    names: Mapping[str, str],
 ) -> bool:
-    """Rewrite *chapter*'s file with its ``data-mentions`` markup and git-commit it.
+    """Rewrite *chapter*'s file with its derived mention markup and git-commit it.
 
-    *mentions* maps paragraph ids to their comma-separated character titles.
+    *mentions* maps paragraph ids to their comma-separated character titles,
+    and *names* maps token ids to the titles of the characters they name.
     A chapter whose file does not exist yet is left alone and answers False:
     opening it materialises the file with the markup already in it.
     """
@@ -185,6 +191,7 @@ def write_mentions_markup(
         chapter,
         nlp,
         mentions=mentions,
+        names=names,
     )
     store.git_commit(document.title, f"mentions: chapter {chapter.id[:8]}")
     return True

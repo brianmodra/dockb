@@ -569,6 +569,12 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
             chapter_repo=self._mentions_chapter_repo,
         )
 
+    def _names_markup(self, chapter_id: str, owner: str) -> dict[str, str]:
+        """Return the chapter's name token ids mapped to the titles written as ``<span character>``."""
+        if self._mentions_repo is None:
+            return {}
+        return dict(self._mentions_repo.token_names(owner, chapter_id=chapter_id))
+
     def _refresh_mentions_markup(self, chapter_id: str, *, owner: str) -> None:
         """Refresh one chapter file's derived mention attributes."""
         store = self._store(owner)
@@ -584,7 +590,14 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         if document is None:
             return
         with self._document_locks.shared(document_id), self._save_scope(chapter_id):
-            write_mentions_markup(store, document, ch, self._nlp, mentions=self._mentions_markup(document_id, owner))
+            write_mentions_markup(
+                store,
+                document,
+                ch,
+                self._nlp,
+                mentions=self._mentions_markup(document_id, owner),
+                names=self._names_markup(chapter_id, owner),
+            )
 
     def _save_lock(self, chapter_id: str) -> threading.Lock:
         """Return the per-chapter save lock, registering *chapter_id* as in use.
@@ -670,7 +683,9 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         if document is None:
             return ch
         if not store.chapter_exists(document.title, ch.act, ch.title, ch.category):
-            self._materialize_chapter(store, document, ch, mentions=self._mentions_markup(document_id, owner))
+            self._materialize_chapter(
+                store, document, ch, mentions=self._mentions_markup(document_id, owner), names=self._names_markup(chapter_id, owner)
+            )
         return ch
 
     def save_document(self, chapter_id: str, content: str, *, owner: str) -> ChapterSaveResult | None:
@@ -699,6 +714,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         if document is None:
             return None
         mentions_by_paragraph = self._mentions_markup(document_id, owner)
+        names_by_token = self._names_markup(chapter_id, owner)
         with self._document_locks.shared(document_id), self._save_scope(chapter_id):
             updates = {"id": chapter_id, "title": ch.title}
             if ch.act:
@@ -722,6 +738,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
                     owner=owner,
                     preloaded=ch,
                     mentions=mentions_by_paragraph,
+                    names=names_by_token,
                 )
             with measure("stage.git_commit"):
                 store.git_commit(document.title, f"save: chapter {chapter_id[:8]}")
@@ -829,10 +846,11 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         if document is None:
             return None
         mentions_by_paragraph = self._mentions_markup(document_id, owner)
+        names_by_token = self._names_markup(chapter_id, owner)
         with self._document_locks.shared(document_id), self._save_scope(chapter_id):
             if not store.chapter_exists(document.title, ch.act, ch.title, ch.category):
                 with measure("stage.materialize"):
-                    self._materialize_chapter(store, document, ch, mentions=mentions_by_paragraph)
+                    self._materialize_chapter(store, document, ch, mentions=mentions_by_paragraph, names=names_by_token)
             elif not readonly:
                 with measure("stage.apply_chapter_file"):
                     apply_chapter_file(
@@ -844,21 +862,24 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
                         owner=owner,
                         preloaded=ch,
                         mentions=mentions_by_paragraph,
+                        names=names_by_token,
                     )
                 with measure("stage.git_commit"):
                     store.git_commit(document.title, f"open: chapter {chapter_id[:8]}")
         with measure("stage.read_chapter"):
             return store.read_chapter(document.title, ch.act, ch.title, ch.category)
 
-    def _materialize_chapter(
+    def _materialize_chapter(  # pylint: disable=too-many-arguments
         self,
         store: DocumentStore,
         document: Document,
         ch: Chapter,
+        *,
         mentions: dict[str, str] | None = None,
+        names: dict[str, str] | None = None,
     ) -> None:
         """Write the chapter's owned markdown file from the graph and git-commit it."""
-        content = markdown_writer.render_chapter_markdown(ch, self._nlp, mentions=mentions)
+        content = markdown_writer.render_chapter_markdown(ch, self._nlp, mentions=mentions, names=names)
         store.write_chapter(document.title, ch.act, ch.title, content, ch.category)
         store.git_commit(document.title, f"materialize: chapter {ch.id[:8]}")
 

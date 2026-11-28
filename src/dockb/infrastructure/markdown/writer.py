@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 from collections.abc import Mapping
+from itertools import groupby
 from pathlib import Path
 
 from spacy.language import Language
@@ -13,20 +14,28 @@ from dockb.models.chapter import Chapter
 from dockb.models.formatting import Family, FormatRun, LayoutKind, LayoutVariant, Style, Weight
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
+from dockb.models.token import Token
 
 
-def serialize_body(chapter: Chapter, _nlp: Language | None, mentions: Mapping[str, str] | None = None) -> str:
+def serialize_body(
+    chapter: Chapter,
+    _nlp: Language | None,
+    mentions: Mapping[str, str] | None = None,
+    names: Mapping[str, str] | None = None,
+) -> str:
     """Serialize *chapter*'s text as one id-span per paragraph, blank-line separated.
 
     A ``dirty`` chapter keeps its raw text: each blank-line block becomes a fresh
     id-span paragraph. Otherwise every paragraph is a single ``data-par-id`` span
     holding its sentences, one per line. *mentions* maps paragraph ids to the
-    comma-separated character titles written as ``data-mentions``.
+    comma-separated character titles written as ``data-mentions``. *names* maps
+    token ids to the title of the character whose name they spell, written as
+    ``<span character="Title">`` around the name.
     """
     if chapter.dirty:
         blocks = [_serialize_plain_text(block) for block in chapter.text.split("\n\n")]
     elif chapter.paragraphs:
-        blocks = [_serialize_paragraph(paragraph, mentions) for paragraph in chapter.paragraphs]
+        blocks = [_serialize_paragraph(paragraph, mentions, names) for paragraph in chapter.paragraphs]
     else:
         blocks = []
     return "\n\n".join(block for block in blocks if block)
@@ -37,13 +46,15 @@ def render_chapter_markdown(
     nlp: Language | None,
     attrs: dict[str, object] | None = None,
     mentions: Mapping[str, str] | None = None,
+    names: Mapping[str, str] | None = None,
 ) -> str:
     """Render *chapter* as a complete markdown file: front matter block plus body.
 
     *attrs* becomes the front matter; it defaults to the chapter's own ``id``
     and ``title`` (plus ``act`` when set and ``category`` always), joined by the
     chapter's character properties when it has any. *mentions* becomes
-    ``data-mentions`` on the matching paragraph spans. The body is
+    ``data-mentions`` on the matching paragraph spans, and *names* the
+    ``<span character>`` around each character name. The body is
     appended after a blank
     line (or omitted entirely when the chapter has no text), mirroring the
     history snapshot format.
@@ -57,7 +68,7 @@ def render_chapter_markdown(
             front_attrs["act"] = chapter.act
         front_attrs["category"] = chapter.category
         front_attrs.update(character_front_matter(chapter))
-    body = serialize_body(chapter, nlp, mentions=mentions)
+    body = serialize_body(chapter, nlp, mentions=mentions, names=names)
     parts = [front_matter.render(front_attrs)]
     if body:
         parts.append("\n")
@@ -101,7 +112,11 @@ def write_chapter_markdown(
     Path(path).write_text(render_chapter_markdown(chapter, nlp, attrs=attrs, mentions=mentions), encoding="utf-8")
 
 
-def _serialize_paragraph(paragraph: Paragraph, mentions: Mapping[str, str] | None = None) -> str:
+def _serialize_paragraph(
+    paragraph: Paragraph,
+    mentions: Mapping[str, str] | None = None,
+    names: Mapping[str, str] | None = None,
+) -> str:
     """Serialize one paragraph as a single identity span around its sentence lines."""
     if not paragraph.sentences:
         return _serialize_plain_text(
@@ -109,7 +124,7 @@ def _serialize_paragraph(paragraph: Paragraph, mentions: Mapping[str, str] | Non
             layout_kind=paragraph.layout_kind,
             layout_variant=paragraph.layout_variant,
         )
-    lines = [_serialize_sentence(sentence).rstrip() for sentence in paragraph.sentences if sentence.get_text().strip()]
+    lines = [_serialize_sentence(sentence, names or {}).rstrip() for sentence in paragraph.sentences if sentence.get_text().strip()]
     if not lines:
         return ""
     return _paragraph_span(
@@ -122,25 +137,40 @@ def _serialize_paragraph(paragraph: Paragraph, mentions: Mapping[str, str] | Non
     )
 
 
-def _serialize_sentence(sentence: Sentence) -> str:
-    """Serialize a sentence, wrapping runs of equally formatted tokens."""
+def _serialize_sentence(sentence: Sentence, names: Mapping[str, str]) -> str:
+    """Serialize a sentence, wrapping character names and runs of equally formatted tokens."""
     if not sentence.tokens:
         return _serialize_transient_runs(sentence.get_text(), sentence.format_runs)
-    if not any(token.format_key() != (Style._, Weight._, Family._, "") for token in sentence.tokens):
+    named = any(str(token.id) in names for token in sentence.tokens)
+    if not named and not any(token.format_key() != (Style._, Weight._, Family._, "") for token in sentence.tokens):
         return html.escape(sentence.get_text(), quote=True)
+    return _serialize_tokens(list(sentence.tokens), names)
+
+
+def _serialize_tokens(tokens: list[Token], names: Mapping[str, str]) -> str:
+    """Render *tokens* as name spans holding formatting spans.
+
+    A token's trailing whitespace belongs to its name only when the next token
+    names the same character, so the space after a name stays outside its span.
+    """
+    pieces: list[tuple[str | None, str, tuple[Style, Weight, Family, str]]] = []
+    for index, token in enumerate(tokens):
+        title = names.get(str(token.id))
+        key = token.format_key()
+        pieces.append((title, token.text, key))
+        following = names.get(str(tokens[index + 1].id)) if index + 1 < len(tokens) else None
+        if token.trailing_ws:
+            pieces.append((title if following == title else None, token.trailing_ws, key))
     parts: list[str] = []
-    key = None
-    buffer = ""
-    for token in sentence.tokens:
-        token_key = token.format_key()
-        if key is not None and token_key != key:
-            parts.append(_render_run(buffer, key))
-            buffer = ""
-        key = token_key
-        buffer += token.text + token.trailing_ws
-    if buffer:
-        parts.append(_render_run(buffer, key))
+    for title, group in groupby(pieces, key=lambda piece: piece[0]):
+        rendered = _render_formatted([(text, key) for _title, text, key in group])
+        parts.append(rendered if title is None else f'<span character="{html.escape(title, quote=True)}">{rendered}</span>')
     return "".join(parts)
+
+
+def _render_formatted(pieces: list[tuple[str, tuple[Style, Weight, Family, str]]]) -> str:
+    """Render text pieces, one formatting span per run of equal formatting."""
+    return "".join(_render_run("".join(text for text, _key in group), key) for key, group in groupby(pieces, key=lambda piece: piece[1]))
 
 
 def _serialize_transient_runs(text: str, runs: list[FormatRun]) -> str:
