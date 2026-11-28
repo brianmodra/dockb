@@ -934,3 +934,78 @@ describe("character name spans", () => {
     expect(view.content()).toContain("Jael waited.");
   });
 });
+
+describe("hovering a character name", () => {
+  const buffer = [
+    '<span data-par-id="p-1" data-mentions="Jael">',
+    '<span character="Jael">Jael</span> waited.',
+    "</span>",
+    "",
+    '<span data-par-id="p-2" data-mentions="Jael,Ian">',
+    "Jael saw Ian.",
+    "</span>",
+    "",
+    '<span data-par-id="p-3" data-mentions="Ian">',
+    "Ian left.",
+    "</span>",
+  ].join("\n");
+
+  function mounted(): WysiwygView {
+    const view = new WysiwygView();
+    document.body.append(view.element);
+    view.setContent(buffer);
+    return view;
+  }
+
+  function highlighted(view: WysiwygView): string[] {
+    return Array.from(view.element.querySelectorAll("p")).map((p) =>
+      p.classList.contains("mention-highlight") ? "on" : "off",
+    );
+  }
+
+  function hover(target: Element): void {
+    target.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+  }
+
+  it("highlights the paragraphs that mention the named character", () => {
+    const view = mounted();
+
+    hover(view.element.querySelector('[data-character="Jael"]')!);
+
+    expect(highlighted(view)).toEqual(["on", "on", "off"]);
+  });
+
+  it("clears the highlight when the pointer moves off the name", () => {
+    const view = mounted();
+    hover(view.element.querySelector('[data-character="Jael"]')!);
+
+    hover(view.element.querySelectorAll("p")[2]);
+
+    expect(highlighted(view)).toEqual(["off", "off", "off"]);
+  });
+
+  it("clears the highlight when the pointer leaves the editor", () => {
+    const view = mounted();
+    hover(view.element.querySelector('[data-character="Jael"]')!);
+
+    view.element.dispatchEvent(new MouseEvent("mouseleave"));
+
+    expect(highlighted(view)).toEqual(["off", "off", "off"]);
+  });
+
+  it("does not stretch the name over text typed straight after it", () => {
+    const view = mounted();
+    const nameEnd = 1 + "Jael".length;
+
+    view.view.dispatch(view.view.state.tr.setSelection(TextSelection.create(view.view.state.doc, nameEnd)));
+    view.view.dispatch(view.view.state.tr.insertText("ine"));
+
+    expect(view.element.querySelector('[data-character="Jael"]')?.textContent).toBe("Jael");
+  });
+
+  it("keeps the name out of the saved text", () => {
+    const view = mounted();
+
+    expect(view.content()).not.toContain("character");
+  });
+});

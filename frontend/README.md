@@ -179,9 +179,10 @@ same width as the chapter list (240px) and shrinks back to its 10px floor.
   `data-layout-variant` in the canonical text (legacy `data-quote-type` is still
   read). Inline formatting is one ProseMirror `format` mark: the editor parses
   nested `<span style>` runs into marks and writes merged marks back as spans,
-  treating a span without `style` (such as the backend's `<span character>`
-  around a character name) as plain text inside the formatting around it, and
-  never writing it back,
+  treating a span without `style` as plain text inside the formatting around
+  it. The backend's `<span character>` around a character name becomes a
+  `characterName` mark, used for hover highlighting (see
+  `src/renderer/layout/README_right_panel.md`) and never written back,
   while a fresh load keeps unformatted canonical text byte-identical. While a save
   or load is in flight the panel is greyed (`is-busy`) and frozen: clicks turn
   away, both editors read contenteditable=false, and focus leaves the buffer,

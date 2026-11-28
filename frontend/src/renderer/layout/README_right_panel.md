@@ -79,6 +79,13 @@ No backend call is made. As with the tabs, the highlight shows the mentions of
 the chapter as last loaded, not of unsaved edits. Raw mode has no paragraphs to
 highlight, so hovering does nothing there.
 
+Hovering a character's name in the edit panel does the same. The backend wraps
+each name in a write-only `<span character="Title">`; the editor keeps it as a
+`characterName` mark that renders `data-character` and is never written back,
+and typing at a name's edge does not extend it. While the pointer is over a
+name, the paragraphs whose `data-mentions` list that title are highlighted;
+moving off the name or out of the editor clears them.
+
 ## 4. Read-only content
 
 The opened chapter is the writer's markdown file, rendered (span markup

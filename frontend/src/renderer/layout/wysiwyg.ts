@@ -93,11 +93,20 @@ const schema = new Schema({
       },
       toDOM: (mark) => ["span", { style: formatCss(mark.attrs as FormatAttrs) }],
     },
+    // A character's name, read from the backend's write-only
+    // `<span character="Title">`. It is never serialized, and typing at its
+    // edge does not extend it.
+    characterName: {
+      attrs: { title: { default: "" } },
+      inclusive: false,
+      toDOM: (mark) => ["span", { "data-character": String(mark.attrs.title) }],
+    },
   },
 });
 
 const SENTENCE_BREAK = "sentenceBreak";
 const FORMAT = "format";
+const CHARACTER_NAME = "characterName";
 
 const FRONT_MATTER_RE = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
 const SPAN_TAG_RE = /<\/?span(\s[^>]*)?>/g;
@@ -354,47 +363,63 @@ function parseBodyBlocks(body: string): BodyBlock[] {
 interface TextSegment {
   text: string;
   format: FormatAttrs | null;
+  character?: string | null;
 }
 
-function appendSegment(segments: TextSegment[], text: string, format: FormatAttrs | null): void {
+function appendSegment(
+  segments: TextSegment[],
+  text: string,
+  format: FormatAttrs | null,
+  character: string | null = null,
+): void {
   if (!text) return;
   const previous = segments[segments.length - 1];
-  if (previous && formatKey(previous.format ?? UNSET_FORMAT) === formatKey(format ?? UNSET_FORMAT)) {
+  if (
+    previous &&
+    formatKey(previous.format ?? UNSET_FORMAT) === formatKey(format ?? UNSET_FORMAT) &&
+    (previous.character ?? null) === character
+  ) {
     previous.text += text;
   } else {
-    segments.push({ text, format });
+    segments.push({ text, format, character });
   }
+}
+
+function characterFromAttributes(attrs: string): string | null {
+  const title = attrs.match(/\bcharacter="([^"]*)"/);
+  return title ? unescapeHtml(title[1]) : null;
 }
 
 function parseLine(line: string): TextSegment[] {
   const segments: TextSegment[] = [];
-  // A span without formatting (such as a character name span) inherits the
-  // formatting around it, so its closing tag pops its own entry.
-  const stack: Array<FormatAttrs | null> = [];
+  // Every span pushes one entry, so its closing tag pops its own: a span
+  // without formatting (such as a character name span) inherits the
+  // formatting around it, and a span without `character` the name around it.
+  const stack: Array<{ format: FormatAttrs | null; character: string | null }> = [];
+  const top = () => stack[stack.length - 1] ?? { format: null, character: null };
   const tag = /<span\b([^>]*)>|<\/span>/g;
   let cursor = 0;
   let match: RegExpExecArray | null;
   while ((match = tag.exec(line)) !== null) {
-    appendSegment(segments, unescapeHtml(line.slice(cursor, match.index)), stack[stack.length - 1] ?? null);
+    appendSegment(segments, unescapeHtml(line.slice(cursor, match.index)), top().format, top().character);
     if (match[0].startsWith("</")) {
       stack.pop();
     } else {
       const format = formatFromAttributes(match[1]);
-      const enclosing = stack[stack.length - 1] ?? null;
+      const enclosing = top();
+      let merged = enclosing.format;
       if (format) {
-        const merged = { ...(enclosing ?? UNSET_FORMAT) };
+        merged = { ...(enclosing.format ?? UNSET_FORMAT) };
         if (format.style) merged.style = format.style;
         if (format.weight) merged.weight = format.weight;
         if (format.family) merged.family = format.family;
         if (format.size) merged.size = format.size;
-        stack.push(merged);
-      } else {
-        stack.push(enclosing);
       }
+      stack.push({ format: merged, character: characterFromAttributes(match[1]) ?? enclosing.character });
     }
     cursor = tag.lastIndex;
   }
-  appendSegment(segments, unescapeHtml(line.slice(cursor)), stack[stack.length - 1] ?? null);
+  appendSegment(segments, unescapeHtml(line.slice(cursor)), top().format, top().character);
   return segments;
 }
 
@@ -419,10 +444,10 @@ function segmentsToNodes(segments: TextSegment[]): Node[] {
   return segments
     .filter((segment) => segment.text)
     .map((segment) =>
-      schema.text(
-        segment.text,
-        segment.format ? [schema.mark(FORMAT, markFormat(segment.format))] : [],
-      ),
+      schema.text(segment.text, [
+        ...(segment.format ? [schema.mark(FORMAT, markFormat(segment.format))] : []),
+        ...(segment.character ? [schema.mark(CHARACTER_NAME, { title: segment.character })] : []),
+      ]),
     );
 }
 
@@ -801,6 +826,13 @@ function proofreadingPlugin(): Plugin<ProofreadingState> {
   });
 }
 
+function characterNameAt(target: EventTarget | null): string | null {
+  if (!(target instanceof Element)) {
+    return null;
+  }
+  return target.closest("[data-character]")?.getAttribute("data-character") ?? null;
+}
+
 export class WysiwygView {
   readonly element: HTMLElement;
   private readonly options: WysiwygViewOptions;
@@ -831,6 +863,19 @@ export class WysiwygView {
     this.language = document.documentElement.lang || "en-US";
     this.element = document.createElement("div");
     this.element.dataset.testid = "wysiwyg-view";
+    this.element.addEventListener("mouseover", (event) => this.hoverCharacter(characterNameAt(event.target)));
+    this.element.addEventListener("mouseleave", () => this.hoverCharacter(null));
+  }
+
+  private hoveredCharacter: string | null = null;
+
+  /** Highlight the mentions of the character whose name is under the pointer. */
+  private hoverCharacter(title: string | null): void {
+    if (title === this.hoveredCharacter) {
+      return;
+    }
+    this.hoveredCharacter = title;
+    this.highlightMentionsOf(title);
   }
 
   get view(): EditorView {
@@ -1137,6 +1182,7 @@ export class WysiwygView {
     const display = editorBody(buffer);
     this.lastFrontMatter = buffer.match(FRONT_MATTER_RE)?.[0] ?? null;
     this.mentionsByParagraph = paragraphMentions(buffer);
+    this.hoveredCharacter = null;
     if (!this.innerView) {
       const state = EditorState.create({
         schema,
