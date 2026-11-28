@@ -41,7 +41,7 @@ logger = logging.getLogger(__name__)
 MarkupRefresh = Callable[[str], None]
 
 _MENTIONS_MODEL_ENV_VAR = "DOCKB_MENTIONS_MODEL"
-_DEFAULT_MODEL = "gpt-4o-mini"
+_DEFAULT_MODEL = "gpt-4.1"
 _KEY_ENV_VAR = "OPENAI_API_KEY"
 _NAME_HYPHENS = frozenset({"-", "–", "—"})
 _NAME_PARTS = frozenset({"compound", "nsubj"})
