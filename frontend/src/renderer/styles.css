@@ -666,6 +666,11 @@ body {
   font-size: 18px;
 }
 
+/* The highlight is the editor background made more saturated and lighter, so it follows that colour. */
+.edit-panel .mention-highlight {
+  background: hsl(from var(--color-edit-bg) h calc(s * 2.5) calc(l + 2));
+}
+
 .edit-panel.is-busy {
   opacity: 0.5;
   pointer-events: none;

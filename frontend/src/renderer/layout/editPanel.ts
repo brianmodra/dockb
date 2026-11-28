@@ -460,6 +460,17 @@ export class EditPanel {
   }
 
   /**
+   * Highlight the paragraphs whose spans mention the character titled *title*,
+   * or clear the highlight when it is null. Only the WYSIWYG view has
+   * paragraphs to highlight.
+   */
+  highlightMentionsOf(title: string | null): void {
+    if (this.mode === "wysiwyg") {
+      this.wysiwyg.highlightMentionsOf(title);
+    }
+  }
+
+  /**
    * Select one or more sentences of a paragraph as the WYSIWYG view shows it,
    * so a reply's highlight button can point the writer at them. No sentence
    * named selects the whole paragraph. The raw view has no sentences (the

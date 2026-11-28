@@ -406,6 +406,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     const rightPanel = new RightPanel({
       api: options.api,
       onMessage: (text) => layout.pushMessage(text),
+      onCharacterHover: (title) => editPanel.highlightMentionsOf(title),
     });
     layout.rightPanelEl().append(rightPanel.element);
 

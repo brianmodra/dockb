@@ -840,3 +840,66 @@ describe("inline formatting", () => {
     expect(view.selectionContext()!.format.weight).toBe("bold");
   });
 });
+
+describe("WysiwygView mention highlight", () => {
+  const buffer = [
+    '<span data-par-id="p-1" data-mentions="Jael,Karakas">',
+    "Jael met Karakas.",
+    "</span>",
+    "",
+    '<span data-par-id="p-2" data-mentions="Jael">',
+    "Jael left.",
+    "</span>",
+    "",
+    '<span data-par-id="p-3">',
+    "Nobody stayed.",
+    "</span>",
+  ].join("\n");
+
+  function highlighted(view: WysiwygView): string[] {
+    return Array.from(view.element.querySelectorAll("p")).map((p) =>
+      p.classList.contains("mention-highlight") ? "on" : "off",
+    );
+  }
+
+  function mounted(): WysiwygView {
+    const view = new WysiwygView();
+    document.body.append(view.element);
+    view.setContent(buffer);
+    return view;
+  }
+
+  it("highlights every paragraph whose spans mention the character", () => {
+    const view = mounted();
+
+    view.highlightMentionsOf("Jael");
+
+    expect(highlighted(view)).toEqual(["on", "on", "off"]);
+  });
+
+  it("matches a whole title, not part of one", () => {
+    const view = mounted();
+
+    view.highlightMentionsOf("Kara");
+
+    expect(highlighted(view)).toEqual(["off", "off", "off"]);
+  });
+
+  it("clears the highlight when given no character", () => {
+    const view = mounted();
+    view.highlightMentionsOf("Karakas");
+
+    view.highlightMentionsOf(null);
+
+    expect(highlighted(view)).toEqual(["off", "off", "off"]);
+  });
+
+  it("keeps the highlight on its paragraph while the writer edits", () => {
+    const view = mounted();
+    view.highlightMentionsOf("Karakas");
+
+    view.view.dispatch(view.view.state.tr.insertText("Then ", 1));
+
+    expect(highlighted(view)).toEqual(["on", "off", "off"]);
+  });
+});

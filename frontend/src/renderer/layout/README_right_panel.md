@@ -64,6 +64,21 @@ characters verdicts, not a live re-match of the text. A paragraph that has never
 been saved has no verdicts yet, so it shows no automatic tabs until a save has
 run the mention pipeline.
 
+### Hovering a character tab
+
+While the pointer is over an automatic character tab, the edit panel highlights
+every paragraph of the open chapter that mentions that character. The highlight
+is the edit panel's background colour (`--color-edit-bg`) with its saturation
+raised and its lightness increased, so it stays subtle and follows that colour.
+Writer-added tabs do not highlight.
+
+The paragraphs come from the chapter's own spans: each `data-mentions`
+attribute lists the comma-separated character titles the backend wrote from
+the stored verdicts, and the tab's title is matched against that list whole.
+No backend call is made. As with the tabs, the highlight shows the mentions of
+the chapter as last loaded, not of unsaved edits. Raw mode has no paragraphs to
+highlight, so hovering does nothing there.
+
 ## 4. Read-only content
 
 The opened chapter is the writer's markdown file, rendered (span markup

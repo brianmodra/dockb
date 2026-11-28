@@ -12,6 +12,8 @@ export interface RightPanelApi {
 export interface RightPanelOptions {
   api: RightPanelApi;
   onMessage?: (text: string) => void;
+  /** Called with a character tab's title while the pointer is over it, and with null when it leaves. */
+  onCharacterHover?: (title: string | null) => void;
 }
 
 /** A chapter on the shelf: its id and the title its tab shows. */
@@ -39,6 +41,8 @@ export class RightPanel {
 
   private readonly api: RightPanelApi;
   private readonly onMessage?: (text: string) => void;
+  private readonly onCharacterHover?: (title: string | null) => void;
+  private hoveredCharacter: string | null = null;
   private readonly tabs: HTMLElement;
   private readonly content: HTMLElement;
   private writerChapters: ShelfChapter[] = [];
@@ -48,6 +52,7 @@ export class RightPanel {
   constructor(options: RightPanelOptions) {
     this.api = options.api;
     this.onMessage = options.onMessage;
+    this.onCharacterHover = options.onCharacterHover;
     this.element = document.createElement("div");
     this.element.className = "right-panel";
     this.element.dataset.testid = "right-panel";
@@ -143,6 +148,8 @@ export class RightPanel {
   }
 
   private renderTabs(): void {
+    // A tab removed from under the pointer never fires mouseleave, so the hover ends here.
+    this.setHoveredCharacter(null);
     this.tabs.replaceChildren();
     for (const chapter of this.writerChapters) {
       this.tabs.append(this.tabElement(chapter, true));
@@ -162,6 +169,10 @@ export class RightPanel {
     }
     button.textContent = tabLabel(chapter.title);
     button.addEventListener("click", () => this.open(chapter.chapterId));
+    if (!closable) {
+      button.addEventListener("mouseenter", () => this.setHoveredCharacter(chapter.title));
+      button.addEventListener("mouseleave", () => this.setHoveredCharacter(null));
+    }
     if (closable) {
       const close = document.createElement("button");
       close.type = "button";
@@ -175,6 +186,14 @@ export class RightPanel {
       button.append(close);
     }
     return button;
+  }
+
+  private setHoveredCharacter(title: string | null): void {
+    if (title === this.hoveredCharacter) {
+      return;
+    }
+    this.hoveredCharacter = title;
+    this.onCharacterHover?.(title);
   }
 }
 

@@ -220,6 +220,29 @@ function extractSpanAttrs(buffer: string): SpanAttrs {
   return { ids, layouts };
 }
 
+/**
+ * The canonical *buffer*'s paragraph ids mapped to the character titles their
+ * `data-mentions` attribute lists. The backend writes that attribute from the
+ * stored MENTIONS verdicts, so it reflects the paragraph's last saved state.
+ */
+export function paragraphMentions(buffer: string): Map<string, string[]> {
+  const mentions = new Map<string, string[]>();
+  for (const open of buffer.replace(FRONT_MATTER_RE, "").matchAll(/<span\b([^>]*)>/g)) {
+    const id = open[1].match(/\bdata-par-id="([^"]*)"/)?.[1];
+    const titles = open[1].match(/\bdata-mentions="([^"]*)"/)?.[1];
+    if (id !== undefined && titles !== undefined) {
+      mentions.set(
+        unescapeHtml(id),
+        unescapeHtml(titles)
+          .split(",")
+          .map((title) => title.trim())
+          .filter((title) => title !== ""),
+      );
+    }
+  }
+  return mentions;
+}
+
 function layoutKey(layout: ParagraphLayout): string {
   return `${layout.kind}\u241E${layout.variant}`;
 }
@@ -586,6 +609,35 @@ function headingDecorations(md: ReturnType<typeof MarkdownIt>): Plugin<Decoratio
   });
 }
 
+const mentionHighlightKey = new PluginKey<ReadonlySet<string>>("mention-highlight");
+
+function mentionHighlightPlugin(): Plugin<ReadonlySet<string>> {
+  return new Plugin({
+    key: mentionHighlightKey,
+    state: {
+      init: (): ReadonlySet<string> => new Set<string>(),
+      apply: (tr, ids) => (tr.getMeta(mentionHighlightKey) as ReadonlySet<string> | undefined) ?? ids,
+    },
+    props: {
+      decorations: (state) => {
+        const ids = mentionHighlightKey.getState(state);
+        if (!ids || ids.size === 0) {
+          return DecorationSet.empty;
+        }
+        const decorations: Decoration[] = [];
+        state.doc.forEach((node, offset) => {
+          if (ids.has(node.attrs.id)) {
+            decorations.push(
+              Decoration.node(offset, offset + node.nodeSize, { class: "mention-highlight" }),
+            );
+          }
+        });
+        return DecorationSet.create(state.doc, decorations);
+      },
+    },
+  });
+}
+
 export interface WysiwygViewOptions {
   onChange?: (content: string) => void;
   onSelectionChange?: () => void;
@@ -749,6 +801,7 @@ export class WysiwygView {
   private readonly options: WysiwygViewOptions;
   private innerView: EditorView | null = null;
   private lastFrontMatter: string | null = null;
+  private mentionsByParagraph = new Map<string, string[]>();
   private language: string;
 
   private readonly enterCommand: Command = (state, dispatch, view) => {
@@ -1078,11 +1131,12 @@ export class WysiwygView {
     const { ids, layouts } = extractSpanAttrs(buffer);
     const display = editorBody(buffer);
     this.lastFrontMatter = buffer.match(FRONT_MATTER_RE)?.[0] ?? null;
+    this.mentionsByParagraph = paragraphMentions(buffer);
     if (!this.innerView) {
       const state = EditorState.create({
         schema,
         doc: bufferToDocWithIds(display, ids, layouts),
-        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin()],
+        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), mentionHighlightPlugin()],
       });
       this.innerView = new EditorView(this.element, {
         state,
@@ -1106,7 +1160,7 @@ export class WysiwygView {
       EditorState.create({
         schema,
         doc: bufferToDocWithIds(display, ids, layouts),
-        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin()],
+        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), mentionHighlightPlugin()],
       }),
     );
   }
@@ -1177,6 +1231,22 @@ export class WysiwygView {
    * sentence selects that last one. Unknown paragraph, unmounted view, or a
    * paragraph with no sentences answer false and leave the selection alone.
    */
+  /** Highlight every paragraph whose spans mention the character titled *title*; null clears it. */
+  highlightMentionsOf(title: string | null): void {
+    if (!this.innerView) {
+      return;
+    }
+    const ids = new Set<string>();
+    if (title !== null) {
+      for (const [paragraphId, titles] of this.mentionsByParagraph) {
+        if (titles.includes(title)) {
+          ids.add(paragraphId);
+        }
+      }
+    }
+    this.innerView.dispatch(this.innerView.state.tr.setMeta(mentionHighlightKey, ids));
+  }
+
   selectSentences(paragraphId: string, sentenceIndexes: number[] | null): boolean {
     if (!this.innerView) {
       return false;

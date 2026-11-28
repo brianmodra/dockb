@@ -153,3 +153,52 @@ describe("RightPanel content", () => {
     });
   });
 });
+
+describe("RightPanel character hover", () => {
+  function hoverPanel(): { panel: RightPanel; onCharacterHover: ReturnType<typeof vi.fn> } {
+    const onCharacterHover = vi.fn();
+    const instance = new RightPanel({ api: fakeApi(), onCharacterHover });
+    document.body.append(instance.element);
+    return { panel: instance, onCharacterHover };
+  }
+
+  function tabNamed(instance: RightPanel, label: string): HTMLElement {
+    const tab = Array.from(
+      instance.element.querySelectorAll<HTMLElement>('[data-testid="right-tab"]'),
+    ).find((node) => node.textContent?.replace("×", "").trim() === label);
+    if (!tab) {
+      throw new Error(`no tab ${label}`);
+    }
+    return tab;
+  }
+
+  it("names the character while the pointer is over its tab", () => {
+    const { panel: instance, onCharacterHover } = hoverPanel();
+    instance.setCharacterChapters([{ chapterId: "k1", title: "Karakas" }]);
+
+    tabNamed(instance, "Karakas").dispatchEvent(new MouseEvent("mouseenter"));
+    expect(onCharacterHover).toHaveBeenLastCalledWith("Karakas");
+
+    tabNamed(instance, "Karakas").dispatchEvent(new MouseEvent("mouseleave"));
+    expect(onCharacterHover).toHaveBeenLastCalledWith(null);
+  });
+
+  it("does not report hovering a writer-added tab", () => {
+    const { panel: instance, onCharacterHover } = hoverPanel();
+    instance.addWriterChapter("c9", "Notes");
+
+    tabNamed(instance, "Notes").dispatchEvent(new MouseEvent("mouseenter"));
+
+    expect(onCharacterHover).not.toHaveBeenCalled();
+  });
+
+  it("ends the hover when the hovered tab is replaced", () => {
+    const { panel: instance, onCharacterHover } = hoverPanel();
+    instance.setCharacterChapters([{ chapterId: "k1", title: "Karakas" }]);
+    tabNamed(instance, "Karakas").dispatchEvent(new MouseEvent("mouseenter"));
+
+    instance.setCharacterChapters([{ chapterId: "k2", title: "Jael" }]);
+
+    expect(onCharacterHover).toHaveBeenLastCalledWith(null);
+  });
+});

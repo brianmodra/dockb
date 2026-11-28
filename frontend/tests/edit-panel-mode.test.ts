@@ -129,3 +129,46 @@ describe("EditPanel mode switching", () => {
     expect(rawEditor.textContent).toContain('<span data-par-id="p-1">');
   });
 });
+describe("EditPanel mention highlight", () => {
+  const content = [
+    '<span data-par-id="p-1" data-mentions="Jael">',
+    "Jael waited.",
+    "</span>",
+    "",
+    '<span data-par-id="p-2">',
+    "Rain fell.",
+    "</span>",
+  ].join("\n");
+
+  function highlightedTexts(panel: EditPanel): string[] {
+    return Array.from(wysiwygHostOf(panel).querySelectorAll("p.mention-highlight")).map(
+      (p) => p.textContent ?? "",
+    );
+  }
+
+  it("highlights the loaded chapter's paragraphs that mention the character", async () => {
+    const api = fakeApi();
+    api.getChapterDocument = vi.fn(async () => doc(content));
+    const panel = new EditPanel({ api });
+    document.body.append(panel.element);
+    await panel.load("c1");
+
+    panel.highlightMentionsOf("Jael");
+
+    expect(highlightedTexts(panel)).toEqual(["Jael waited."]);
+  });
+
+  it("highlights nothing in raw mode", async () => {
+    const api = fakeApi();
+    api.getChapterDocument = vi.fn(async () => doc(content));
+    const panel = new EditPanel({ api });
+    document.body.append(panel.element);
+    await panel.load("c1");
+    panel.setMode("raw");
+
+    panel.highlightMentionsOf("Jael");
+    panel.setMode("wysiwyg");
+
+    expect(highlightedTexts(panel)).toEqual([]);
+  });
+});
