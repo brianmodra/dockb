@@ -55,7 +55,7 @@ class DelayedAttributionScheduler:  # pylint: disable=too-few-public-methods
     def __init__(
         self,
         *,
-        delay: float = 20.0,
+        delay: float = 60.0,
         clock: Callable[[], float] = monotonic,
         start_timer: TimerFactory = _make_timer,
     ) -> None:
