@@ -903,3 +903,34 @@ describe("WysiwygView mention highlight", () => {
     expect(highlighted(view)).toEqual(["on", "off", "off"]);
   });
 });
+
+describe("character name spans", () => {
+  it("keeps the enclosing formatting after a name span closes", () => {
+    const buffer =
+      '<span data-par-id="p1">\n<span style="font-weight: bold">Hi <span character="Jael">Jael</span> there</span>.\n</span>';
+
+    const canonical = docToCanonical(bufferToDocWithIds(buffer, ["p1"]));
+
+    expect(canonical).toContain('<span style="font-weight: bold">Hi Jael there</span>.');
+  });
+
+  it("joins the formatting the writer splits around a name", () => {
+    const buffer =
+      '<span data-par-id="p1">\n<span style="font-weight: bold">Hello </span>' +
+      '<span character="Jael"><span style="font-weight: bold">Jael</span></span>' +
+      '<span style="font-weight: bold"> there</span>.\n</span>';
+
+    const canonical = docToCanonical(bufferToDocWithIds(buffer, ["p1"]));
+
+    expect(canonical).toContain('<span style="font-weight: bold">Hello Jael there</span>.');
+  });
+
+  it("drops the name span when the editor saves", () => {
+    const view = new WysiwygView();
+    document.body.append(view.element);
+    view.setContent('<span data-par-id="p1">\n<span character="Jael">Jael</span> waited.\n</span>');
+
+    expect(view.content()).not.toContain("character=");
+    expect(view.content()).toContain("Jael waited.");
+  });
+});

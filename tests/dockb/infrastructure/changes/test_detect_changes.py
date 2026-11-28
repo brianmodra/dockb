@@ -664,3 +664,26 @@ def test_default_mode_does_not_split_on_single_newlines():
     diff = detect_changes(_front_matter() + body, _get_old(old), _no_create)
 
     assert diff.new == [NewParagraph(text="One line.\nSecond line belonging to the same paragraph.")]
+
+
+def test_a_character_name_span_is_not_a_change():
+    old = _chapter([("par-1", ["Jael waited."])])
+    body = '<span data-par-id="par-1">\n<span character="Jael">Jael</span> waited.\n</span>'
+
+    diff = detect_changes(_front_matter() + body, _get_old(old), _no_create)
+
+    assert not diff
+
+
+def test_a_name_span_between_formatting_spans_keeps_one_formatting_run():
+    old = _chapter([])
+    body = (
+        '<span data-par-id="par-9">\n'
+        '<span style="font-weight: bold">Hello </span>'
+        '<span character="Jael"><span style="font-weight: bold">Jael</span></span>'
+        '<span style="font-weight: bold"> there</span>.\n</span>'
+    )
+
+    diff = detect_changes(_front_matter() + body, _get_old(old), _no_create)
+
+    assert diff.new == [NewParagraph(text="Hello Jael there.", after_id=None, format_runs=[FormatRun(0, 16, weight=Weight.BOLD)])]

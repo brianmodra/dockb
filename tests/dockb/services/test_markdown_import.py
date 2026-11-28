@@ -468,7 +468,7 @@ class TestExistingChapter:
         uow_factory.get_unit_of_work.return_value = MagicMock()
         file = tmp_path / "Opening 1.md"
         file.write_text(
-            '---\nid: c1\n---\n\n<span data-par-id="par-1">\nJael waited.\n</span>\n\n' '<span data-par-id="par-2">\nIan stayed.\n</span>'
+            '---\nid: c1\n---\n\n<span data-par-id="par-1">\nJael waited.\n</span>\n\n<span data-par-id="par-2">\nIan stayed.\n</span>'
         )
 
         apply_chapter_file(

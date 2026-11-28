@@ -368,7 +368,9 @@ function appendSegment(segments: TextSegment[], text: string, format: FormatAttr
 
 function parseLine(line: string): TextSegment[] {
   const segments: TextSegment[] = [];
-  const stack: FormatAttrs[] = [];
+  // A span without formatting (such as a character name span) inherits the
+  // formatting around it, so its closing tag pops its own entry.
+  const stack: Array<FormatAttrs | null> = [];
   const tag = /<span\b([^>]*)>|<\/span>/g;
   let cursor = 0;
   let match: RegExpExecArray | null;
@@ -378,13 +380,16 @@ function parseLine(line: string): TextSegment[] {
       stack.pop();
     } else {
       const format = formatFromAttributes(match[1]);
+      const enclosing = stack[stack.length - 1] ?? null;
       if (format) {
-        const merged = { ...(stack[stack.length - 1] ?? UNSET_FORMAT) };
+        const merged = { ...(enclosing ?? UNSET_FORMAT) };
         if (format.style) merged.style = format.style;
         if (format.weight) merged.weight = format.weight;
         if (format.family) merged.family = format.family;
         if (format.size) merged.size = format.size;
         stack.push(merged);
+      } else {
+        stack.push(enclosing);
       }
     }
     cursor = tag.lastIndex;
