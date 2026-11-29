@@ -514,7 +514,8 @@ clears all sessions, the configured 2FA method and secret, pending enrollments, 
 tokens, and login challenges. An administrator can still use `dockb users set-password`; the HTTP
 flow does not replace that command.
 
-An account has **one** second factor: `totp` or `email`. TOTP enrollment creates a random secret and
+An account has **one** second factor: `totp` or `email`. Enrolling is refused while one is set, so a
+session alone can never replace it; removing it needs a current code. TOTP enrollment creates a random secret and
 an `otpauth://` URI compatible with common authenticator apps; codes allow one step of clock skew.
 Email enrollment sends a six-digit code that expires after five minutes and can be resent. A
 password sign-in on a 2FA account returns a five-minute challenge instead of a session; only

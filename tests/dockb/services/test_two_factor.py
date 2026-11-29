@@ -17,6 +17,7 @@ from dockb.services.auth_service import (
     AuthService,
     InvalidResetTokenError,
     InvalidTwoFactorError,
+    TwoFactorAlreadyEnabledError,
 )
 
 _SECRET = "a-server-secret"
@@ -221,6 +222,25 @@ class TestTwoFactorEnrollment:
         with pytest.raises(InvalidTwoFactorError):
             service.confirm_two_factor_enrollment("abby", "totp", pyotp.TOTP(enrollment.secret).now())
         assert service.two_factor_method("abby") is None
+
+    def test_enrolling_again_while_two_factor_is_on_is_refused(self, tmp_path) -> None:
+        service, store, _, _, _ = _build(tmp_path)
+        secret = _enroll_totp(service)
+
+        with pytest.raises(TwoFactorAlreadyEnabledError):
+            service.begin_two_factor_enrollment("abby", "totp")
+        assert store.get_two_factor_state("abby")["totp_secret"] == secret
+
+    def test_a_pending_enrollment_cannot_be_confirmed_once_two_factor_is_on(self, tmp_path) -> None:
+        service, store, _, _, email = _build(tmp_path)
+        enrollment = service.begin_two_factor_enrollment("abby", "totp")
+        service.begin_two_factor_enrollment("abby", "email")
+        service.confirm_two_factor_enrollment("abby", "email", email.otps[-1][1])
+        assert enrollment.secret is not None
+
+        with pytest.raises(TwoFactorAlreadyEnabledError):
+            service.confirm_two_factor_enrollment("abby", "totp", pyotp.TOTP(enrollment.secret).now())
+        assert store.get_two_factor_state("abby")["method"] == "email"
 
     def test_disabling_with_the_current_code_removes_all_two_factor_state(self, tmp_path) -> None:
         service, store, _, _, _ = _build(tmp_path)

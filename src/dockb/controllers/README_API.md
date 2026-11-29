@@ -267,7 +267,9 @@ expires after five minutes; `POST /api/auth/2fa/resend` sends a fresh one and re
 `POST /api/auth/2fa/confirm` takes `{ "method": "...", "code": "..." }` and answers
 `{"status": "ok"}` only when the code checks out, otherwise `400` with
 `invalid_two_factor_code`. Enrollment routes answer `503` with `email_unavailable` or
-`email_delivery_failed` when email is required but cannot be sent. The editor offers enrollment
+`email_delivery_failed` when email is required but cannot be sent. An account that already has a
+method gets `409` with `two_factor_already_enabled` from both enrollment routes, because enrolling
+would overwrite the method in force; it must remove that one with a current code first. The editor offers enrollment
 after interactive logins and lets the writer skip it; no manuscript route depends on it.
 
 **Removing two-factor.** `POST /api/auth/2fa/disable` takes `{ "code": "..." }`, a current code

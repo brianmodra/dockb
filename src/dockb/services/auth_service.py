@@ -47,6 +47,10 @@ class InvalidTwoFactorError(Exception):
     """The supplied 2FA challenge or code was wrong, stale, or already used."""
 
 
+class TwoFactorAlreadyEnabledError(Exception):
+    """The account already has a second factor, which only a current code can remove."""
+
+
 class InvalidResetTokenError(Exception):
     """The supplied password-reset token was wrong, stale, or already used."""
 
@@ -268,6 +272,7 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         if method not in {"totp", "email"}:
             raise ValueError(f"unsupported two-factor method: {method}")
         key = normalize_username(username)
+        self._refuse_when_enrolled(key)
         deadline = self._deadline(_ENROLLMENT_TTL_SECONDS)
         with self._enrollment_lock:
             self._discard_stale_enrollment(key)
@@ -283,6 +288,7 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
     def confirm_two_factor_enrollment(self, username: str, method: str, code: str) -> None:
         """Enable a pending enrollment once its verification code checks out."""
         key = normalize_username(username)
+        self._refuse_when_enrolled(key)
         with self._enrollment_lock:
             pending = self._pending_enrollments.get(key)
             if pending is None or pending[0] != method or self._clock() >= pending[2]:
@@ -297,6 +303,15 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
                     raise InvalidTwoFactorError("invalid two-factor code")
                 self._accounts.set_two_factor(key, method="email")
             self._pending_enrollments.pop(key, None)
+
+    def _refuse_when_enrolled(self, username: str) -> None:
+        """Raise TwoFactorAlreadyEnabledError when *username* already has a second factor.
+
+        Enrolling would overwrite the method in force, so a stolen session could swap in
+        an authenticator of its own; removing the old one needs a current code instead.
+        """
+        if self.two_factor_method(username) is not None:
+            raise TwoFactorAlreadyEnabledError("two-factor authentication is already enabled")
 
     def two_factor_method(self, username: str) -> str | None:
         """Return the account's configured 2FA method, if it has one."""

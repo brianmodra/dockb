@@ -43,6 +43,7 @@ from dockb.services.auth_service import (
     LoginFailedError,
     PasswordUnchangedError,
     RateLimitedError,
+    TwoFactorAlreadyEnabledError,
     UnknownProviderError,
 )
 
@@ -432,6 +433,8 @@ async def auth_begin_two_factor_enrollment(
         raise HTTPException(status_code=503, detail="backend_not_ready")
     try:
         enrollment = await run_in_threadpool(svc.begin_two_factor_enrollment, user_id, body.method)
+    except TwoFactorAlreadyEnabledError as exc:
+        raise HTTPException(status_code=409, detail="two_factor_already_enabled") from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="unsupported_two_factor_method") from exc
     except EmailUnavailableError as exc:
@@ -456,6 +459,8 @@ async def auth_confirm_two_factor_enrollment(
         raise HTTPException(status_code=503, detail="backend_not_ready")
     try:
         await run_in_threadpool(svc.confirm_two_factor_enrollment, user_id, body.method, body.code)
+    except TwoFactorAlreadyEnabledError as exc:
+        raise HTTPException(status_code=409, detail="two_factor_already_enabled") from exc
     except InvalidTwoFactorError as exc:
         raise HTTPException(status_code=400, detail="invalid_two_factor_code") from exc
     return StatusResponse()

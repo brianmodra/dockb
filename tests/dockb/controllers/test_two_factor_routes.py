@@ -240,6 +240,18 @@ class TestTwoFactorEnrollmentRoutes:
         assert response.json()["detail"] == "email_delivery_failed"
         set_auth_service(None)
 
+    def test_enrolling_again_while_two_factor_is_on_is_refused(self, client) -> None:
+        test_client, service, store = client
+        _sign_in(test_client)
+        secret = _enroll_totp(test_client)
+
+        response = test_client.post("/api/auth/2fa/enroll", json={"method": "totp"})
+
+        assert response.status_code == 409
+        assert response.json()["detail"] == "two_factor_already_enabled"
+        assert store.get_two_factor_state("abby")["totp_secret"] == secret
+        assert service.two_factor_method("abby") == "totp"
+
     def test_enrollment_requires_a_session(self, client) -> None:
         test_client, _, _ = client
         response = test_client.post("/api/auth/2fa/enroll", json={"method": "totp"})
