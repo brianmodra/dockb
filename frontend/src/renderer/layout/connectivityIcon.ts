@@ -8,7 +8,7 @@ export function createConnectivityIcon(online: boolean): SVGElement {
   icon.setAttribute("width", "18");
   icon.setAttribute("height", "18");
   icon.setAttribute("fill", "none");
-  icon.setAttribute("stroke", online ? "#2563eb" : "#dc2626");
+  icon.setAttribute("stroke", "currentColor");
   icon.setAttribute("stroke-width", "2");
   icon.setAttribute("stroke-linecap", "round");
   icon.setAttribute("stroke-linejoin", "round");

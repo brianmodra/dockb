@@ -138,6 +138,17 @@ Run these from `frontend/`:
 - `npm start` — run the built Electron app (`electron .`). The backend must already be serving
   on `:8000`; the window loads the shell from it, not from disk.
 
+## Colours
+
+`src/renderer/palette.css` declares every colour the editor uses, and `styles.css` imports it and
+refers to its variables only, so a new colour goes into the palette first. The accent families
+(red, blue, indigo, mauve, plum, ochre, bronze, forest, sage, teal, stone) and their light, bright,
+dull and greyed variants match the RMP card palette; azure is this editor's own family, and every
+family also has a dark variant. Surfaces, text and shadows that belong to no family have names
+for their role. The `--color-*` role variables at the end of the palette are what components name
+when the colour stands for a purpose, such as `--color-danger`. The connectivity icon strokes in
+`currentColor`, so its online and offline colours live in `styles.css` too.
+
 ## Window layout
 
 The shell lives in `src/renderer/layout/` and matches

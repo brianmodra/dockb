@@ -1,0 +1,136 @@
+/*
+ * Colour palette for the editor. Every colour styles.css uses is declared here, and styles.css
+ * refers to these variables only.
+ *
+ * The accent families and their light, bright, dull and greyed variants match the RMP card
+ * palette, so the two apps share one set of colours. Azure is this editor's own family, built by
+ * the same rules.
+ */
+:root {
+  /* Accents */
+  --accent-red: #C0543D;
+  --accent-blue: #3D637A;
+  --accent-indigo: #615980;
+  --accent-mauve: #836179;
+  --accent-plum: #884C5F;
+  --accent-ochre: #B2812F;
+  --accent-bronze: #9E702C;
+  --accent-forest: #427F50;
+  --accent-sage: #547C64;
+  --accent-teal: #1F525A;
+  --accent-stone: #D8D9D7;
+  --accent-azure: #4A90D9;
+
+  /*
+   * Accent variants keep each accent's hue. Light raises lightness, bright raises saturation,
+   * dull lowers saturation, and dark lowers lightness. Stone is almost grey, so its hue is
+   * unreliable: its bright and dull variants are a lighter and a darker grey instead, and its
+   * dark variant is the mid grey used for strong borders.
+   */
+  --accent-light-red: #DA988A;
+  --accent-light-blue: #7CA5BE;
+  --accent-light-indigo: #9E97B7;
+  --accent-light-mauve: #B79EB0;
+  --accent-light-plum: #BF8C9C;
+  --accent-light-ochre: #DBB678;
+  --accent-light-bronze: #D7AD6E;
+  --accent-light-forest: #82BC93;
+  --accent-light-sage: #93B6A1;
+  --accent-light-teal: #51B4C3;
+  --accent-light-stone: #E8E8E7;
+  --accent-light-azure: #A0C0E0;
+
+  --accent-bright-red: #DA5438;
+  --accent-bright-blue: #2D77A4;
+  --accent-bright-indigo: #5740B0;
+  --accent-bright-mauve: #B54594;
+  --accent-bright-plum: #B5375F;
+  --accent-bright-ochre: #D69322;
+  --accent-bright-bronze: #C38120;
+  --accent-bright-forest: #32A756;
+  --accent-bright-sage: #3DAB69;
+  --accent-bright-teal: #19717F;
+  --accent-bright-stone: #E4E5E3;
+  --accent-bright-azure: #4296F0;
+
+  --accent-dull-red: #A3675A;
+  --accent-dull-blue: #4B606C;
+  --accent-dull-indigo: #666277;
+  --accent-dull-mauve: #7B6976;
+  --accent-dull-plum: #7A5A64;
+  --accent-dull-ochre: #957A4C;
+  --accent-dull-bronze: #846B46;
+  --accent-dull-forest: #4A6F52;
+  --accent-dull-sage: #5D7366;
+  --accent-dull-teal: #2C484D;
+  --accent-dull-stone: #C9CAC8;
+  --accent-dull-azure: #6A90B9;
+
+  /* Each greyed variant is an even sRGB mix of its dull variant and #EBE8EB. */
+  --accent-greyed-red: #C7A8A2;
+  --accent-greyed-blue: #9BA4AC;
+  --accent-greyed-indigo: #A8A5B1;
+  --accent-greyed-mauve: #B3A8B0;
+  --accent-greyed-plum: #B2A1A8;
+  --accent-greyed-ochre: #C0B19C;
+  --accent-greyed-bronze: #B8AA98;
+  --accent-greyed-forest: #9AAC9E;
+  --accent-greyed-sage: #A4AEA8;
+  --accent-greyed-teal: #8C989C;
+  --accent-greyed-stone: #DAD9DA;
+  --accent-greyed-azure: #AABCD2;
+
+  --accent-dark-red: #93412F;
+  --accent-dark-blue: #294251;
+  --accent-dark-indigo: #47415D;
+  --accent-dark-mauve: #614859;
+  --accent-dark-plum: #623745;
+  --accent-dark-ochre: #815E22;
+  --accent-dark-bronze: #6F4F1F;
+  --accent-dark-forest: #2D5837;
+  --accent-dark-sage: #3C5847;
+  --accent-dark-teal: #102A2E;
+  --accent-dark-stone: #9C9F99;
+  --accent-dark-azure: #3A80C9;
+
+  /* Neutral greys, darker than the stone family, for secondary text and borders. */
+  --neutral-light: #88888A;
+  --neutral: #777777;
+  --neutral-dark: #555555;
+
+  /* Surfaces */
+  --white: #FFFFFF;
+  --surface-warm: #FBF9F5;
+  --surface-panel: #F2F2F0;
+  --surface-log: #EFF3F2;
+  --surface-chat: #D0E0DD;
+  --surface-menubar: #E0E7FF;
+  --surface-menu-hover: #F0F9FF;
+  --surface-secondary: #EEF2F6;
+  --surface-selected-soft: #E5EFF8;
+  --surface-selected: #D6E4F0;
+  --surface-handle: #C7D3C0;
+  --surface-handle-active: #A5D4BC;
+  --surface-grip: #A0C9B9;
+  --handle-hover-tint: rgba(0, 100, 0, 0.12);
+
+  /* Text */
+  --ink-strong: #0D0D0D;
+  --ink: #1F2328;
+  --ink-sparkle: #C09000;
+
+  /* Shadows and overlays */
+  --shadow-menu: 0 2px 8px rgba(0, 0, 0, 0.18);
+  --shadow-dialog: 0 4px 16px rgba(0, 0, 0, 0.3);
+  --backdrop: rgba(0, 0, 0, 0.35);
+
+  /* Roles: what each colour is for, so a component names its purpose rather than a colour. */
+  --color-accent: var(--accent-azure);
+  --color-accent-strong: var(--accent-dark-azure);
+  --color-text: var(--ink);
+  --color-text-muted: var(--accent-dull-blue);
+  --color-danger: var(--accent-red);
+  --color-edit-bg: var(--surface-warm);
+  --color-chapter-title: var(--accent-forest);
+  --color-chapter-pov: var(--accent-bright-ochre);
+}

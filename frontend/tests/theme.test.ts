@@ -8,6 +8,11 @@ const css = readFileSync(
   "utf8",
 );
 
+const palette = readFileSync(
+  fileURLToPath(new URL("../src/renderer/palette.css", import.meta.url)),
+  "utf8",
+);
+
 function ruleBody(selector: string): string {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const match = css.match(new RegExp(`${escaped}\\s*\\{([\\s\\S]*?)\\}`));
@@ -17,38 +22,48 @@ function ruleBody(selector: string): string {
   return match[1];
 }
 
+/** The rule body with each palette variable replaced by its declared value, lower-cased. */
+function resolvedRuleBody(selector: string): string {
+  return ruleBody(selector)
+    .replace(/var\((--[\w-]+)\)/g, (reference, name: string) => {
+      const declared = palette.match(new RegExp(`${name}:\\s*([^;]+);`));
+      return declared ? declared[1].trim() : reference;
+    })
+    .toLowerCase();
+}
+
 describe("theme colours", () => {
   it("colours the scrollbar thumb #c7d3c0", () => {
-    expect(ruleBody("::-webkit-scrollbar-thumb")).toContain("#c7d3c0");
+    expect(resolvedRuleBody("::-webkit-scrollbar-thumb")).toContain("#c7d3c0");
   });
 
   it("colours the menubar background #e0e7ff", () => {
-    expect(ruleBody('[data-testid="menubar"]')).toContain("#e0e7ff");
+    expect(resolvedRuleBody('[data-testid="menubar"]')).toContain("#e0e7ff");
   });
 
   it("highlights a dragged resize handle #a5d4bc", () => {
-    expect(ruleBody(".resize-handle.is-dragging")).toContain("#a5d4bc");
+    expect(resolvedRuleBody(".resize-handle.is-dragging")).toContain("#a5d4bc");
   });
 
   it("colours the resize grip #a0c9b9", () => {
-    expect(ruleBody(".resize-grip")).toContain("#a0c9b9");
+    expect(resolvedRuleBody(".resize-grip")).toContain("#a0c9b9");
   });
 
   it("colours the resize grip bars #c7d3c0", () => {
-    expect(ruleBody(".resize-bar")).toContain("#c7d3c0");
+    expect(resolvedRuleBody(".resize-bar")).toContain("#c7d3c0");
   });
 
   it("colours the chat box background #d0e0dd", () => {
-    expect(ruleBody(".chat-line")).toContain("#d0e0dd");
+    expect(resolvedRuleBody(".chat-line")).toContain("#d0e0dd");
   });
 
   it("colours the message log and response area #eff3f2", () => {
-    expect(ruleBody(".message-log")).toContain("#eff3f2");
-    expect(ruleBody(".response-area")).toContain("#eff3f2");
+    expect(resolvedRuleBody(".message-log")).toContain("#eff3f2");
+    expect(resolvedRuleBody(".response-area")).toContain("#eff3f2");
   });
 
   it("colours the sparkles icon #c09000", () => {
-    expect(ruleBody(".chat-sparkle")).toContain("#c09000");
+    expect(resolvedRuleBody(".chat-sparkle")).toContain("#c09000");
   });
 
   it("styles the chapter header like the chapter list", () => {

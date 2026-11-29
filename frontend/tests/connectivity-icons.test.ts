@@ -6,7 +6,7 @@ describe("connectivity icons", () => {
     const icon = createConnectivityIcon(true);
     expect(icon.dataset.testid).toBe("connectivity-online-icon");
     expect(icon.classList.contains("connectivity-icon--online")).toBe(true);
-    expect(icon.getAttribute("stroke")).toBe("#2563eb");
+    expect(icon.getAttribute("stroke")).toBe("currentColor");
     expect(icon.querySelector("circle")).not.toBeNull();
   });
 
@@ -14,7 +14,7 @@ describe("connectivity icons", () => {
     const icon = createConnectivityIcon(false);
     expect(icon.dataset.testid).toBe("connectivity-offline-icon");
     expect(icon.classList.contains("connectivity-icon--offline")).toBe(true);
-    expect(icon.getAttribute("stroke")).toBe("#dc2626");
+    expect(icon.getAttribute("stroke")).toBe("currentColor");
     expect(icon.querySelector("circle")).toBeNull();
   });
 });
