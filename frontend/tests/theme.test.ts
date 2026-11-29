@@ -72,6 +72,20 @@ describe("theme colours", () => {
     expect(header).toContain("font-size: 12px");
   });
 
+  it("keeps a gap between a button row and whatever sits above it", () => {
+    expect(ruleBody("* + .modal-buttons")).toContain("margin-top: 12px");
+  });
+
+  it("wraps a crowded button row with a gap between its rows", () => {
+    const row = ruleBody(".modal-buttons");
+    expect(row).toContain("flex-wrap: wrap");
+    expect(row).toContain("gap: 8px");
+  });
+
+  it("keeps a gap above a modal button that is not in a button row", () => {
+    expect(ruleBody(".modal-dialog :not(.modal-buttons) > .modal-button")).toContain("margin-top: 8px");
+  });
+
   it("enlarges the settings cog to 18px", () => {
     expect(ruleBody('[data-testid="menu-Settings"]')).toContain("font-size: 18px");
   });

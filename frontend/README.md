@@ -143,7 +143,7 @@ Run these from `frontend/`:
 `src/renderer/palette.css` declares every colour the editor uses, and `styles.css` imports it and
 refers to its variables only, so a new colour goes into the palette first. The accent families
 (red, blue, indigo, mauve, plum, ochre, bronze, forest, sage, teal, stone) and their light, bright,
-dull and greyed variants match the RMP card palette; azure is this editor's own family, and every
+light-bright, dull and greyed variants match the RMP card palette; azure is this editor's own family, and every
 family also has a dark variant. Surfaces, text and shadows that belong to no family have names
 for their role. The `--color-*` role variables at the end of the palette are what components name
 when the colour stands for a purpose, such as `--color-danger`. The connectivity icon strokes in
@@ -155,6 +155,10 @@ and the state picks the variant: the accent when idle, bright when armed or high
 keyboard, light when hovered, dull while pressed, greyed when disabled. A primary button
 (`.btn--primary`, `.modal-button.is-primary`) is the action Enter takes, so it is always armed.
 Light and greyed faces are too pale for white text, so hovered and disabled buttons use dark ink.
+Modal buttons and text boxes are rounded rectangles of the same `--radius`; a focused text box
+darkens its border. A button row wraps when crowded and always keeps a gap from whatever sits
+above it, so stacked rows never touch. Selected and current rows in lists use the light-bright
+variant (`--accent-light-bright-azure`), which is pale enough for a row background.
 
 ## Window layout
 

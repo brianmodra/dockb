@@ -53,6 +53,24 @@
   --accent-bright-stone: #E4E5E3;
   --accent-bright-azure: #4296F0;
 
+  /*
+   * Each light-bright variant is its bright variant with HSL lightness 35 points higher (at most
+   * 95%) and saturation 5 points lower: pale enough for a row background, such as a selected or
+   * matched row.
+   */
+  --accent-light-bright-red: #F5D6D0;
+  --accent-light-bright-blue: #A2CAE2;
+  --accent-light-bright-indigo: #C6BEE4;
+  --accent-light-bright-mauve: #E6C6DD;
+  --accent-light-bright-plum: #E6B8C7;
+  --accent-light-bright-ochre: #F1DCB9;
+  --accent-light-bright-bronze: #EED1A8;
+  --accent-light-bright-forest: #AAE2BB;
+  --accent-light-bright-sage: #B8E2C9;
+  --accent-light-bright-teal: #6ECEDD;
+  --accent-light-bright-stone: #F2F2F2;
+  --accent-light-bright-azure: #E8F2FC;
+
   --accent-dull-red: #A3675A;
   --accent-dull-blue: #4B606C;
   --accent-dull-indigo: #666277;
@@ -107,7 +125,6 @@
   --surface-menubar: #E0E7FF;
   --surface-menu-hover: #F0F9FF;
   --surface-secondary: #EEF2F6;
-  --surface-selected-soft: #E5EFF8;
   --surface-selected: #D6E4F0;
   --surface-handle: #C7D3C0;
   --surface-handle-active: #A5D4BC;

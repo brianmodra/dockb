@@ -552,7 +552,15 @@ body {
   box-sizing: border-box;
   margin-top: 4px;
   padding: 4px 6px;
+  border: 1px solid var(--accent-dull-stone);
+  border-radius: var(--radius);
   font: inherit;
+}
+
+/* A focused text box shows it by its border darkening. */
+.modal-input:focus {
+  border-color: var(--neutral-dark);
+  outline: none;
 }
 
 /* No `display` here on purpose: an author rule setting one would beat the user
@@ -565,18 +573,30 @@ body {
 
 .modal-buttons {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
 }
 
-.modal-button {
-  border: 1px solid var(--neutral-light);
-  font: inherit;
-  padding: 4px 12px;
+/*
+ * Buttons never touch whatever sits above them: a dialog may stack two button rows, or a row
+ * may follow an empty detail area. The margin collapses into a body's bottom margin, so dialogs
+ * that already had a gap keep the same one.
+ */
+* + .modal-buttons {
+  margin-top: 12px;
 }
 
-.modal-button.is-primary {
-  border-color: var(--accent-dark-azure);
+.modal-dialog :not(.modal-buttons) > .modal-button {
+  margin-top: 8px;
+}
+
+/* Modal buttons are solid rounded rectangles, the same shape as the text boxes above them. */
+.modal-button {
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font: inherit;
+  padding: 4px 12px;
 }
 
 .document-picker-list {
@@ -601,7 +621,7 @@ body {
 }
 
 .document-picker-item--selected {
-  background: var(--surface-selected-soft);
+  background: var(--accent-light-bright-azure);
 }
 
 .import-summary-list {
@@ -641,7 +661,7 @@ body {
 }
 
 .language-settings-item--current {
-  background: var(--surface-selected-soft);
+  background: var(--accent-light-bright-azure);
 }
 
 .dictionary-field {
