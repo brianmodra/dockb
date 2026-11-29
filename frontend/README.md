@@ -149,6 +149,13 @@ for their role. The `--color-*` role variables at the end of the palette are wha
 when the colour stands for a purpose, such as `--color-danger`. The connectivity icon strokes in
 `currentColor`, so its online and offline colours live in `styles.css` too.
 
+Buttons (`.btn` and `.modal-button`) follow the RMP button colours. Each button kind names an
+accent family — stone for plain buttons, azure for primary, secondary and ghost, red for danger —
+and the state picks the variant: the accent when idle, bright when armed or highlighted from the
+keyboard, light when hovered, dull while pressed, greyed when disabled. A primary button
+(`.btn--primary`, `.modal-button.is-primary`) is the action Enter takes, so it is always armed.
+Light and greyed faces are too pale for white text, so hovered and disabled buttons use dark ink.
+
 ## Window layout
 
 The shell lives in `src/renderer/layout/` and matches

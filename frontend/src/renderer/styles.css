@@ -47,6 +47,28 @@ body {
 
 /* ---- buttons ---- */
 
+/*
+ * Buttons follow the RMP button colours. A button kind names its accent family in the --button-*
+ * properties, and the state rules below choose the variant: the accent when idle, the bright
+ * variant when armed (the action Enter takes) or highlighted, the light variant when hovered,
+ * the dull variant while pressed, and the greyed variant when disabled. Light and greyed
+ * variants are too pale for white text, so those states switch to dark ink.
+ */
+.btn,
+.modal-button {
+  --button-face: var(--accent-stone);
+  --button-armed: var(--accent-bright-stone);
+  --button-hover: var(--accent-light-stone);
+  --button-pressed: var(--accent-dull-stone);
+  --button-disabled: var(--accent-greyed-stone);
+  --button-ink: var(--color-text);
+  --button-pale-ink: var(--color-text);
+
+  background: var(--button-face);
+  color: var(--button-ink);
+  cursor: pointer;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
@@ -57,70 +79,93 @@ body {
   font-family: var(--font-ui);
   font-size: 13px;
   font-weight: 600;
-  color: var(--color-text);
-  background: var(--accent-light-stone);
-  cursor: pointer;
   transition: background 0.15s, box-shadow 0.15s, transform 0.05s;
 }
 
-.btn:hover {
-  background: var(--accent-stone);
+.btn--primary,
+.btn--secondary,
+.btn--ghost,
+.modal-button.is-primary {
+  --button-face: var(--accent-azure);
+  --button-armed: var(--accent-bright-azure);
+  --button-hover: var(--accent-light-azure);
+  --button-pressed: var(--accent-dull-azure);
+  --button-disabled: var(--accent-greyed-azure);
+  --button-ink: var(--white);
 }
 
-.btn:active {
-  transform: translateY(1px);
+.btn--danger {
+  --button-face: var(--accent-red);
+  --button-armed: var(--accent-bright-red);
+  --button-hover: var(--accent-light-red);
+  --button-pressed: var(--accent-dull-red);
+  --button-disabled: var(--accent-greyed-red);
+  --button-ink: var(--white);
 }
 
-.btn:focus-visible {
+/* A primary button is the action Enter takes, so it is armed. */
+.btn--primary,
+.modal-button.is-primary {
+  --button-face: var(--button-armed);
+}
+
+/* A button highlighted from the keyboard, such as the focused entry in a response menu. */
+.btn:focus-visible,
+.modal-button:focus-visible {
+  background: var(--button-armed);
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 
-.btn:disabled {
-  opacity: 0.5;
+.btn:hover:not(:disabled),
+.modal-button:hover:not(:disabled) {
+  background: var(--button-hover);
+  color: var(--button-pale-ink);
+}
+
+.btn:active:not(:disabled),
+.modal-button:active:not(:disabled) {
+  background: var(--button-pressed);
+  color: var(--button-ink);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn:disabled,
+.modal-button:disabled {
+  background: var(--button-disabled);
+  color: var(--button-pale-ink);
   cursor: default;
 }
 
-.btn:disabled:hover {
-  background: var(--accent-light-stone);
-}
-
-.btn--primary {
-  background: var(--color-accent);
-  color: var(--white);
-}
-
-.btn--primary:hover {
-  background: var(--color-accent-strong);
-}
-
-.btn--secondary {
-  background: var(--surface-secondary);
-  border-color: var(--surface-selected);
-  color: var(--color-accent-strong);
-}
-
-.btn--secondary:hover {
-  background: var(--surface-selected-soft);
+/* A ghost button is an outline: the state colour goes on its border and label, not its face. */
+.btn--ghost,
+.btn--ghost:hover:not(:disabled),
+.btn--ghost:active:not(:disabled),
+.btn--ghost:disabled {
+  background: transparent;
 }
 
 .btn--ghost {
-  background: transparent;
-  border-color: var(--color-accent);
-  color: var(--color-accent);
+  border-color: var(--button-face);
+  color: var(--button-face);
 }
 
-.btn--ghost:hover {
-  background: rgb(from var(--accent-azure) r g b / 0.1);
+.btn--ghost:hover:not(:disabled) {
+  border-color: var(--button-hover);
+  color: var(--button-hover);
 }
 
-.btn--danger {
-  background: var(--color-danger);
-  color: var(--white);
+.btn--ghost:active:not(:disabled) {
+  border-color: var(--button-pressed);
+  color: var(--button-pressed);
 }
 
-.btn--danger:hover {
-  background: var(--accent-dark-red);
+.btn--ghost:disabled {
+  border-color: var(--button-disabled);
+  color: var(--button-disabled);
 }
 
 .btn--display {
@@ -526,21 +571,12 @@ body {
 
 .modal-button {
   border: 1px solid var(--neutral-light);
-  background: var(--surface-panel);
   font: inherit;
   padding: 4px 12px;
-  cursor: pointer;
 }
 
 .modal-button.is-primary {
-  background: var(--accent-azure);
   border-color: var(--accent-dark-azure);
-  color: var(--white);
-}
-
-.modal-button:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 
 .document-picker-list {
