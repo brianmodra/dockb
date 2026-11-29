@@ -973,6 +973,26 @@ async function enableRawMarkdown(): Promise<void> {
   await tick();
 }
 
+describe("user settings", () => {
+  it("removes two-factor from the settings dialog with a current code", async () => {
+    const disableTwoFactor = vi.fn(async () => undefined);
+    const { api, bridge } = localModeApi({ disableTwoFactor });
+    mountShell(document.body, { api: api as never, bridge: bridge as never });
+    await tick();
+
+    chooseUserAction("Settings");
+    await tick();
+    document.querySelector<HTMLElement>("[data-testid='remove-two-factor']")!.click();
+    const code = document.querySelector<HTMLInputElement>("input[data-testid='two-factor-code']")!;
+    code.value = "123456";
+    document.querySelector<HTMLElement>("[data-testid='two-factor-remove']")!.click();
+    await tick();
+
+    expect(disableTwoFactor).toHaveBeenCalledWith("123456");
+    expect(document.querySelector("[data-testid='two-factor-off']")).not.toBeNull();
+  });
+});
+
 describe("offline mode", () => {
   it("hides the connectivity icon in the browser and shows it in Electron", async () => {
     mountShell(document.body, { bridge: {} as never });

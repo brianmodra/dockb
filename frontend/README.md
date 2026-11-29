@@ -298,7 +298,11 @@ DOM as HTML.
   document-edit modal carries title, author, and a narrative-perspective select built from
   `getNarrativePerspectives()`; Settings → Document is its only entry point. The user-settings
   modal (`userSettingsModal`) carries the "Enable raw markdown mode" checkbox, whose value is held
-  for the session and gates the mode toggle.
+  for the session and gates the mode toggle. When `getMe()` reports two-factor on (and the editor
+  is online), it also shows **Remove two-factor authentication**, which opens
+  `openTwoFactorRemoval` in `twoFactor.ts`: that dialog asks for a current code — mailing one first
+  for email two-factor — and posts it to `/api/auth/2fa/disable`. The removal is immediate on the
+  server, so the settings dialog's Cancel does not undo it.
 - `passwordReset.ts` — the **Forgot password?** request dialog posts the account address and reports
   that a 24-hour link has been emailed, plus the reset dialog opened by
   `/editor/?reset-password=<token>`; it checks that the two new-password entries match, confirms the

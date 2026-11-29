@@ -399,6 +399,14 @@ export class ApiClient {
     });
   }
 
+  /** Removes the account's two-factor method; *code* must be a current one for it. */
+  async disableTwoFactor(code: string): Promise<void> {
+    await request(this.url("/auth/2fa/disable"), {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    });
+  }
+
   async resendEmailOtp(): Promise<void> {
     await request(this.url("/auth/2fa/resend"), { method: "POST" });
   }

@@ -1,4 +1,4 @@
-import type { NarrativePerspective } from "../api/types";
+import type { NarrativePerspective, TwoFactorMethod } from "../api/types";
 
 export interface ModalButton {
   label: string;
@@ -134,11 +134,22 @@ export interface EditDocumentResult {
   narrative_perspective: string;
 }
 
+export interface UserSettingsOptions {
+  /** The account's two-factor method, or null when it has none. */
+  twoFactorMethod?: Promise<TwoFactorMethod | null>;
+  /** Removes two-factor and answers whether it was removed. */
+  onRemoveTwoFactor?: (method: TwoFactorMethod) => Promise<boolean>;
+}
+
 /**
- * The user's settings modal: one checkbox, "Enable raw markdown mode", that
+ * The user's settings modal: a checkbox, "Enable raw markdown mode", that
  * starts at the current session value and answers the new value on Done.
+ *
+ * Once the account's two-factor method is known to be set, it also offers a
+ * button that removes it. The removal takes effect on the server straight away,
+ * so Cancel does not undo it.
  */
-export function userSettingsModal(initial: boolean): Promise<boolean | null> {
+export function userSettingsModal(initial: boolean, options: UserSettingsOptions = {}): Promise<boolean | null> {
   return new Promise((resolve) => {
     const overlay = makeOverlay();
     const dialog = document.createElement("div");
@@ -156,6 +167,17 @@ export function userSettingsModal(initial: boolean): Promise<boolean | null> {
     const body = document.createElement("div");
     body.className = "modal-fields";
     body.append(fieldLabel);
+    const { twoFactorMethod, onRemoveTwoFactor } = options;
+    if (twoFactorMethod && onRemoveTwoFactor) {
+      void twoFactorMethod.then(
+        (method) => {
+          if (method) {
+            body.append(removeTwoFactorButton(method, onRemoveTwoFactor));
+          }
+        },
+        () => undefined,
+      );
+    }
 
     const done = document.createElement("button");
     done.type = "button";
@@ -186,6 +208,28 @@ export function userSettingsModal(initial: boolean): Promise<boolean | null> {
     document.body.append(overlay);
     queueMicrotask(() => checkbox.focus());
   });
+}
+
+function removeTwoFactorButton(
+  method: TwoFactorMethod,
+  onRemoveTwoFactor: (method: TwoFactorMethod) => Promise<boolean>,
+): HTMLElement {
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "modal-button";
+  remove.dataset.testid = "remove-two-factor";
+  remove.textContent = "Remove two-factor authentication";
+  remove.addEventListener("click", () => {
+    void onRemoveTwoFactor(method).then((removed) => {
+      if (removed) {
+        const off = document.createElement("p");
+        off.dataset.testid = "two-factor-off";
+        off.textContent = "Two-factor authentication is off.";
+        remove.replaceWith(off);
+      }
+    });
+  });
+  return remove;
 }
 
 export interface EditDocumentOptions {

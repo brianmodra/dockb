@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "../src/renderer/api/client";
 import { ApiError } from "../src/renderer/api/http";
 import type { TwoFactorChallenge } from "../src/renderer/api/types";
-import { offerTwoFactorEnrollment, openTwoFactorChallenge } from "../src/renderer/layout/twoFactor";
+import {
+  offerTwoFactorEnrollment,
+  openTwoFactorChallenge,
+  openTwoFactorRemoval,
+} from "../src/renderer/layout/twoFactor";
 
 const profile = { id: "u-1", username: "abby", email: "abby@example.com", display_name: "A", avatar_url: "" };
 const challenge: TwoFactorChallenge = {
@@ -28,6 +32,7 @@ function fakeApi(overrides: Record<string, unknown> = {}): ApiClient {
     })),
     confirmTwoFactorEnrollment: vi.fn(async () => undefined),
     resendEmailOtp: vi.fn(async () => undefined),
+    disableTwoFactor: vi.fn(async () => undefined),
     ...overrides,
   } as never;
 }
@@ -175,5 +180,61 @@ describe("offerTwoFactorEnrollment", () => {
     expect(document.querySelector("[data-testid='modal']")).not.toBeNull();
     testid("two-factor-skip").click();
     expect(await promise).toBe(false);
+  });
+});
+
+describe("openTwoFactorRemoval", () => {
+  it("removes two-factor with the code from the authenticator app", async () => {
+    const api = fakeApi();
+    const promise = openTwoFactorRemoval(api, "totp");
+    expect(document.querySelector("[data-testid='modal']")?.textContent).toContain("authenticator app");
+    expect(api.resendEmailOtp).not.toHaveBeenCalled();
+
+    set("two-factor-code", "123456");
+    testid("two-factor-remove").click();
+
+    expect(await promise).toBe(true);
+    expect(api.disableTwoFactor).toHaveBeenCalledWith("123456");
+    expect(document.querySelector("[data-testid='modal']")).toBeNull();
+  });
+
+  it("mails a code for email two-factor and can resend it", async () => {
+    const api = fakeApi();
+    const promise = openTwoFactorRemoval(api, "email");
+    await flush();
+    expect(api.resendEmailOtp).toHaveBeenCalledTimes(1);
+
+    testid("two-factor-resend").click();
+    await flush();
+    expect(api.resendEmailOtp).toHaveBeenCalledTimes(2);
+
+    set("two-factor-code", "654321");
+    testid("two-factor-remove").click();
+    expect(await promise).toBe(true);
+    expect(api.disableTwoFactor).toHaveBeenCalledWith("654321");
+  });
+
+  it("shows a refused code and stays open", async () => {
+    const api = fakeApi({
+      disableTwoFactor: vi.fn(async () => {
+        throw new ApiError(400, "invalid_two_factor_code");
+      }),
+    });
+    void openTwoFactorRemoval(api, "totp");
+    set("two-factor-code", "000000");
+    testid("two-factor-remove").click();
+    await flush();
+
+    expect(testid("two-factor-error").textContent).toContain("invalid_two_factor_code");
+    expect(document.querySelector("[data-testid='modal']")).not.toBeNull();
+  });
+
+  it("resolves false when the user cancels", async () => {
+    const api = fakeApi();
+    const promise = openTwoFactorRemoval(api, "totp");
+    testid("two-factor-cancel").click();
+
+    expect(await promise).toBe(false);
+    expect(api.disableTwoFactor).not.toHaveBeenCalled();
   });
 });

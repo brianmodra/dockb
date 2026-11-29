@@ -208,6 +208,7 @@ the same gate on its own routes because each needs the resolved username.
 | `POST /api/auth/2fa/enroll` | session |
 | `POST /api/auth/2fa/confirm` | session |
 | `POST /api/auth/2fa/resend` | session |
+| `POST /api/auth/2fa/disable` | session |
 | `POST /api/auth/logout` | session |
 | everything else under `/api` | session |
 
@@ -268,6 +269,14 @@ expires after five minutes; `POST /api/auth/2fa/resend` sends a fresh one and re
 `invalid_two_factor_code`. Enrollment routes answer `503` with `email_unavailable` or
 `email_delivery_failed` when email is required but cannot be sent. The editor offers enrollment
 after interactive logins and lets the writer skip it; no manuscript route depends on it.
+
+**Removing two-factor.** `POST /api/auth/2fa/disable` takes `{ "code": "..." }`, a current code
+for the account's method (for email two-factor, one sent by `POST /api/auth/2fa/resend`). A
+session alone is not enough, so a stolen session cannot strip the second factor. A valid code
+answers `{"status": "ok"}` and clears the method, the secret, pending enrollments, email codes and
+challenges; any other code, or an account with no method, answers `400` with
+`invalid_two_factor_code`. The session stays signed in, because the code has already proved the
+account holder made the request.
 
 The session cookie is scoped to `path="/api"`, so it is sent to these endpoints
 and withheld from everything else the host serves — including `/editor` and `/callback`. See

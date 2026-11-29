@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { confirmCheckboxModal, confirmModal, editDocumentModal, openModal, promptModal, userSettingsModal } from "../src/renderer/layout/modals";
 
 afterEach(() => {
@@ -188,6 +188,56 @@ describe("modals", () => {
     buttons[1].dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(await promise).toBe(true);
     expect(modal()).toBeNull();
+  });
+
+  it("userSettingsModal offers to remove two-factor once it is known to be on", async () => {
+    const onRemoveTwoFactor = vi.fn(async () => true);
+    const promise = userSettingsModal(false, { twoFactorMethod: Promise.resolve("totp"), onRemoveTwoFactor });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const remove = modal()!.querySelector<HTMLButtonElement>("[data-testid='remove-two-factor']")!;
+    expect(remove.textContent).toBe("Remove two-factor authentication");
+    remove.click();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(onRemoveTwoFactor).toHaveBeenCalledWith("totp");
+    expect(modal()!.querySelector("[data-testid='remove-two-factor']")).toBeNull();
+    expect(modal()!.querySelector("[data-testid='two-factor-off']")?.textContent).toBe(
+      "Two-factor authentication is off.",
+    );
+    modal()!.querySelectorAll<HTMLElement>("[data-testid='modal-button']")[0].click();
+    expect(await promise).toBeNull();
+  });
+
+  it("userSettingsModal keeps the remove button when the removal is cancelled", async () => {
+    const promise = userSettingsModal(false, {
+      twoFactorMethod: Promise.resolve("email"),
+      onRemoveTwoFactor: async () => false,
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    modal()!.querySelector<HTMLButtonElement>("[data-testid='remove-two-factor']")!.click();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(modal()!.querySelector("[data-testid='remove-two-factor']")).not.toBeNull();
+    modal()!.querySelectorAll<HTMLElement>("[data-testid='modal-button']")[0].click();
+    await promise;
+  });
+
+  it("userSettingsModal shows no remove button without two-factor", async () => {
+    const promise = userSettingsModal(false, {
+      twoFactorMethod: Promise.resolve(null),
+      onRemoveTwoFactor: async () => true,
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(modal()!.querySelector("[data-testid='remove-two-factor']")).toBeNull();
+    modal()!.querySelectorAll<HTMLElement>("[data-testid='modal-button']")[0].click();
+    await promise;
   });
 
   it("userSettingsModal returns null on cancel and starts checked when it was enabled", async () => {

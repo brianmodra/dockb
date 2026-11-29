@@ -246,6 +246,37 @@ class TestTwoFactorEnrollmentRoutes:
         assert response.status_code == 401
 
 
+class TestTwoFactorDisableRoute:
+    def test_a_valid_code_removes_two_factor_and_keeps_the_session(self, client) -> None:
+        test_client, _, _ = client
+        _sign_in(test_client)
+        secret = _enroll_totp(test_client)
+
+        response = test_client.post("/api/auth/2fa/disable", json={"code": pyotp.TOTP(secret).now()})
+
+        assert response.status_code == 200, response.text
+        me = test_client.get("/api/auth/me")
+        assert me.status_code == 200
+        assert me.json()["two_factor_enabled"] is False
+        assert me.json()["two_factor_method"] is None
+
+    def test_a_wrong_code_is_refused(self, client) -> None:
+        test_client, service, _ = client
+        _sign_in(test_client)
+        _enroll_totp(test_client)
+
+        response = test_client.post("/api/auth/2fa/disable", json={"code": "not-a-code"})
+
+        assert response.status_code == 400
+        assert response.json()["detail"] == "invalid_two_factor_code"
+        assert service.two_factor_method("abby") == "totp"
+
+    def test_disabling_requires_a_session(self, client) -> None:
+        test_client, _, _ = client
+        response = test_client.post("/api/auth/2fa/disable", json={"code": "123456"})
+        assert response.status_code == 401
+
+
 class TestTwoFactorVerifyRoute:
     def test_login_without_two_factor_reports_it_disabled(self, client) -> None:
         test_client, _, _ = client

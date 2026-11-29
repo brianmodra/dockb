@@ -24,6 +24,7 @@ import { openFileCacheModal } from "./layout/fileCacheModal";
 import { openImportDialog, showImportSummaries, type ImportSelection } from "./layout/importDialog";
 import { ensureSignedIn } from "./layout/signInFlow";
 import { openPasswordResetDialog } from "./layout/passwordReset";
+import { openTwoFactorRemoval } from "./layout/twoFactor";
 import { AppStateController } from "./state/appState";
 import { Connectivity } from "./state/connectivity";
 import { FileCache } from "./state/fileCache";
@@ -700,7 +701,14 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     };
 
     runUserSettings = () => {
-      void userSettingsModal(layout.rawMarkdownEnabled).then((value) => {
+      const api = options.api!;
+      const twoFactorMethod = connectivity.isOnline()
+        ? api.getMe().then((session) => (session.twoFactorEnabled ? session.twoFactorMethod : null))
+        : Promise.resolve(null);
+      void userSettingsModal(layout.rawMarkdownEnabled, {
+        twoFactorMethod,
+        onRemoveTwoFactor: (method) => openTwoFactorRemoval(api, method),
+      }).then((value) => {
         if (value !== null) {
           layout.setRawMarkdownEnabled(value);
         }

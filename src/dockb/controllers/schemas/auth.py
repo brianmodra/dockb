@@ -76,6 +76,12 @@ class TwoFactorEnrollRequest(BaseModel):
     method: Literal["totp", "email"]
 
 
+class TwoFactorDisableRequest(BaseModel):
+    """``POST /api/auth/2fa/disable`` request body."""
+
+    code: str = Field(min_length=1, description="A current code from the authenticator or email")
+
+
 class TwoFactorConfirmRequest(BaseModel):
     """``POST /api/auth/2fa/confirm`` request body."""
 

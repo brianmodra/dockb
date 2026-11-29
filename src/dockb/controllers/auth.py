@@ -30,6 +30,7 @@ from dockb.controllers.schemas.auth import (
     PasswordResetRequest,
     StatusResponse,
     TwoFactorConfirmRequest,
+    TwoFactorDisableRequest,
     TwoFactorEnrollRequest,
     TwoFactorVerifyRequest,
 )
@@ -455,6 +456,25 @@ async def auth_confirm_two_factor_enrollment(
         raise HTTPException(status_code=503, detail="backend_not_ready")
     try:
         await run_in_threadpool(svc.confirm_two_factor_enrollment, user_id, body.method, body.code)
+    except InvalidTwoFactorError as exc:
+        raise HTTPException(status_code=400, detail="invalid_two_factor_code") from exc
+    return StatusResponse()
+
+
+@router.post("/api/auth/2fa/disable")
+async def auth_disable_two_factor(
+    body: TwoFactorDisableRequest,
+    user_id: str = Depends(get_authenticated_user),
+    svc: Any = Depends(get_auth_service),
+) -> StatusResponse:
+    """Remove the signed-in account's 2FA once a current code checks out.
+
+    A session alone is not enough, so a stolen session cannot strip the second factor.
+    """
+    if svc is None:
+        raise HTTPException(status_code=503, detail="backend_not_ready")
+    try:
+        await run_in_threadpool(svc.disable_two_factor, user_id, body.code)
     except InvalidTwoFactorError as exc:
         raise HTTPException(status_code=400, detail="invalid_two_factor_code") from exc
     return StatusResponse()

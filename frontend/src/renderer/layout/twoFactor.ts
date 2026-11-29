@@ -235,3 +235,91 @@ export function offerTwoFactorEnrollment(api: ApiClient): Promise<boolean> {
     }
   });
 }
+
+/**
+ * Ask for a current code and remove the account's two-factor method with it.
+ *
+ * For email two-factor a code is mailed as the dialog opens, since the account holder
+ * has no code until one is sent. Resolves true once the server has removed it.
+ */
+export function openTwoFactorRemoval(api: ApiClient, method: TwoFactorMethod): Promise<boolean> {
+  return new Promise((resolve) => {
+    const { overlay, dialog } = makeDialog(
+      "Remove two-factor authentication",
+      `Enter the code from your ${methodLabel(method)} to remove two-factor authentication.`,
+    );
+    const error = makeErrorLine("two-factor-error");
+    const codeField = makeField("two-factor-code", "Code", {
+      type: "text",
+      autocomplete: "one-time-code",
+    });
+    const code = codeField.querySelector("input") as HTMLInputElement;
+
+    const form = document.createElement("form");
+    form.dataset.testid = "two-factor-removal-form";
+    form.append(codeField, error);
+
+    const buttons = document.createElement("div");
+    buttons.className = "modal-buttons";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "modal-button";
+    cancel.dataset.testid = "two-factor-cancel";
+    cancel.textContent = "Cancel";
+    const remove = document.createElement("button");
+    remove.type = "submit";
+    remove.className = "modal-button is-primary";
+    remove.dataset.testid = "two-factor-remove";
+    remove.textContent = "Remove";
+    if (method === "email") {
+      const resend = document.createElement("button");
+      resend.type = "button";
+      resend.className = "modal-button";
+      resend.dataset.testid = "two-factor-resend";
+      resend.textContent = "Resend code";
+      resend.addEventListener("click", () => void sendCode());
+      buttons.append(resend);
+    }
+    buttons.append(cancel, remove);
+    form.append(buttons);
+    dialog.append(form);
+
+    const close = (removed: boolean): void => {
+      overlay.remove();
+      resolve(removed);
+    };
+    cancel.addEventListener("click", () => close(false));
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void attempt();
+    });
+
+    async function sendCode(): Promise<void> {
+      setError(error, "");
+      try {
+        await api.resendEmailOtp();
+      } catch (failure) {
+        setError(error, twoFactorRefusal(failure));
+      }
+    }
+
+    async function attempt(): Promise<void> {
+      setError(error, "");
+      remove.disabled = true;
+      try {
+        await api.disableTwoFactor(code.value);
+        close(true);
+      } catch (failure) {
+        setError(error, twoFactorRefusal(failure));
+        remove.disabled = false;
+        code.value = "";
+        code.focus();
+      }
+    }
+
+    if (method === "email") {
+      void sendCode();
+    }
+    code.focus();
+  });
+}

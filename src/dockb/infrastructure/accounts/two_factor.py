@@ -119,10 +119,14 @@ class TwoFactorStoreMixin:
         secret = self._totp_encryptor.try_decrypt(ciphertext) if isinstance(ciphertext, bytes) else None
         return {"method": row["two_factor_method"], "totp_secret": secret}
 
-    def clear_two_factor(self, username: str) -> None:
-        """Remove all 2FA state and pending recovery/challenge state for a user."""
+    def clear_two_factor(self, username: str, *, end_sessions: bool = True) -> None:
+        """Remove all 2FA state and pending recovery/challenge state for a user.
+
+        *end_sessions* stamps ``credentials_changed_at``, which ends the account's
+        session. An admin or password-reset clear needs that; the account holder
+        removing their own 2FA with a valid code does not.
+        """
         key = normalize_username(username)
-        stamp = now_iso()
         connection = self._connect()
         try:
             connection.execute("DELETE FROM password_reset_tokens WHERE username = ?", (key,))
@@ -131,10 +135,11 @@ class TwoFactorStoreMixin:
             cursor = connection.execute(
                 """
                 UPDATE users
-                   SET two_factor_method = NULL, totp_secret = NULL, credentials_changed_at = ?
+                   SET two_factor_method = NULL, totp_secret = NULL,
+                       credentials_changed_at = COALESCE(?, credentials_changed_at)
                  WHERE username = ?
                 """,
-                (stamp, key),
+                (now_iso() if end_sessions else None, key),
             )
             reject_unknown_user(cursor.rowcount, username)
             connection.commit()

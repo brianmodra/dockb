@@ -222,17 +222,50 @@ class TestTwoFactorEnrollment:
             service.confirm_two_factor_enrollment("abby", "totp", pyotp.TOTP(enrollment.secret).now())
         assert service.two_factor_method("abby") is None
 
-    def test_disabling_removes_all_two_factor_state(self, tmp_path) -> None:
+    def test_disabling_with_the_current_code_removes_all_two_factor_state(self, tmp_path) -> None:
         service, store, _, _, _ = _build(tmp_path)
-        _enroll_totp(service)
+        secret = _enroll_totp(service)
         service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1")
 
-        service.disable_two_factor("abby")
+        service.disable_two_factor("abby", pyotp.TOTP(secret).now())
 
         assert service.two_factor_method("abby") is None
         assert store.get_two_factor_state("abby")["totp_secret"] is None
         result = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1")
         assert not result.requires_two_factor
+
+    def test_disabling_keeps_the_session_signed_in(self, tmp_path) -> None:
+        service, _, sessions, clock, _ = _build(tmp_path)
+        secret = _enroll_totp(service)
+        sessions.create("abby")
+        clock.advance(1)
+
+        service.disable_two_factor("abby", pyotp.TOTP(secret).now())
+
+        assert service.resolve_session("abby") == "abby"
+
+    def test_disabling_with_a_wrong_code_is_refused(self, tmp_path) -> None:
+        service, _, _, _, _ = _build(tmp_path)
+        _enroll_totp(service)
+
+        with pytest.raises(InvalidTwoFactorError):
+            service.disable_two_factor("abby", "000000x")
+        assert service.two_factor_method("abby") == "totp"
+
+    def test_disabling_email_two_factor_uses_a_mailed_code(self, tmp_path) -> None:
+        service, _, _, _, email = _build(tmp_path)
+        service.begin_two_factor_enrollment("abby", "email")
+        service.confirm_two_factor_enrollment("abby", "email", email.otps[-1][1])
+        service.resend_email_otp("abby")
+
+        service.disable_two_factor("abby", email.otps[-1][1])
+
+        assert service.two_factor_method("abby") is None
+
+    def test_disabling_without_two_factor_is_refused(self, tmp_path) -> None:
+        service, _, _, _, _ = _build(tmp_path)
+        with pytest.raises(InvalidTwoFactorError):
+            service.disable_two_factor("abby", "123456")
 
     def test_unknown_account_has_no_method(self, tmp_path) -> None:
         service, _, _, _, _ = _build(tmp_path)

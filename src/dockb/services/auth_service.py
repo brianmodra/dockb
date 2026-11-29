@@ -231,17 +231,7 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         if credentials is None or not _may_sign_in(credentials):
             raise InvalidTwoFactorError("account can no longer sign in")
 
-        state = self._accounts.get_two_factor_state(username)
-        method = state["method"] if state else None
-        if method == "totp":
-            secret = state["totp_secret"] if state else None
-            if not secret or not self._totp_matches(secret, code):
-                raise InvalidTwoFactorError("invalid two-factor code")
-        elif method == "email":
-            if not self._accounts.verify_email_otp(username, code_hash=self._hash("email-otp", code.strip()), now=now):
-                raise InvalidTwoFactorError("invalid two-factor code")
-        else:
-            raise InvalidTwoFactorError("no two-factor method configured")
+        self._require_second_factor(username, code, now=now)
 
         if self._accounts.consume_login_challenge(token_hash, now=now) != username:
             raise InvalidTwoFactorError("invalid two-factor challenge")
@@ -313,12 +303,31 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         state = self._accounts.get_two_factor_state(normalize_username(username))
         return state["method"] if state else None
 
-    def disable_two_factor(self, username: str) -> None:
-        """Remove the account's 2FA method and every pending related credential."""
+    def disable_two_factor(self, username: str, code: str) -> None:
+        """Remove the account's 2FA method once *code* proves the second factor.
+
+        The session stays signed in: the code proves the account holder is the one
+        asking, so there is no credential change that should end it.
+        """
         key = normalize_username(username)
+        self._require_second_factor(key, code, now=self._now())
         with self._enrollment_lock:
             self._pending_enrollments.pop(key, None)
-        self._accounts.clear_two_factor(key)
+        self._accounts.clear_two_factor(key, end_sessions=False)
+
+    def _require_second_factor(self, username: str, code: str, *, now: str) -> None:
+        """Raise InvalidTwoFactorError unless *code* is valid for the account's 2FA method."""
+        state = self._accounts.get_two_factor_state(username)
+        method = state["method"] if state else None
+        if method == "totp":
+            secret = state["totp_secret"] if state else None
+            if not secret or not self._totp_matches(secret, code):
+                raise InvalidTwoFactorError("invalid two-factor code")
+        elif method == "email":
+            if not self._accounts.verify_email_otp(username, code_hash=self._hash("email-otp", code.strip()), now=now):
+                raise InvalidTwoFactorError("invalid two-factor code")
+        else:
+            raise InvalidTwoFactorError("no two-factor method configured")
 
     def resend_email_otp(self, username: str) -> None:
         """Send a fresh email OTP to *username*, replacing any earlier one."""

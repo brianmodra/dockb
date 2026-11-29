@@ -164,6 +164,18 @@ def test_clear_two_factor_removes_pending_state_and_invalidates_sessions(tmp_pat
     assert store.get_user(_USERNAME)["credentials_changed_at"] != stamp
 
 
+def test_clear_two_factor_can_leave_sessions_alone(tmp_path) -> None:
+    store = _store(tmp_path)
+    store.create_user(_USERNAME, email=_EMAIL, display_name="Abby")
+    store.set_two_factor(_USERNAME, method="totp", totp_secret="JBSWY3DPEHPK3PXP")
+    stamp = store.get_user(_USERNAME)["credentials_changed_at"]
+
+    store.clear_two_factor(_USERNAME, end_sessions=False)
+
+    assert store.get_two_factor_state(_USERNAME)["method"] is None
+    assert store.get_user(_USERNAME)["credentials_changed_at"] == stamp
+
+
 def test_password_reset_token_is_single_use(tmp_path) -> None:
     store = _store(tmp_path)
     store.create_user(_USERNAME, email=_EMAIL, display_name="Abby")
