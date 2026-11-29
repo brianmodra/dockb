@@ -15,6 +15,9 @@ from dockb.infrastructure.session.session_manager import SessionManager
 from dockb.passwords import pepper_from
 from dockb.services.auth_service import AuthService
 
+# The session cookie is Secure, and httpx sends a Secure cookie only over https.
+HTTPS_TEST_SERVER = "https://testserver"
+
 _SECRET = "a-server-secret"
 
 
@@ -39,7 +42,7 @@ def _build_service(tmp_path) -> AuthService:
 class TestAppState:
     def setup_method(self) -> None:
         self.app = _make_app()
-        self.client = TestClient(self.app)
+        self.client = TestClient(self.app, base_url=HTTPS_TEST_SERVER)
 
     def teardown_method(self) -> None:
         set_auth_service(None)

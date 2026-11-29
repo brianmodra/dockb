@@ -97,8 +97,13 @@ def _set_session_cookie(response: Response, token: str, max_age: int) -> None:
     sent; and the editor is served same-origin from ``/editor/`` rather than from
     ``file://``, which is what lets a same-site cookie reach the manuscript routes
     at all.
+
+    ``Secure`` keeps the cookie off any plain-http connection that is not this machine.
+    Browsers treat ``http://localhost`` and ``http://127.0.0.1`` as secure origins and
+    still send it there, so the local editor works; a deployment reached over a network
+    must serve https.
     """
-    response.set_cookie(_SESSION_COOKIE, token, max_age=max_age, httponly=True, samesite="strict", path="/api")
+    response.set_cookie(_SESSION_COOKIE, token, max_age=max_age, httponly=True, secure=True, samesite="strict", path="/api")
 
 
 def _caller_ip(request: Request) -> str:

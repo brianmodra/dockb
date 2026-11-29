@@ -20,6 +20,9 @@ from dockb.infrastructure.session.session_manager import SessionManager
 from dockb.passwords import hash_password, pepper_from
 from dockb.services.auth_service import AuthService
 
+# The session cookie is Secure, and httpx sends a Secure cookie only over https.
+HTTPS_TEST_SERVER = "https://testserver"
+
 _SECRET = "a-server-secret"
 _PASSWORD = "correct horse battery"
 
@@ -81,7 +84,7 @@ def client(tmp_path):
     service, store = _service(tmp_path)
     set_auth_service(service)
     app = create_app()
-    yield TestClient(app), service, store
+    yield TestClient(app, base_url=HTTPS_TEST_SERVER), service, store
     set_auth_service(None)
 
 
@@ -124,7 +127,7 @@ class TestPasswordResetRoutes:
         set_auth_service(service)
         app = create_app()
 
-        response = TestClient(app).post("/api/auth/password-reset/request", json={"email": "abby@example.com"})
+        response = TestClient(app, base_url=HTTPS_TEST_SERVER).post("/api/auth/password-reset/request", json={"email": "abby@example.com"})
 
         assert response.status_code == 202, response.text
         assert response.json()["status"] == "accepted"
@@ -137,7 +140,9 @@ class TestPasswordResetRoutes:
         set_auth_service(service)
         app = create_app()
 
-        response = TestClient(app).post("/api/auth/password-reset/request", json={"email": "nobody@example.com"})
+        response = TestClient(app, base_url=HTTPS_TEST_SERVER).post(
+            "/api/auth/password-reset/request", json={"email": "nobody@example.com"}
+        )
 
         assert response.status_code == 202
         assert response.json() == {"status": "accepted"}
@@ -148,7 +153,7 @@ class TestPasswordResetRoutes:
         email = _Email()
         service, _ = _service(tmp_path, email=email)
         set_auth_service(service)
-        test_client = TestClient(create_app())
+        test_client = TestClient(create_app(), base_url=HTTPS_TEST_SERVER)
         test_client.post("/api/auth/password-reset/request", json={"email": "abby@example.com"})
 
         response = test_client.post("/api/auth/password-reset/request", json={"email": "abby@example.com"})
@@ -163,7 +168,7 @@ class TestPasswordResetRoutes:
         set_auth_service(service)
         app = create_app()
 
-        response = TestClient(app).post("/api/auth/password-reset/request", json={"email": "abby@example.com"})
+        response = TestClient(app, base_url=HTTPS_TEST_SERVER).post("/api/auth/password-reset/request", json={"email": "abby@example.com"})
 
         assert response.status_code == 503
         assert response.json()["detail"] == "email_unavailable"
@@ -175,7 +180,9 @@ class TestPasswordResetRoutes:
         app = create_app()
 
         with caplog.at_level(logging.WARNING):
-            response = TestClient(app).post("/api/auth/password-reset/request", json={"email": "abby@example.com"})
+            response = TestClient(app, base_url=HTTPS_TEST_SERVER).post(
+                "/api/auth/password-reset/request", json={"email": "abby@example.com"}
+            )
 
         assert response.status_code == 202
         assert "password reset email could not be sent" in caplog.text
@@ -233,7 +240,7 @@ class TestTwoFactorEnrollmentRoutes:
         clock = _Clock()
         service, _ = _service(tmp_path, clock=clock)
         set_auth_service(service)
-        test_client = TestClient(create_app())
+        test_client = TestClient(create_app(), base_url=HTTPS_TEST_SERVER)
         _sign_in(test_client)
         email = service._email  # pylint: disable=protected-access
 
@@ -264,7 +271,7 @@ class TestTwoFactorEnrollmentRoutes:
         service, _ = _service(tmp_path, email=_Email(fail=True))
         set_auth_service(service)
         app = create_app()
-        test_client = TestClient(app)
+        test_client = TestClient(app, base_url=HTTPS_TEST_SERVER)
         _sign_in(test_client)
 
         response = test_client.post("/api/auth/2fa/enroll", json={"method": "email"})

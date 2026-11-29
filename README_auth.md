@@ -92,8 +92,10 @@ store interface and route-controller call sites do not change.
   treated as one.
 - **Episode secrets, not repo secrets.** Provider client id/secret come from environment
   variables/`.env` only, never committed.
-- **HttpOnly session cookie.** The backend's own session is not readable by JS; the editor holds no
-  provider credential that could leak. It is scoped to `/api`, so it is sent to the manuscript
+- **HttpOnly, Secure session cookie.** The backend's own session is not readable by JS; the editor
+  holds no provider credential that could leak. `Secure` keeps it off plain-http connections to
+  anywhere but this machine — browsers still send it to `http://localhost` and `http://127.0.0.1` —
+  so a deployment reached over a network must serve https. It is scoped to `/api`, so it is sent to the manuscript
   routes that authenticate it and to nothing else the server serves, including `/editor` and
   `/callback`.
 - **Same-origin editor.** The renderer is served by the backend rather than loaded from `file://`,

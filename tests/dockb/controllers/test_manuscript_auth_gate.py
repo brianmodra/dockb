@@ -20,6 +20,9 @@ from dockb.passwords import pepper_from
 from dockb.services.auth_service import AuthService
 from dockb.services.session_context import SessionContext
 
+# The session cookie is Secure, and httpx sends a Secure cookie only over https.
+HTTPS_TEST_SERVER = "https://testserver"
+
 _SECRET = "a-server-secret"
 
 # Every route the six manuscript routers expose, as (method, path). A body or a
@@ -170,13 +173,13 @@ def wired_password_only_app(tmp_path):
 class TestManuscriptRoutesRequireASession:
     @pytest.mark.parametrize(("method", "path"), MANUSCRIPT_ROUTES, ids=lambda v: v if isinstance(v, str) else "")
     def test_rejects_an_anonymous_caller(self, login_app, method, path):
-        response = TestClient(login_app).request(method, path)
+        response = TestClient(login_app, base_url=HTTPS_TEST_SERVER).request(method, path)
         assert response.status_code == 401, f"{method} {path} is reachable without a session"
         assert response.json()["detail"] == "not_authenticated"
 
     @pytest.mark.parametrize(("method", "path"), MANUSCRIPT_ROUTES, ids=lambda v: v if isinstance(v, str) else "")
     def test_rejects_a_forged_cookie(self, login_app, method, path):
-        client = TestClient(login_app)
+        client = TestClient(login_app, base_url=HTTPS_TEST_SERVER)
         client.cookies.set("dockb_session", "not-a-real-token")
         assert client.request(method, path).status_code == 401
 
@@ -188,7 +191,7 @@ class TestManuscriptRoutesRequireASession:
         rather than being turned away at the door. A 5xx is not acceptable: that
         would mean the route ran with nothing wired behind it.
         """
-        client = TestClient(wired_login_app)
+        client = TestClient(wired_login_app, base_url=HTTPS_TEST_SERVER)
         client.cookies.set("dockb_session", _auth_service().session_cookie("abby"))
         assert client.request(method, path).status_code < 500, f"{method} {path} 5xx'd behind the gate"
 
@@ -196,7 +199,7 @@ class TestManuscriptRoutesRequireASession:
 class TestPublicRoutesStayOpen:
     @pytest.mark.parametrize(("method", "path"), PUBLIC_ROUTES, ids=lambda v: v if isinstance(v, str) else "")
     def test_does_not_require_a_session(self, login_app, method, path):
-        assert TestClient(login_app).request(method, path).status_code != 401
+        assert TestClient(login_app, base_url=HTTPS_TEST_SERVER).request(method, path).status_code != 401
 
     @pytest.mark.parametrize(("method", "path"), PENDING_CHANGE_OPEN_ROUTES, ids=lambda v: v if isinstance(v, str) else "")
     def test_stays_open_while_a_password_change_is_pending(self, tmp_path, method, path):
@@ -227,7 +230,7 @@ class TestPublicRoutesStayOpen:
         set_auth_service(service)
         _wire_stub_services()
         try:
-            client = TestClient(create_app())
+            client = TestClient(create_app(), base_url=HTTPS_TEST_SERVER)
             client.cookies.set("dockb_session", service.session_cookie("abby"))
             # The control: a manuscript route must be refused for this same session.
             assert client.get("/api/documents").status_code == 403
@@ -237,7 +240,7 @@ class TestPublicRoutesStayOpen:
 
     def test_no_provider_configured_still_needs_a_cookie(self, wired_password_only_app):
         """Having no OAuth provider is not a way past the gate; it is a password deployment."""
-        assert TestClient(wired_password_only_app).get("/api/documents").status_code == 401
+        assert TestClient(wired_password_only_app, base_url=HTTPS_TEST_SERVER).get("/api/documents").status_code == 401
 
 
 class TestSessionCookieScope:
@@ -247,7 +250,7 @@ class TestSessionCookieScope:
         # exchanges any code, so the verifier never has to be threaded through.
         login_url = service.begin_login("fake")
         state = dict(part.split("=", 1) for part in login_url.split("?", 1)[1].split("&"))["state"]
-        response = TestClient(login_app).get(f"/callback?code=the-code&state={state}")
+        response = TestClient(login_app, base_url=HTTPS_TEST_SERVER).get(f"/callback?code=the-code&state={state}")
         assert response.status_code == 200
         header = response.headers["set-cookie"]
         assert "Path=/api" in header
@@ -263,7 +266,7 @@ class TestSessionCookieScope:
         service = _auth_service()
         login_url = service.begin_login("fake")
         state = dict(part.split("=", 1) for part in login_url.split("?", 1)[1].split("&"))["state"]
-        client = TestClient(login_app)
+        client = TestClient(login_app, base_url=HTTPS_TEST_SERVER)
         assert client.get(f"/callback?code=the-code&state={state}").status_code == 200
         # The client now holds the Set-Cookie value; TestClient honours Path=/api.
         assert client.get("/api/auth/me").status_code == 200

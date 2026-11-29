@@ -19,6 +19,9 @@ from dockb.infrastructure.accounts.store import AccountStore
 from dockb.passwords import hash_password, pepper_from
 from dockb.services.auth_service import AuthService
 
+# The session cookie is Secure, and httpx sends a Secure cookie only over https.
+HTTPS_TEST_SERVER = "https://testserver"
+
 _SECRET = "a-server-secret"
 _PASSWORD = "correct horse battery"
 _TEMP_PASSWORD = "tmp-4f7a1c9e"
@@ -66,7 +69,7 @@ def client(tmp_path):
     set_auth_service(_service(tmp_path))
     _wire_stub_services()
     app = create_app()
-    yield TestClient(app)
+    yield TestClient(app, base_url=HTTPS_TEST_SERVER)
     set_auth_service(None)
 
 
@@ -124,6 +127,7 @@ class TestPasswordLogin:
         assert "dockb_session=" in set_cookie
         assert "HttpOnly" in set_cookie
         assert "SameSite=strict" in set_cookie
+        assert "Secure" in set_cookie
         assert "Path=/api" in set_cookie
 
     def test_response_carries_the_profile(self, client):
@@ -155,13 +159,17 @@ class TestPasswordLogin:
 
     def test_an_unwired_backend_refuses_rather_than_hashing(self):
         set_auth_service(None)
-        response = TestClient(create_app()).post("/api/auth/login/password", json={"username": "abby", "password": _PASSWORD})
+        response = TestClient(create_app(), base_url=HTTPS_TEST_SERVER).post(
+            "/api/auth/login/password", json={"username": "abby", "password": _PASSWORD}
+        )
         assert response.status_code == 503
 
     def test_blocked_account_cannot_sign_in(self, tmp_path):
         set_auth_service(_service(tmp_path, blocked=True))
         _wire_stub_services()
-        response = TestClient(create_app()).post("/api/auth/login/password", json={"username": "abby", "password": _PASSWORD})
+        response = TestClient(create_app(), base_url=HTTPS_TEST_SERVER).post(
+            "/api/auth/login/password", json={"username": "abby", "password": _PASSWORD}
+        )
         assert response.status_code == 401
         assert response.json()["detail"] == "invalid_username_or_password"
 
@@ -269,7 +277,7 @@ class TestPendingPasswordChangeIsEnforced:
     def temp_client(self, tmp_path):
         set_auth_service(_service(tmp_path, must_change=True))
         _wire_stub_services()
-        yield TestClient(create_app())
+        yield TestClient(create_app(), base_url=HTTPS_TEST_SERVER)
         set_auth_service(None)
 
     def test_login_succeeds_and_reports_the_pending_change(self, temp_client):
@@ -340,14 +348,14 @@ class TestLogout:
 
 
 def _signed_in_device(app) -> TestClient:
-    device = TestClient(app)
+    device = TestClient(app, base_url=HTTPS_TEST_SERVER)
     response = device.post("/api/auth/login/password", json={"username": "abby", "password": _PASSWORD})
     assert response.status_code == 200, response.text
     return device
 
 
 def _device_with_cookie(app, cookie: str) -> TestClient:
-    device = TestClient(app)
+    device = TestClient(app, base_url=HTTPS_TEST_SERVER)
     device.cookies.set("dockb_session", cookie, path="/api")
     return device
 
@@ -369,7 +377,7 @@ class TestSessionCookies:
             json={"current_password": _PASSWORD, "new_password": "a whole new passphrase"},
         )
         assert change.status_code == 200
-        again = TestClient(client.app)
+        again = TestClient(client.app, base_url=HTTPS_TEST_SERVER)
         again.post("/api/auth/login/password", json={"username": "abby", "password": "a whole new passphrase"})
 
         assert again.get("/api/auth/me").status_code == 200

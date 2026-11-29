@@ -106,6 +106,7 @@ class TestCallbackEndpoint:
         set_cookie = resp.headers["set-cookie"]
         assert "dockb_session=" in set_cookie
         assert "HttpOnly" in set_cookie
+        assert "Secure" in set_cookie
         assert "Path=/api" in set_cookie
         assert "Max-Age=7200;" in set_cookie
 
