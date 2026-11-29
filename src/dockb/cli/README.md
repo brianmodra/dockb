@@ -5,12 +5,24 @@
 These are DockB's shell commands, all reached through one `dockb` command. Two work on chapter
 files: one imports a Markdown folder into the knowledge graph, and one writes a chapter back out.
 `users` creates and administers accounts, including password resets and disabling a lost second
-factor. `migrate-layout` upgrades graphs written before paragraph layouts were structured.
+factor. `mentions sweep` works out which characters each paragraph of a document mentions.
+`migrate-layout` upgrades graphs written before paragraph layouts were structured.
 
 Use them without opening the editor. Chapter commands name the owning account with
 `--owner <username-or-user-id>` because documents are stored per account; `users assign` hands a
 manuscript to an account so it becomes visible again. Every command uses the same settings as the
 API server and reports a refusal as one `error:` line, not a traceback.
+
+## Entry point and help
+
+`pyproject.toml` installs `dockb` as `dockb.cli.main:main`. `main.py` loads `.env` from the
+repository root (then from the working directory) and passes the rest of the command line to the
+named command's own `main`. Adding a command means adding it to both `_COMMANDS` and `_SUMMARIES`.
+
+`dockb --help`, or `dockb` on its own, lists the commands and exits 2, because anything that is not
+a command name is treated as a malformed command line. `dockb <command> --help` prints that
+command's own argparse help; `users` and `mentions` also take `--help` after a subcommand, and
+`dockb mentions help` prints the options of every `mentions` subcommand at once.
 
 ## Missing settings
 
@@ -28,7 +40,8 @@ account id the tree is keyed by.
 
 ## Import a document directory
 
-`dockb import-document <document_dir> --owner <username-or-user-id> [--single-newline-paragraphs]` walks a
+`dockb import-document <document_dir> --owner <username-or-user-id> [--single-newline-paragraphs]
+[--write-back | --no-write-back]` walks a
 directory of markdown chapter files, diffing each against its chapter in the graph and persisting
 changes. Each chapter file is matched through its front-matter `id`; changed or new files are
 rewritten into the canonical span format (one identity span per paragraph). With
@@ -49,6 +62,11 @@ name, and numbers in their names (or duplicated across them) are ignored. A file
 that is not numbered in an act, two acts numbering the same, or two act files in one act
 numbering the same abort the import. See
 `../infrastructure/changes/README.md` for the diffing behavior.
+
+The canonical rewrite of the source files, and the front matter it adds, happen only when
+write-back is on. By default it is on when `<document_dir>` is the store tree
+(`DOCKB_CHAPTERS_DIR`) or lies inside it, and off otherwise, so an external source directory is
+left byte-for-byte untouched. `--write-back` and `--no-write-back` override that default.
 
 `--owner` is required: the imported document belongs to that account, its title is matched and
 its directory kept within that account's own documents, and it is created there if the account
@@ -147,6 +165,27 @@ graph does not know — a chapter the named account does not
 own, or a chapter with no owning document (so it cannot be placed) —
 prints the error message to stderr and exits non-zero. The serialization itself is the shared format
 owned by `../infrastructure/markdown/`.
+
+## Sweep character mentions
+
+`dockb mentions sweep <document-title-or-id> --owner <username-or-user-id> [--full] [--no-ai]`
+evaluates the document's paragraphs whose mention verdict is missing (state 1) or stale (state 4).
+A document reference that loads as an id is used as one; otherwise it is matched against the
+account's document titles, ignoring case. Each verdict is stamped as it is judged, so an interrupted
+sweep resumes by running again. `--full` re-evaluates every paragraph, ignoring existing verdicts.
+`--no-ai` skips the model: the candidates name matching leaves undecided stay pending, and the
+structured attribution pass is skipped.
+
+Each manuscript chapter's file is then rewritten so its `data-mentions` match the new verdicts.
+The sweep writes those files from its own process, outside the server's per-chapter locks, so run
+it while the document is not being edited. It prints each chapter's state counts before the sweep
+and the number still pending after it.
+
+Like the chapter commands, it resolves `NEO4J_URL`, `NEO4J_USER`, `NEO4J_PASSWORD` and `--owner`
+through `startup.py` before opening a session, so a missing setting or an unknown owner is one
+`error:` line and exit 1. The spaCy model is loaded only when the first chapter file is rewritten,
+so a missing model is not caught up front. The tiers, the states and the model are described in
+`../services/README_mentions.md`.
 
 ## Migrate paragraph layouts
 

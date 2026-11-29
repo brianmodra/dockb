@@ -8,6 +8,8 @@ from unittest.mock import MagicMock
 import pytest
 
 from dockb.cli import mentions as cli
+from dockb.cli import startup
+from dockb.cli.startup import UnknownUserError
 from dockb.models.base import DataState
 from dockb.models.chapter import Chapter
 from dockb.models.document import Document
@@ -39,12 +41,11 @@ def test_build_leaves_the_repositories_live(monkeypatch):
             events.append("factory-closed")
 
     monkeypatch.setattr(cli, "SessionFactory", FakeFactory)
-    for name in ("NEO4J_URL", "NEO4J_USER", "NEO4J_PASSWORD"):
-        monkeypatch.setenv(name, "unused")
+    settings = {name: "unused" for name in ("NEO4J_URL", "NEO4J_USER", "NEO4J_PASSWORD")}
 
     stack = ExitStack()
     try:
-        cli._build(stack)
+        cli._build(stack, settings)
         assert "session-closed" not in events
     finally:
         stack.close()
@@ -132,8 +133,9 @@ def wired(document, monkeypatch, hooks):  # pylint: disable=unused-argument
     mentions_repo.paragraph_states.side_effect = states
 
     sentence_repo = MagicMock()
-    monkeypatch.setattr(cli, "_build", lambda _stack: (chapter_repo, document_repo, mentions_repo, sentence_repo))
+    monkeypatch.setattr(cli, "_build", lambda _stack, _settings: (chapter_repo, document_repo, mentions_repo, sentence_repo))
     monkeypatch.setattr(cli, "account_id_for", lambda _username: "acct-1")
+    monkeypatch.setattr(cli, "neo4j_settings", lambda: {})
     return chapter_repo, document_repo, mentions_repo
 
 
@@ -324,3 +326,60 @@ def test_the_sweep_help_describes_its_flags_and_the_states(capsys):
     assert "leave those candidates un-evaluated" in out
     assert "state" in out
     assert "stale" in out
+
+
+@pytest.fixture()
+def unbuilt(monkeypatch):
+    """A sweep whose .env is not read and whose session must never be opened."""
+    monkeypatch.setattr(cli, "load_dotenv", MagicMock())
+    build = MagicMock()
+    monkeypatch.setattr(cli, "_build", build)
+    monkeypatch.setattr(cli, "account_id_for", lambda _username: "acct-1")
+    for name in ("NEO4J_URL", "NEO4J_USER", "NEO4J_PASSWORD"):
+        monkeypatch.setenv(name, "set")
+    return build
+
+
+@pytest.mark.parametrize("value", [None, ""])
+def test_a_missing_neo4j_setting_is_one_error_line_before_any_session(unbuilt, monkeypatch, capsys, value):
+    if value is None:
+        monkeypatch.delenv("NEO4J_URL")
+    else:
+        monkeypatch.setenv("NEO4J_URL", value)
+
+    code = cli.main(["sweep", "Linchpin", "--owner", "abby"])
+
+    assert code == 1
+    error = capsys.readouterr().err
+    assert error.startswith("error: ")
+    assert "NEO4J_URL" in error
+    assert error.count("\n") == 1, "the explanation must be a single line, not a traceback"
+    unbuilt.assert_not_called()
+
+
+def test_an_unknown_owner_is_one_error_line_before_any_session(unbuilt, monkeypatch, capsys):
+    def unknown(_username):
+        raise UnknownUserError("no account names the username or id 'ghost'")
+
+    monkeypatch.setattr(cli, "account_id_for", unknown)
+
+    code = cli.main(["sweep", "Linchpin", "--owner", "ghost"])
+
+    assert code == 1
+    error = capsys.readouterr().err
+    assert error == "error: no account names the username or id 'ghost'\n"
+    unbuilt.assert_not_called()
+
+
+def test_a_missing_secret_key_is_one_error_line_before_any_session(unbuilt, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "account_id_for", startup.account_id_for)
+    monkeypatch.setattr(startup, "load_dotenv", MagicMock())
+    monkeypatch.delenv("DOCKB_SECRET_KEY", raising=False)
+
+    code = cli.main(["sweep", "Linchpin", "--owner", "abby"])
+
+    assert code == 1
+    error = capsys.readouterr().err
+    assert error.startswith("error: ")
+    assert "DOCKB_SECRET_KEY" in error
+    unbuilt.assert_not_called()

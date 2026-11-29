@@ -81,6 +81,9 @@ Every HTTP request also logs one INFO line (`src/dockb/timing.py`) with the tota
 source .venv/bin/activate && pip install -e '.[dev]'
 ```
 
+This installs the `dockb` command. `dockb --help` lists its commands, and
+[`src/dockb/cli/README.md`](src/dockb/cli/README.md) documents each of them.
+
 ## Import an existing set of Markdown files
 
 ```

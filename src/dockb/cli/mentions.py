@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
 import sys
 from contextlib import ExitStack
 from pathlib import Path
@@ -24,8 +23,13 @@ import spacy
 from dotenv import load_dotenv
 from spacy.language import Language
 
-from dockb.cli.import_document import account_id_for
-from dockb.cli.startup import SPACY_MODEL
+from dockb.cli.startup import (
+    SPACY_MODEL,
+    MissingConfigurationError,
+    UnknownUserError,
+    account_id_for,
+    neo4j_settings,
+)
 from dockb.composition import resolve_document_base_dir
 from dockb.infrastructure.document_store.factory import DocumentStoreFactory
 from dockb.infrastructure.document_store.store import DocumentStore
@@ -120,20 +124,19 @@ def _option_summary(child: argparse.ArgumentParser) -> list[str]:
     return lines
 
 
-def _build(stack: ExitStack) -> tuple[ChapterRepository, DocumentRepository, MentionsRepository, SentenceRepository]:
+def _build(
+    stack: ExitStack, settings: dict[str, str]
+) -> tuple[ChapterRepository, DocumentRepository, MentionsRepository, SentenceRepository]:
     """The repositories the sweep reads and writes through, in its own session.
 
     The session is entered on the caller's stack, so it stays open for the whole
     sweep and closes (with the connection pool) when the caller's ``with``
     unwinds — not when this function returns.
     """
-    repo_root = Path(__file__).resolve().parents[3]
-    load_dotenv(repo_root / ".env")
-    load_dotenv()
     session_factory = SessionFactory(
-        uri=os.environ["NEO4J_URL"],
-        user=os.environ["NEO4J_USER"],
-        password=os.environ["NEO4J_PASSWORD"],
+        uri=settings["NEO4J_URL"],
+        user=settings["NEO4J_USER"],
+        password=settings["NEO4J_PASSWORD"],
     )
     stack.callback(session_factory.close)
     session = stack.enter_context(session_factory.session())
@@ -205,17 +208,38 @@ def _resolve_document(document_ref: str, owner: str, document_repo: DocumentRepo
     return None
 
 
+def _print_help_with_every_commands_options(parser: argparse.ArgumentParser) -> None:
+    """Print the top-level help followed by each subcommand's options."""
+    parser.print_help()
+    sub = parser._subparsers._group_actions[0]  # type: ignore[union-attr]  # pylint: disable=protected-access
+    for name, child in sub.choices.items():  # type: ignore[union-attr]  # pylint: disable=protected-access
+        options = _option_summary(child)
+        if options:
+            print(f"\noptions for '{name}':")
+            print("\n".join(options))
+
+
+def _settings_and_owner(owner_ref: str) -> tuple[dict[str, str], str] | None:
+    """The Neo4j settings and the owner's account id, or ``None`` once a refusal is printed.
+
+    Both are resolved before a session is opened, so a misconfigured shell or a
+    mistyped owner is one ``error:`` line rather than a traceback mid-sweep.
+    """
+    repo_root = Path(__file__).resolve().parents[3]
+    load_dotenv(repo_root / ".env")
+    load_dotenv()
+    try:
+        return neo4j_settings(), account_id_for(owner_ref)
+    except (MissingConfigurationError, UnknownUserError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return None
+
+
 def main(argv: list[str] | None = None) -> int:  # pylint: disable=too-many-locals
     """Run the sweep over one document, printing the per-chapter state counts."""
     parser = _build_parser()
     if argv and argv[0] == "help":
-        parser.print_help()
-        sub = parser._subparsers._group_actions[0]  # type: ignore[union-attr]  # pylint: disable=protected-access
-        for name, child in sub.choices.items():  # type: ignore[union-attr]  # pylint: disable=protected-access
-            options = _option_summary(child)
-            if options:
-                print(f"\noptions for '{name}':")
-                print("\n".join(options))
+        _print_help_with_every_commands_options(parser)
         return 0
     try:
         args = parser.parse_args(argv)
@@ -231,9 +255,12 @@ def main(argv: list[str] | None = None) -> int:  # pylint: disable=too-many-loca
         print(_choice_summary(parser), file=sys.stderr)
         return 2
 
-    owner = account_id_for(args.owner)
+    started = _settings_and_owner(args.owner)
+    if started is None:
+        return 1
+    settings, owner = started
     with ExitStack() as stack:
-        chapter_repo, document_repo, mentions_repo, sentence_repo = _build(stack)
+        chapter_repo, document_repo, mentions_repo, sentence_repo = _build(stack, settings)
         markup_store: DocumentStore | None = None
         markup_nlp: Language | None = None
 
