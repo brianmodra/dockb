@@ -309,7 +309,14 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         )
 
     def reset_password(self, token: str, new_password: str) -> None:
-        """Replace the password named by a valid reset *token* and cancel 2FA."""
+        """Replace the password named by a valid reset *token*, keeping the second factor.
+
+        The token proves only that the caller can read the account's email, so it must not
+        get round an authenticator app: 2FA stays, and the next sign-in still asks for it.
+        Live sessions end, and any sign-in challenge or code issued before the reset stops
+        working. A writer who has lost their second factor asks an admin to run
+        ``dockb users disable-2fa``.
+        """
         new_hash = hash_password(self._pepper, new_password)
         username = self._accounts.consume_password_reset(self._hash("password-reset", token), now=self._now())
         if username is None:
@@ -317,7 +324,7 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         self._accounts.set_password_hash(username, new_hash, must_change_password=False)
         with self._enrollment_lock:
             self._pending_enrollments.pop(normalize_username(username), None)
-        self._accounts.clear_two_factor(username)
+        self._accounts.clear_pending_sign_ins(username)
 
     def begin_two_factor_enrollment(self, username: str, method: str, *, client_ip: str = "") -> TwoFactorEnrollment:
         """Start enrollment in TOTP or email OTP for the signed-in *username*."""

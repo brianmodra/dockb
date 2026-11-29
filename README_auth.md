@@ -106,8 +106,8 @@ store interface and route-controller call sites do not change.
 - **Recovery secrets are not stored raw.** Password-reset tokens, 2FA login challenges, and email
   one-time codes are stored only as domain-separated hashes, expire on their own clocks (24 hours,
   5 minutes, and 5 minutes), and are single-use or attempt-limited. TOTP secrets are encrypted with
-  a domain-separated key derived from `DOCKB_SECRET_KEY`, and completing a reset clears every 2FA
-  and challenge row for that account.
+  a domain-separated key derived from `DOCKB_SECRET_KEY`. Completing a reset clears the account's
+  pending challenges and codes but keeps its second factor.
 
 ## 5. Providers (decided initially)
 
@@ -520,10 +520,13 @@ A reset request takes an address and returns `202` without revealing whether an 
 (or `429` when the address, or the caller, has asked too often — see the email limits in
 `src/dockb/controllers/README_API.md`);
 the mail goes out after the response, and a delivery failure is logged rather than echoed back. A
-valid token permits one password change within 24 hours. Using it stamps `credentials_changed_at` and
-clears all sessions, the configured 2FA method and secret, pending enrollments, email OTPs, reset
-tokens, and login challenges. An administrator can still use `dockb users set-password`; the HTTP
-flow does not replace that command.
+valid token permits one password change within 24 hours. Using it stamps `credentials_changed_at`,
+which ends all sessions, and clears pending enrollments, email OTPs, reset tokens, and login
+challenges. It **keeps** the configured 2FA method and secret: the token proves only that the caller
+can read the account's email, so a reset must not get round an authenticator app, and the next
+sign-in with the new password still asks for the second factor. A writer who has lost their second
+factor asks an administrator to run `dockb users disable-2fa`. An administrator can still use
+`dockb users set-password`; the HTTP flow does not replace that command.
 
 An account has **one** second factor: `totp` or `email`. Enrolling is refused while one is set, so a
 session alone can never replace it; removing it needs a current code. TOTP enrollment creates a random secret and
@@ -563,7 +566,7 @@ The column-by-column schema and the store's accessors are in
     - **Forgotten password:** the editor posts the account address to
       `POST /api/auth/password-reset/request`. The mail carries a 24-hour link to
       `/editor/?reset-password=<token>`; the editor posts the token and new password to
-      `POST /api/auth/password-reset/confirm`, which ends sessions and clears 2FA state.
+      `POST /api/auth/password-reset/confirm`, which ends sessions and keeps 2FA.
 2. A successful password and second-factor exchange gives the editor a session. Every API call
    after carries its cookie. `GET /api/app/state` and `PUT /api/app/state` are then per-user as the
    UI record requires; `GET /api/auth/me` returns the signed-in user's profile, whether a password

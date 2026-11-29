@@ -176,6 +176,22 @@ def test_clear_two_factor_can_leave_sessions_alone(tmp_path) -> None:
     assert store.get_user(_USERNAME)["credentials_changed_at"] == stamp
 
 
+def test_clear_pending_sign_ins_keeps_the_second_factor(tmp_path) -> None:
+    store = _store(tmp_path)
+    store.create_user(_USERNAME, email=_EMAIL, display_name="Abby")
+    store.set_two_factor(_USERNAME, method="totp", totp_secret="JBSWY3DPEHPK3PXP")
+    store.issue_password_reset(_USERNAME, token_hash="reset-hash", expires_at=_EXPIRES)
+    store.issue_login_challenge(_USERNAME, token_hash="challenge-hash", method="totp", expires_at=_EXPIRES)
+    store.issue_email_otp(_USERNAME, code_hash="otp-hash", expires_at=_EXPIRES)
+
+    store.clear_pending_sign_ins(_USERNAME)
+
+    assert store.get_two_factor_state(_USERNAME)["totp_secret"] == "JBSWY3DPEHPK3PXP"
+    assert store.consume_password_reset("reset-hash", now=_FIRST) is None
+    assert store.consume_login_challenge("challenge-hash", now=_FIRST) is None
+    assert not store.verify_email_otp(_USERNAME, code_hash="otp-hash", now=_FIRST)
+
+
 def test_password_reset_token_is_single_use(tmp_path) -> None:
     store = _store(tmp_path)
     store.create_user(_USERNAME, email=_EMAIL, display_name="Abby")

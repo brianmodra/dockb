@@ -86,8 +86,8 @@ Two conventions the commands hold to:
   from somebody choosing it, and the first thing its holder does is replace it with one they chose.
   The maximum still applies.
 
-`disable-2fa` uses the same store accessor as password reset, so clearing a lost second factor on
-the command line removes the enrolled method, its secret, and any pending login challenge or reset
+`disable-2fa` is how a writer who has lost their second factor gets back in, since a password reset
+keeps 2FA. Clearing it on the command line removes the enrolled method, its secret, and any pending login challenge or reset
 token together. Like `set-password`, it stamps `credentials_changed_at`, so a session issued before
 the change does not remain signed in.
 

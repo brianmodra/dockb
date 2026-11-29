@@ -266,8 +266,9 @@ logged server-side. Without SMTP configuration the route answers `503` with
 `DOCKB_PUBLIC_URL` to `/editor/?reset-password=<token>`. `POST /api/auth/password-reset/confirm`
 takes `{ "token": "...", "new_password": "..." }`, answers `{"status": "ok"}` on success, and
 answers `400` with `invalid_reset_token` for a missing, spent, or expired token or with the password
-policy message for an invalid replacement. A successful reset ends every session and clears the
-account's 2FA method, secret, enrollments, email OTPs, and challenges.
+policy message for an invalid replacement. A successful reset ends every session and clears pending
+enrollments, email OTPs, and challenges, but keeps the account's 2FA method and secret, so the next
+sign-in still asks for the second factor.
 
 **Two-factor enrollment.** An authenticated account with no second factor may enroll in exactly one
 method: `totp` or `email`. `POST /api/auth/2fa/enroll` takes `{ "method": "totp" | "email" }` and

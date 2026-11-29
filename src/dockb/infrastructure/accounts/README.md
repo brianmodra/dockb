@@ -11,7 +11,8 @@ writer's words cannot leak into another's manuscript.
 It also records the schema, migrations, and accessors for password resets, two-factor challenges,
 email codes, and TOTP secrets. Recovery values are stored as hashes, TOTP secrets use a separate
 domain-derived encryption key, and clearing 2FA removes stored recovery state and (unless the
-account holder removed it with a valid code) stamps `credentials_changed_at`; a password reset also abandons in-memory enrollments in the auth service.
+account holder removed it with a valid code) stamps `credentials_changed_at`; a password reset keeps 2FA, clearing only pending challenges and codes, and abandons in-memory
+enrollments in the auth service.
 For the decisions behind the store, see `README_auth.md` at the repository root.
 
 ## Package Structure
@@ -224,6 +225,8 @@ specifies; the other half — hashing, verification, sessions — is in `AuthSer
 - `issue_password_reset` / `consume_password_reset` — hashed, single-use reset tokens.
 - `issue_login_challenge` / `consume_login_challenge` — hashed, single-use 2FA challenges.
 - `issue_email_otp` / `verify_email_otp` — hashed email codes with an attempt limit.
+- `clear_pending_sign_ins` — removes reset tokens, login challenges and email codes but keeps 2FA;
+  a password reset uses it.
 - `clear_two_factor` — removes 2FA and every pending recovery/challenge row and stamps
   `credentials_changed_at`, ending the account's session. `end_sessions=False` skips the stamp,
   for the account holder removing their own 2FA with a valid code.

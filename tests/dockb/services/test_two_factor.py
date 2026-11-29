@@ -336,18 +336,41 @@ class TestPasswordReset:
             service.reset_password(token, "short")
         service.reset_password(token, "a brand new password")
 
-    def test_resetting_cancels_two_factor_and_live_sessions(self, tmp_path) -> None:
+    def test_resetting_keeps_two_factor_so_the_new_password_still_needs_it(self, tmp_path) -> None:
         service, _, _, _, email = _build(tmp_path)
         _enroll_totp(service)
-        service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1")
         service.request_password_reset("abby@example.com")
 
         service.reset_password(email.password_resets[0][1], "a brand new password")
 
-        assert service.two_factor_method("abby") is None
-        assert service.resolve_session("abby") is None
+        assert service.two_factor_method("abby") == "totp"
         result = service.login_with_password("abby", "a brand new password", client_ip="10.0.0.1")
-        assert not result.requires_two_factor
+        assert result.requires_two_factor
+
+    def test_resetting_ends_live_sessions(self, tmp_path) -> None:
+        service, _, _, clock, email = _build(tmp_path)
+        secret = _enroll_totp(service)
+        challenge = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1").challenge
+        assert challenge is not None
+        service.complete_two_factor_login(challenge, pyotp.TOTP(secret).at(clock.now))
+        service.request_password_reset("abby@example.com")
+        clock.advance(1)
+
+        service.reset_password(email.password_resets[0][1], "a brand new password")
+
+        assert service.resolve_session("abby") is None
+
+    def test_resetting_ends_a_sign_in_challenge_issued_before_it(self, tmp_path) -> None:
+        service, _, _, clock, email = _build(tmp_path)
+        secret = _enroll_totp(service)
+        challenge = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1").challenge
+        assert challenge is not None
+        service.request_password_reset("abby@example.com")
+
+        service.reset_password(email.password_resets[0][1], "a brand new password")
+
+        with pytest.raises(InvalidTwoFactorError):
+            service.complete_two_factor_login(challenge, pyotp.TOTP(secret).at(clock.now))
 
     def test_resetting_cancels_a_pending_enrollment(self, tmp_path) -> None:
         service, _, _, _, email = _build(tmp_path)

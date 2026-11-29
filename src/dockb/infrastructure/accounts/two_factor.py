@@ -119,6 +119,18 @@ class TwoFactorStoreMixin:
         secret = self._totp_encryptor.try_decrypt(ciphertext) if isinstance(ciphertext, bytes) else None
         return {"method": row["two_factor_method"], "totp_secret": secret}
 
+    def clear_pending_sign_ins(self, username: str) -> None:
+        """Remove a user's reset tokens, sign-in challenges and email codes, keeping 2FA."""
+        key = normalize_username(username)
+        connection = self._connect()
+        try:
+            connection.execute("DELETE FROM password_reset_tokens WHERE username = ?", (key,))
+            connection.execute("DELETE FROM login_challenges WHERE username = ?", (key,))
+            connection.execute("DELETE FROM email_otps WHERE username = ?", (key,))
+            connection.commit()
+        finally:
+            connection.close()
+
     def clear_two_factor(self, username: str, *, end_sessions: bool = True) -> None:
         """Remove all 2FA state and pending recovery/challenge state for a user.
 
