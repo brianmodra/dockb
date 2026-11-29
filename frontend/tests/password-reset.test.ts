@@ -59,6 +59,25 @@ describe("password reset request", () => {
     expect(document.querySelector("[data-testid='password-reset-done']")).toBeNull();
   });
 
+  it("asks the user to wait when the address was emailed too recently", async () => {
+    const api = fakeApi({
+      requestPasswordReset: vi.fn(async () => {
+        throw new ApiError(429, "too_many_requests");
+      }),
+    });
+    openSignInGate(api);
+    await flush();
+    testid("sign-in-forgot-password").click();
+    await flush();
+    set("password-reset-email", "abby@example.com");
+    testid("password-reset-send").click();
+    await flush();
+
+    expect(document.querySelector("[data-testid='password-reset-error']")?.textContent).toBe(
+      "Too many requests. Try again in a few minutes.",
+    );
+  });
+
   it("says so when email delivery is not configured", async () => {
     const api = fakeApi({
       requestPasswordReset: vi.fn(async () => {

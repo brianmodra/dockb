@@ -189,6 +189,22 @@ describe("offerTwoFactorEnrollment", () => {
     expect(api.confirmTwoFactorEnrollment).toHaveBeenCalledWith("email", "123456");
   });
 
+  it("asks the user to wait when a code was emailed too recently", async () => {
+    const api = fakeApi({
+      resendEmailOtp: vi.fn(async () => {
+        throw new ApiError(429, "too_many_requests");
+      }),
+    });
+    void offerTwoFactorEnrollment(api);
+    await flush();
+    testid("two-factor-method-email").click();
+    await flush();
+    testid("two-factor-resend").click();
+    await flush();
+
+    expect(testid("two-factor-error").textContent).toBe("Too many requests. Try again in a few minutes.");
+  });
+
   it("keeps the dialog open after a bad code", async () => {
     const api = fakeApi({
       confirmTwoFactorEnrollment: vi.fn(async () => {

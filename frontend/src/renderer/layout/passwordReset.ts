@@ -1,11 +1,13 @@
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/http";
 import { makeBody, makeOverlay, makeTitle } from "./modals";
-import { makeErrorLine, makeField, setError } from "./authForm";
+import { makeErrorLine, makeField, setError, TOO_MANY_REQUESTS } from "./authForm";
 
 function failureText(error: unknown): string {
   if (error instanceof ApiError && error.status === 429) {
-    return "Too many attempts. Wait before trying again.";
+    return error.detail === "too_many_requests"
+      ? TOO_MANY_REQUESTS
+      : "Too many attempts. Wait before trying again.";
   }
   return error instanceof Error ? error.message : String(error);
 }

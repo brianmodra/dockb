@@ -8,6 +8,9 @@
  * refuses to fill it in at all. Nothing here sets `maxlength` or blocks paste — a
  * refused paste is hostile, and the server's policy is the only authority on length.
  */
+/** What the server's `too_many_requests` answer means: an address was emailed too often. */
+export const TOO_MANY_REQUESTS = "Too many requests. Try again in a few minutes.";
+
 export function makeField(
   testid: string,
   label: string,

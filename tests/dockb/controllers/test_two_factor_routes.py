@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timedelta, timezone
 
 import pyotp
 import pytest
@@ -41,7 +42,18 @@ class _Email:  # pylint: disable=too-few-public-methods
         self.otps.append((recipient, code))
 
 
-def _service(tmp_path, *, email: _Email | None = None):
+class _Clock:  # pylint: disable=too-few-public-methods
+    def __init__(self) -> None:
+        self.now = datetime.now(timezone.utc)
+
+    def __call__(self) -> datetime:
+        return self.now
+
+    def advance(self, seconds: int) -> None:
+        self.now += timedelta(seconds=seconds)
+
+
+def _service(tmp_path, *, email: _Email | None = None, clock: _Clock | None = None):
     store = AccountStore(base_dir=tmp_path, secret=_SECRET)
     store.create_user(
         "abby",
@@ -58,6 +70,7 @@ def _service(tmp_path, *, email: _Email | None = None):
             SessionSigner(_SECRET, ttl_hours=2),
             pepper=pepper_from(_SECRET),
             email_service=email if email is not None else _Email(),
+            clock=clock,
         ),
         store,
     )
@@ -131,6 +144,20 @@ class TestPasswordResetRoutes:
         assert not email.password_resets
         set_auth_service(None)
 
+    def test_a_second_request_for_the_same_address_within_a_minute_gets_429(self, tmp_path) -> None:
+        email = _Email()
+        service, _ = _service(tmp_path, email=email)
+        set_auth_service(service)
+        test_client = TestClient(create_app())
+        test_client.post("/api/auth/password-reset/request", json={"email": "abby@example.com"})
+
+        response = test_client.post("/api/auth/password-reset/request", json={"email": "abby@example.com"})
+
+        assert response.status_code == 429
+        assert response.json()["detail"] == "too_many_requests"
+        assert len(email.password_resets) == 1
+        set_auth_service(None)
+
     def test_unconfigured_email_is_reported_before_the_request(self, tmp_path) -> None:
         service, _ = _service(tmp_path, email=_Email(configured=False))
         set_auth_service(service)
@@ -202,8 +229,11 @@ class TestTwoFactorEnrollmentRoutes:
         assert challenge["method"] == "totp"
         assert service.two_factor_method("abby") == "totp"
 
-    def test_email_enrollment_and_resend(self, client) -> None:
-        test_client, service, _ = client
+    def test_email_enrollment_and_resend(self, tmp_path) -> None:
+        clock = _Clock()
+        service, _ = _service(tmp_path, clock=clock)
+        set_auth_service(service)
+        test_client = TestClient(create_app())
         _sign_in(test_client)
         email = service._email  # pylint: disable=protected-access
 
@@ -214,8 +244,10 @@ class TestTwoFactorEnrollmentRoutes:
         confirm = test_client.post("/api/auth/2fa/confirm", json={"method": "email", "code": code})
         assert confirm.status_code == 200, confirm.text
 
+        clock.advance(60)
         challenge = _password_challenge(test_client)
         sent = len(email.otps)
+        clock.advance(60)
         resend = test_client.post("/api/auth/2fa/resend")
         assert resend.status_code == 200
         assert len(email.otps) == sent + 1
@@ -226,6 +258,7 @@ class TestTwoFactorEnrollmentRoutes:
         )
         assert verify.status_code == 200, verify.text
         assert "dockb_session=" in verify.headers["set-cookie"]
+        set_auth_service(None)
 
     def test_email_delivery_failure_is_reported(self, tmp_path) -> None:
         service, _ = _service(tmp_path, email=_Email(fail=True))

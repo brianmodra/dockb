@@ -49,6 +49,10 @@ MAX_WRONG_CHALLENGE_CODES = 5
 # Code checks from one address, across every account, so many accounts cannot be guessed
 # at once from one place.
 _CODE_CHECKS_PER_ADDRESS = ((60, 60.0),)
+# Emails to one address, so the server cannot be used to flood someone's inbox.
+_EMAILS_PER_RECIPIENT = ((1, 60.0), (5, 3600.0))
+# Email-sending requests from one address, across every recipient.
+_EMAIL_REQUESTS_PER_CALLER = ((20, 3600.0),)
 
 
 class InvalidTwoFactorError(Exception):
@@ -190,6 +194,8 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         self._challenge_failures: dict[str, int] = {}
         self._challenge_lock = threading.Lock()
         self._last_totp_step: dict[str, int] = {}
+        self._emails_per_recipient = RequestLimit(self._clock, _EMAILS_PER_RECIPIENT)
+        self._email_requests_per_caller = RequestLimit(self._clock, _EMAIL_REQUESTS_PER_CALLER)
         self._totp_lock = threading.Lock()
         self._pending_enrollments: dict[str, tuple[str, str | None, datetime]] = {}
         self._enrollment_lock = threading.Lock()
@@ -236,7 +242,7 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         if method == "totp":
             return PasswordLoginResult(key, challenge=self._issue_login_challenge(key, method), method=method)
         if method == "email":
-            self._send_email_code(key)
+            self._send_email_code(key, client_ip=client_ip)
             return PasswordLoginResult(key, challenge=self._issue_login_challenge(key, method), method=method)
         raise InvalidTwoFactorError("unsupported two-factor method")
 
@@ -273,6 +279,20 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         self._sessions.create(username)
         return username
 
+    def limit_email_request(self, address: str, *, client_ip: str = "") -> None:
+        """Count a request to email *address*, raising RateLimitedError over the limit.
+
+        The count is by the address asked for, whether or not an account holds it, so
+        the limit says nothing about which addresses are registered.
+        """
+        for limit, key in (
+            (self._email_requests_per_caller, f"ip:{client_ip}"),
+            (self._emails_per_recipient, f"email:{address.strip().lower()}"),
+        ):
+            wait = limit.take(key)
+            if wait > 0:
+                raise RateLimitedError(wait)
+
     def request_password_reset(self, email: str) -> None:
         """Mail a single-use reset link to the account owning *email*, if any."""
         user = self._accounts.get_user_by_email(email.strip().lower())
@@ -297,7 +317,7 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
             self._pending_enrollments.pop(normalize_username(username), None)
         self._accounts.clear_two_factor(username)
 
-    def begin_two_factor_enrollment(self, username: str, method: str) -> TwoFactorEnrollment:
+    def begin_two_factor_enrollment(self, username: str, method: str, *, client_ip: str = "") -> TwoFactorEnrollment:
         """Start enrollment in TOTP or email OTP for the signed-in *username*."""
         if method not in {"totp", "email"}:
             raise ValueError(f"unsupported two-factor method: {method}")
@@ -311,7 +331,7 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
                 uri = pyotp.TOTP(secret).provisioning_uri(name=key, issuer_name="DockB")
                 self._pending_enrollments[key] = (method, secret, deadline)
                 return TwoFactorEnrollment(method=method, secret=secret, provisioning_uri=uri)
-            self._send_email_code(key)
+            self._send_email_code(key, client_ip=client_ip)
             self._pending_enrollments[key] = (method, None, deadline)
             return TwoFactorEnrollment(method=method)
 
@@ -402,9 +422,9 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         else:
             raise InvalidTwoFactorError("no two-factor method configured")
 
-    def resend_email_otp(self, username: str) -> None:
+    def resend_email_otp(self, username: str, *, client_ip: str = "") -> None:
         """Send a fresh email OTP to *username*, replacing any earlier one."""
-        self._send_email_code(normalize_username(username))
+        self._send_email_code(normalize_username(username), client_ip=client_ip)
 
     def _issue_login_challenge(self, username: str, method: str) -> str:
         token = secrets.token_urlsafe(32)
@@ -416,9 +436,11 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         )
         return token
 
-    def _send_email_code(self, username: str) -> None:
+    def _send_email_code(self, username: str, *, client_ip: str = "") -> None:
+        address = self._account_email(username)
+        self.limit_email_request(address, client_ip=client_ip)
         code = f"{secrets.randbelow(1_000_000):06d}"
-        self._require_email_service().send_email_otp(self._account_email(username), code)
+        self._require_email_service().send_email_otp(address, code)
         self._accounts.issue_email_otp(
             username,
             code_hash=self._hash("email-otp", code),

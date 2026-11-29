@@ -2,7 +2,7 @@ import QRCode from "qrcode";
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/http";
 import type { TwoFactorChallenge, TwoFactorMethod } from "../api/types";
-import { makeErrorLine, makeField, setError } from "./authForm";
+import { makeErrorLine, makeField, setError, TOO_MANY_REQUESTS } from "./authForm";
 import { makeBody, makeOverlay, makeTitle } from "./modals";
 
 const TOO_MANY_WRONG_CODES = "too_many_wrong_codes";
@@ -15,7 +15,7 @@ const REFUSAL_TEXT: Record<string, string> = {
 
 export function twoFactorRefusal(error: unknown): string {
   if (error instanceof ApiError && error.status === 429) {
-    return "Too many attempts. Wait before trying again.";
+    return error.detail === "too_many_requests" ? TOO_MANY_REQUESTS : "Too many attempts. Wait before trying again.";
   }
   const message = error instanceof Error ? error.message : String(error);
   return REFUSAL_TEXT[message] ?? message;

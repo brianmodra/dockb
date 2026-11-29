@@ -125,6 +125,15 @@ def _too_many_attempts(exc: RateLimitedError) -> HTTPException:
     )
 
 
+def _too_many_requests(exc: RateLimitedError) -> HTTPException:
+    """The 429 for a request that would send an email too soon after earlier ones."""
+    return HTTPException(
+        status_code=429,
+        detail="too_many_requests",
+        headers={"Retry-After": str(max(1, int(exc.retry_after + 0.999)))},
+    )
+
+
 @router.get("/api/auth/login")
 def auth_login(
     provider: str = Query(..., description="OAuth provider name, e.g. google or github"),
@@ -401,12 +410,17 @@ def _send_password_reset(svc: Any, email: str) -> None:
 @router.post("/api/auth/password-reset/request", status_code=202)
 async def auth_request_password_reset(
     body: PasswordResetRequest,
+    request: Request,
     tasks: BackgroundTasks,
     svc: Any = Depends(get_auth_service),
 ) -> StatusResponse:
     """Accept a reset request and mail the link after answering."""
     if svc is None or not svc.email_available:
         raise HTTPException(status_code=503, detail="email_unavailable")
+    try:
+        svc.limit_email_request(body.email, client_ip=_caller_ip(request))
+    except RateLimitedError as exc:
+        raise _too_many_requests(exc) from exc
     tasks.add_task(_send_password_reset, svc, body.email)
     return StatusResponse(status="accepted")
 
@@ -431,6 +445,7 @@ async def auth_confirm_password_reset(
 @router.post("/api/auth/2fa/enroll")
 async def auth_begin_two_factor_enrollment(
     body: TwoFactorEnrollRequest,
+    request: Request,
     user_id: str = Depends(get_authenticated_user),
     svc: Any = Depends(get_auth_service),
 ) -> dict[str, Any]:
@@ -438,7 +453,9 @@ async def auth_begin_two_factor_enrollment(
     if svc is None:
         raise HTTPException(status_code=503, detail="backend_not_ready")
     try:
-        enrollment = await run_in_threadpool(svc.begin_two_factor_enrollment, user_id, body.method)
+        enrollment = await run_in_threadpool(svc.begin_two_factor_enrollment, user_id, body.method, client_ip=_caller_ip(request))
+    except RateLimitedError as exc:
+        raise _too_many_requests(exc) from exc
     except TwoFactorAlreadyEnabledError as exc:
         raise HTTPException(status_code=409, detail="two_factor_already_enabled") from exc
     except ValueError as exc:
@@ -496,6 +513,7 @@ async def auth_disable_two_factor(
 
 @router.post("/api/auth/2fa/resend")
 async def auth_resend_email_otp(
+    request: Request,
     user_id: str = Depends(get_authenticated_user),
     svc: Any = Depends(get_auth_service),
 ) -> StatusResponse:
@@ -503,7 +521,9 @@ async def auth_resend_email_otp(
     if svc is None or not svc.email_available:
         raise HTTPException(status_code=503, detail="email_unavailable")
     try:
-        await run_in_threadpool(svc.resend_email_otp, user_id)
+        await run_in_threadpool(svc.resend_email_otp, user_id, client_ip=_caller_ip(request))
+    except RateLimitedError as exc:
+        raise _too_many_requests(exc) from exc
     except EmailUnavailableError as exc:
         raise HTTPException(status_code=503, detail="email_unavailable") from exc
     except EmailDeliveryError as exc:

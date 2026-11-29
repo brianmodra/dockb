@@ -272,7 +272,13 @@ expires after five minutes; `POST /api/auth/2fa/resend` sends a fresh one and re
 `POST /api/auth/2fa/confirm` takes `{ "method": "...", "code": "..." }` and answers
 `{"status": "ok"}` only when the code checks out, otherwise `400` with
 `invalid_two_factor_code`. Enrollment routes answer `503` with `email_unavailable` or
-`email_delivery_failed` when email is required but cannot be sent. An account that already has a
+`email_delivery_failed` when email is required but cannot be sent. Every request that emails an
+address — a reset request, email enrollment, a resend, and an email-2FA sign-in — counts against that
+address (at most one a minute and five an hour) and against the caller's address (at most 20 an
+hour), so the server cannot be used to flood an inbox. The count is by the address asked for, whether
+or not an account holds it. Past a limit the answer is `429` with `too_many_requests` and a
+`Retry-After` header; an email-2FA sign-in over the limit answers `429` with `too_many_attempts`.
+An account that already has a
 method gets `409` with `two_factor_already_enabled` from both enrollment routes, because enrolling
 would overwrite the method in force; it must remove that one with a current code first. The editor offers enrollment
 after interactive logins and lets the writer skip it; no manuscript route depends on it.

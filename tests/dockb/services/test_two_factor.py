@@ -85,6 +85,8 @@ def _enroll_totp(service) -> str:
 def _enroll_email(service, email) -> None:
     service.begin_two_factor_enrollment("abby", "email")
     service.confirm_two_factor_enrollment("abby", "email", email.otps[-1][1])
+    # One address is sent at most one code a minute, so the next code waits that out.
+    service._clock.advance(60)  # pylint: disable=protected-access
 
 
 class TestTotpLogin:
@@ -275,9 +277,10 @@ class TestTwoFactorEnrollment:
         assert service.two_factor_method("abby") == "totp"
 
     def test_disabling_email_two_factor_uses_a_mailed_code(self, tmp_path) -> None:
-        service, _, _, _, email = _build(tmp_path)
+        service, _, _, clock, email = _build(tmp_path)
         service.begin_two_factor_enrollment("abby", "email")
         service.confirm_two_factor_enrollment("abby", "email", email.otps[-1][1])
+        clock.advance(60)
         service.resend_email_otp("abby")
 
         service.disable_two_factor("abby", email.otps[-1][1])
@@ -495,3 +498,46 @@ class TestTotpReplay:
 
         assert second is not None
         assert service.complete_two_factor_login(second, pyotp.TOTP(secret).at(clock.now)) == "abby"
+
+
+class TestEmailLimits:
+    def test_an_address_is_sent_a_code_at_most_once_a_minute(self, tmp_path) -> None:
+        service, _, _, clock, email = _build(tmp_path)
+        service.begin_two_factor_enrollment("abby", "email")
+
+        with pytest.raises(RateLimitedError):
+            service.resend_email_otp("abby")
+        assert len(email.otps) == 1
+        clock.advance(60)
+        service.resend_email_otp("abby")
+        assert len(email.otps) == 2
+
+    def test_an_address_is_sent_at_most_five_codes_an_hour(self, tmp_path) -> None:
+        service, _, _, clock, email = _build(tmp_path)
+        service.begin_two_factor_enrollment("abby", "email")
+        for _ in range(4):
+            clock.advance(60)
+            service.resend_email_otp("abby")
+        clock.advance(60)
+
+        with pytest.raises(RateLimitedError):
+            service.resend_email_otp("abby")
+        assert len(email.otps) == 5
+
+    def test_reset_requests_for_one_address_are_limited_whether_or_not_it_has_an_account(self, tmp_path) -> None:
+        service, _, _, _, _ = _build(tmp_path)
+        service.limit_email_request("abby@example.com", client_ip="10.0.0.1")
+        service.limit_email_request("nobody@example.com", client_ip="10.0.0.1")
+
+        with pytest.raises(RateLimitedError):
+            service.limit_email_request(" ABBY@example.com ", client_ip="10.0.0.2")
+        with pytest.raises(RateLimitedError):
+            service.limit_email_request("nobody@example.com", client_ip="10.0.0.2")
+
+    def test_one_address_may_ask_for_at_most_twenty_emails_an_hour(self, tmp_path) -> None:
+        service, _, _, _, _ = _build(tmp_path)
+        for index in range(20):
+            service.limit_email_request(f"person{index}@example.com", client_ip="10.0.0.1")
+
+        with pytest.raises(RateLimitedError):
+            service.limit_email_request("someone-else@example.com", client_ip="10.0.0.1")

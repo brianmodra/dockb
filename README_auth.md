@@ -507,7 +507,9 @@ The session cookie is tightened to `SameSite=Strict` for the password path, wher
 
 ### Password recovery and two-factor authentication (decided)
 
-A reset request takes an address and returns `202` without revealing whether an account holds it;
+A reset request takes an address and returns `202` without revealing whether an account holds it
+(or `429` when the address, or the caller, has asked too often — see the email limits in
+`src/dockb/controllers/README_API.md`);
 the mail goes out after the response, and a delivery failure is logged rather than echoed back. A
 valid token permits one password change within 24 hours. Using it stamps `credentials_changed_at` and
 clears all sessions, the configured 2FA method and secret, pending enrollments, email OTPs, reset
