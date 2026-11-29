@@ -15,6 +15,7 @@ the gate.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import secrets
 import threading
 from collections.abc import Callable
@@ -188,6 +189,8 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         self._code_checks = RequestLimit(self._clock, _CODE_CHECKS_PER_ADDRESS)
         self._challenge_failures: dict[str, int] = {}
         self._challenge_lock = threading.Lock()
+        self._last_totp_step: dict[str, int] = {}
+        self._totp_lock = threading.Lock()
         self._pending_enrollments: dict[str, tuple[str, str | None, datetime]] = {}
         self._enrollment_lock = threading.Lock()
 
@@ -322,7 +325,7 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
                 raise InvalidTwoFactorError("no pending two-factor enrollment")
             secret = pending[1]
             if method == "totp":
-                if not secret or not self._totp_matches(secret, code):
+                if not secret or not self._totp_matches(key, secret, code, claim=False):
                     raise InvalidTwoFactorError("invalid two-factor code")
                 self._accounts.set_two_factor(key, method="totp", totp_secret=secret)
             else:
@@ -391,7 +394,7 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         method = state["method"] if state else None
         if method == "totp":
             secret = state["totp_secret"] if state else None
-            if not secret or not self._totp_matches(secret, code):
+            if not secret or not self._totp_matches(username, secret, code):
                 raise InvalidTwoFactorError("invalid two-factor code")
         elif method == "email":
             if not self._accounts.verify_email_otp(username, code_hash=self._hash("email-otp", code.strip()), now=now):
@@ -434,12 +437,34 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
             raise EmailUnavailableError("the account has no email address")
         return str(email).strip()
 
-    @staticmethod
-    def _totp_matches(secret: str, code: str) -> bool:
+    def _totp_matches(self, username: str, secret: str, code: str, *, claim: bool = True) -> bool:
+        """Whether *code* is a TOTP code for *secret* that *username* has not used yet.
+
+        One step of clock skew either way is allowed. Each account remembers the newest
+        time step it accepted and refuses that step and every older one, so a code seen
+        over a shoulder or in a log cannot be used a second time within its window.
+        Enrollment passes *claim* False: its code only proves the authenticator works,
+        so it is not spent, and the first sign-in may use the same code.
+        """
+        totp = pyotp.TOTP(secret)
+        now = self._clock()
+        typed = code.strip()
         try:
-            return pyotp.TOTP(secret).verify(code.strip(), valid_window=1)
+            for offset in (0, -1, 1):
+                moment = now + timedelta(seconds=offset * totp.interval)
+                if hmac.compare_digest(totp.at(moment), typed):
+                    return not claim or self._claim_totp_step(username, totp.timecode(moment))
         except (TypeError, ValueError):
             return False
+        return False
+
+    def _claim_totp_step(self, username: str, step: int) -> bool:
+        """Record *step* as *username*'s newest accepted step, refusing a step already passed."""
+        with self._totp_lock:
+            if step <= self._last_totp_step.get(username, -1):
+                return False
+            self._last_totp_step[username] = step
+            return True
 
     @staticmethod
     def _hash(domain: str, value: str) -> str:

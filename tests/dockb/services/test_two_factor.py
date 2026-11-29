@@ -451,3 +451,47 @@ class TestWrongCodes:
         clock.advance(61)
         with pytest.raises(InvalidTwoFactorError):
             service.complete_two_factor_login("no-such-challenge", "000000", client_ip="10.0.0.9")
+
+
+class TestTotpReplay:
+    def test_a_totp_code_signs_in_only_once(self, tmp_path) -> None:
+        service, _, _, clock, _ = _build(tmp_path)
+        secret = _enroll_totp(service)
+        clock.advance(30)
+        code = pyotp.TOTP(secret).at(clock.now)
+        first = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1").challenge
+        assert first is not None
+        service.complete_two_factor_login(first, code)
+        second = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1").challenge
+
+        assert second is not None
+        with pytest.raises(InvalidTwoFactorError):
+            service.complete_two_factor_login(second, code)
+
+    def test_an_older_code_is_refused_once_a_newer_one_was_used(self, tmp_path) -> None:
+        service, _, _, clock, _ = _build(tmp_path)
+        secret = _enroll_totp(service)
+        clock.advance(60)
+        older = pyotp.TOTP(secret).at(clock.now - timedelta(seconds=30))
+        newer = pyotp.TOTP(secret).at(clock.now)
+        first = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1").challenge
+        assert first is not None
+        service.complete_two_factor_login(first, newer)
+        second = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1").challenge
+
+        assert second is not None
+        with pytest.raises(InvalidTwoFactorError):
+            service.complete_two_factor_login(second, older)
+
+    def test_the_next_code_still_works(self, tmp_path) -> None:
+        service, _, _, clock, _ = _build(tmp_path)
+        secret = _enroll_totp(service)
+        clock.advance(30)
+        first = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1").challenge
+        assert first is not None
+        service.complete_two_factor_login(first, pyotp.TOTP(secret).at(clock.now))
+        clock.advance(30)
+        second = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1").challenge
+
+        assert second is not None
+        assert service.complete_two_factor_login(second, pyotp.TOTP(secret).at(clock.now)) == "abby"

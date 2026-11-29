@@ -517,6 +517,9 @@ flow does not replace that command.
 An account has **one** second factor: `totp` or `email`. Enrolling is refused while one is set, so a
 session alone can never replace it; removing it needs a current code. TOTP enrollment creates a random secret and
 an `otpauth://` URI compatible with common authenticator apps; codes allow one step of clock skew.
+A code is accepted once: each account remembers the newest time step it signed in or removed 2FA
+with and refuses that step and older ones. The enrollment code is not spent, so the first sign-in
+may reuse it.
 Email enrollment sends a six-digit code that expires after five minutes and can be resent. A
 password sign-in on a 2FA account returns a five-minute challenge instead of a session; only
 `POST /api/auth/2fa/verify` turns that challenge into the normal session response. Wrong, expired,
