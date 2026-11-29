@@ -14,7 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from dockb.app_factory import create_app
-from dockb.controllers.auth import set_auth_service
+from dockb.controllers.auth import get_auth_service, set_auth_service
 from dockb.infrastructure.accounts.store import AccountStore
 from dockb.passwords import hash_password, pepper_from
 from dockb.services.auth_service import AuthService
@@ -337,3 +337,62 @@ class TestLogout:
 
     def test_it_needs_a_session(self, client):
         assert client.post("/api/auth/logout").status_code == 401
+
+
+def _signed_in_device(app) -> TestClient:
+    device = TestClient(app)
+    response = device.post("/api/auth/login/password", json={"username": "abby", "password": _PASSWORD})
+    assert response.status_code == 200, response.text
+    return device
+
+
+def _device_with_cookie(app, cookie: str) -> TestClient:
+    device = TestClient(app)
+    device.cookies.set("dockb_session", cookie, path="/api")
+    return device
+
+
+class TestSessionCookies:
+    def test_a_cookie_kept_from_before_sign_out_stays_dead_after_signing_in_again(self, client) -> None:
+        device = _signed_in_device(client.app)
+        kept = device.cookies.get("dockb_session")
+        device.post("/api/auth/logout")
+        _signed_in_device(client.app)
+
+        assert _device_with_cookie(client.app, kept).get("/api/auth/me").status_code == 401
+
+    def test_a_cookie_kept_from_before_a_password_change_stays_dead_after_signing_in_again(self, client) -> None:
+        device = _signed_in_device(client.app)
+        kept = device.cookies.get("dockb_session")
+        change = device.post(
+            "/api/auth/change-password",
+            json={"current_password": _PASSWORD, "new_password": "a whole new passphrase"},
+        )
+        assert change.status_code == 200
+        again = TestClient(client.app)
+        again.post("/api/auth/login/password", json={"username": "abby", "password": "a whole new passphrase"})
+
+        assert again.get("/api/auth/me").status_code == 200
+        assert _device_with_cookie(client.app, kept).get("/api/auth/me").status_code == 401
+
+    def test_signing_out_on_one_device_keeps_the_other_signed_in(self, client) -> None:
+        laptop = _signed_in_device(client.app)
+        desktop = _signed_in_device(client.app)
+
+        laptop.post("/api/auth/logout")
+
+        assert laptop.get("/api/auth/me").status_code == 401
+        assert desktop.get("/api/auth/me").status_code == 200
+
+    def test_signing_in_on_a_second_device_keeps_the_first_signed_in(self, client) -> None:
+        laptop = _signed_in_device(client.app)
+        _signed_in_device(client.app)
+
+        assert laptop.get("/api/auth/me").status_code == 200
+
+    def test_a_cookie_naming_a_session_that_was_never_issued_is_refused(self, client) -> None:
+        _signed_in_device(client.app)
+        service = get_auth_service()
+        forged = service._signer.sign("abby\nnot-a-session")  # pylint: disable=protected-access
+
+        assert _device_with_cookie(client.app, forged).get("/api/auth/me").status_code == 401

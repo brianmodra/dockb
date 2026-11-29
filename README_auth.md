@@ -505,6 +505,13 @@ The session cookie is tightened to `SameSite=Strict` for the password path, wher
 `state` or PKCE to protect it. It is scoped to `/api` (§4) and the editor is served same-origin from
 `/editor/` (§6), so a cross-site form post to a gated route carries no cookie.
 
+The cookie signs the username and a random **session id**. Each sign-in adds an id to the user's one
+`SessionContext`, and a request is accepted only when its cookie's id is still held there. Signing
+out removes that device's id, and the context goes once no id is left; a context the credentials
+changed after is replaced on the next sign-in rather than reused. So a cookie copied before a
+sign-out or a password change stays dead even after the owner signs in again, while signing in or
+out on one device leaves the user's other devices signed in.
+
 ### Password recovery and two-factor authentication (decided)
 
 A reset request takes an address and returns `202` without revealing whether an account holds it

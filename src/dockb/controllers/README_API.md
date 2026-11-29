@@ -237,7 +237,7 @@ address may check at most 60 codes a minute across every account, on this route 
 current password, stamps `credentials_changed_at` — which ends every session that predates it,
 including the one that asked — and answers `{"signed_out": true}`, so the editor presents the gate
 again rather than signing in with a password it would have to hold in memory. `POST /api/auth/logout`
-ends the session.
+ends the sign-in the caller's cookie carries; the user's other devices stay signed in.
 
 **There is no local mode.** Every request needs a session cookie, whatever the
 deployment looks like. Having no OAuth provider configured is a password-only

@@ -196,8 +196,8 @@ def get_authenticated_user(request: Request, svc: Any = Depends(get_auth_service
     if svc is None:
         raise HTTPException(status_code=401, detail="not_authenticated")
     token = request.cookies.get(_SESSION_COOKIE, "")
-    user_id: str | None = svc.authenticate_cookie(token)
-    if user_id is None or svc.resolve_session(user_id) is None:
+    user_id: str | None = svc.resolve_cookie(token)
+    if user_id is None:
         raise HTTPException(status_code=401, detail="not_authenticated")
     return user_id
 
@@ -384,18 +384,20 @@ async def auth_change_password(
 
 @router.post("/api/auth/logout")
 def auth_logout(
+    request: Request,
     response: Response,
-    user_id: str = Depends(get_authenticated_user),
+    _user_id: str = Depends(get_authenticated_user),
     svc: Any = Depends(get_auth_service),
 ) -> dict[str, str]:
-    """End the caller's session and clear its cookie.
+    """End the sign-in this cookie carries and clear the cookie.
 
+    Only this device is signed out; the user's other devices keep their own sign-ins.
     Reachable while a password change is pending: refusing it would trap a user who
     signed in on someone else's temporary password, with no way back to the gate.
     """
     if svc is None:
         raise HTTPException(status_code=401, detail="not_authenticated")
-    svc.end_session(user_id)
+    svc.sign_out(request.cookies.get(_SESSION_COOKIE, ""))
     response.delete_cookie(_SESSION_COOKIE, path="/api")
     return {"status": "ok"}
 

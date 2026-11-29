@@ -43,6 +43,8 @@ _CHALLENGE_TTL_SECONDS = 300
 _EMAIL_OTP_TTL_SECONDS = 300
 _RESET_TTL_SECONDS = 86400
 _ENROLLMENT_TTL_SECONDS = 300
+# A username never contains a newline, so it separates the two fields a cookie signs.
+_COOKIE_SEPARATOR = "\n"
 # A six-digit code has only a million values, so each challenge allows this many wrong
 # codes before it stops working and the caller must sign in with the password again.
 MAX_WRONG_CHALLENGE_CODES = 5
@@ -237,7 +239,7 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         method = state["method"] if state else None
         if method is None:
             self._accounts.record_login(key)
-            self._sessions.create(key)
+            self._start_session(key)
             return PasswordLoginResult(key)
         if method == "totp":
             return PasswordLoginResult(key, challenge=self._issue_login_challenge(key, method), method=method)
@@ -276,7 +278,7 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         if self._accounts.consume_login_challenge(token_hash, now=now) != username:
             raise InvalidTwoFactorError("invalid two-factor challenge")
         self._accounts.record_login(username)
-        self._sessions.create(username)
+        self._start_session(username)
         return username
 
     def limit_email_request(self, address: str, *, client_ip: str = "") -> None:
@@ -589,16 +591,67 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         credentials = self._accounts.get_credentials(user_id)
         if credentials and not _may_sign_in(credentials):
             raise LoginFailedError(_LOGIN_REFUSED)
-        self._sessions.create(user_id)
+        self._start_session(user_id)
         return user_id
 
+    def _start_session(self, username: str) -> None:
+        """Add a sign-in to *username*'s session context, starting a fresh context if needed.
+
+        A context the credentials have changed since is replaced rather than reused, so
+        a sign-in after a password change never revives the ids issued before it.
+        """
+        context = self._sessions.get(username)
+        if context is None or self.resolve_session(username) is None:
+            context = self._sessions.create(username)
+        context.add_session_id(secrets.token_urlsafe(32))
+
     def session_cookie(self, user_id: str) -> str:
-        """Return a signed session cookie for *user_id*."""
-        return self._signer.sign(user_id)
+        """Return a signed session cookie for *user_id*'s newest sign-in.
+
+        A user with no live context gets a cookie naming no session, which never
+        resolves.
+        """
+        context = self._sessions.get(user_id)
+        session_id = ""
+        if context is not None:
+            if context.newest_session_id is None:
+                context.add_session_id(secrets.token_urlsafe(32))
+            session_id = context.newest_session_id or ""
+        return self._signer.sign(f"{user_id}{_COOKIE_SEPARATOR}{session_id}")
+
+    def _read_cookie(self, token: str) -> tuple[str, str] | None:
+        """Return the user id and session id a cookie carries, or None if it is not ours."""
+        payload = self._signer.verify(token)
+        if payload is None or _COOKIE_SEPARATOR not in payload:
+            return None
+        user_id, session_id = payload.rsplit(_COOKIE_SEPARATOR, 1)
+        return user_id, session_id
 
     def authenticate_cookie(self, token: str) -> str | None:
-        """Return the user id a session cookie belongs to, or None."""
-        return self._signer.verify(token)
+        """Return the user id a session cookie was signed for, or None."""
+        read = self._read_cookie(token)
+        return read[0] if read is not None else None
+
+    def resolve_cookie(self, token: str) -> str | None:
+        """Return the user a cookie signs in, or None when its sign-in is no longer live."""
+        read = self._read_cookie(token)
+        if read is None:
+            return None
+        user_id, session_id = read
+        context = self._sessions.get(user_id)
+        if context is None or not session_id or not context.has_session_id(session_id):
+            return None
+        return self.resolve_session(user_id)
+
+    def sign_out(self, token: str) -> None:
+        """End the sign-in a cookie carries, and the whole context once none is left."""
+        read = self._read_cookie(token)
+        if read is None:
+            return
+        user_id, session_id = read
+        context = self._sessions.get(user_id)
+        if context is not None and not context.discard_session_id(session_id):
+            self._sessions.remove(user_id)
 
     def get_user(self, user_id: str) -> dict[str, object] | None:
         """Return the stored profile for *user_id*, or None."""
@@ -611,15 +664,6 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
     def session_for(self, user_id: str) -> object | None:
         """Return the live SessionContext for *user_id*, possibly None (e.g. after restart)."""
         return self._sessions.get(user_id)
-
-    def end_session(self, user_id: str) -> None:
-        """Drop *user_id*'s server-side session, so its cookie stops resolving.
-
-        The cookie itself is signed and will still verify — only the session behind
-        it is gone — so the route also has to clear it in the browser. Dropping the
-        session is what does the work: the cookie alone is not a session.
-        """
-        self._sessions.remove(user_id)
 
     def get_app_state(self, user_id: str) -> dict[str, object] | None:
         """Return the user's stored app-state row, or None."""
