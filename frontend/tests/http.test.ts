@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { request, setNetworkFailureHandler } from "../src/renderer/api/http";
+import { request, setNetworkFailureHandler, setUnauthorizedHandler } from "../src/renderer/api/http";
 
 type FetchInit = { headers?: Record<string, string> };
 
@@ -20,6 +20,7 @@ function mockOk(): void {
 afterEach(() => {
   vi.unstubAllGlobals();
   setNetworkFailureHandler(null);
+  setUnauthorizedHandler(null);
 });
 
 describe("request headers", () => {
@@ -110,5 +111,47 @@ describe("network failures", () => {
 
     await expect(request("/api/thing")).rejects.toMatchObject({ status: 400 });
     expect(onFailure).not.toHaveBeenCalled();
+  });
+});
+
+describe("an expired session", () => {
+  function mockStatus(status: number): void {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ detail: "not_authenticated" }), { status })),
+    );
+  }
+
+  it("tells the unauthorized handler when a manuscript request gets a 401", async () => {
+    const handler = vi.fn();
+    setUnauthorizedHandler(handler);
+    mockStatus(401);
+
+    await expect(request("/api/documents")).rejects.toMatchObject({ status: 401 });
+
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a 401 from a sign-in route to its own caller", async () => {
+    const handler = vi.fn();
+    setUnauthorizedHandler(handler);
+    mockStatus(401);
+
+    await expect(request("/api/auth/me")).rejects.toMatchObject({ status: 401 });
+    await expect(request("http://localhost:8000/api/auth/login/password", { method: "POST" })).rejects.toMatchObject({
+      status: 401,
+    });
+
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("does not call the handler for other failures", async () => {
+    const handler = vi.fn();
+    setUnauthorizedHandler(handler);
+    mockStatus(403);
+
+    await expect(request("/api/documents")).rejects.toMatchObject({ status: 403 });
+
+    expect(handler).not.toHaveBeenCalled();
   });
 });

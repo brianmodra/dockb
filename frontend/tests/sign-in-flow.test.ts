@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ensureSignedIn } from "../src/renderer/layout/signInFlow";
+import { ensureSignedIn, signInAgain } from "../src/renderer/layout/signInFlow";
 import type { ApiClient } from "../src/renderer/api/client";
 import type { Session } from "../src/renderer/api/session";
 import { ApiError } from "../src/renderer/api/http";
@@ -277,5 +277,58 @@ describe("ensureSignedIn", () => {
     expect(document.querySelector("[data-testid='two-factor-skip']")).not.toBeNull();
     click("two-factor-skip");
     expect(await promise).not.toBeNull();
+  });
+});
+describe("signInAgain", () => {
+  function expiredThen(session: () => Promise<Session>): ApiClient {
+    let calls = 0;
+    return fakeApi({
+      me: async () => {
+        calls += 1;
+        if (calls === 1) {
+          throw new ApiError(401, "not_authenticated");
+        }
+        return session();
+      },
+    });
+  }
+
+  async function answerGate(): Promise<void> {
+    await flush();
+    set("sign-in-username", "abby");
+    set("sign-in-password", "hunter2");
+    click("sign-in-submit");
+    await flush();
+  }
+
+  it("answers the session when the same writer signs in again", async () => {
+    const promise = signInAgain(expiredThen(signedIn), { currentUsername: "abby" });
+    await answerGate();
+
+    const outcome = await promise;
+    expect(outcome.kind).toBe("same");
+    expect(outcome.kind === "same" && outcome.session.user.username).toBe("abby");
+  });
+
+  it("says so when someone else signs in", async () => {
+    const other = (): Promise<Session> =>
+      Promise.resolve({
+        user: { ...profile, id: "u-2", username: "brian" },
+        passwordChangeRequired: false,
+        twoFactorEnabled: true,
+        twoFactorMethod: "totp",
+      });
+    const promise = signInAgain(expiredThen(other), { currentUsername: "abby" });
+    await answerGate();
+
+    expect((await promise).kind).toBe("other");
+  });
+
+  it("says so when the writer cancels", async () => {
+    const promise = signInAgain(expiredThen(signedIn), { currentUsername: "abby" });
+    await flush();
+    click("sign-in-cancel");
+
+    expect((await promise).kind).toBe("none");
   });
 });

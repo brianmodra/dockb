@@ -39,3 +39,18 @@ def test_ttl_seconds_from_hours() -> None:
 def test_tokens_are_unique() -> None:
     signer = SessionSigner(_SECRET)
     assert signer.sign("user-1") != signer.sign("user-1")
+
+
+def test_a_fresh_token_has_its_whole_lifetime_left() -> None:
+    signer = SessionSigner(_SECRET, ttl_hours=1)
+    assert 3595 <= signer.expires_in(signer.sign("user-1")) <= 3600
+
+
+def test_a_foreign_token_has_no_lifetime_left() -> None:
+    token = SessionSigner(_OTHER).sign("user-1")
+    assert SessionSigner(_SECRET).expires_in(token) == 0
+    assert SessionSigner(_SECRET).expires_in("garbage") == 0
+
+
+def test_the_default_lifetime_is_one_hour() -> None:
+    assert SessionSigner(_SECRET).ttl_seconds == 3600

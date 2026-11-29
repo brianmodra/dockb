@@ -360,6 +360,13 @@ which resolves the whole question in one place: an existing session if there is 
 otherwise `signInGate.ts`'s username/password form, and then `changePasswordDialog.ts`
 if `/api/auth/me` reports a password change is owed.
 
+Each pass also starts a `state/sessionKeeper.ts` `SessionKeeper` with the session's
+`sessionExpiresIn`: in the cookie's last five minutes, the writer's first key press, click or scroll
+calls `refreshSession()`. A 401 from any request outside `/api/auth/` reaches the handler set with
+`setUnauthorizedHandler` (`api/http.ts`), which runs `signInAgain` over the open editor: the same
+writer carries on with their unsaved work, a different writer reloads the page so they never see
+the previous one's chapter, and a cancelled gate leaves the editor signed out until the next request.
+
 `boot` runs that as a loop rather than once: each pass takes a session, starts the editor
 up on it, and waits for **Sign out** (the user menu, opened from the menubar username) to end it.
 Two things break the loop instead — a gate

@@ -174,7 +174,7 @@ def _build_auth_service(
         session_manager=SessionManager(),
         signer=SessionSigner(
             secret,
-            ttl_hours=int(os.environ.get("OAUTH_SESSION_TTL_HOURS", "48")),
+            ttl_hours=int(os.environ.get("DOCKB_SESSION_TTL_MINUTES", "60")) / 60,
         ),
         pepper=pepper_from(secret),
         email_service=EmailService(EmailSettings.from_env()),

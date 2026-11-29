@@ -1,6 +1,6 @@
 import type { ApiClient } from "./api/client";
 import type { DockbBridge } from "./api/bridge";
-import { setNetworkFailureHandler } from "./api/http";
+import { setNetworkFailureHandler, setUnauthorizedHandler } from "./api/http";
 import { checkSession, signOut } from "./api/session";
 import { AppLayout } from "./layout/layout";
 import {
@@ -22,7 +22,8 @@ import { LANGUAGES, openLanguageSettings } from "./layout/languageSettings";
 import { openDictionaryDialog } from "./layout/dictionaryDialog";
 import { openFileCacheModal } from "./layout/fileCacheModal";
 import { openImportDialog, showImportSummaries, type ImportSelection } from "./layout/importDialog";
-import { ensureSignedIn } from "./layout/signInFlow";
+import { ensureSignedIn, signInAgain } from "./layout/signInFlow";
+import { SessionKeeper } from "./state/sessionKeeper";
 import { openPasswordResetDialog } from "./layout/passwordReset";
 import { openTwoFactorRemoval } from "./layout/twoFactor";
 import { AppStateController } from "./state/appState";
@@ -859,6 +860,34 @@ async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
       return;
     }
     layout.setUser(session.user.username);
+    const keeper = new SessionKeeper({ refresh: () => api.refreshSession() });
+    if (session.sessionExpiresIn !== undefined) {
+      keeper.start(session.sessionExpiresIn);
+    }
+
+    // An expired session brings the gate back over the editor rather than tearing it
+    // down, so unsaved work survives the sign-in.
+    let reauthenticating = false;
+    setUnauthorizedHandler(() => {
+      if (reauthenticating) {
+        return;
+      }
+      reauthenticating = true;
+      keeper.stop();
+      void signInAgain(api, { onMessage, currentUsername: session.user.username }).then((outcome) => {
+        reauthenticating = false;
+        if (outcome.kind === "same") {
+          if (outcome.session.sessionExpiresIn !== undefined) {
+            keeper.start(outcome.session.sessionExpiresIn);
+          }
+          onMessage("You are signed in again. Repeat what you were doing.");
+        } else if (outcome.kind === "other") {
+          window.location.reload();
+        } else {
+          onMessage("You are signed out. Sign in again to save your work.");
+        }
+      });
+    });
 
     let ending = false;
     const requestSignOut = (): void => {
@@ -894,6 +923,8 @@ async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
         signOutFlow.request = requestSignOut;
         return;
       }
+      keeper.stop();
+      setUnauthorizedHandler(null);
       panel.clear();
       editPanel.clear();
       layout.setUser("");

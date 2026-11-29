@@ -75,3 +75,28 @@ async function settled(check: Promise<Session | null>): Promise<Session | null> 
     return null;
   }
 }
+export type SignInAgainOutcome =
+  | { kind: "same"; session: Session }
+  | { kind: "other" }
+  | { kind: "none" };
+
+/**
+ * Sign in again after the session expired under an open editor.
+ *
+ * The editor is left as it was, so unsaved work survives. The outcome says who signed
+ * in: the same writer carries on; someone else must not see the previous writer's open
+ * chapter, so the caller reloads; and a cancelled gate leaves the editor signed out.
+ */
+export async function signInAgain(
+  api: ApiClient,
+  options: EnsureSignedInOptions & { currentUsername: string },
+): Promise<SignInAgainOutcome> {
+  const session = await ensureSignedIn(api, options);
+  if (session === null) {
+    return { kind: "none" };
+  }
+  if (session.user.username !== options.currentUsername) {
+    return { kind: "other" };
+  }
+  return { kind: "same", session };
+}

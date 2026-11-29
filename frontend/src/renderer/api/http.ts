@@ -35,6 +35,24 @@ export function setNetworkFailureHandler(handler: NetworkFailureHandler | null):
   networkFailureHandler = handler;
 }
 
+export type UnauthorizedHandler = () => void;
+
+let unauthorizedHandler: UnauthorizedHandler | null = null;
+
+/**
+ * Register what to do when a request outside the sign-in routes gets a 401: the
+ * session has expired or been ended, and the writer must sign in again. The sign-in
+ * routes answer 401 for a wrong password or for nobody signed in, which their own
+ * callers handle, so they never reach this handler.
+ */
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
+  unauthorizedHandler = handler;
+}
+
+function isSignInRoute(url: string): boolean {
+  return new URL(url, "http://localhost").pathname.startsWith("/api/auth/");
+}
+
 export async function request<T>(
   url: string,
   init: RequestInit = {},
@@ -50,7 +68,11 @@ export async function request<T>(
     throw error;
   }
   if (!response.ok) {
-    throw new ApiError(response.status, await parseError(response));
+    const failure = new ApiError(response.status, await parseError(response));
+    if (response.status === 401 && !isSignInRoute(url)) {
+      unauthorizedHandler?.();
+    }
+    throw failure;
   }
   return (await response.json()) as T;
 }

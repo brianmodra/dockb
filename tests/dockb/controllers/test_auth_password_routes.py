@@ -404,3 +404,42 @@ class TestSessionCookies:
         forged = service._signer.sign("abby\nnot-a-session")  # pylint: disable=protected-access
 
         assert _device_with_cookie(client.app, forged).get("/api/auth/me").status_code == 401
+
+
+class TestSessionLifetime:
+    def test_signing_in_says_how_long_the_session_lasts(self, client) -> None:
+        response = client.post("/api/auth/login/password", json={"username": "abby", "password": _PASSWORD})
+
+        assert response.json()["session_expires_in"] == 7200
+
+    def test_me_says_how_long_the_current_cookie_has_left(self, client) -> None:
+        client.post("/api/auth/login/password", json={"username": "abby", "password": _PASSWORD})
+
+        left = client.get("/api/auth/me").json()["session_expires_in"]
+
+        assert 7190 <= left <= 7200
+
+    def test_refresh_issues_a_fresh_cookie_for_the_same_sign_in(self, client) -> None:
+        client.post("/api/auth/login/password", json={"username": "abby", "password": _PASSWORD})
+        before = client.cookies.get("dockb_session")
+
+        response = client.post("/api/auth/refresh")
+
+        assert response.status_code == 200
+        assert response.json()["session_expires_in"] == 7200
+        set_cookie = response.headers["set-cookie"]
+        assert "dockb_session=" in set_cookie
+        assert "Max-Age=7200" in set_cookie
+        assert client.cookies.get("dockb_session") != before
+        assert client.get("/api/auth/me").status_code == 200
+
+    def test_a_refreshed_cookie_still_dies_when_its_device_signs_out(self, client) -> None:
+        client.post("/api/auth/login/password", json={"username": "abby", "password": _PASSWORD})
+        client.post("/api/auth/refresh")
+        refreshed = client.cookies.get("dockb_session")
+        client.post("/api/auth/logout")
+
+        assert _device_with_cookie(client.app, refreshed).get("/api/auth/me").status_code == 401
+
+    def test_refresh_needs_a_live_session(self, client) -> None:
+        assert client.post("/api/auth/refresh").status_code == 401

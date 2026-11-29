@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import time
 
 from cryptography.fernet import Fernet, InvalidToken
 
-_DEFAULT_TTL_HOURS = 48
+_DEFAULT_TTL_HOURS = 1.0
 
 
 def _derive_key(secret: str) -> bytes:
@@ -23,9 +24,9 @@ def _derive_key(secret: str) -> bytes:
 class SessionSigner:
     """Signs and verifies the backend's own HttpOnly session-cookie value."""
 
-    def __init__(self, secret: str, ttl_hours: int = _DEFAULT_TTL_HOURS) -> None:
+    def __init__(self, secret: str, ttl_hours: float = _DEFAULT_TTL_HOURS) -> None:
         self._fernet = Fernet(_derive_key(secret))
-        self._ttl_seconds = ttl_hours * 3600
+        self._ttl_seconds = int(ttl_hours * 3600)
 
     @property
     def ttl_seconds(self) -> int:
@@ -45,3 +46,11 @@ class SessionSigner:
         except InvalidToken:
             return None
         return payload.decode("utf-8")
+
+    def expires_in(self, token: str) -> int:
+        """Return the whole seconds *token* has left, or 0 when it is not ours or has expired."""
+        try:
+            issued = self._fernet.extract_timestamp(token.encode("ascii"))
+        except (InvalidToken, UnicodeEncodeError):
+            return 0
+        return max(0, int(issued + self._ttl_seconds - time.time()))

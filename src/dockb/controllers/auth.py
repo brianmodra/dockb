@@ -259,6 +259,7 @@ def get_current_session_context(
 
 @router.get("/api/auth/me")
 def auth_me(
+    request: Request,
     user_id: str = Depends(get_authenticated_user),
     svc: Any = Depends(get_auth_service),
 ) -> dict[str, Any]:
@@ -287,6 +288,7 @@ def auth_me(
         "password_change_required": svc.requires_password_change(user_id),
         "two_factor_enabled": method is not None,
         "two_factor_method": method,
+        "session_expires_in": svc.session_expires_in(request.cookies.get(_SESSION_COOKIE, "")),
     }
 
 
@@ -312,7 +314,27 @@ def _sign_in_response(user_id: str, svc: Any) -> dict[str, Any]:
         "password_change_required": svc.requires_password_change(user_id),
         "two_factor_enabled": method is not None,
         "two_factor_method": method,
+        "session_expires_in": svc.session_ttl_seconds,
     }
+
+
+@router.post("/api/auth/refresh")
+def auth_refresh(
+    request: Request,
+    response: Response,
+    _user_id: str = Depends(get_authenticated_user),
+    svc: Any = Depends(get_auth_service),
+) -> dict[str, int]:
+    """Replace the caller's cookie with a fresh one for the same sign-in.
+
+    The editor calls this while the writer is active near the end of the cookie's life,
+    so a session stays open while it is used and ends an hour after it stops being used.
+    """
+    token = svc.refresh_cookie(request.cookies.get(_SESSION_COOKIE, ""))
+    if token is None:
+        raise HTTPException(status_code=401, detail="not_authenticated")
+    _set_session_cookie(response, token, svc.session_ttl_seconds)
+    return {"session_expires_in": svc.session_ttl_seconds}
 
 
 @router.post("/api/auth/login/password")

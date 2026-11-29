@@ -119,7 +119,7 @@ Google and GitHub, configured by environment variables:
 - `DOCKB_SECRET_KEY` (server secret; derives the Fernet key that encrypts refresh tokens and TOTP
   secrets, the session-cookie signer key, and the password pepper). **Required** — there is no
   ephemeral fallback (see §6).
-- `OAUTH_SESSION_TTL_HOURS` (session cookie lifetime, default 48)
+- `DOCKB_SESSION_TTL_MINUTES` (session cookie lifetime, default 60)
 
 Email delivery for password resets and email one-time codes is configured separately:
 
@@ -585,8 +585,12 @@ Settled while the design was implemented, or decided since:
 
 - **First-run UX** — no session opens the Sign-in gate; after a live session the editor restores
   the last document or shows the select-document modal (`README_markdown_editor_ui.md` §9).
-- **Session lifetime** — the session cookie lives for `OAUTH_SESSION_TTL_HOURS` (default 48)
-  hours; sessions do not survive a backend restart (the in-memory `SessionManager` does not), and
+- **Session lifetime** — the session cookie lives for `DOCKB_SESSION_TTL_MINUTES` (default 60)
+  minutes. In its last five minutes, the writer's first key press, click or scroll makes the editor
+  call `POST /api/auth/refresh`, which issues a fresh cookie for the same sign-in, so a session
+  stays open while it is used and ends an hour after it stops being used. A request refused with a
+  401 brings the sign-in gate back over the open editor, so unsaved work survives. Sessions do not
+  survive a backend restart (the in-memory `SessionManager` does not), and
   a re-login on restart is accepted for the desktop app.
 - **SQL storage** — the SQLite store uses the stdlib `sqlite3` module with sync handlers, not
   SQLAlchemy; the store is small, local, and single-process, and an ORM adds nothing there. A

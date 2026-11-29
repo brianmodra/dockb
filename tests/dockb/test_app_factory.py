@@ -405,7 +405,7 @@ class TestWireServices:
         monkeypatch.setenv("DOCKB_SECRET_KEY", "test-secret")
         monkeypatch.setenv("OAUTH_GITHUB_CLIENT_ID", "gh-id")
         monkeypatch.setenv("OAUTH_GITHUB_CLIENT_SECRET", "gh-secret")
-        monkeypatch.setenv("OAUTH_SESSION_TTL_HOURS", "2")
+        monkeypatch.setenv("DOCKB_SESSION_TTL_MINUTES", "120")
 
         mock_sf = MagicMock()
         mock_sf.session.return_value.__enter__ = MagicMock(return_value=MagicMock())

@@ -28,7 +28,10 @@ username (`src/dockb/infrastructure/session/session_cookie.py`).
 - `sign(username: str) -> str` — returns a token carrying the username.
 - `verify(token: str) -> str | None` — returns the username if the token is ours and
   unexpired, else `None`.
-- `ttl_seconds` — the cookie's `max-age`, from `OAUTH_SESSION_TTL_HOURS` (default 48).
+- `ttl_seconds` — the cookie's `max-age`, from `DOCKB_SESSION_TTL_MINUTES` (default 60).
+- `expires_in(token: str) -> int` — the whole seconds a token has left, 0 when it is not ours.
+- `RequestLimit` (`request_limit.py`) — sliding-window counts per key, used to limit code checks
+  and the requests that send email.
 
 The token is self-contained: it embeds its own timestamp and an HMAC, so the backend
 verifies the issuer and the expiry without any server-side session lookup. The signing

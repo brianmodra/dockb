@@ -627,6 +627,20 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         user_id, session_id = payload.rsplit(_COOKIE_SEPARATOR, 1)
         return user_id, session_id
 
+    def session_expires_in(self, token: str) -> int:
+        """Return the seconds left before *token* stops working."""
+        return self._signer.expires_in(token)
+
+    def refresh_cookie(self, token: str) -> str | None:
+        """Return a fresh cookie for the same sign-in as *token*, or None if it is not live.
+
+        The new cookie carries the same session id, so signing out still ends it.
+        """
+        if self.resolve_cookie(token) is None:
+            return None
+        payload = self._signer.verify(token)
+        return self._signer.sign(payload) if payload is not None else None
+
     def authenticate_cookie(self, token: str) -> str | None:
         """Return the user id a session cookie was signed for, or None."""
         read = self._read_cookie(token)

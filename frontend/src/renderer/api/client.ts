@@ -305,13 +305,23 @@ export class ApiClient {
       password_change_required: boolean;
       two_factor_enabled: boolean;
       two_factor_method: TwoFactorMethod | null;
+      session_expires_in?: number;
     }>(this.url("/auth/me"));
     return {
       user: response.user,
       passwordChangeRequired: response.password_change_required,
       twoFactorEnabled: response.two_factor_enabled,
       twoFactorMethod: response.two_factor_method,
+      sessionExpiresIn: response.session_expires_in,
     };
+  }
+
+  /** Swap the session cookie for a fresh one, and answer its lifetime in seconds. */
+  async refreshSession(): Promise<number> {
+    const response = await request<{ session_expires_in: number }>(this.url("/auth/refresh"), {
+      method: "POST",
+    });
+    return response.session_expires_in;
   }
 
   async loginWithPassword(username: string, password: string): Promise<SignInResult> {

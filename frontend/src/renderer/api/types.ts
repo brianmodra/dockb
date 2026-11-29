@@ -26,6 +26,8 @@ export interface Session {
   passwordChangeRequired: boolean;
   twoFactorEnabled: boolean;
   twoFactorMethod: TwoFactorMethod | null;
+  /** Seconds before the session cookie expires, when the server said. */
+  sessionExpiresIn?: number;
 }
 
 export interface TwoFactorChallenge {

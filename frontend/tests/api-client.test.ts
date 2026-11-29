@@ -720,3 +720,29 @@ describe("ApiClient proofreading", () => {
     expect(call.init.method).toBe("DELETE");
   });
 });
+
+describe("ApiClient session lifetime", () => {
+  it("reports how long the current session has left", async () => {
+    mockFetch(200, {
+      user: { id: "u-1", username: "abby", email: "", display_name: "Abby", avatar_url: "" },
+      password_change_required: false,
+      two_factor_enabled: false,
+      two_factor_method: null,
+      session_expires_in: 3540,
+    });
+
+    const session = await new ApiClient("http://localhost:8000").getMe();
+
+    expect(session.sessionExpiresIn).toBe(3540);
+  });
+
+  it("refreshes the session and answers its new lifetime", async () => {
+    mockFetch(200, { session_expires_in: 3600 });
+
+    const seconds = await new ApiClient("http://localhost:8000/api").refreshSession();
+
+    expect(seconds).toBe(3600);
+    expect(fetchCalls()[0].url).toBe("http://localhost:8000/api/auth/refresh");
+    expect(fetchCalls()[0].init.method).toBe("POST");
+  });
+});
