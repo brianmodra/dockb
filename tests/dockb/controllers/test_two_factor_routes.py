@@ -283,6 +283,19 @@ class TestTwoFactorDisableRoute:
         assert response.json()["detail"] == "invalid_two_factor_code"
         assert service.two_factor_method("abby") == "totp"
 
+    def test_repeated_wrong_codes_are_answered_with_429(self, client) -> None:
+        test_client, _, _ = client
+        _sign_in(test_client)
+        _enroll_totp(test_client)
+        for _ in range(5):
+            test_client.post("/api/auth/2fa/disable", json={"code": "not-a-code"})
+
+        response = test_client.post("/api/auth/2fa/disable", json={"code": "not-a-code"})
+
+        assert response.status_code == 429
+        assert response.json()["detail"] == "too_many_attempts"
+        assert int(response.headers["Retry-After"]) >= 1
+
     def test_disabling_requires_a_session(self, client) -> None:
         test_client, _, _ = client
         response = test_client.post("/api/auth/2fa/disable", json={"code": "123456"})
@@ -327,6 +340,19 @@ class TestTwoFactorVerifyRoute:
 
         assert response.status_code == 400
         assert response.json()["detail"] == "invalid_two_factor_code"
+
+    def test_the_fifth_wrong_code_ends_the_challenge(self, client) -> None:
+        test_client, _, _ = client
+        _sign_in(test_client)
+        _enroll_totp(test_client)
+        challenge = _password_challenge(test_client)
+        for _ in range(4):
+            test_client.post("/api/auth/2fa/verify", json={"challenge": challenge["challenge"], "code": "000000x"})
+
+        response = test_client.post("/api/auth/2fa/verify", json={"challenge": challenge["challenge"], "code": "000000x"})
+
+        assert response.status_code == 400
+        assert response.json()["detail"] == "too_many_wrong_codes"
 
     def test_a_blocked_account_cannot_finish_a_challenge(self, client) -> None:
         test_client, _, store = client

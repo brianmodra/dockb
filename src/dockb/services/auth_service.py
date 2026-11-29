@@ -29,6 +29,7 @@ from dockb.infrastructure.email.service import EmailService, EmailUnavailableErr
 from dockb.infrastructure.oauth.pending_login import PendingLoginStore
 from dockb.infrastructure.oauth.provider import OAuthProvider, OAuthProviderError
 from dockb.infrastructure.session.login_throttle import LoginThrottle
+from dockb.infrastructure.session.request_limit import RequestLimit
 from dockb.infrastructure.session.session_cookie import SessionSigner
 from dockb.infrastructure.session.session_manager import SessionManager
 from dockb.passwords import DUMMY_HASH, hash_password, verify_password
@@ -41,10 +42,20 @@ _CHALLENGE_TTL_SECONDS = 300
 _EMAIL_OTP_TTL_SECONDS = 300
 _RESET_TTL_SECONDS = 86400
 _ENROLLMENT_TTL_SECONDS = 300
+# A six-digit code has only a million values, so each challenge allows this many wrong
+# codes before it stops working and the caller must sign in with the password again.
+MAX_WRONG_CHALLENGE_CODES = 5
+# Code checks from one address, across every account, so many accounts cannot be guessed
+# at once from one place.
+_CODE_CHECKS_PER_ADDRESS = ((60, 60.0),)
 
 
 class InvalidTwoFactorError(Exception):
     """The supplied 2FA challenge or code was wrong, stale, or already used."""
+
+
+class TooManyWrongCodesError(InvalidTwoFactorError):
+    """The challenge took too many wrong codes and no longer works."""
 
 
 class TwoFactorAlreadyEnabledError(Exception):
@@ -173,6 +184,10 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         self._pepper = pepper
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._throttle = LoginThrottle(self._clock)
+        self._code_throttle = LoginThrottle(self._clock)
+        self._code_checks = RequestLimit(self._clock, _CODE_CHECKS_PER_ADDRESS)
+        self._challenge_failures: dict[str, int] = {}
+        self._challenge_lock = threading.Lock()
         self._pending_enrollments: dict[str, tuple[str, str | None, datetime]] = {}
         self._enrollment_lock = threading.Lock()
 
@@ -222,8 +237,14 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
             return PasswordLoginResult(key, challenge=self._issue_login_challenge(key, method), method=method)
         raise InvalidTwoFactorError("unsupported two-factor method")
 
-    def complete_two_factor_login(self, challenge: str, code: str) -> str:
-        """Verify *code* for *challenge*, then start the pending session."""
+    def complete_two_factor_login(self, challenge: str, code: str, *, client_ip: str = "") -> str:
+        """Verify *code* for *challenge*, then start the pending session.
+
+        The challenge stops working after ``MAX_WRONG_CHALLENGE_CODES`` wrong codes, and
+        one address may check only so many codes a minute; RateLimitedError says how long
+        to wait.
+        """
+        self._limit_code_checks(client_ip)
         if not challenge or not code:
             raise InvalidTwoFactorError("invalid two-factor code")
         now = self._now()
@@ -235,8 +256,14 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         if credentials is None or not _may_sign_in(credentials):
             raise InvalidTwoFactorError("account can no longer sign in")
 
-        self._require_second_factor(username, code, now=now)
+        try:
+            self._require_second_factor(username, code, now=now)
+        except InvalidTwoFactorError:
+            self._count_wrong_challenge_code(token_hash, now=now)
+            raise
 
+        with self._challenge_lock:
+            self._challenge_failures.pop(token_hash, None)
         if self._accounts.consume_login_challenge(token_hash, now=now) != username:
             raise InvalidTwoFactorError("invalid two-factor challenge")
         self._accounts.record_login(username)
@@ -318,17 +345,45 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         state = self._accounts.get_two_factor_state(normalize_username(username))
         return state["method"] if state else None
 
-    def disable_two_factor(self, username: str, code: str) -> None:
+    def disable_two_factor(self, username: str, code: str, *, client_ip: str = "") -> None:
         """Remove the account's 2FA method once *code* proves the second factor.
 
         The session stays signed in: the code proves the account holder is the one
-        asking, so there is no credential change that should end it.
+        asking, so there is no credential change that should end it. Wrong codes back
+        off as failed passwords do, so a stolen session cannot guess its way through
+        the million values a code can take; RateLimitedError says how long to wait.
         """
         key = normalize_username(username)
-        self._require_second_factor(key, code, now=self._now())
+        self._limit_code_checks(client_ip)
+        remaining = self._code_throttle.delay_for(key, client_ip)
+        if remaining > 0:
+            raise RateLimitedError(remaining)
+        try:
+            self._require_second_factor(key, code, now=self._now())
+        except InvalidTwoFactorError:
+            self._code_throttle.record_failure(key, client_ip)
+            raise
+        self._code_throttle.record_success(key, client_ip)
         with self._enrollment_lock:
             self._pending_enrollments.pop(key, None)
         self._accounts.clear_two_factor(key, end_sessions=False)
+
+    def _limit_code_checks(self, client_ip: str) -> None:
+        """Raise RateLimitedError when *client_ip* has checked too many codes lately."""
+        wait = self._code_checks.take(f"ip:{client_ip}")
+        if wait > 0:
+            raise RateLimitedError(wait)
+
+    def _count_wrong_challenge_code(self, token_hash: str, *, now: str) -> None:
+        """Count a wrong code against a challenge, ending it at the limit."""
+        with self._challenge_lock:
+            failures = self._challenge_failures.get(token_hash, 0) + 1
+            if failures < MAX_WRONG_CHALLENGE_CODES:
+                self._challenge_failures[token_hash] = failures
+                return
+            self._challenge_failures.pop(token_hash, None)
+        self._accounts.consume_login_challenge(token_hash, now=now)
+        raise TooManyWrongCodesError("too many wrong codes")
 
     def _require_second_factor(self, username: str, code: str, *, now: str) -> None:
         """Raise InvalidTwoFactorError unless *code* is valid for the account's 2FA method."""

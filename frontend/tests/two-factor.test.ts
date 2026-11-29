@@ -88,11 +88,40 @@ describe("openTwoFactorChallenge", () => {
     await flush();
 
     expect(document.querySelector("[data-testid='two-factor-error']")?.textContent).toContain(
-      "invalid_two_factor_code",
+      "That code is wrong.",
     );
     expect(document.querySelector("[data-testid='modal']")).not.toBeNull();
     testid("two-factor-cancel").click();
     expect(await promise).toBe(false);
+  });
+
+  it("tells the user to sign in again once the challenge has taken too many wrong codes", async () => {
+    const api = fakeApi({
+      verifyTwoFactor: vi.fn(async () => {
+        throw new ApiError(400, "too_many_wrong_codes");
+      }),
+    });
+    void openTwoFactorChallenge(api, challenge);
+    set("two-factor-code", "000000");
+    testid("two-factor-verify").click();
+    await flush();
+
+    expect(testid("two-factor-error").textContent).toBe("Too many wrong codes. Cancel and sign in again.");
+    expect((testid("two-factor-verify") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("asks the user to wait when the server refuses with 429", async () => {
+    const api = fakeApi({
+      verifyTwoFactor: vi.fn(async () => {
+        throw new ApiError(429, "too_many_attempts");
+      }),
+    });
+    void openTwoFactorChallenge(api, challenge);
+    set("two-factor-code", "000000");
+    testid("two-factor-verify").click();
+    await flush();
+
+    expect(testid("two-factor-error").textContent).toBe("Too many attempts. Wait before trying again.");
   });
 
   it("resolves false when the user cancels", async () => {
@@ -175,7 +204,7 @@ describe("offerTwoFactorEnrollment", () => {
     await flush();
 
     expect(document.querySelector("[data-testid='two-factor-error']")?.textContent).toContain(
-      "invalid_two_factor_code",
+      "That code is wrong.",
     );
     expect(document.querySelector("[data-testid='modal']")).not.toBeNull();
     testid("two-factor-skip").click();
@@ -225,7 +254,7 @@ describe("openTwoFactorRemoval", () => {
     testid("two-factor-remove").click();
     await flush();
 
-    expect(testid("two-factor-error").textContent).toContain("invalid_two_factor_code");
+    expect(testid("two-factor-error").textContent).toContain("That code is wrong.");
     expect(document.querySelector("[data-testid='modal']")).not.toBeNull();
   });
 

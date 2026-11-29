@@ -17,6 +17,8 @@ from dockb.services.auth_service import (
     AuthService,
     InvalidResetTokenError,
     InvalidTwoFactorError,
+    RateLimitedError,
+    TooManyWrongCodesError,
     TwoFactorAlreadyEnabledError,
 )
 
@@ -397,3 +399,55 @@ class TestEnrollmentMethodBinding:  # pylint: disable=too-few-public-methods
         with pytest.raises(InvalidTwoFactorError):
             service.confirm_two_factor_enrollment("abby", "totp", email.otps[-1][1])
         assert service.two_factor_method("abby") is None
+
+
+class TestWrongCodes:
+    def test_a_login_challenge_stops_working_after_five_wrong_codes(self, tmp_path) -> None:
+        service, _, _, _, _ = _build(tmp_path)
+        secret = _enroll_totp(service)
+        challenge = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1").challenge
+        assert challenge is not None
+        for _ in range(4):
+            with pytest.raises(InvalidTwoFactorError) as refused:
+                service.complete_two_factor_login(challenge, "000000x")
+            assert not isinstance(refused.value, TooManyWrongCodesError)
+
+        with pytest.raises(TooManyWrongCodesError):
+            service.complete_two_factor_login(challenge, "000000x")
+        with pytest.raises(InvalidTwoFactorError):
+            service.complete_two_factor_login(challenge, pyotp.TOTP(secret).now())
+
+    def test_a_right_code_after_some_wrong_ones_still_signs_in(self, tmp_path) -> None:
+        service, _, _, _, _ = _build(tmp_path)
+        secret = _enroll_totp(service)
+        challenge = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1").challenge
+        assert challenge is not None
+        for _ in range(4):
+            with pytest.raises(InvalidTwoFactorError):
+                service.complete_two_factor_login(challenge, "000000x")
+
+        assert service.complete_two_factor_login(challenge, pyotp.TOTP(secret).now()) == "abby"
+
+    def test_wrong_codes_against_disable_back_off(self, tmp_path) -> None:
+        service, _, _, _, _ = _build(tmp_path)
+        secret = _enroll_totp(service)
+        for _ in range(5):
+            with pytest.raises(InvalidTwoFactorError):
+                service.disable_two_factor("abby", "000000x", client_ip="10.0.0.1")
+
+        with pytest.raises(RateLimitedError):
+            service.disable_two_factor("abby", pyotp.TOTP(secret).now(), client_ip="10.0.0.1")
+        assert service.two_factor_method("abby") == "totp"
+
+    def test_one_address_may_check_at_most_sixty_codes_a_minute(self, tmp_path) -> None:
+        service, _, _, clock, _ = _build(tmp_path)
+        _enroll_totp(service)
+        for _ in range(60):
+            with pytest.raises(InvalidTwoFactorError):
+                service.complete_two_factor_login("no-such-challenge", "000000", client_ip="10.0.0.9")
+
+        with pytest.raises(RateLimitedError):
+            service.complete_two_factor_login("no-such-challenge", "000000", client_ip="10.0.0.9")
+        clock.advance(61)
+        with pytest.raises(InvalidTwoFactorError):
+            service.complete_two_factor_login("no-such-challenge", "000000", client_ip="10.0.0.9")

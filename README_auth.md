@@ -520,7 +520,9 @@ an `otpauth://` URI compatible with common authenticator apps; codes allow one s
 Email enrollment sends a six-digit code that expires after five minutes and can be resent. A
 password sign-in on a 2FA account returns a five-minute challenge instead of a session; only
 `POST /api/auth/2fa/verify` turns that challenge into the normal session response. Wrong, expired,
-and already-used challenges and codes all fail the same way.
+and already-used challenges and codes all fail the same way. A challenge stops working after five
+wrong codes, wrong codes against the remove-2FA route back off as failed passwords do, and one
+address may check at most 60 codes a minute, because a six-digit code is otherwise guessable.
 
 The no-2FA warning is informational and skippable, so it cannot lock a writer out of manuscripts.
 There is no SMS factor and no email verification: the address is an admin-supplied recovery

@@ -5,11 +5,24 @@ import type { TwoFactorChallenge, TwoFactorMethod } from "../api/types";
 import { makeErrorLine, makeField, setError } from "./authForm";
 import { makeBody, makeOverlay, makeTitle } from "./modals";
 
+const TOO_MANY_WRONG_CODES = "too_many_wrong_codes";
+
+const REFUSAL_TEXT: Record<string, string> = {
+  invalid_two_factor_code: "That code is wrong.",
+  [TOO_MANY_WRONG_CODES]: "Too many wrong codes. Cancel and sign in again.",
+  two_factor_already_enabled: "Two-factor authentication is already set up.",
+};
+
 export function twoFactorRefusal(error: unknown): string {
   if (error instanceof ApiError && error.status === 429) {
     return "Too many attempts. Wait before trying again.";
   }
-  return error instanceof Error ? error.message : String(error);
+  const message = error instanceof Error ? error.message : String(error);
+  return REFUSAL_TEXT[message] ?? message;
+}
+
+function endsTheChallenge(error: unknown): boolean {
+  return error instanceof ApiError && error.message === TOO_MANY_WRONG_CODES;
 }
 
 function makeDialog(
@@ -80,6 +93,9 @@ export function openTwoFactorChallenge(api: ApiClient, challenge: TwoFactorChall
         close(true);
       } catch (failure) {
         setError(error, twoFactorRefusal(failure));
+        if (endsTheChallenge(failure)) {
+          return;
+        }
         verify.disabled = false;
         code.value = "";
         code.focus();

@@ -228,7 +228,12 @@ profile, `password_change_required`, `two_factor_enabled`, and `two_factor_metho
 
 `POST /api/auth/2fa/verify` takes `{ "challenge": "...", "code": "..." }`. A valid code sets the
 same session cookie and returns the same session payload; a wrong, expired, or reused challenge or
-code answers `400` with `invalid_two_factor_code`. `POST /api/auth/change-password` proves the
+code answers `400` with `invalid_two_factor_code`. The fifth wrong code ends the challenge and
+answers `400` with `too_many_wrong_codes`, after which the caller must sign in with the password
+again; a six-digit code has only a million values, so without the limit it could be guessed. One
+address may check at most 60 codes a minute across every account, on this route and on
+`/api/auth/2fa/disable`; past that, and after repeated wrong codes on the disable route, the answer is
+`429` with `too_many_attempts` and a `Retry-After` header. `POST /api/auth/change-password` proves the
 current password, stamps `credentials_changed_at` — which ends every session that predates it,
 including the one that asked — and answers `{"signed_out": true}`, so the editor presents the gate
 again rather than signing in with a password it would have to hold in memory. `POST /api/auth/logout`

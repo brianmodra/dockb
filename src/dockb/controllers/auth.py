@@ -43,6 +43,7 @@ from dockb.services.auth_service import (
     LoginFailedError,
     PasswordUnchangedError,
     RateLimitedError,
+    TooManyWrongCodesError,
     TwoFactorAlreadyEnabledError,
     UnknownProviderError,
 )
@@ -110,6 +111,18 @@ def _caller_ip(request: Request) -> str:
     proxy and rate limit there instead.
     """
     return request.client.host if request.client is not None else ""
+
+
+def _too_many_attempts(exc: RateLimitedError) -> HTTPException:
+    """A 429 carrying ``Retry-After``, so a client can back off without parsing the body.
+
+    The wait is measured so that waiting this long is enough to be let through.
+    """
+    return HTTPException(
+        status_code=429,
+        detail="too_many_attempts",
+        headers={"Retry-After": str(max(1, int(exc.retry_after + 0.999)))},
+    )
 
 
 @router.get("/api/auth/login")
@@ -311,14 +324,7 @@ async def auth_login_password(
             client_ip=_caller_ip(request),
         )
     except RateLimitedError as exc:
-        # 429 with the standard header, so a client can back off without parsing
-        # the body. The retry window is measured from the last failure, so waiting
-        # this long is enough to be let through.
-        raise HTTPException(
-            status_code=429,
-            detail="too_many_attempts",
-            headers={"Retry-After": str(max(1, int(exc.retry_after)))},
-        ) from exc
+        raise _too_many_attempts(exc) from exc
     except LoginFailedError as exc:
         raise HTTPException(status_code=401, detail="invalid_username_or_password") from exc
     if result.requires_two_factor:
@@ -469,6 +475,7 @@ async def auth_confirm_two_factor_enrollment(
 @router.post("/api/auth/2fa/disable")
 async def auth_disable_two_factor(
     body: TwoFactorDisableRequest,
+    request: Request,
     user_id: str = Depends(get_authenticated_user),
     svc: Any = Depends(get_auth_service),
 ) -> StatusResponse:
@@ -479,7 +486,9 @@ async def auth_disable_two_factor(
     if svc is None:
         raise HTTPException(status_code=503, detail="backend_not_ready")
     try:
-        await run_in_threadpool(svc.disable_two_factor, user_id, body.code)
+        await run_in_threadpool(svc.disable_two_factor, user_id, body.code, client_ip=_caller_ip(request))
+    except RateLimitedError as exc:
+        raise _too_many_attempts(exc) from exc
     except InvalidTwoFactorError as exc:
         raise HTTPException(status_code=400, detail="invalid_two_factor_code") from exc
     return StatusResponse()
@@ -505,6 +514,7 @@ async def auth_resend_email_otp(
 @router.post("/api/auth/2fa/verify")
 async def auth_verify_two_factor(
     body: TwoFactorVerifyRequest,
+    request: Request,
     response: Response,
     svc: Any = Depends(get_auth_service),
 ) -> dict[str, Any]:
@@ -512,7 +522,11 @@ async def auth_verify_two_factor(
     if svc is None:
         raise HTTPException(status_code=503, detail="backend_not_ready")
     try:
-        user_id = await run_in_threadpool(svc.complete_two_factor_login, body.challenge, body.code)
+        user_id = await run_in_threadpool(svc.complete_two_factor_login, body.challenge, body.code, client_ip=_caller_ip(request))
+    except RateLimitedError as exc:
+        raise _too_many_attempts(exc) from exc
+    except TooManyWrongCodesError as exc:
+        raise HTTPException(status_code=400, detail="too_many_wrong_codes") from exc
     except InvalidTwoFactorError as exc:
         raise HTTPException(status_code=400, detail="invalid_two_factor_code") from exc
     token = svc.session_cookie(user_id)
