@@ -426,6 +426,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         void editPanel.open(chapterId);
       },
       onMessage: (text) => layout.pushMessage(text),
+      onMentionsFilter: (title) => editPanel.highlightFilteredMentionsOf(title),
       onReadonly: (chapterId, title) => {
         rightPanel.addWriterChapter(chapterId, title);
       },

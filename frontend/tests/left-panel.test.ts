@@ -927,7 +927,10 @@ describe("LeftPanel filter bar", () => {
     return Array.from(document.querySelectorAll<HTMLElement>("[data-testid='act-header']")).map((n) => n.textContent!);
   }
 
-  async function mounted(overrides: Partial<LeftPanelApi> = {}, options: { offline?: () => boolean; onMessage?: (text: string) => void } = {}) {
+  async function mounted(
+    overrides: Partial<LeftPanelApi> = {},
+    options: { offline?: () => boolean; onMessage?: (text: string) => void; onMentionsFilter?: (title: string | null) => void } = {},
+  ) {
     const api = fakeApi({ listChapters: vi.fn(async () => rows), ...overrides });
     const panel = new LeftPanel({ api, ...options });
     document.body.append(panel.element);
@@ -960,6 +963,33 @@ describe("LeftPanel filter bar", () => {
     expect(shownIds()).toEqual(["b"]);
     expect(actHeaders()).toEqual(["Act I"]);
     expect([bar().method.value, bar().name.value]).toEqual(["mentions", "Jael"]);
+  });
+
+  it("names the character a Mentions filter matched, and no character once the filter is not Mentions", async () => {
+    const onMentionsFilter = vi.fn();
+    const matchCharacter = vi.fn(async () => ({ id: "k1", title: "Jael" }));
+    await mounted({ matchCharacter }, { onMentionsFilter });
+
+    await filter("mentions", "jael");
+    expect(onMentionsFilter).toHaveBeenLastCalledWith("Jael");
+
+    await filter("pov", "jael");
+    expect(onMentionsFilter).toHaveBeenLastCalledWith(null);
+
+    await filter("mentions", "jael");
+    matchCharacter.mockResolvedValueOnce(null as never);
+    await filter("mentions", "nobody");
+    expect(onMentionsFilter).toHaveBeenLastCalledWith(null);
+  });
+
+  it("names no character once another document clears a Mentions filter", async () => {
+    const onMentionsFilter = vi.fn();
+    const { panel } = await mounted({ matchCharacter: vi.fn(async () => ({ id: "k1", title: "Jael" })) }, { onMentionsFilter });
+    await filter("mentions", "Jael");
+
+    await panel.load("d2");
+
+    expect(onMentionsFilter).toHaveBeenLastCalledWith(null);
   });
 
   it("filters manuscript chapters only, even when a character chapter mentions the character", async () => {

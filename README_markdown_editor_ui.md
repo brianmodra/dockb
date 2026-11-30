@@ -184,6 +184,11 @@ stays on for the session and turns the mode toggle on.
   and so does starting a **Move**, whose drop bar needs every chapter in view. Filtering needs the
   server, so offline it reports "Unavailable offline." Mentions come from each chapter's mentions
   rollup, so a chapter whose mentions have not been evaluated yet matches nothing.
+  While a Mentions filter is set, the editor gives every paragraph that mentions the character a
+  `--accent-light-bright-bronze` background, in whichever chapter it shows; the paragraphs come
+  from the chapter's `data-mentions` spans as last loaded. Hovering a character still highlights
+  that character's paragraphs over the filter's colour. The name box fills the space the pulldown
+  and button leave, but never narrower than 40px.
 
 ## 5. Edit panel (decided)
 

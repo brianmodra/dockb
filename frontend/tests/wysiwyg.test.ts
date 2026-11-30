@@ -904,6 +904,50 @@ describe("WysiwygView mention highlight", () => {
   });
 });
 
+describe("WysiwygView filtered mentions", () => {
+  const buffer = [
+    '<span data-par-id="p-1" data-mentions="Jael,Karakas">',
+    "Jael met Karakas.",
+    "</span>",
+    "",
+    '<span data-par-id="p-2" data-mentions="Karakas">',
+    "Karakas left.",
+    "</span>",
+  ].join("\n");
+
+  function classesOf(view: WysiwygView): string[][] {
+    return Array.from(view.element.querySelectorAll("p")).map((p) =>
+      ["filtered-mention", "mention-highlight"].filter((name) => p.classList.contains(name)),
+    );
+  }
+
+  it("marks the paragraphs that mention the filtered character, and keeps them across loads", () => {
+    const view = new WysiwygView();
+    document.body.append(view.element);
+    view.highlightFilteredMentionsOf("Jael");
+
+    view.setContent(buffer);
+
+    expect(classesOf(view)).toEqual([["filtered-mention"], []]);
+  });
+
+  it("keeps the filter's mark apart from the hover highlight", () => {
+    const view = new WysiwygView();
+    document.body.append(view.element);
+    view.setContent(buffer);
+    view.highlightFilteredMentionsOf("Jael");
+
+    view.highlightMentionsOf("Karakas");
+    expect(classesOf(view)).toEqual([["filtered-mention", "mention-highlight"], ["mention-highlight"]]);
+
+    view.highlightMentionsOf(null);
+    expect(classesOf(view)).toEqual([["filtered-mention"], []]);
+
+    view.highlightFilteredMentionsOf(null);
+    expect(classesOf(view)).toEqual([[], []]);
+  });
+});
+
 describe("character name spans", () => {
   it("keeps the enclosing formatting after a name span closes", () => {
     const buffer =

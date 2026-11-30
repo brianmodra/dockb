@@ -158,6 +158,23 @@ describe("EditPanel mention highlight", () => {
     expect(highlightedTexts(panel)).toEqual(["Jael waited."]);
   });
 
+  it("marks the filtered character's mentions in each chapter it opens, and after a switch back from raw", async () => {
+    const api = fakeApi();
+    api.getChapterDocument = vi.fn(async () => doc(content));
+    const panel = new EditPanel({ api });
+    document.body.append(panel.element);
+    panel.highlightFilteredMentionsOf("Jael");
+
+    await panel.load("c1");
+    const marked = () =>
+      Array.from(wysiwygHostOf(panel).querySelectorAll("p.filtered-mention")).map((p) => p.textContent ?? "");
+    expect(marked()).toEqual(["Jael waited."]);
+
+    panel.setMode("raw");
+    panel.setMode("wysiwyg");
+    expect(marked()).toEqual(["Jael waited."]);
+  });
+
   it("highlights nothing in raw mode", async () => {
     const api = fakeApi();
     api.getChapterDocument = vi.fn(async () => doc(content));

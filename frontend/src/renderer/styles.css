@@ -406,9 +406,10 @@ body {
   padding: 2px 4px;
 }
 
+/* The name box takes the space the pulldown and button leave, down to a third of its width in the default-width column. */
 .chapter-filter-name {
   flex: 1;
-  min-width: 0;
+  min-width: 40px;
   padding: 2px 4px;
   border: 1px solid var(--accent-dull-stone);
   border-radius: var(--radius);
@@ -749,7 +750,14 @@ body {
   font-size: 18px;
 }
 
-/* The highlight is the editor background made more saturated and lighter, so it follows that colour. */
+.edit-panel .filtered-mention {
+  background: var(--accent-light-bright-bronze);
+}
+
+/*
+ * The hover highlight is the editor background made more saturated and lighter, so it follows
+ * that colour. It comes after the filter's mark, so it wins on a paragraph that has both.
+ */
 .edit-panel .mention-highlight {
   background: hsl(from var(--color-edit-bg) h calc(s * 2.5) calc(l + 2));
 }

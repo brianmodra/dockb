@@ -346,7 +346,9 @@ DOM as HTML.
   lists every chapter. The filter survives a reload of the same document, and is cleared by
   opening another document and by starting a Move, whose drop slots need every chapter shown.
   Offline, Filter reports "Unavailable offline." A chapter whose mentions have not been
-  evaluated yet matches no Mentions filter.
+  evaluated yet matches no Mentions filter. A Mentions filter's character title goes to
+  `EditPanel.highlightFilteredMentionsOf`, which marks that character's paragraphs
+  (`filtered-mention`) in every chapter the editor opens until the filter clears.
 - `chapterListSettings.ts` — the Chapter list dialog (Settings ⚙ → Chapter list…):
   checkboxes for POV and Word count. The choice applies at once and is saved per user as
   `chapter_list_fields` in app state (when online); before the first choice the list shows POV.

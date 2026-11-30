@@ -471,6 +471,15 @@ export class EditPanel {
   }
 
   /**
+   * Mark the paragraphs that mention the character titled *title* in every
+   * chapter the panel shows, or stop when it is null. The WYSIWYG view keeps
+   * the title, so the mark returns when the writer switches back from raw.
+   */
+  highlightFilteredMentionsOf(title: string | null): void {
+    this.wysiwyg.highlightFilteredMentionsOf(title);
+  }
+
+  /**
    * Select one or more sentences of a paragraph as the WYSIWYG view shows it,
    * so a reply's highlight button can point the writer at them. No sentence
    * named selects the whole paragraph. The raw view has no sentences (the

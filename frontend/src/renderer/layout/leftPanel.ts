@@ -28,6 +28,8 @@ export interface LeftPanelOptions {
   onMessage?: (text: string) => void;
   onPovChanged?: (chapterId: string, povTitle: string | null) => void;
   onReadonly?: (chapterId: string, title: string) => void;
+  /** Hears the title of the character a Mentions filter matched, or null when no Mentions filter is set. */
+  onMentionsFilter?: (title: string | null) => void;
 }
 
 export class LeftPanel {
@@ -41,6 +43,7 @@ export class LeftPanel {
   private onMessage?: (text: string) => void;
   private onPovChanged?: (chapterId: string, povTitle: string | null) => void;
   private onReadonly?: (chapterId: string, title: string) => void;
+  private onMentionsFilter?: (title: string | null) => void;
   private documentId: string | null = null;
   private chapters: ChapterListRow[] = [];
   private chapterList: ChapterList;
@@ -57,6 +60,7 @@ export class LeftPanel {
     this.onMessage = options.onMessage;
     this.onPovChanged = options.onPovChanged;
     this.onReadonly = options.onReadonly;
+    this.onMentionsFilter = options.onMentionsFilter;
     this.element = document.createElement("div");
     this.element.className = "left-panel";
 
@@ -152,6 +156,7 @@ export class LeftPanel {
       } else {
         this.filter = { method, characterId: character.id };
         this.filterBar.set(method, character.title);
+        this.onMentionsFilter?.(method === "mentions" ? character.title : null);
       }
       this.showChapters();
     } catch (error) {
@@ -162,6 +167,7 @@ export class LeftPanel {
   private clearFilter(): void {
     this.filter = null;
     this.filterBar.clear();
+    this.onMentionsFilter?.(null);
   }
 
   /** Render the loaded chapters, narrowed by the filter when one is set. */

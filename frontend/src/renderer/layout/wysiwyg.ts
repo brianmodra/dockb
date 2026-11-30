@@ -640,26 +640,26 @@ function headingDecorations(md: ReturnType<typeof MarkdownIt>): Plugin<Decoratio
 }
 
 const mentionHighlightKey = new PluginKey<ReadonlySet<string>>("mention-highlight");
+const filteredMentionKey = new PluginKey<ReadonlySet<string>>("filtered-mention");
 
-function mentionHighlightPlugin(): Plugin<ReadonlySet<string>> {
+/** Give every paragraph whose id the plugin's state holds the class *className*. */
+function paragraphClassPlugin(key: PluginKey<ReadonlySet<string>>, className: string): Plugin<ReadonlySet<string>> {
   return new Plugin({
-    key: mentionHighlightKey,
+    key,
     state: {
       init: (): ReadonlySet<string> => new Set<string>(),
-      apply: (tr, ids) => (tr.getMeta(mentionHighlightKey) as ReadonlySet<string> | undefined) ?? ids,
+      apply: (tr, ids) => (tr.getMeta(key) as ReadonlySet<string> | undefined) ?? ids,
     },
     props: {
       decorations: (state) => {
-        const ids = mentionHighlightKey.getState(state);
+        const ids = key.getState(state);
         if (!ids || ids.size === 0) {
           return DecorationSet.empty;
         }
         const decorations: Decoration[] = [];
         state.doc.forEach((node, offset) => {
           if (ids.has(node.attrs.id)) {
-            decorations.push(
-              Decoration.node(offset, offset + node.nodeSize, { class: "mention-highlight" }),
-            );
+            decorations.push(Decoration.node(offset, offset + node.nodeSize, { class: className }));
           }
         });
         return DecorationSet.create(state.doc, decorations);
@@ -1187,7 +1187,7 @@ export class WysiwygView {
       const state = EditorState.create({
         schema,
         doc: bufferToDocWithIds(display, ids, layouts),
-        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), mentionHighlightPlugin()],
+        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), paragraphClassPlugin(mentionHighlightKey, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention")],
       });
       this.innerView = new EditorView(this.element, {
         state,
@@ -1205,15 +1205,17 @@ export class WysiwygView {
         },
       });
       this.innerView.dom.setAttribute("lang", this.language);
+      this.applyFilteredMentions();
       return;
     }
     this.innerView.updateState(
       EditorState.create({
         schema,
         doc: bufferToDocWithIds(display, ids, layouts),
-        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), mentionHighlightPlugin()],
+        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), paragraphClassPlugin(mentionHighlightKey, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention")],
       }),
     );
+    this.applyFilteredMentions();
   }
 
   content(): string {
@@ -1284,6 +1286,26 @@ export class WysiwygView {
    */
   /** Highlight every paragraph whose spans mention the character titled *title*; null clears it. */
   highlightMentionsOf(title: string | null): void {
+    this.markParagraphsMentioning(mentionHighlightKey, title);
+  }
+
+  /**
+   * Mark the paragraphs that mention the character titled *title*, the chapter
+   * list's Mentions filter, in this chapter and every chapter loaded after it;
+   * null clears it.
+   */
+  highlightFilteredMentionsOf(title: string | null): void {
+    this.filteredCharacter = title;
+    this.applyFilteredMentions();
+  }
+
+  private filteredCharacter: string | null = null;
+
+  private applyFilteredMentions(): void {
+    this.markParagraphsMentioning(filteredMentionKey, this.filteredCharacter);
+  }
+
+  private markParagraphsMentioning(key: PluginKey<ReadonlySet<string>>, title: string | null): void {
     if (!this.innerView) {
       return;
     }
@@ -1295,7 +1317,7 @@ export class WysiwygView {
         }
       }
     }
-    this.innerView.dispatch(this.innerView.state.tr.setMeta(mentionHighlightKey, ids));
+    this.innerView.dispatch(this.innerView.state.tr.setMeta(key, ids));
   }
 
   selectSentences(paragraphId: string, sentenceIndexes: number[] | null): boolean {
