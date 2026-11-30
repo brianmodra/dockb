@@ -5,7 +5,7 @@ from typing import Any
 
 from dockb.infrastructure.neo4j.base import BaseRepository
 from dockb.models.base import DataState
-from dockb.models.chapter import Chapter, name_words
+from dockb.models.chapter import Chapter, folded_name_words
 from dockb.models.formatting import Family, Style, Weight
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence, sentence_from_record
@@ -90,24 +90,6 @@ LIMIT 1
 # Character-name matching: nickname, first name, surname, then the full name.
 # Callers pass already-split words; hyphens are treated as word separators so
 # "Jer-bear" and "Jer bear" reach the same query.
-_FIND_BY_NAME_CYPHER = """
-MATCH (c:Chapter {category: 'Character'})-[r:PART_OF]->(d:Document {id: $document_id, owner: $owner})
-WITH c, r, CASE
-  WHEN any(n IN coalesce(c.nicknames, []) WHERE [w IN split(replace(toLower(n), '-', ' '), ' ') WHERE w <> ''] = $words) THEN 0
-  WHEN [w IN split(replace(toLower(c.first_name), '-', ' '), ' ') WHERE w <> ''] = $words THEN 1
-  WHEN [w IN split(replace(toLower(c.surname), '-', ' '), ' ') WHERE w <> ''] = $words THEN 2
-  WHEN [w IN split(replace(
-    toLower(reduce(s = c.first_name, n IN coalesce(c.middle_names, []) | s + ' ' + n) + ' ' + c.surname),
-    '-', ' '
-  ), ' ') WHERE w <> ''] = $words THEN 3
-  ELSE 4
-END AS priority
-WHERE priority < 4
-RETURN c.id AS id, c.title AS title
-ORDER BY priority, r.index
-LIMIT 1
-"""
-
 # The "perhaps you meant" pass: the typed text (at least three characters,
 # enforced by the service) sitting inside any of a character's names.
 _SUGGEST_CYPHER = """
@@ -428,17 +410,24 @@ class ChapterRepository(BaseRepository[Chapter]):
     def find_character_by_name(self, document_id: str, words: list[str], owner: str) -> dict[str, str] | None:
         """Return the Character chapter *words* name, or None when none does.
 
-        Words are matched in nickname, first-name, surname, first+surname, full-name
-        order. Hyphenated names match the same word list as spaced names.
+        Words are matched in nickname, first-name, surname, full-name order, and
+        within one kind in chapter order. Hyphenated names match the same word list
+        as spaced names, and accents are ignored on both sides.
         """
-        params: dict[str, Any] = {"document_id": document_id, "owner": owner, "words": name_words(" ".join(words))}
-        records = list(self._session.run(_FIND_BY_NAME_CYPHER, params))
-        if not records:
+        wanted = folded_name_words(" ".join(words))
+        if not wanted:
             return None
-        record = records[0]
-        if record.get("id") is None:
-            return None
-        return {"id": str(record["id"]), "title": str(record["title"])}
+        characters = self.list_characters(document_id, owner)
+        for names_of_kind in (
+            lambda character: character.nicknames,
+            lambda character: [character.first_name],
+            lambda character: [character.surname],
+            lambda character: [" ".join([character.first_name, *character.middle_names, character.surname])],
+        ):
+            for character in characters:
+                if any(folded_name_words(name) == wanted for name in names_of_kind(character)):
+                    return {"id": str(character.id), "title": character.title}
+        return None
 
     def retitle(self, document_id: str, entries: list[dict[str, str]], owner: str) -> None:
         """Rewrite the chapters' `title`/`title_key` to their entry's title, in one transaction.

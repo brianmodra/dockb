@@ -75,7 +75,7 @@ age, location, gender) and a manuscript chapter's `pov` — the character chapte
 point of view it is written from. The file carries the character's **title**;
 the graph stores the character chapter's **id**, so renaming a character does
 not break a POV, and a deleted one warns on read and clears on the next save.
-`set_pov` matches a typed name case-insensitively in one precedence order —
+`set_pov` matches a typed name ignoring case and accents in one precedence order —
 each nickname, then the first name, then the surname, then the full joined name
 (first name, middle names, surname). Words are compared after splitting
 hyphens, and, failing a match, it suggests a character whose name contains the

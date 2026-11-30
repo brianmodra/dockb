@@ -1,3 +1,5 @@
+import { createListFilterIcon } from "./listFilterIcon";
+
 /** How the chapter list is filtered: by POV character, by mentioned character, or not at all. */
 export type ChapterFilterMethod = "" | "pov" | "mentions";
 
@@ -11,7 +13,7 @@ const METHODS: Array<[ChapterFilterMethod, string]> = [
   ["mentions", "Mentions"],
 ];
 
-/** The bar across the top of the chapter column: a method pulldown, a character name box, and Filter. */
+/** The bar across the top of the chapter column: a method pulldown, a character name box, and the Filter chapters icon button. */
 export class ChapterFilterBar {
   readonly element: HTMLElement;
 
@@ -44,7 +46,9 @@ export class ChapterFilterBar {
     apply.type = "button";
     apply.className = "chapter-filter-apply";
     apply.dataset.testid = "chapter-filter-apply";
-    apply.textContent = "Filter";
+    apply.title = "Filter chapters";
+    apply.setAttribute("aria-label", "Filter chapters");
+    apply.append(createListFilterIcon());
 
     const report = (): void => options.onFilter(this.method.value as ChapterFilterMethod, this.name.value);
     apply.addEventListener("click", report);

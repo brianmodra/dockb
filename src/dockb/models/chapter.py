@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import unicodedata
 from typing import Literal
 
 from pydantic import Field
@@ -33,6 +34,12 @@ def name_entries(chapter: Chapter) -> list[str]:
 def name_words(value: str) -> list[str]:
     """A name's lowercase word list, with hyphens treated as separators."""
     return [word for word in value.casefold().replace("-", " ").split() if word]
+
+
+def folded_name_words(value: str) -> list[str]:
+    """A name's :func:`name_words` with accents dropped, so a typed "jon" finds "Jón"."""
+    decomposed = unicodedata.normalize("NFKD", value)
+    return name_words("".join(char for char in decomposed if not unicodedata.combining(char)))
 
 
 class Chapter(DockbModel):

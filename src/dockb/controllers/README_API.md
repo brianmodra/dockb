@@ -355,8 +355,8 @@ paragraph is absent until a save re-evaluates it.
 
 `GET /api/documents/{id}/characters/match?name=…` answers `{ "character": { "id", "title" } }`
 for the Character chapter the name matches, or `{ "character": null }`. It matches exactly as
-`POST /api/chapters/{id}/pov` does (nickname, first name, surname, first + surname, full name;
-case-insensitive, hyphens as spaces) but never suggests a near name, because the chapter list
+`POST /api/chapters/{id}/pov` does (nickname, first name, surname, full name;
+ignoring case and accents, hyphens as spaces) but never suggests a near name, because the chapter list
 filter treats anything other than a match as no filter. A blank name, or a document the caller's
 account does not own, answers `null`. The route lives in the documents router and is served by
 the chapter service, which owns character lookup.
@@ -583,7 +583,7 @@ The body of a POST to `/api/chapters/{id}/pov` is the typed character name:
 
 An empty name clears the POV. A name matching a `Character` chapter of the same document —
 each nickname, then the first name, then the surname, then the full first-plus-middle-plus-surname
-name, all case-insensitively with hyphens treated as word separators — is applied: the graph
+name, ignoring case and accents ("jon" matches "Jón") with hyphens treated as word separators — is applied: the graph
 stores the character chapter's **id**, the file's front matter `pov:` its **title**. The response is
 `{ "applied": true, "pov": {"id": "...", "title": "..."}, "warning": null }`.
 A name matching nothing but sitting inside some character's name (at least three characters)

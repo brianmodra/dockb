@@ -174,8 +174,9 @@ stays on for the session and turns the mode toggle on.
   letter (`O’Donnell`), but not a contraction piece split off the word before it (`n’t`, `’s`).
   The selected row draws its title and number in green on a pastel-blue background.
 - A **filter bar** spans the top of the column and stays in view as the list scrolls: a pulldown
-  (blank, **POV**, **Mentions**), a character name box, and a **Filter** button (Enter does the
-  same). The name is matched exactly as the POV modal matches, but a near miss suggests nothing.
+  (blank, **POV**, **Mentions**), a character name box, and a list-filter icon button with the
+  tooltip "Filter chapters" (Enter does the same). The name is matched exactly as the POV modal
+  matches, accents ignored ("jon" finds "Jón"), but a near miss suggests nothing.
   A match shows the character's title in the box and lists only the manuscript chapters whose POV
   is that character, or whose mentions name it; acts left empty and the Characters section are
   hidden. A blank pulldown, or a name that matches nobody, blanks both fields and lists every

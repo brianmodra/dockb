@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from dockb.models.chapter import Chapter, name_entries, name_words
+from dockb.models.chapter import Chapter, folded_name_words, name_entries, name_words
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.models.utils.dockb_collection import InsertionMode
@@ -131,3 +131,11 @@ def test_name_entries_put_nicknames_before_first_name_surname_and_full_name():
 
 def test_name_words_splits_hyphens_and_casefolds():
     assert name_words("Jer-bear O'Malley") == ["jer", "bear", "o'malley"]
+
+
+def test_name_words_keep_accents():
+    assert name_words("Jón") == ["jón"]
+
+
+def test_folded_name_words_drop_accents_as_well():
+    assert folded_name_words("Jón Ó'Brien-Núñez") == ["jon", "o'brien", "nunez"]

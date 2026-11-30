@@ -14,7 +14,7 @@ function parts(bar: ChapterFilterBar) {
 }
 
 describe("ChapterFilterBar", () => {
-  it("offers a blank method, POV and Mentions, a name box and a Filter button", () => {
+  it("offers a blank method, POV and Mentions, a name box and a Filter chapters icon button", () => {
     const bar = new ChapterFilterBar({ onFilter: vi.fn() });
     const { method, name, button } = parts(bar);
 
@@ -25,7 +25,10 @@ describe("ChapterFilterBar", () => {
     ]);
     expect(method.value).toBe("");
     expect(name.value).toBe("");
-    expect(button.textContent).toBe("Filter");
+    expect(button.textContent).toBe("");
+    expect(button.title).toBe("Filter chapters");
+    expect(button.getAttribute("aria-label")).toBe("Filter chapters");
+    expect(button.querySelector("svg.list-filter-icon")).not.toBeNull();
   });
 
   it("reports the method and the typed name when Filter is pressed", () => {

@@ -631,46 +631,71 @@ class TestLoadChapter:  # pylint: disable=too-many-public-methods
         neo4j_session.run.return_value = []
         assert chapter_repo.find_character_title("d-1", "ghost", _OWNER) is None
 
+    @staticmethod
+    def _character(character_id: str, title: str, **names: Any) -> dict[str, Any]:
+        return {
+            "id": character_id,
+            "title": title,
+            "first_name": names.get("first_name", ""),
+            "surname": names.get("surname", ""),
+            "middle_names": names.get("middle_names", []),
+            "nicknames": names.get("nicknames", []),
+            "gender": None,
+        }
+
     def test_finds_a_character_by_name_with_nickname_first_precedence(self, chapter_repo, neo4j_session):
-        neo4j_session.run.return_value = [{"id": "k1", "title": "Karakas"}]
+        neo4j_session.run.return_value = [
+            self._character("k2", "Kiral Other", first_name="Kiral", surname="Other"),
+            self._character("k1", "Karakas", first_name="Edgar", surname="Karakas", nicknames=["Kiral"]),
+        ]
 
         found = chapter_repo.find_character_by_name("d-1", ["kiral"], _OWNER)
 
         assert found == {"id": "k1", "title": "Karakas"}
         cypher, params = extract_call(neo4j_session)
-        assert "coalesce(c.nicknames" in cypher
-        assert "toLower(c.first_name)" in cypher
-        assert "toLower(c.surname)" in cypher
-        assert "toLower(c.first_name + ' ' + c.surname)" not in cypher
-        assert "reduce" in cypher
-        assert cypher.index("coalesce(c.nicknames") < cypher.index("toLower(c.first_name)")
-        assert cypher.index("toLower(c.first_name)") < cypher.index("toLower(c.surname)")
-        assert "ORDER BY priority" in cypher
-        assert "LIMIT 1" in cypher
-        assert params["words"] == ["kiral"]
-        assert params["document_id"] == "d-1"
-        assert params["owner"] == _OWNER
+        assert "category: 'Character'" in cypher
+        assert params == {"document_id": "d-1", "owner": _OWNER}
 
-    def test_finds_a_character_by_two_words_with_the_word_list(self, chapter_repo, neo4j_session):
-        neo4j_session.run.return_value = [{"id": "k1", "title": "Karakas"}]
+    def test_prefers_a_first_name_to_a_surname_then_the_full_name(self, chapter_repo, neo4j_session):
+        neo4j_session.run.return_value = [
+            self._character("s", "Surname Jael", first_name="Ann", surname="Jael"),
+            self._character("f", "First Jael", first_name="Jael", surname="Smith"),
+        ]
 
-        chapter_repo.find_character_by_name("d-1", ["kiral", "karakas"], _OWNER)
+        assert chapter_repo.find_character_by_name("d-1", ["jael"], _OWNER) == {"id": "f", "title": "First Jael"}
 
-        _, params = extract_call(neo4j_session)
-        assert params["words"] == ["kiral", "karakas"]
-        assert "full" not in params
+    def test_finds_a_character_by_the_full_name_with_middle_names(self, chapter_repo, neo4j_session):
+        neo4j_session.run.return_value = [
+            self._character("k1", "Karakas", first_name="Kiral", middle_names=["Edgar"], surname="Karakas"),
+        ]
 
-    def test_finds_a_character_by_three_words_with_the_word_list(self, chapter_repo, neo4j_session):
-        neo4j_session.run.return_value = [{"id": "k1", "title": "Karakas"}]
+        found = chapter_repo.find_character_by_name("d-1", ["kiral", "edgar", "karakas"], _OWNER)
 
-        chapter_repo.find_character_by_name("d-1", ["kiral", "edgar", "karakas"], _OWNER)
+        assert found == {"id": "k1", "title": "Karakas"}
 
-        _, params = extract_call(neo4j_session)
-        assert params["words"] == ["kiral", "edgar", "karakas"]
+    def test_takes_the_earlier_character_when_two_match_alike(self, chapter_repo, neo4j_session):
+        neo4j_session.run.return_value = [
+            self._character("a", "Tobi A", first_name="Tobi"),
+            self._character("b", "Tobi B", first_name="Tobi"),
+        ]
+
+        assert chapter_repo.find_character_by_name("d-1", ["tobi"], _OWNER) == {"id": "a", "title": "Tobi A"}
+
+    def test_matches_a_name_ignoring_accents_on_either_side_and_hyphens(self, chapter_repo, neo4j_session):
+        neo4j_session.run.return_value = [
+            self._character("j", "Jón", first_name="Jón", surname="Ásgeirsson"),
+            self._character("n", "Nunez", first_name="Mary-Jane", surname="Nunez"),
+        ]
+
+        assert chapter_repo.find_character_by_name("d-1", ["jon"], _OWNER) == {"id": "j", "title": "Jón"}
+        assert chapter_repo.find_character_by_name("d-1", ["Jon", "Asgeirsson"], _OWNER) == {"id": "j", "title": "Jón"}
+        assert chapter_repo.find_character_by_name("d-1", ["núñez"], _OWNER) == {"id": "n", "title": "Nunez"}
+        assert chapter_repo.find_character_by_name("d-1", ["mary", "jane"], _OWNER) == {"id": "n", "title": "Nunez"}
 
     def test_character_by_name_is_none_when_nothing_matches(self, chapter_repo, neo4j_session):
-        neo4j_session.run.return_value = []
+        neo4j_session.run.return_value = [self._character("k1", "Karakas", first_name="Kiral")]
         assert chapter_repo.find_character_by_name("d-1", ["ghost"], _OWNER) is None
+        assert chapter_repo.find_character_by_name("d-1", ["kir"], _OWNER) is None
 
     def test_suggests_characters_whose_names_contain_the_typed_text(self, chapter_repo, neo4j_session):
         neo4j_session.run.return_value = [{"id": "k1", "title": "Karakas"}]
