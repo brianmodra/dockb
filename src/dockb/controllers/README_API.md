@@ -343,11 +343,22 @@ A non-error response will have code `"ok"` and message `"success"` and a 2xx HTT
 | `PUT` | `/api/documents/{id}` | Replace the document attributes (title, author, narrative perspective — see **PUT Document Data**). Chapters and their content are not affected |
 | `DELETE` | `/api/documents/{id}` | Delete doc + all children |
 | `GET` | `/api/documents/{id}/mentions` | Return the paragraph → mentioned-character-chapter map from the cached MENTIONS verdicts |
+| `GET` | `/api/documents/{id}/characters/match?name=…` | Name the character a typed name matches, without changing anything (see **GET Character Match**) |
 
 The mention map answers `{ "mentions": { "<paragraph_id>": ["<character_id>", …] } }` —
 only paragraphs with a valid (state 3) verdict appear, and only their mentioned
 characters. It is the cached verdicts the mention pipeline writes, so an unsaved
 paragraph is absent until a save re-evaluates it.
+
+#### GET Character Match
+
+`GET /api/documents/{id}/characters/match?name=…` answers `{ "character": { "id", "title" } }`
+for the Character chapter the name matches, or `{ "character": null }`. It matches exactly as
+`POST /api/chapters/{id}/pov` does (nickname, first name, surname, first + surname, full name;
+case-insensitive, hyphens as spaces) but never suggests a near name, because the chapter list
+filter treats anything other than a match as no filter. A blank name, or a document the caller's
+account does not own, answers `null`. The route lives in the documents router and is served by
+the chapter service, which owns character lookup.
 
 #### GET Document Attrs
 

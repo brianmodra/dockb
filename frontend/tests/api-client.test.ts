@@ -270,6 +270,22 @@ describe("ApiClient chapters and lifecycle", () => {
     expect(result.applied).toBe(true);
   });
 
+  it("matches a character name in a document without setting anything", async () => {
+    mockFetch(200, { character: { id: "k1", title: "Karakas" } });
+    const client = new ApiClient();
+    const result = await client.matchCharacter("d 1", "Kiral Karakas");
+    const call = fetchCalls()[0];
+    expect(call.url).toBe("/api/documents/d%201/characters/match?name=Kiral%20Karakas");
+    expect(call.init.method ?? "GET").toBe("GET");
+    expect(result).toEqual({ id: "k1", title: "Karakas" });
+  });
+
+  it("answers null when no character matches the name", async () => {
+    mockFetch(200, { character: null });
+    const client = new ApiClient();
+    expect(await client.matchCharacter("d1", "Nobody")).toBeNull();
+  });
+
   it("renumbers from zero when asked", async () => {
     mockFetch(200, { status: { code: "ok", message: "success" }, renames: [] });
     const client = new ApiClient();

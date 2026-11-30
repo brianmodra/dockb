@@ -1197,6 +1197,22 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
         assert self.uow.committed
         assert self.uow.registered[0][1] == {"document_id": "d1", "index": "0", "owner": self._OWNER}
 
+    def test_match_character_finds_the_character_by_its_name_words(self) -> None:
+        self.repo._pov_matches[("kiral", "karakas")] = {"id": "k1", "title": "Karakas"}
+
+        assert self.svc.match_character("d1", "  Kiral-Karakas ", owner=self._OWNER) == {"id": "k1", "title": "Karakas"}
+        assert self.repo._pov_lookups == [("d1", ["kiral", "karakas"], self._OWNER)]
+
+    def test_match_character_answers_none_for_a_partial_name_without_suggesting(self) -> None:
+        self.repo._pov_suggestions["Kir"] = [{"id": "k1", "title": "Karakas"}]
+
+        assert self.svc.match_character("d1", "Kir", owner=self._OWNER) is None
+        assert not self.repo._pov_suggestion_lookups
+
+    def test_match_character_does_not_look_up_a_blank_name(self) -> None:
+        assert self.svc.match_character("d1", "   ", owner=self._OWNER) is None
+        assert not self.repo._pov_lookups
+
     def test_list_by_document_returns_the_display_rows(self) -> None:
         rows = [{"id": "c1", "title": "Ch1", "word_count": 12, "pov_id": "k1", "mentions": ["k1"]}]
         self.repo.list_for_display = lambda document_id, owner: rows if (document_id, owner) == ("doc1", self._OWNER) else []

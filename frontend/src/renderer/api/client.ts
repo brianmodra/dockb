@@ -247,6 +247,16 @@ export class ApiClient {
     );
   }
 
+  /** Return the character *name* matches in the document, the way a POV name matches; null when none does. */
+  async matchCharacter(documentId: string, name: string): Promise<{ id: string; title: string } | null> {
+    const response = await request<{ character: { id: string; title: string } | null }>(
+      this.url(
+        `/documents/${encodeURIComponent(documentId)}/characters/match?name=${encodeURIComponent(name)}`,
+      ),
+    );
+    return response.character;
+  }
+
   /**
    * Set, suggest, or clear a chapter's point-of-view character.
    *

@@ -36,7 +36,7 @@ from dockb.infrastructure.document_store.store import ChapterRename, DocumentMet
 from dockb.infrastructure.markdown import front_matter
 from dockb.infrastructure.markdown import writer as markdown_writer
 from dockb.models.base import DataState
-from dockb.models.chapter import Chapter
+from dockb.models.chapter import Chapter, name_words
 from dockb.models.document import Document
 from dockb.models.formatting import FormatRun, LayoutKind, LayoutVariant, validate_layout
 from dockb.models.paragraph import Paragraph
@@ -986,6 +986,16 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
                     uow.commit()
         self._chapter_repo.reorder(document_id, ordered_ids, owner=owner)
         return ch
+
+    def match_character(self, document_id: str, name: str, *, owner: str) -> dict[str, str] | None:
+        """Return the Character chapter *name* names in *document_id*, the way a POV name matches.
+
+        Only a full match counts: unlike :meth:`set_pov` there is no suggestion for a
+        partial name, because the chapter list filter resets on anything that is not a match.
+        """
+        if not name.strip():
+            return None
+        return self._chapter_repo.find_character_by_name(document_id, name_words(name), owner)
 
     def set_pov(self, chapter_id: str, name: str, *, owner: str) -> dict[str, object] | None:
         """Set, suggest, or clear the chapter's point-of-view character.

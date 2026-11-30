@@ -103,6 +103,10 @@ class StubChapterService(_Recording):
         self._record("list_by_document", owner=owner, document_id=document_id)
         return []
 
+    def match_character(self, document_id: str, name: str, owner: str = "") -> dict[str, str] | None:
+        # Another account's document holds no character, so the stub matches nothing.
+        self._record("match_character", owner=owner, document_id=document_id)
+
     def create(self, chapter_id: str, title: str, document_id: str, owner: str = "", **kwargs: Any) -> None:
         self._record("create", owner=owner, chapter_id=chapter_id, document_id=document_id)
         raise DocumentNotFoundError(document_id)
@@ -258,6 +262,8 @@ ROUTES = [
     Route("GET", "/api/documents/d1/info"),
     Route("PUT", "/api/documents/d1", json=_DOCUMENT),
     Route("DELETE", "/api/documents/d1"),
+    # Another account's document holds no character to match: the same answer as no match.
+    Route("GET", "/api/documents/d1/characters/match", params={"name": "Jael"}, expect=200, expect_json={"character": None}),
     Route("GET", "/api/chapters", params={"document": "d1"}, expect=200, expect_json=[]),
     Route("POST", "/api/chapters", json=_CHAPTER, expect=404),
     Route("GET", "/api/chapters/c1"),
@@ -324,6 +330,7 @@ def client(services):
 
 def _service_for(services: dict[str, Any], path: str) -> _Recording:
     for prefix, key in (
+        ("/api/documents/d1/characters", "chapters"),
         ("/api/documents", "documents"),
         ("/api/chapters", "chapters"),
         ("/api/paragraphs", "paragraphs"),

@@ -9,6 +9,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 
 from dockb.controllers.auth import get_owner
+from dockb.controllers.chapters import get_ch_service
 from dockb.controllers.notifications import get_session_context, mutation_response
 from dockb.controllers.schemas.documents import (
     CreateDocumentRequest,
@@ -161,3 +162,14 @@ def delete_document(
     if not deleted:
         raise HTTPException(status_code=404, detail=f"document_not_found: {document_id}")
     return mutation_response(session_context).model_dump()
+
+
+@router.get("/{document_id}/characters/match")
+def match_character(
+    document_id: str,
+    name: str = "",
+    svc: Any = Depends(get_ch_service),
+    owner: str = Depends(get_owner),
+) -> dict[str, Any]:
+    """Name the character *name* matches in the document, without changing anything."""
+    return {"character": svc.match_character(document_id, name, owner=owner)}
