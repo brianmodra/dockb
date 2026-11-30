@@ -72,9 +72,12 @@ clean exit and rolls back when any write raises; only after it commits are the t
 failed commit keeps every model for the next attempt.
 The UoW holds a list of models whose state == DELETED, ensuring they aren't garbage-collected before the Cypher runs.
 
-At commit time the UoW partitions each state list (`_new`, `_changed`, `_deleted`) by model type in
-first-appearance order — which is registration order, parent-first — and dispatches each type's batch
-through that repository's `save_many()` rather than one `save()` per model. This lets the paragraph and
+At commit time the UoW partitions each state list (`_new`, `_changed`, `_deleted`) by model type and
+dispatches each type's batch through that repository's `save_many()` rather than one `save()` per model.
+The `_new` and `_changed` batches run parent type first (Document, Chapter, Paragraph, Sentence), because
+each child's Cypher MATCHes its parent and writes nothing when the parent does not exist yet. Registration
+order is not enough: a save registers a changed paragraph's NEW sentences before an added NEW paragraph.
+The `_deleted` batches keep first-appearance order. This lets the paragraph and
 sentence repositories collapse dozens of round trips into a handful of `UNWIND` queries.
 
 During re-parenting, if a Sentence moves from Paragraph A to Paragraph B, the UoW must save both paragraphs

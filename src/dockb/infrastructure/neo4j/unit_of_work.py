@@ -14,6 +14,10 @@ _PARENT_REQUIREMENTS: dict[str, str] = {
     "Sentence": "paragraph_id",
 }
 
+# Model type names, parents before children. Each child's Cypher MATCHes its parent,
+# so a child batch written before its parent's batch silently writes nothing.
+_HIERARCHY: tuple[str, ...] = ("Document", "Chapter", "Paragraph", "Sentence")
+
 
 def session_from_repos(repos: dict[type[DockbModel], Any]) -> SessionLike | None:
     """Return the shared session a set of repositories runs through, if any.
@@ -26,6 +30,11 @@ def session_from_repos(repos: dict[type[DockbModel], Any]) -> SessionLike | None
         if isinstance(repo, BaseRepository):
             return repo.session
     return None
+
+
+def _hierarchy_rank(type_name: str) -> int:
+    """Where *type_name* sits in :data:`_HIERARCHY`; other types rank after it."""
+    return _HIERARCHY.index(type_name) if type_name in _HIERARCHY else len(_HIERARCHY)
 
 
 class UnitOfWork:
@@ -114,7 +123,7 @@ class UnitOfWork:
         Lenient flushes write deletions one at a time so a dirty model can still be
         removed (deletion is unconditional)."""
         for entries in (self._new, self._changed):
-            for model_type, group in self._group_by_type(entries):
+            for model_type, group in self._group_by_type(entries, parents_first=True):
                 self._save_many(repos[model_type], group, session)
         if lenient:
             for model, parent_ids in self._deleted:
@@ -142,12 +151,16 @@ class UnitOfWork:
     @staticmethod
     def _group_by_type(
         entries: list[tuple[DockbModel, dict[str, str]]],
+        *,
+        parents_first: bool = False,
     ) -> list[tuple[type[DockbModel], list[tuple[DockbModel, dict[str, str]]]]]:
-        """Partition *entries* by model type, preserving first-appearance order.
+        """Partition *entries* by model type, so each repository persists its set in one batch.
 
-        Registration is parent-first (chapter, then its paragraphs, then their
-        sentences), so grouping keeps the write order each repository's Cypher
-        depends on while letting each repository persist its set in one batch."""
+        Groups keep their first-appearance order unless *parents_first* is set.
+        Writes of new and changed models need it: a save registers a changed
+        paragraph's NEW sentences before an added NEW paragraph, and the sentence
+        batch would otherwise run before the paragraph it MATCHes exists. Types
+        outside the hierarchy keep their first-appearance order after it."""
         groups: dict[type[DockbModel], list[tuple[DockbModel, dict[str, str]]]] = {}
         order: list[type[DockbModel]] = []
         for model, parent_ids in entries:
@@ -156,6 +169,8 @@ class UnitOfWork:
                 groups[model_type] = []
                 order.append(model_type)
             groups[model_type].append((model, parent_ids))
+        if parents_first:
+            order.sort(key=lambda model_type: _hierarchy_rank(model_type.__name__))
         return [(model_type, groups[model_type]) for model_type in order]
 
     def flush_pending(self) -> None:

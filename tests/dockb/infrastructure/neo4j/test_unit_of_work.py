@@ -225,6 +225,35 @@ class TestUnitOfWorkCommit:
         para_repo.save_many.assert_called_once_with([(paragraph, {"chapter_id": "c1", "owner": "acct-1"})])
         sent_repo.save_many.assert_called_once_with([(sentence, {"paragraph_id": "p1", "owner": "acct-1"})])
 
+    def test_writes_new_paragraphs_before_new_sentences_when_a_changed_paragraph_registers_first(self):
+        # A save registers each changed paragraph (CHANGED) with its re-read sentences (NEW)
+        # before the added paragraphs (NEW). The sentence Cypher MATCHes its paragraph, so
+        # a sentence batch written before the paragraph batch would drop the added
+        # paragraphs' sentences.
+        uow = UnitOfWork()
+        changed_paragraph = Paragraph()
+        changed_paragraph.state = DataState.CHANGED
+        changed_sentence = Sentence()
+        changed_sentence.state = DataState.NEW
+        added_paragraph = Paragraph()
+        added_paragraph.state = DataState.NEW
+        added_sentence = Sentence()
+        added_sentence.state = DataState.NEW
+        writes = MagicMock()
+        uow.register(changed_paragraph, chapter_id="c1", owner="acct-1")
+        uow.register(changed_sentence, paragraph_id=changed_paragraph.id, owner="acct-1")
+        uow.register(added_paragraph, chapter_id="c1", owner="acct-1")
+        uow.register(added_sentence, paragraph_id=added_paragraph.id, owner="acct-1")
+
+        uow.commit({Paragraph: writes.paragraphs, Sentence: writes.sentences})
+
+        written = [(name, [model for model, _ in call.args[0]]) for name, call in ((c[0].split(".")[0], c) for c in writes.mock_calls)]
+        assert written == [
+            ("paragraphs", [added_paragraph]),
+            ("sentences", [changed_sentence, added_sentence]),
+            ("paragraphs", [changed_paragraph]),
+        ]
+
     def test_clears_lists_after_commit(self):
         uow = UnitOfWork()
         model = Document()
