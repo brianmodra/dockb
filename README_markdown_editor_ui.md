@@ -4,8 +4,9 @@
 
 This document specifies the DockB writing window: menubar, chapter list, editor, message panel,
 right-hand reference shelf, and the dialogs behind each command. It records why each interaction
-behaves as it does, including chapter open/save, rename/move/renumber/POV, WYSIWYG and raw Markdown
-modes, proofreading corrections, AI chat, sign-in/recovery/two-factor flows, and the delayed
+behaves as it does, including chapter open/save, rename/move/renumber/POV, what the chapter list
+shows after each title and how it is filtered by a character's POV or mentions, WYSIWYG and raw
+Markdown modes, proofreading corrections, AI chat, sign-in/recovery/two-factor flows, and the delayed
 attribution pass scheduled when the writer leaves a saved chapter.
 
 The browser is a thin API client; Electron adds a confined local Markdown cache for writing when the
@@ -113,7 +114,9 @@ message console at 24px minimum height), and the right panel starts at its 10px 
   scrollable, current one marked, Cancel/Apply; choosing one sets the language used for backend
   spelling and grammar checks and the WYSIWYG editable's `lang` attribute, and saves it per account
    with `PUT /api/check/language` so the next startup restores it. **Dictionary…** opens
-   the document's glossary. **File Cache…** (Electron only) chooses the local markdown mirror (§10).
+   the document's glossary. **Chapter list…** opens a dialog with two checkboxes, **POV** and
+   **Word count**, choosing what follows each chapter title (§4); the choice is saved per account
+   in app state, and before the first choice only POV is shown. **File Cache…** (Electron only) chooses the local markdown mirror (§10).
    The browser's own spellchecker is turned off, so the `lang` attribute no longer selects a native
    dictionary.
 
@@ -164,9 +167,22 @@ stays on for the session and turns the mode toggle on.
 - The chapter shown in the edit panel stays selected in the list: a reload after **Rename**,
   **Move**, **Renumber**, or **POV** keeps the selected row, while loading another document — or
   deleting the chapter — leaves nothing selected.
-- A manuscript title that ends in its chapter number shows its POV character after the title in
-  parentheses, in amber; a title with words after the number shows no POV. The selected row draws
-  its title and number in green on a pastel-blue background.
+- After each title, in parentheses and in amber, come the values chosen under **Settings ⚙ →
+  Chapter list…**, comma-separated and always POV first: `Opening 1 (Jael, 2314)`. A value the
+  chapter does not have is left out, and a row with nothing to show has no parentheses; only
+  manuscript chapters have a POV. A word is a word or number token, or an untyped token holding a
+  letter (`O’Donnell`), but not a contraction piece split off the word before it (`n’t`, `’s`).
+  The selected row draws its title and number in green on a pastel-blue background.
+- A **filter bar** spans the top of the column and stays in view as the list scrolls: a pulldown
+  (blank, **POV**, **Mentions**), a character name box, and a **Filter** button (Enter does the
+  same). The name is matched exactly as the POV modal matches, but a near miss suggests nothing.
+  A match shows the character's title in the box and lists only the manuscript chapters whose POV
+  is that character, or whose mentions name it; acts left empty and the Characters section are
+  hidden. A blank pulldown, or a name that matches nobody, blanks both fields and lists every
+  chapter. The filter survives a reload of the same document; opening another document clears it,
+  and so does starting a **Move**, whose drop bar needs every chapter in view. Filtering needs the
+  server, so offline it reports "Unavailable offline." Mentions come from each chapter's mentions
+  rollup, so a chapter whose mentions have not been evaluated yet matches nothing.
 
 ## 5. Edit panel (decided)
 

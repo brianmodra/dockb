@@ -9,8 +9,8 @@ and proofreading. Electron adds a confined Markdown cache and offline mode; the 
 the manuscript, git history, and import write, and serves the editor from the same origin as the API
 so the session cookie reaches gated routes.
 
-It also records what a screenshot does not show: context menus, dialogs, the read-only reference
-shelf, the response strip, the shared canonical buffer behind raw and WYSIWYG views, file-cache
+It also records what a screenshot does not show: context menus, dialogs, the chapter list's
+chosen details and its character filter, the read-only reference shelf, the response strip, the shared canonical buffer behind raw and WYSIWYG views, file-cache
 conflicts, offline switching, and sign-out. Commands and a file map are here; writer-visible design
 is in `../README_markdown_editor_ui.md`, and the wire contract is in
 `../src/dockb/controllers/README_API.md`.

@@ -7,8 +7,9 @@ server replies, and what it refuses. Manuscripts travel as ProseMirror JSON tree
 attributes, tokens stay server-side, and every manuscript route is scoped to the signed-in account;
 another account's resource is absent, not forbidden.
 
-It covers document, chapter, paragraph, and sentence lifecycles, reordering, point of view, delayed
-chapter attribution scheduling, history, notifications, and the editor shell, alongside sign-in and
+It covers document, chapter, paragraph, and sentence lifecycles, reordering, point of view, the
+chapter list's word counts and mentions, matching a typed name to a character, delayed chapter
+attribution scheduling, history, notifications, and the editor shell, alongside sign-in and
 two-factor flows, password recovery, proofreading, glossaries, AI chat, and import. Read it before
 changing either side of the HTTP boundary.
 
