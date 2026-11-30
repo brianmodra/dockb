@@ -231,14 +231,25 @@ describe("menubar", () => {
     expect(onOpenDictionary).toHaveBeenCalledTimes(1);
   });
 
-  it("offers Document, Language and Dictionary in the Settings menu", () => {
+  it("reports Settings → Chapter list… to onOpenChapterListSettings", () => {
+    const onOpenChapterListSettings = vi.fn();
+    const bar = buildMenubar({ onOpenChapterListSettings });
+    document.body.append(bar.element);
+    openMenu(bar, "Settings");
+    bar.element
+      .querySelector<HTMLElement>('[data-testid="menu-item-chapter-list"]')
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(onOpenChapterListSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers Document, Language, Dictionary and Chapter list in the Settings menu", () => {
     const bar = buildMenubar({});
     document.body.append(bar.element);
     openMenu(bar, "Settings");
     const labels = Array.from(dropdown(bar, "Settings").querySelectorAll(".menu-item")).map(
       (n) => n.textContent,
     );
-    expect(labels).toEqual(["Document…", "Language…", "Dictionary…"]);
+    expect(labels).toEqual(["Document…", "Language…", "Dictionary…", "Chapter list…"]);
   });
 });
 
@@ -365,7 +376,7 @@ describe("menubar file cache", () => {
     const labels = Array.from(dropdown(bar, "Settings").querySelectorAll(".menu-item")).map(
       (n) => n.textContent,
     );
-    expect(labels).toEqual(["Document…", "Language…", "Dictionary…", "File Cache"]);
+    expect(labels).toEqual(["Document…", "Language…", "Dictionary…", "Chapter list…", "File Cache"]);
   });
 
   it("reports Settings → File Cache to onFileCache", () => {

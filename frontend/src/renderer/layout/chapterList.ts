@@ -1,4 +1,4 @@
-import type { ChapterListRow } from "../api/types";
+import type { ChapterListField, ChapterListRow } from "../api/types";
 
 export interface ActRun {
   act: string;
@@ -15,6 +15,7 @@ export class ChapterList {
   readonly element: HTMLElement;
 
   private rows: ChapterListRow[] = [];
+  private fields: ChapterListField[] = DEFAULT_CHAPTER_LIST_FIELDS;
   private readonly onSelect?: (chapterId: string) => void;
   private readonly onContext?: (chapterId: string, event: MouseEvent) => void;
 
@@ -24,6 +25,14 @@ export class ChapterList {
     this.element.className = "chapter-list";
     this.onSelect = options.onSelect;
     this.onContext = options.onContext;
+  }
+
+  /** Choose what follows each title in parentheses, and re-render the rows with it. */
+  setFields(fields: ChapterListField[]): void {
+    this.fields = fields;
+    const selectedId = this.selectedId();
+    this.setChapters(this.rows);
+    this.select(selectedId);
   }
 
   setChapters(chapters: ChapterListRow[]): void {
@@ -84,11 +93,11 @@ export class ChapterList {
     row.dataset.chapterId = chapter.id;
     row.textContent = chapter.title;
 
-    const pov = chapter.pov?.trim();
-    if (pov && titleEndsWithChapterNumber(chapter.title)) {
+    const details = chapterDetails(chapter, this.fields);
+    if (details.length > 0) {
       const label = document.createElement("span");
-      label.className = "chapter-pov";
-      label.textContent = `(${pov})`;
+      label.className = "chapter-details";
+      label.textContent = `(${details.join(", ")})`;
       row.append(document.createTextNode(" "), label);
     }
 
@@ -112,10 +121,19 @@ export class ChapterList {
   }
 }
 
-const CHAPTER_NUMBER_AT_END = /(?:^|\s)\d+[A-Za-z]?$/;
+export const DEFAULT_CHAPTER_LIST_FIELDS: ChapterListField[] = ["pov"];
 
-function titleEndsWithChapterNumber(title: string): boolean {
-  return CHAPTER_NUMBER_AT_END.test(title.trimEnd());
+/** The values shown after a chapter's title, always POV first, then word count. */
+function chapterDetails(chapter: ChapterListRow, fields: ChapterListField[]): string[] {
+  const details: string[] = [];
+  const pov = chapter.pov?.trim();
+  if (fields.includes("pov") && pov) {
+    details.push(pov);
+  }
+  if (fields.includes("word_count") && chapter.word_count !== undefined) {
+    details.push(String(chapter.word_count));
+  }
+  return details;
 }
 
 function rowCategory(chapter: ChapterListRow): "Chapter" | "Character" {

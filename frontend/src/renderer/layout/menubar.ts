@@ -15,6 +15,7 @@ export interface MenubarOptions {
   onOpenDocumentSettings?: () => void;
   onOpenLanguageSettings?: () => void;
   onOpenDictionary?: () => void;
+  onOpenChapterListSettings?: () => void;
   showFileCache?: boolean;
   onFileCache?: () => void;
   showConnectivity?: boolean;
@@ -60,6 +61,7 @@ const MENUS: MenuSpec[] = [
       { key: "document", label: "Document…", disabledWhenOffline: true },
       { key: "language", label: "Language…" },
       { key: "dictionary", label: "Dictionary…" },
+      { key: "chapter-list", label: "Chapter list…" },
     ],
   },
   {
@@ -359,6 +361,8 @@ function dispatchItem(menu: MenuSpec, item: MenuItemSpec, options: MenubarOption
     options.onOpenLanguageSettings?.();
   } else if (menu.key === "Settings" && item.key === "dictionary") {
     options.onOpenDictionary?.();
+  } else if (menu.key === "Settings" && item.key === "chapter-list") {
+    options.onOpenChapterListSettings?.();
   } else if (menu.key === "Settings" && item.key === "file-cache") {
     options.onFileCache?.();
   } else if (menu.key === "user" && item.key === "sign-out") {

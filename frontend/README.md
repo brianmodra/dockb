@@ -255,7 +255,7 @@ same width as the chapter list (240px) and shrinks back to its 10px floor.
 Panels are built with `createElement`/`textContent` — no user data enters the
 DOM as HTML.
 - `menubar.ts` — File (Open, Import…, Info, Delete ▸ Document) and a mode toggle on the left; Settings
-  (Document…, Language…, Dictionary…) is the cog in the right-aligned group. The mode toggle sits
+  (Document…, Language…, Dictionary…, Chapter list…) is the cog in the right-aligned group. The mode toggle sits
   right of File: in WYSIWYG mode it shows a markdown icon (tooltip "Switch editor to raw markdown
   mode") and clicking it switches to raw; in raw mode it shows an Aa icon (tooltip "Switch editor
   to WYSIWYG") and clicking it switches back. The toggle is disabled — tooltip "Change user
@@ -276,9 +276,10 @@ DOM as HTML.
   the title's number is rewritten in place and the list reloads. A list reload
   (after a rename, move, renumber, or POV change) keeps the selected chapter
   selected; another document, or a deleted chapter, leaves nothing selected.
-  When a manuscript title ends in its chapter number, its POV character follows
-  the title in parentheses in amber; a title with words after the number shows
-  no POV. The selected row draws its title and number in green on pastel blue.
+  The chosen chapter list fields follow each title in parentheses in amber,
+  comma-separated and always POV first, then word count: `Opening 1 (Jael, 2314)`.
+  A row with nothing to show has no parentheses; POV only ever exists on
+  manuscript chapters. The selected row draws its title and number in green on pastel blue.
   Clicking a
   chapter selects it **and** loads its text into the editor (via `onEdit` →
   `editPanel.open` → the `.../document` GET); a dirty buffer is saved first, and
@@ -333,6 +334,9 @@ DOM as HTML.
   enrollment dialog offers TOTP or email OTP after interactive logins. TOTP enrollment shows the
   secret, provisioning URI, and a QR code rendered with `qrcode`; email enrollment can resend a
   fresh five-minute code. **Not now** skips enrollment without gating the editor.
+- `chapterListSettings.ts` — the Chapter list dialog (Settings ⚙ → Chapter list…):
+  checkboxes for POV and Word count. The choice applies at once and is saved per user as
+  `chapter_list_fields` in app state (when online); before the first choice the list shows POV.
 - `languageSettings.ts` — the Language dialog (Settings ⚙ → Language…): a
   scrollable proofreading-language list with Cancel/Apply; the list comes from
   `GET /api/check/languages`, with the built-in list as the offline fallback. The

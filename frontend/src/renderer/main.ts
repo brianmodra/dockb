@@ -34,7 +34,9 @@ import { defaultProofreadingLanguage } from "./state/language";
 import { confirmUnsaved } from "./state/quit";
 import { warningModal } from "./layout/modals";
 import { reportError } from "./log";
-import type { DocumentAttrs, NarrativePerspective } from "./api/types";
+import type { ChapterListField, DocumentAttrs, NarrativePerspective } from "./api/types";
+import { DEFAULT_CHAPTER_LIST_FIELDS } from "./layout/chapterList";
+import { openChapterListSettings } from "./layout/chapterListSettings";
 
 const UNSAVED_CHANGES_THRESHOLD = 30;
 
@@ -84,6 +86,8 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
   let runDocumentSettings: () => void = () => {};
   let runDocumentInfo: () => void = () => {};
   let runUserSettings: () => void = () => {};
+  let runChapterListSettings: () => void = () => {};
+  let chapterListFields: ChapterListField[] = DEFAULT_CHAPTER_LIST_FIELDS;
   let currentDocumentId: () => string | null = () => null;
   let currentDocumentTitle: string | null = null;
   let runHighlight: (rawArgs: unknown) => Promise<void> = async () => {};
@@ -117,6 +121,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     onUserSettings: () => {
       void runUserSettings();
     },
+    onOpenChapterListSettings: () => runChapterListSettings(),
     onSave: () => {
       void editPanel?.save();
     },
@@ -701,6 +706,19 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       }
     };
 
+    runChapterListSettings = () => {
+      void openChapterListSettings(chapterListFields).then((fields) => {
+        if (fields === null) {
+          return;
+        }
+        chapterListFields = fields;
+        panel.setChapterListFields(fields);
+        if (connectivity.isOnline()) {
+          void controller.saveChapterListFields(fields);
+        }
+      });
+    };
+
     runUserSettings = () => {
       const api = options.api!;
       const twoFactorMethod = connectivity.isOnline()
@@ -769,6 +787,10 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       loadDocumentTitle,
       signOut,
       loadDocumentMentions,
+      restoreChapterListFields: (fields) => {
+        chapterListFields = fields;
+        panel.setChapterListFields(fields);
+      },
     });
   }
 
@@ -785,6 +807,7 @@ interface BootContext {
   loadDocumentTitle: (documentId: string) => Promise<void>;
   signOut: SignOutFlow;
   loadDocumentMentions: (documentId: string) => void;
+  restoreChapterListFields: (fields: ChapterListField[]) => void;
 }
 
 async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
@@ -798,6 +821,7 @@ async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
     loadDocumentTitle,
     signOut: signOutFlow,
     loadDocumentMentions,
+    restoreChapterListFields,
   } = ctx;
   const onMessage = (text: string): void => layout.pushMessage(text);
 
@@ -942,6 +966,7 @@ async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
       await openFileCacheModal(fileCache, { onMessage });
     }
     const savedState = await controller.load();
+    restoreChapterListFields(savedState.chapter_list_fields ?? DEFAULT_CHAPTER_LIST_FIELDS);
     const language = await defaultProofreadingLanguage(api);
     if (language !== null) {
       editPanel.setLanguage(language);

@@ -14,6 +14,7 @@ export interface AppLayoutOptions {
   onOpenDocumentSettings?: () => void;
   onOpenLanguageSettings?: () => void;
   onOpenDictionary?: () => void;
+  onOpenChapterListSettings?: () => void;
   showFileCache?: boolean;
   onFileCache?: () => void;
   showConnectivity?: boolean;
@@ -93,6 +94,7 @@ export class AppLayout {
       onOpenDocumentSettings: options.onOpenDocumentSettings,
       onOpenLanguageSettings: options.onOpenLanguageSettings,
       onOpenDictionary: options.onOpenDictionary,
+      onOpenChapterListSettings: options.onOpenChapterListSettings,
       showFileCache: options.showFileCache,
       onFileCache: options.onFileCache,
       showConnectivity: options.showConnectivity,

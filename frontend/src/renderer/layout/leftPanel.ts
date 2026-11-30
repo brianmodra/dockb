@@ -1,4 +1,4 @@
-import type { ChapterListRow } from "../api/types";
+import type { ChapterListField, ChapterListRow } from "../api/types";
 import { ChapterList, orderedForDisplay } from "./chapterList";
 import { openContextMenu, type ContextMenuItem } from "./contextMenu";
 import { confirmCheckboxModal, confirmModal, povModal, promptModal } from "./modals";
@@ -81,6 +81,10 @@ export class LeftPanel {
 
   select(chapterId: string | null): void {
     this.chapterList.select(chapterId);
+  }
+
+  setChapterListFields(fields: ChapterListField[]): void {
+    this.chapterList.setFields(fields);
   }
 
   currentDocumentId(): string | null {

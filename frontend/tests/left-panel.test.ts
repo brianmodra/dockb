@@ -46,6 +46,21 @@ afterEach(() => {
 });
 
 describe("LeftPanel", () => {
+  it("shows the chosen chapter list fields after each title", async () => {
+    const api = fakeApi({
+      listChapters: vi.fn(async () => [
+        { id: "a", title: "Opening 1", act: "I", index: 0, pov: "Jael", word_count: 2314 },
+      ]),
+    });
+    const panel = new LeftPanel({ api });
+    document.body.append(panel.element);
+    await panel.load("d1");
+
+    panel.setChapterListFields(["pov", "word_count"]);
+
+    expect(listRows()[0].textContent).toBe("Opening 1 (Jael, 2314)");
+  });
+
   it("loads and renders chapters grouped by act", async () => {
     const api = fakeApi({
       listChapters: vi.fn(
@@ -659,7 +674,7 @@ describe("LeftPanel", () => {
       .find((n) => n.textContent === "Set POV")!
       .dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
-    await vi.waitFor(() => expect(listRows()[1].textContent).toBe("B2"));
+    await vi.waitFor(() => expect(listRows()[1].textContent).toBe("B2 (Karakas)"));
     const selected = document.querySelector<HTMLElement>(".chapter-row.is-selected");
     expect(selected?.dataset.chapterId).toBe("b");
   });

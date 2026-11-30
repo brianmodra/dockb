@@ -75,34 +75,84 @@ describe("ChapterList", () => {
     expect(rows.map((r) => r.textContent)).toEqual(["A", "B", "C"]);
   });
 
-  it("shows the POV in braces when the chapter number ends the title", () => {
+  it("shows the POV in braces by default", () => {
     const list = new ChapterList();
     list.setChapters(chapters(["a", "Fun and games 27", "I", "Chapter", "Jael"]));
     document.body.append(list.element);
 
     const row = list.element.querySelector<HTMLElement>("[data-testid='chapter-row']")!;
     expect(row.textContent).toBe("Fun and games 27 (Jael)");
-    expect(row.querySelector(".chapter-pov")?.textContent).toBe("(Jael)");
+    expect(row.querySelector(".chapter-details")?.textContent).toBe("(Jael)");
   });
 
-  it("hides the POV when the chapter number is not last in the title", () => {
+  it("shows the POV whether or not the title ends in a number", () => {
     const list = new ChapterList();
     list.setChapters(chapters(["a", "Fun and games 28 Karakas", "I", "Chapter", "Jael"]));
-    document.body.append(list.element);
 
     const row = list.element.querySelector<HTMLElement>("[data-testid='chapter-row']")!;
-    expect(row.textContent).toBe("Fun and games 28 Karakas");
-    expect(row.querySelector(".chapter-pov")).toBeNull();
+    expect(row.textContent).toBe("Fun and games 28 Karakas (Jael)");
   });
 
-  it("hides the POV when the chapter has none", () => {
+  it("shows no braces when the chapter has no POV", () => {
     const list = new ChapterList();
     list.setChapters(chapters(["a", "Fun and games 27", "I", "Chapter", ""]));
-    document.body.append(list.element);
 
     const row = list.element.querySelector<HTMLElement>("[data-testid='chapter-row']")!;
     expect(row.textContent).toBe("Fun and games 27");
-    expect(row.querySelector(".chapter-pov")).toBeNull();
+    expect(row.querySelector(".chapter-details")).toBeNull();
+  });
+
+  it("shows only the word count when only word count is chosen", () => {
+    const list = new ChapterList();
+    list.setFields(["word_count"]);
+    list.setChapters([{ ...chapters(["a", "Opening 1", "I", "Chapter", "Jael"])[0], word_count: 2314 }]);
+
+    const row = list.element.querySelector<HTMLElement>("[data-testid='chapter-row']")!;
+    expect(row.textContent).toBe("Opening 1 (2314)");
+  });
+
+  it("separates the POV and the word count with a comma and a space", () => {
+    const list = new ChapterList();
+    list.setFields(["word_count", "pov"]);
+    list.setChapters([{ ...chapters(["a", "Opening 1", "I", "Chapter", "Jael"])[0], word_count: 2314 }]);
+
+    const row = list.element.querySelector<HTMLElement>("[data-testid='chapter-row']")!;
+    expect(row.textContent).toBe("Opening 1 (Jael, 2314)");
+  });
+
+  it("shows a word count of zero", () => {
+    const list = new ChapterList();
+    list.setFields(["word_count"]);
+    list.setChapters([{ ...chapters(["a", "Opening 1", "I"])[0], word_count: 0 }]);
+
+    expect(list.element.querySelector("[data-testid='chapter-row']")!.textContent).toBe("Opening 1 (0)");
+  });
+
+  it("shows character rows' word counts too", () => {
+    const list = new ChapterList();
+    list.setFields(["pov", "word_count"]);
+    list.setChapters([{ ...chapters(["k", "Jael", "", "Character"])[0], word_count: 120 }]);
+
+    expect(list.element.querySelector("[data-testid='chapter-row']")!.textContent).toBe("Jael (120)");
+  });
+
+  it("shows no braces when no field is chosen", () => {
+    const list = new ChapterList();
+    list.setFields([]);
+    list.setChapters([{ ...chapters(["a", "Opening 1", "I", "Chapter", "Jael"])[0], word_count: 2314 }]);
+
+    expect(list.element.querySelector("[data-testid='chapter-row']")!.textContent).toBe("Opening 1");
+  });
+
+  it("re-renders the rows when the fields change, keeping the selection", () => {
+    const list = new ChapterList();
+    list.setChapters([{ ...chapters(["a", "Opening 1", "I", "Chapter", "Jael"])[0], word_count: 2314 }]);
+    list.select("a");
+
+    list.setFields(["word_count"]);
+
+    expect(list.element.querySelector("[data-testid='chapter-row']")!.textContent).toBe("Opening 1 (2314)");
+    expect(list.selectedId()).toBe("a");
   });
 
   it("collapses an act run on header click", () => {
