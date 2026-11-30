@@ -674,3 +674,24 @@ class TestStampSpokenBy:
         repo.stamp_spoken_by([], owner=_OWNER)
 
         neo4j_session.run.assert_not_called()
+
+
+class TestResetDialogue:
+    """Behaviour of SentenceRepository.reset_dialogue()."""
+
+    def test_clears_the_dialogue_stamps_and_marks_the_speakers_stale(self, repo, neo4j_session):
+        repo.reset_dialogue("c-1", owner=_OWNER)
+
+        cypher, _ = extract_call(neo4j_session)
+        assert "SET spoken.stale = true" in cypher
+        assert "SET s.dialogue_checked_at = null" in cypher
+
+    def test_scopes_the_reset_to_one_chapter_of_the_owners_document(self, repo, neo4j_session):
+        repo.reset_dialogue("c-1", owner=_OWNER)
+
+        cypher, params = extract_call(neo4j_session)
+        assert (
+            "MATCH (s:Sentence)-[:PART_OF]->(:Paragraph)-[:PART_OF]->(:Chapter {id: $chapter_id})"
+            "-[:PART_OF]->(:Document {owner: $owner})" in cypher
+        )
+        assert params == {"chapter_id": "c-1", "owner": _OWNER}

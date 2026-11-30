@@ -19,15 +19,14 @@ import sys
 from contextlib import ExitStack
 from pathlib import Path
 
-import spacy
 from dotenv import load_dotenv
 from spacy.language import Language
 
 from dockb.cli.startup import (
-    SPACY_MODEL,
     MissingConfigurationError,
     UnknownUserError,
     account_id_for,
+    load_spacy_model,
     neo4j_settings,
 )
 from dockb.composition import resolve_document_base_dir
@@ -41,6 +40,7 @@ from dockb.repositories.document_repository import DocumentRepository
 from dockb.repositories.mentions_repository import MentionsRepository
 from dockb.repositories.sentence_repository import SentenceRepository
 from dockb.services.chapter_front_matter import write_mentions_markup
+from dockb.services.dialogue_pipeline import evaluate_chapter_dialogue
 from dockb.services.mentions import evaluate_chapter_tier1, evaluate_chapter_tier2, mentions_titles_by_paragraph
 from dockb.services.structured_attribution import evaluate_chapter_structured_attribution
 
@@ -143,9 +143,9 @@ def _build(
     return ChapterRepository(session), DocumentRepository(session), MentionsRepository(session), SentenceRepository(session)
 
 
-def _markup_context(owner: str) -> tuple[DocumentStore, Language]:
-    """The account's document store and the spaCy model the markup write-back renders with."""
-    return DocumentStoreFactory(base_dir=resolve_document_base_dir()).for_account(owner), spacy.load(SPACY_MODEL)
+def _markup_store(owner: str) -> DocumentStore:
+    """The account's document store, which the markup write-back writes chapter files into."""
+    return DocumentStoreFactory(base_dir=resolve_document_base_dir()).for_account(owner)
 
 
 def _refresh_markup(  # pylint: disable=too-many-arguments
@@ -197,6 +197,24 @@ def _log_chapter_mentions(
         logger.info("Chapter '%s' mentions summary: none", chapter.title)
 
 
+def _run_dialogue_pass(
+    chapter_id: str,
+    *,
+    owner: str,
+    chapter_repo: ChapterRepository,
+    sentence_repo: SentenceRepository,
+    full: bool,
+) -> None:
+    """Run the save pipeline's dialogue pass, first clearing the chapter's stamps under ``--full``.
+
+    The pass skips every sentence that already carries a ``dialogue_checked_at``
+    stamp, so without the reset a full sweep would leave earlier speaker verdicts alone.
+    """
+    if full:
+        sentence_repo.reset_dialogue(chapter_id, owner=owner)
+    evaluate_chapter_dialogue(chapter_id, owner=owner, chapter_repo=chapter_repo, sentence_repo=sentence_repo)
+
+
 def _resolve_document(document_ref: str, owner: str, document_repo: DocumentRepository) -> str | None:
     """The document id for *document_ref* — an id when it loads, else a title match."""
     document = document_repo.load(document_ref, owner)
@@ -219,17 +237,18 @@ def _print_help_with_every_commands_options(parser: argparse.ArgumentParser) -> 
             print("\n".join(options))
 
 
-def _settings_and_owner(owner_ref: str) -> tuple[dict[str, str], str] | None:
-    """The Neo4j settings and the owner's account id, or ``None`` once a refusal is printed.
+def _settings_owner_and_nlp(owner_ref: str) -> tuple[dict[str, str], str, Language] | None:
+    """The Neo4j settings, the owner's account id and the spaCy model, or ``None`` once a refusal is printed.
 
-    Both are resolved before a session is opened, so a misconfigured shell or a
-    mistyped owner is one ``error:`` line rather than a traceback mid-sweep.
+    All three are resolved before a session is opened, so a misconfigured shell or a
+    mistyped owner is one ``error:`` line rather than a traceback mid-sweep. The model
+    loads last because it is the slowest of the three to fail.
     """
     repo_root = Path(__file__).resolve().parents[3]
     load_dotenv(repo_root / ".env")
     load_dotenv()
     try:
-        return neo4j_settings(), account_id_for(owner_ref)
+        return neo4j_settings(), account_id_for(owner_ref), load_spacy_model()
     except (MissingConfigurationError, UnknownUserError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return None
@@ -255,14 +274,13 @@ def main(argv: list[str] | None = None) -> int:  # pylint: disable=too-many-loca
         print(_choice_summary(parser), file=sys.stderr)
         return 2
 
-    started = _settings_and_owner(args.owner)
+    started = _settings_owner_and_nlp(args.owner)
     if started is None:
         return 1
-    settings, owner = started
+    settings, owner, nlp = started
     with ExitStack() as stack:
         chapter_repo, document_repo, mentions_repo, sentence_repo = _build(stack, settings)
         markup_store: DocumentStore | None = None
-        markup_nlp: Language | None = None
 
         document_id = _resolve_document(args.document, owner, document_repo)
         if document_id is None:
@@ -280,6 +298,8 @@ def main(argv: list[str] | None = None) -> int:  # pylint: disable=too-many-loca
 
             if args.full:
                 mentions_repo.reset(owner, chapter_id=chapter.id)
+            if chapter.category == "Chapter":
+                _run_dialogue_pass(chapter.id, owner=owner, chapter_repo=chapter_repo, sentence_repo=sentence_repo, full=args.full)
             evaluate_chapter_tier1(
                 chapter.id,
                 owner=owner,
@@ -291,6 +311,7 @@ def main(argv: list[str] | None = None) -> int:  # pylint: disable=too-many-loca
                 owner=owner,
                 mentions_repo=mentions_repo,
                 chapter_repo=chapter_repo,
+                nlp=nlp,
                 no_ai=args.no_ai,
             )
             if chapter.category == "Chapter":
@@ -304,14 +325,14 @@ def main(argv: list[str] | None = None) -> int:  # pylint: disable=too-many-loca
                         chapter_repo=chapter_repo,
                         sentence_repo=sentence_repo,
                     )
-                if markup_store is None or markup_nlp is None:
-                    markup_store, markup_nlp = _markup_context(owner)
+                if markup_store is None:
+                    markup_store = _markup_store(owner)
                 _refresh_markup(
                     chapter.id,
                     owner=owner,
                     document=document,
                     store=markup_store,
-                    nlp=markup_nlp,
+                    nlp=nlp,
                     chapter_repo=chapter_repo,
                     mentions_repo=mentions_repo,
                 )

@@ -87,11 +87,15 @@ def hooks(monkeypatch):
     """The sweep's model call and file write-back, replaced so no test reaches either."""
     replaced = SimpleNamespace(
         attribute=MagicMock(),
-        markup_context=MagicMock(return_value=(MagicMock(), MagicMock())),
+        dialogue=MagicMock(),
+        nlp=MagicMock(),
+        markup_store=MagicMock(),
         write_markup=MagicMock(),
     )
     monkeypatch.setattr(cli, "evaluate_chapter_structured_attribution", replaced.attribute)
-    monkeypatch.setattr(cli, "_markup_context", replaced.markup_context)
+    monkeypatch.setattr(cli, "evaluate_chapter_dialogue", replaced.dialogue)
+    monkeypatch.setattr(cli, "load_spacy_model", lambda: replaced.nlp)
+    monkeypatch.setattr(cli, "_markup_store", replaced.markup_store)
     monkeypatch.setattr(cli, "write_mentions_markup", replaced.write_markup)
     return replaced
 
@@ -167,7 +171,7 @@ def test_the_sweep_refreshes_each_manuscript_chapters_markup_after_attribution(
 ):  # pylint: disable=unused-argument
     events: list[str] = []
     hooks.attribute.side_effect = lambda *_a, **_k: events.append("attribution")
-    store, nlp = hooks.markup_context.return_value
+    store, nlp = hooks.markup_store.return_value, hooks.nlp
     titles = MagicMock(return_value={"p1": "Karakas"})
 
     def write(*args, **kwargs):
@@ -183,8 +187,55 @@ def test_the_sweep_refreshes_each_manuscript_chapters_markup_after_attribution(
         patch.setattr(cli, "mentions_titles_by_paragraph", titles)
         cli.main(["sweep", "Linchpin", "--owner", "abby", *flags])
 
-    hooks.markup_context.assert_called_once_with("acct-1")
+    hooks.markup_store.assert_called_once_with("acct-1")
     assert events == (["markup"] if flags else ["attribution", "markup"])
+
+
+@pytest.mark.parametrize("flags", [[], ["--no-ai"]])
+def test_the_sweep_runs_the_dialogue_pass_on_each_manuscript_chapter_before_tier1(wired, hooks, monkeypatch, flags):
+    chapter_repo, _document_repo, _mentions_repo = wired
+    events: list[str] = []
+    hooks.dialogue.side_effect = lambda *_a, **_k: events.append("dialogue")
+    monkeypatch.setattr(cli, "evaluate_chapter_tier1", lambda *_a, **_k: events.append("tier1"))
+    monkeypatch.setattr(cli, "evaluate_chapter_tier2", MagicMock())
+
+    cli.main(["sweep", "Linchpin", "--owner", "abby", *flags])
+
+    assert [call.args for call in hooks.dialogue.call_args_list] == [("c1",)]
+    kwargs = hooks.dialogue.call_args.kwargs
+    assert kwargs["owner"] == "acct-1"
+    assert kwargs["chapter_repo"] is chapter_repo
+    assert kwargs["sentence_repo"] is not None
+    # The document holds two character chapters, then manuscript chapter c1.
+    assert events == ["tier1", "tier1", "dialogue", "tier1"]
+
+
+def test_full_clears_each_manuscript_chapters_dialogue_stamps_before_its_dialogue_pass(wired, hooks):  # pylint: disable=unused-argument
+    def dialogue(chapter_id, **kwargs):
+        kwargs["sentence_repo"].reset_dialogue.assert_called_once_with(chapter_id, owner="acct-1")
+
+    hooks.dialogue.side_effect = dialogue
+
+    cli.main(["sweep", "Linchpin", "--owner", "abby", "--full"])
+
+    sentence_repo = hooks.dialogue.call_args.kwargs["sentence_repo"]
+    assert [call.args for call in sentence_repo.reset_dialogue.call_args_list] == [("c1",)]
+
+
+def test_without_full_the_dialogue_stamps_are_kept(wired, hooks):  # pylint: disable=unused-argument
+    cli.main(["sweep", "Linchpin", "--owner", "abby"])
+
+    hooks.dialogue.call_args.kwargs["sentence_repo"].reset_dialogue.assert_not_called()
+
+
+def test_tier2_is_given_the_spacy_model_for_its_ner_pass(wired, hooks, monkeypatch):  # pylint: disable=unused-argument
+    tier2 = MagicMock()
+    monkeypatch.setattr(cli, "evaluate_chapter_tier2", tier2)
+
+    cli.main(["sweep", "Linchpin", "--owner", "abby"])
+
+    assert tier2.call_args_list
+    assert all(call.kwargs["nlp"] is hooks.nlp for call in tier2.call_args_list)
 
 
 def test_the_sweep_evaluates_the_documents_pending_chapters(wired, capsys):
@@ -382,4 +433,17 @@ def test_a_missing_secret_key_is_one_error_line_before_any_session(unbuilt, monk
     error = capsys.readouterr().err
     assert error.startswith("error: ")
     assert "DOCKB_SECRET_KEY" in error
+    unbuilt.assert_not_called()
+
+
+def test_a_missing_spacy_model_is_one_error_line_before_any_session(unbuilt, monkeypatch, capsys):
+    def missing():
+        raise startup.MissingConfigurationError("the spaCy model 'en_core_web_sm' is not installed")
+
+    monkeypatch.setattr(cli, "load_spacy_model", missing)
+
+    code = cli.main(["sweep", "Linchpin", "--owner", "abby"])
+
+    assert code == 1
+    assert capsys.readouterr().err == "error: the spaCy model 'en_core_web_sm' is not installed\n"
     unbuilt.assert_not_called()

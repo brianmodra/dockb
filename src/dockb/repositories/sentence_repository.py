@@ -66,6 +66,10 @@ SET spoken.stale = true
 SET s.dialogue_checked_at = null
 """
 
+_RESET_CHAPTER_DIALOGUE_CYPHER = """
+MATCH (s:Sentence)-[:PART_OF]->(:Paragraph)-[:PART_OF]->(:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
+""" + _INVALIDATE_DIALOGUE_CYPHER
+
 _INVALIDATE_NAMES_CYPHER = """
 WITH DISTINCT s
 OPTIONAL MATCH (s)<-[:PART_OF]-(:Token)-[names:NAMES]->()
@@ -342,6 +346,14 @@ class SentenceRepository(BaseRepository[Sentence]):
         """Stamp dialogue verdicts, token ranges, and quote fixes onto sentences."""
         rows = [{**stamp, "owner": owner, "spans": flatten_dialogue_spans(stamp.get("spans", []))} for stamp in stamps]
         self._run_batched(_STAMP_DIALOGUE_CYPHER, rows, session=session)
+
+    def reset_dialogue(self, chapter_id: str, *, owner: str) -> None:
+        """Clear the chapter's dialogue stamps so its next dialogue pass re-checks every sentence.
+
+        The SPOKEN_BY edges are marked stale rather than deleted, exactly as a text
+        change invalidates them, so a reader sees the same state either way.
+        """
+        self._session.run(_RESET_CHAPTER_DIALOGUE_CYPHER, {"chapter_id": chapter_id, "owner": owner})
 
     def stamp_spoken_by(
         self,

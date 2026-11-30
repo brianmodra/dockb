@@ -176,15 +176,20 @@ sweep resumes by running again. `--full` re-evaluates every paragraph, ignoring 
 `--no-ai` skips the model: the candidates name matching leaves undecided stay pending, and the
 structured attribution pass is skipped.
 
+Each manuscript chapter first gets the same dialogue pass a chapter save runs, which needs no
+model and so also runs under `--no-ai`. It only checks sentences without a `dialogue_checked_at`
+stamp. `--full` clears those stamps first and marks the chapter's SPOKEN_BY edges stale, as a text
+change does, so every sentence's dialogue and speakers are found again. Tier 2 is given the spaCy
+model, so its NER step can settle a candidate before the model is asked.
+
 Each manuscript chapter's file is then rewritten so its `data-mentions` match the new verdicts.
 The sweep writes those files from its own process, outside the server's per-chapter locks, so run
 it while the document is not being edited. It prints each chapter's state counts before the sweep
 and the number still pending after it.
 
-Like the chapter commands, it resolves `NEO4J_URL`, `NEO4J_USER`, `NEO4J_PASSWORD` and `--owner`
-through `startup.py` before opening a session, so a missing setting or an unknown owner is one
-`error:` line and exit 1. The spaCy model is loaded only when the first chapter file is rewritten,
-so a missing model is not caught up front. The tiers, the states and the model are described in
+Like the chapter commands, it resolves `NEO4J_URL`, `NEO4J_USER`, `NEO4J_PASSWORD`, `--owner` and
+the `en_core_web_sm` spaCy model through `startup.py` before opening a session, so any of them
+missing is one `error:` line and exit 1. The tiers, the states and the model are described in
 `../services/README_mentions.md`.
 
 ## Migrate paragraph layouts
