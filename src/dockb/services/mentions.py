@@ -653,6 +653,7 @@ class MentionsJob:  # pylint: disable=too-few-public-methods
         sentence_repo: Any | None = None,
         cancel: threading.Event | None = None,
         refresh_markup: MarkupRefresh | None = None,
+        nlp: Any = None,
     ) -> None:
         self.chapter_id = chapter_id
         self._repos = (mentions_repo, chapter_repo)
@@ -660,6 +661,7 @@ class MentionsJob:  # pylint: disable=too-few-public-methods
         self._owner = owner
         self.cancel = cancel
         self._refresh_markup = refresh_markup
+        self._nlp = nlp
 
     def run(self) -> None:
         """Evaluate every pending paragraph of the job's chapter, both tiers."""
@@ -671,6 +673,7 @@ class MentionsJob:  # pylint: disable=too-few-public-methods
             chapter_repo=chapter_repo,
             sentence_repo=self._sentence_repo,
             cancel=self.cancel,
+            nlp=self._nlp,
         )
         if self._refresh_markup is not None and not _stop_requested(self.cancel):
             self._refresh_markup(self.chapter_id)
@@ -695,6 +698,7 @@ class DocumentMentionsJob:  # pylint: disable=too-few-public-methods
         sentence_repo: Any | None = None,
         cancel: threading.Event | None = None,
         refresh_markup: MarkupRefresh | None = None,
+        nlp: Any = None,
     ) -> None:
         self.document_id = document_id
         self._repos = (mentions_repo, chapter_repo)
@@ -702,6 +706,7 @@ class DocumentMentionsJob:  # pylint: disable=too-few-public-methods
         self._owner = owner
         self.cancel = cancel
         self._refresh_markup = refresh_markup
+        self._nlp = nlp
 
     def run(self) -> None:
         """Evaluate every manuscript chapter of the document, both tiers."""
@@ -714,6 +719,7 @@ class DocumentMentionsJob:  # pylint: disable=too-few-public-methods
             sentence_repo=self._sentence_repo,
             cancel=self.cancel,
             refresh_markup=self._refresh_markup,
+            nlp=self._nlp,
         )
 
 
@@ -726,6 +732,7 @@ def _evaluate_document(  # pylint: disable=too-many-arguments,too-many-positiona
     sentence_repo: Any | None = None,
     cancel: threading.Event | None = None,
     refresh_markup: MarkupRefresh | None = None,
+    nlp: Any = None,
 ) -> None:
     """Both tiers for every manuscript chapter of *document_id*, in order.
 
@@ -744,6 +751,7 @@ def _evaluate_document(  # pylint: disable=too-many-arguments,too-many-positiona
             chapter_repo=chapter_repo,
             sentence_repo=sentence_repo,
             cancel=cancel,
+            nlp=nlp,
         )
         if refresh_markup is not None and not _stop_requested(cancel):
             refresh_markup(row["id"])
@@ -757,11 +765,14 @@ def _evaluate_chapter(  # pylint: disable=too-many-arguments,too-many-positional
     chapter_repo: Any,
     sentence_repo: Any | None = None,
     cancel: threading.Event | None = None,
+    nlp: Any = None,
 ) -> None:
     """Both tiers for one chapter's pending paragraphs, then the chapter rollup.
 
     *cancel* is checked at the pipeline's own checkpoints — a superseded
-    evaluation stops stamping and leaves the rest to its successor run.
+    evaluation stops stamping and leaves the rest to its successor run. *nlp*
+    is the spaCy model tier 2's NER step runs on; without it every ambiguous
+    candidate goes to the model.
     """
     if _stop_requested(cancel):
         return
@@ -789,6 +800,7 @@ def _evaluate_chapter(  # pylint: disable=too-many-arguments,too-many-positional
         owner=owner,
         mentions_repo=mentions_repo,
         chapter_repo=chapter_repo,
+        nlp=nlp,
         cancel=cancel,
     )
     if _stop_requested(cancel):

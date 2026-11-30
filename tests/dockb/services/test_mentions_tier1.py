@@ -712,3 +712,49 @@ def _text_chapter(chapter_id: str, title: str, act: str = "", category: str = "C
     paragraph.sentences.append(sentence)
     chapter.paragraphs.append(paragraph)
     return chapter
+
+
+def test_a_job_gives_tier2_the_spacy_model_for_its_ner_pass(monkeypatch) -> None:
+    from dockb.services import mentions as mentions_module
+
+    tier2 = MagicMock()
+    monkeypatch.setattr(mentions_module, "evaluate_chapter_dialogue", MagicMock())
+    monkeypatch.setattr(mentions_module, "evaluate_chapter_tier1", MagicMock())
+    monkeypatch.setattr(mentions_module, "evaluate_chapter_tier2", tier2)
+    monkeypatch.setattr(mentions_module, "_refresh_rollup", MagicMock())
+    nlp = object()
+
+    job = mentions_module.MentionsJob(
+        chapter_id="c1",
+        mentions_repo=MagicMock(),
+        chapter_repo=MagicMock(),
+        sentence_repo=object(),
+        owner="acct-1",
+        nlp=nlp,
+    )
+    job.run()
+
+    assert tier2.call_args.args == ("c1",)
+    assert tier2.call_args.kwargs["nlp"] is nlp
+
+
+def test_a_document_job_passes_the_spacy_model_to_each_chapter(monkeypatch) -> None:
+    from dockb.services import mentions as mentions_module
+
+    seen: list[dict[str, object]] = []
+    monkeypatch.setattr(mentions_module, "_evaluate_chapter", lambda _chapter_id, **kwargs: seen.append(kwargs))
+    chapter_repo = MagicMock()
+    chapter_repo.list_by_document.return_value = [{"id": "c1", "category": "Chapter"}, {"id": "c2", "category": "Chapter"}]
+    nlp = object()
+
+    job = mentions_module.DocumentMentionsJob(
+        document_id="d1",
+        mentions_repo=MagicMock(),
+        chapter_repo=chapter_repo,
+        owner="acct-1",
+        nlp=nlp,
+    )
+    job.run()
+
+    assert len(seen) == 2
+    assert all(kwargs["nlp"] is nlp for kwargs in seen)

@@ -125,10 +125,12 @@ returned below `0.5`, `0.75` when it returned between `0.5` and `0.75`, and is
 otherwise left as returned. Below `0.5` with no incoming mention is omitted.
 The pass refreshes the chapter rollup after writing.
 
-**Tier 3 — NER, then the model.** First a NER pass (spaCy's entity spans,
-already computed by the model the save pipeline loads) runs on the candidate
-sentence: a `PERSON` span whose text exactly equals one candidate's name-set
-entry resolves that character — deterministically, with no model call. NER is
+**Tier 3 — NER, then the model.** First a NER pass (spaCy's entity spans, from
+the `en_core_web_sm` model that `ChapterService` hands each MentionsJob and that
+the sweep loads itself) runs on the candidate paragraph's text: a `PERSON` span
+whose text exactly equals one candidate's name-set entry resolves that
+character — deterministically, with no model call. Without a spaCy model the
+step settles nothing and every candidate goes to OpenAI. NER is
 never a rejector: a name the small model fails to tag as a person ("Tobi",
 "Jer-bear" — fiction is exactly where it misses) must not conclude "not a
 mention", so everything else falls through. The remainder — shared names with

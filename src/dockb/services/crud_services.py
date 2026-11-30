@@ -782,6 +782,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
                     sentence_repo=self._mentions_sentence_repo,
                     owner=owner,
                     refresh_markup=partial(self._refresh_mentions_markup, owner=owner),
+                    nlp=self._nlp,
                 ),
             )
         else:
@@ -795,6 +796,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
                     sentence_repo=self._mentions_sentence_repo,
                     owner=owner,
                     refresh_markup=partial(self._refresh_mentions_markup, owner=owner),
+                    nlp=self._nlp,
                 ),
             )
             self._schedule_attribution(ch.id, owner=owner)

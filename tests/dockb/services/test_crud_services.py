@@ -2416,6 +2416,30 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
         assert job._repos[0] is mentions_repo
         assert job._sentence_repo is mentions_sentence_repo
 
+    @pytest.mark.parametrize(
+        ("category", "before_identity"),
+        [("Chapter", (None, None, (), ())), ("Character", ("", "", (), ()))],
+    )
+    def test_trigger_mentions_gives_the_job_the_services_spacy_model(self, category, before_identity) -> None:
+        scheduler = _RecordingScheduler()
+        nlp = object()
+        svc = ChapterService(
+            uow_factory=self.factory,
+            chapter_repo=self.repo,
+            document_repo=self.doc_repo,
+            nlp=nlp,
+            mentions_repo=object(),
+            mentions_sentence_repo=object(),
+            mentions_scheduler=scheduler,
+        )
+        ch = Chapter(id="c1", title="Kiral", category=category, state=DataState.SYNC)
+        ch.first_name = "Kiral"
+
+        svc._trigger_mentions(ch, "d1", before_identity, self._OWNER)
+
+        _chapter_id, make_job = scheduler.jobs[0]
+        assert make_job()._nlp is nlp
+
     def test_save_document_loads_the_chapter_once(self, tmp_path, nlp, doc_repo) -> None:
         ch = Chapter(id="c1", title="Intro", state=DataState.SYNC)
         doc = Document(id="d1", title="Faith", author="Paul", owner=self._OWNER, state=DataState.SYNC)
