@@ -381,6 +381,33 @@ body {
   overflow-y: auto;
 }
 
+/* The filter bar stays in view while the chapter list scrolls beneath it. */
+.chapter-filter-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface-panel);
+  border-bottom: 1px solid var(--accent-dull-stone);
+  font-size: 12px;
+}
+
+.chapter-filter-method,
+.chapter-filter-name,
+.chapter-filter-apply {
+  font: inherit;
+}
+
+.chapter-filter-name {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 1px solid var(--accent-dull-stone);
+  border-radius: var(--radius);
+}
+
 .chapter-list {
   padding: 4px 0;
   font-size: 12px;

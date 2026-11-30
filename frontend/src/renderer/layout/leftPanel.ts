@@ -1,4 +1,5 @@
 import type { ChapterListField, ChapterListRow } from "../api/types";
+import { ChapterFilterBar, type ChapterFilterMethod } from "./chapterFilterBar";
 import { ChapterList, orderedForDisplay } from "./chapterList";
 import { openContextMenu, type ContextMenuItem } from "./contextMenu";
 import { confirmCheckboxModal, confirmModal, povModal, promptModal } from "./modals";
@@ -9,7 +10,13 @@ import type { CacheChapter, ChapterCacheMove, FileCache } from "../state/fileCac
 
 export type LeftPanelApi = Pick<
   ApiClient,
-  "listChapters" | "updateChapter" | "deleteChapter" | "reorderChapter" | "renumberChapters" | "setPov"
+  | "listChapters"
+  | "updateChapter"
+  | "deleteChapter"
+  | "reorderChapter"
+  | "renumberChapters"
+  | "setPov"
+  | "matchCharacter"
 >;
 
 export interface LeftPanelOptions {
@@ -38,6 +45,8 @@ export class LeftPanel {
   private chapters: ChapterListRow[] = [];
   private chapterList: ChapterList;
   private moveMode: MoveMode | null = null;
+  private filterBar: ChapterFilterBar;
+  private filter: { method: Exclude<ChapterFilterMethod, "">; characterId: string } | null = null;
 
   constructor(options: LeftPanelOptions) {
     this.api = options.api;
@@ -58,7 +67,10 @@ export class LeftPanel {
       },
       onContext: (chapterId, event) => this.handleContext(chapterId, event),
     });
-    this.element.append(this.chapterList.element);
+    this.filterBar = new ChapterFilterBar({
+      onFilter: (method, name) => void this.applyFilter(method, name),
+    });
+    this.element.append(this.filterBar.element, this.chapterList.element);
   }
 
   /**
@@ -70,9 +82,12 @@ export class LeftPanel {
   async load(documentId: string): Promise<void> {
     try {
       const selectedId = this.chapterList.selectedId();
+      if (documentId !== this.documentId) {
+        this.clearFilter();
+      }
       this.documentId = documentId;
       this.chapters = await this.api.listChapters(documentId);
-      this.chapterList.setChapters(this.chapters);
+      this.showChapters();
       this.chapterList.select(selectedId);
     } catch (error) {
       reportError("Load chapters", error, this.onMessage);
@@ -110,8 +125,61 @@ export class LeftPanel {
   clear(): void {
     this.documentId = null;
     this.chapters = [];
+    this.clearFilter();
     this.chapterList.setChapters([]);
     this.chapterList.select(null);
+  }
+
+  /**
+   * Filter the list to the manuscript chapters whose POV is, or which mention, the
+   * character *name* matches. No method, or a name that matches nobody, clears the
+   * filter and blanks the bar.
+   */
+  private async applyFilter(method: ChapterFilterMethod, name: string): Promise<void> {
+    if (method === "" || this.documentId === null) {
+      this.clearFilter();
+      this.showChapters();
+      return;
+    }
+    if (this.isOffline()) {
+      this.onMessage?.("Unavailable offline.");
+      return;
+    }
+    try {
+      const character = await this.api.matchCharacter(this.documentId, name);
+      if (character === null) {
+        this.clearFilter();
+      } else {
+        this.filter = { method, characterId: character.id };
+        this.filterBar.set(method, character.title);
+      }
+      this.showChapters();
+    } catch (error) {
+      reportError("Filter chapters", error, this.onMessage);
+    }
+  }
+
+  private clearFilter(): void {
+    this.filter = null;
+    this.filterBar.clear();
+  }
+
+  /** Render the loaded chapters, narrowed by the filter when one is set. */
+  private showChapters(): void {
+    const filter = this.filter;
+    const selectedId = this.chapterList.selectedId();
+    this.chapterList.setChapters(
+      filter === null
+        ? this.chapters
+        : this.chapters.filter(
+            (chapter) =>
+              (chapter.category ?? "Chapter") === "Chapter" &&
+              (filter.method === "pov"
+                ? chapter.pov_id === filter.characterId
+                : (chapter.mentions ?? []).includes(filter.characterId)),
+          ),
+    );
+    this.chapterList.select(selectedId);
   }
 
   private isOffline(): boolean {
@@ -322,6 +390,10 @@ export class LeftPanel {
       return;
     }
     this.moveMode?.cancel();
+    if (this.filter !== null) {
+      this.clearFilter();
+      this.showChapters();
+    }
     this.moveMode = new MoveMode({
       chapterId,
       chapters: orderedForDisplay(this.chapters),

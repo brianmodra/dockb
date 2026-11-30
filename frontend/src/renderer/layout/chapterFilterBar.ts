@@ -1,0 +1,71 @@
+/** How the chapter list is filtered: by POV character, by mentioned character, or not at all. */
+export type ChapterFilterMethod = "" | "pov" | "mentions";
+
+export interface ChapterFilterBarOptions {
+  onFilter: (method: ChapterFilterMethod, name: string) => void;
+}
+
+const METHODS: Array<[ChapterFilterMethod, string]> = [
+  ["", ""],
+  ["pov", "POV"],
+  ["mentions", "Mentions"],
+];
+
+/** The bar across the top of the chapter column: a method pulldown, a character name box, and Filter. */
+export class ChapterFilterBar {
+  readonly element: HTMLElement;
+
+  private readonly method: HTMLSelectElement;
+  private readonly name: HTMLInputElement;
+
+  constructor(options: ChapterFilterBarOptions) {
+    this.element = document.createElement("div");
+    this.element.className = "chapter-filter-bar";
+    this.element.dataset.testid = "chapter-filter-bar";
+
+    this.method = document.createElement("select");
+    this.method.className = "chapter-filter-method";
+    this.method.dataset.testid = "chapter-filter-method";
+    this.method.setAttribute("aria-label", "Filter by");
+    for (const [value, label] of METHODS) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      this.method.append(option);
+    }
+
+    this.name = document.createElement("input");
+    this.name.type = "text";
+    this.name.className = "chapter-filter-name";
+    this.name.dataset.testid = "chapter-filter-name";
+    this.name.setAttribute("aria-label", "Character name");
+
+    const apply = document.createElement("button");
+    apply.type = "button";
+    apply.className = "chapter-filter-apply";
+    apply.dataset.testid = "chapter-filter-apply";
+    apply.textContent = "Filter";
+
+    const report = (): void => options.onFilter(this.method.value as ChapterFilterMethod, this.name.value);
+    apply.addEventListener("click", report);
+    this.name.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        report();
+      }
+    });
+
+    this.element.append(this.method, this.name, apply);
+  }
+
+  /** Show *method* and *name* in the bar. */
+  set(method: ChapterFilterMethod, name: string): void {
+    this.method.value = method;
+    this.name.value = name;
+  }
+
+  /** Blank both the method and the name. */
+  clear(): void {
+    this.set("", "");
+  }
+}

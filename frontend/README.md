@@ -334,6 +334,17 @@ DOM as HTML.
   enrollment dialog offers TOTP or email OTP after interactive logins. TOTP enrollment shows the
   secret, provisioning URI, and a QR code rendered with `qrcode`; email enrollment can resend a
   fresh five-minute code. **Not now** skips enrollment without gating the editor.
+- `chapterFilterBar.ts` — the filter bar across the top of the chapter column, which stays
+  in view as the list scrolls: a method pulldown (blank, POV, Mentions), a character name box
+  and a Filter button (Enter in the box does the same). `LeftPanel` resolves the name with
+  `GET /api/documents/{id}/characters/match`, so it matches exactly as the POV dialog does. A
+  match puts the character's title in the box and lists only the manuscript chapters whose POV
+  is that character (POV) or whose mentions rollup names it (Mentions); acts left empty and the
+  Characters section are hidden. No method, or a name that matches nobody, blanks the bar and
+  lists every chapter. The filter survives a reload of the same document, and is cleared by
+  opening another document and by starting a Move, whose drop slots need every chapter shown.
+  Offline, Filter reports "Unavailable offline." A chapter whose mentions have not been
+  evaluated yet matches no Mentions filter.
 - `chapterListSettings.ts` — the Chapter list dialog (Settings ⚙ → Chapter list…):
   checkboxes for POV and Word count. The choice applies at once and is saved per user as
   `chapter_list_fields` in app state (when online); before the first choice the list shows POV.

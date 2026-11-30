@@ -12,6 +12,7 @@ function fakeApi(overrides: Partial<LeftPanelApi> = {}): LeftPanelApi {
     reorderChapter: vi.fn(async () => ok),
     renumberChapters: vi.fn(async () => ({ status: { code: "ok", message: "ok" }, renames: [] })),
     setPov: vi.fn(async () => ({ applied: true, pov: null, warning: null })),
+    matchCharacter: vi.fn(async () => null),
     ...overrides,
   };
 }
@@ -889,5 +890,162 @@ describe("LeftPanel", () => {
       ]),
     );
     expect(cache.flush).toHaveBeenCalled();
+  });
+});
+
+describe("LeftPanel filter bar", () => {
+  const rows: ChapterListRow[] = [
+    { id: "a", title: "Opening 1", act: "Act I", index: 0, category: "Chapter", pov: "Jael", pov_id: "k1", mentions: ["k2"] },
+    { id: "b", title: "Opening 2", act: "Act I", index: 1, category: "Chapter", pov: "Tobi", pov_id: "k2", mentions: ["k1"] },
+    { id: "c", title: "Turn 3", act: "Act II", index: 2, category: "Chapter", pov: "Tobi", pov_id: "k2", mentions: [] },
+    { id: "k1", title: "Jael", act: "", index: 3, category: "Character", mentions: ["k2"] },
+    { id: "k2", title: "Tobi", act: "", index: 4, category: "Character", mentions: [] },
+  ];
+
+  function bar() {
+    return {
+      method: document.querySelector<HTMLSelectElement>('[data-testid="chapter-filter-method"]')!,
+      name: document.querySelector<HTMLInputElement>('[data-testid="chapter-filter-name"]')!,
+      button: document.querySelector<HTMLButtonElement>('[data-testid="chapter-filter-apply"]')!,
+    };
+  }
+
+  async function filter(method: string, name: string): Promise<void> {
+    const { method: select, name: input, button } = bar();
+    select.value = method;
+    input.value = name;
+    button.click();
+    await vi.waitFor(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  function shownIds(): string[] {
+    return listRows().map((row) => row.dataset.chapterId!);
+  }
+
+  function actHeaders(): string[] {
+    return Array.from(document.querySelectorAll<HTMLElement>("[data-testid='act-header']")).map((n) => n.textContent!);
+  }
+
+  async function mounted(overrides: Partial<LeftPanelApi> = {}, options: { offline?: () => boolean; onMessage?: (text: string) => void } = {}) {
+    const api = fakeApi({ listChapters: vi.fn(async () => rows), ...overrides });
+    const panel = new LeftPanel({ api, ...options });
+    document.body.append(panel.element);
+    await panel.load("d1");
+    return { api, panel };
+  }
+
+  it("sits above the chapter list", async () => {
+    const { panel } = await mounted();
+
+    expect(panel.element.firstElementChild?.getAttribute("data-testid")).toBe("chapter-filter-bar");
+  });
+
+  it("shows only the chapters whose POV is the matched character", async () => {
+    const matchCharacter = vi.fn(async () => ({ id: "k2", title: "Tobi" }));
+    await mounted({ matchCharacter });
+
+    await filter("pov", "tobi");
+
+    expect(matchCharacter).toHaveBeenCalledWith("d1", "tobi");
+    expect(shownIds()).toEqual(["b", "c"]);
+    expect([bar().method.value, bar().name.value]).toEqual(["pov", "Tobi"]);
+  });
+
+  it("shows only the chapters that mention the matched character, hiding empty acts and the characters", async () => {
+    await mounted({ matchCharacter: vi.fn(async () => ({ id: "k1", title: "Jael" })) });
+
+    await filter("mentions", "Jael");
+
+    expect(shownIds()).toEqual(["b"]);
+    expect(actHeaders()).toEqual(["Act I"]);
+    expect([bar().method.value, bar().name.value]).toEqual(["mentions", "Jael"]);
+  });
+
+  it("filters manuscript chapters only, even when a character chapter mentions the character", async () => {
+    await mounted({ matchCharacter: vi.fn(async () => ({ id: "k2", title: "Tobi" })) });
+
+    await filter("mentions", "Tobi");
+
+    expect(shownIds()).toEqual(["a"]);
+  });
+
+  it("blanks the bar and shows every chapter when the name matches no character", async () => {
+    const matchCharacter = vi
+      .fn()
+      .mockResolvedValueOnce({ id: "k2", title: "Tobi" })
+      .mockResolvedValueOnce(null);
+    await mounted({ matchCharacter });
+    await filter("pov", "Tobi");
+
+    await filter("pov", "Nobody");
+
+    expect(shownIds()).toEqual(["a", "b", "c", "k1", "k2"]);
+    expect([bar().method.value, bar().name.value]).toEqual(["", ""]);
+  });
+
+  it("clears the filter without asking the server when no method is chosen", async () => {
+    const matchCharacter = vi.fn(async () => ({ id: "k2", title: "Tobi" }));
+    await mounted({ matchCharacter });
+    await filter("pov", "Tobi");
+
+    await filter("", "Tobi");
+
+    expect(matchCharacter).toHaveBeenCalledTimes(1);
+    expect(shownIds()).toEqual(["a", "b", "c", "k1", "k2"]);
+    expect([bar().method.value, bar().name.value]).toEqual(["", ""]);
+  });
+
+  it("says filtering is unavailable offline", async () => {
+    const matchCharacter = vi.fn(async () => ({ id: "k2", title: "Tobi" }));
+    const onMessage = vi.fn();
+    await mounted({ matchCharacter }, { offline: () => true, onMessage });
+
+    await filter("pov", "Tobi");
+
+    expect(matchCharacter).not.toHaveBeenCalled();
+    expect(onMessage).toHaveBeenCalledWith("Unavailable offline.");
+    expect(shownIds()).toEqual(["a", "b", "c", "k1", "k2"]);
+  });
+
+  it("keeps the selected chapter selected when the filter is cleared", async () => {
+    const matchCharacter = vi.fn().mockResolvedValueOnce({ id: "k2", title: "Tobi" }).mockResolvedValueOnce(null);
+    await mounted({ matchCharacter });
+    await filter("pov", "Tobi");
+    listRows()[0].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+    await filter("pov", "Nobody");
+
+    expect(document.querySelector<HTMLElement>(".chapter-row.is-selected")?.dataset.chapterId).toBe("b");
+  });
+
+  it("keeps the filter when the same document reloads", async () => {
+    const { panel } = await mounted({ matchCharacter: vi.fn(async () => ({ id: "k2", title: "Tobi" })) });
+    await filter("pov", "Tobi");
+
+    await panel.reload();
+
+    expect(shownIds()).toEqual(["b", "c"]);
+  });
+
+  it("clears the filter when another document loads", async () => {
+    const { panel } = await mounted({ matchCharacter: vi.fn(async () => ({ id: "k2", title: "Tobi" })) });
+    await filter("pov", "Tobi");
+
+    await panel.load("d2");
+
+    expect(shownIds()).toEqual(["a", "b", "c", "k1", "k2"]);
+    expect([bar().method.value, bar().name.value]).toEqual(["", ""]);
+  });
+
+  it("clears the filter before a move, so the move sees every chapter", async () => {
+    await mounted({ matchCharacter: vi.fn(async () => ({ id: "k2", title: "Tobi" })) });
+    await filter("pov", "Tobi");
+
+    listRows()[0].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 10, clientY: 10 }));
+    clickContextItem("Move");
+
+    expect(shownIds()).toEqual(["a", "b", "c", "k1", "k2"]);
+    expect([bar().method.value, bar().name.value]).toEqual(["", ""]);
   });
 });
