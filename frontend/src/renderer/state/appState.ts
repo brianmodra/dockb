@@ -1,5 +1,5 @@
 import type { ApiClient } from "../api/client";
-import type { AppState, AppStatePatch } from "../api/types";
+import type { AppState, AppStatePatch, ChapterListField } from "../api/types";
 import { reportError } from "../log";
 
 export interface AppStateControllerOptions {
@@ -17,7 +17,7 @@ export class AppStateController {
       return await this.api.getAppState();
     } catch (error) {
       reportError("Load app state", error, this.options.onMessage);
-      return { last_document_id: null, panel_widths: null, edit_mode: null };
+      return { last_document_id: null, panel_widths: null, edit_mode: null, chapter_list_fields: null };
     }
   }
 
@@ -31,6 +31,10 @@ export class AppStateController {
 
   async savePanelWidths(panelWidths: Record<string, number>): Promise<void> {
     await this.persist({ panel_widths: panelWidths });
+  }
+
+  async saveChapterListFields(fields: ChapterListField[]): Promise<void> {
+    await this.persist({ chapter_list_fields: fields });
   }
 
   private async persist(patch: AppStatePatch): Promise<void> {

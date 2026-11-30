@@ -64,7 +64,12 @@ class TestAppState:
         self._sign_in(tmp_path)
         resp = self.client.get("/api/app/state")
         assert resp.status_code == 200
-        assert resp.json() == {"last_document_id": None, "panel_widths": None, "edit_mode": None}
+        assert resp.json() == {
+            "last_document_id": None,
+            "panel_widths": None,
+            "edit_mode": None,
+            "chapter_list_fields": None,
+        }
 
     def test_put_then_get_round_trips(self, tmp_path) -> None:
         self._sign_in(tmp_path)
@@ -77,13 +82,39 @@ class TestAppState:
         assert got.json()["panel_widths"] == {"left": 300}
         assert got.json()["edit_mode"] == "wysiwyg"
 
-    def test_put_replaces_zeroing_absent_fields(self, tmp_path) -> None:
+    def test_put_changes_only_the_fields_it_carries(self, tmp_path) -> None:
         self._sign_in(tmp_path)
-        self.client.put("/api/app/state", json={"last_document_id": "doc-1", "edit_mode": "raw"})
+        self.client.put("/api/app/state", json={"last_document_id": "doc-1", "panel_widths": {"left": 300}, "edit_mode": "raw"})
         self.client.put("/api/app/state", json={"edit_mode": "wysiwyg"})
         got = self.client.get("/api/app/state")
-        assert got.json()["last_document_id"] is None
+        assert got.json()["last_document_id"] == "doc-1"
+        assert got.json()["panel_widths"] == {"left": 300}
         assert got.json()["edit_mode"] == "wysiwyg"
+
+    def test_put_null_clears_a_field(self, tmp_path) -> None:
+        self._sign_in(tmp_path)
+        self.client.put("/api/app/state", json={"last_document_id": "doc-1", "edit_mode": "raw"})
+        self.client.put("/api/app/state", json={"last_document_id": None})
+        got = self.client.get("/api/app/state")
+        assert got.json()["last_document_id"] is None
+        assert got.json()["edit_mode"] == "raw"
+
+    def test_put_then_get_round_trips_the_chapter_list_fields(self, tmp_path) -> None:
+        self._sign_in(tmp_path)
+        put = self.client.put("/api/app/state", json={"chapter_list_fields": ["pov", "word_count"]})
+        assert put.json()["chapter_list_fields"] == ["pov", "word_count"]
+        self.client.put("/api/app/state", json={"edit_mode": "raw"})
+        assert self.client.get("/api/app/state").json()["chapter_list_fields"] == ["pov", "word_count"]
+
+    def test_an_empty_chapter_list_field_list_is_kept_as_empty(self, tmp_path) -> None:
+        self._sign_in(tmp_path)
+        self.client.put("/api/app/state", json={"chapter_list_fields": []})
+        assert self.client.get("/api/app/state").json()["chapter_list_fields"] == []
+
+    def test_an_unknown_chapter_list_field_returns_422(self, tmp_path) -> None:
+        self._sign_in(tmp_path)
+        resp = self.client.put("/api/app/state", json={"chapter_list_fields": ["colour"]})
+        assert resp.status_code == 422
 
     def test_empty_put_is_accepted(self, tmp_path) -> None:
         self._sign_in(tmp_path)

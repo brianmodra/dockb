@@ -393,7 +393,8 @@ The browser build has no file-cache or offline UI.
 The open questions in earlier revisions have been settled:
 
 - **App state** — backend per-user `GET/PUT /api/app/state` over the SQLite `app_state` table
-  (`README_auth.md`), not a local Electron `appData` file.
+  (`README_auth.md`), not a local Electron `appData` file. A `PUT` changes only the fields its
+  body carries; a field sent as `null` is cleared.
 - **Acts** — grouping headers only, not model entities; membership comes from each chapter's `act`
   front-matter attribute, adopted server-side when a chapter is moved.
 - **Message panel** — the console for save results, errors, delivered diagnostics, and the AI

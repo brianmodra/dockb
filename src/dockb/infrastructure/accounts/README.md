@@ -137,6 +137,8 @@ Version 5 added the 2FA columns to `users` and the `password_reset_tokens`, `log
 and `email_otps` tables. It follows the same `PRAGMA table_info` check as version 4 so a fresh
 database does not try to add columns that `_SCHEMA` already declared.
 
+Version 6 added `app_state.chapter_list_fields`, with the same `PRAGMA table_info` check.
+
 ### `app_state`
 
 | Column | Type | Notes |
@@ -146,10 +148,13 @@ database does not try to add columns that `_SCHEMA` already declared.
 | `panel_widths` | TEXT | Free-form JSON object, opaque to the backend. |
 | `edit_mode` | TEXT | Open string. |
 | `proofreading_language` | TEXT | The LanguageTool code the writer last chose, or `NULL`. |
+| `chapter_list_fields` | TEXT | JSON list of what the chapter list shows after a title (`"pov"`, `"word_count"`), or `NULL` before the writer first chooses. |
 | `updated_at` | TEXT | `CURRENT_TIMESTAMP` default. |
 
-`set_app_state` replaces the row wholesale, so the first three fields are a snapshot rather
-than a merge. `set_proofreading_language` writes only its own column — first inserting the
+`set_app_state` writes only the fields it is given — the ones in `APP_STATE_FIELDS` — and
+leaves the rest as stored, because the editor saves one field at a time; a field given as
+`None` is cleared. The keys become column names, so any other key raises `ValueError`
+instead of reaching the SQL. `set_proofreading_language` writes only its own column — first inserting the
 row when absent — so saving the editor state afterwards cannot erase the writer's language,
 and choosing a language cannot disturb the rest of the state.
 

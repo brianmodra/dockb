@@ -20,22 +20,28 @@ from dockb.controllers.schemas.app_state import AppStateRequest, AppStateRespons
 
 router = APIRouter(prefix="/api/app", tags=["app-state"])
 
+_JSON_FIELDS = {"panel_widths", "chapter_list_fields"}
+
 
 def _to_response(row: dict[str, object] | None) -> AppStateResponse:
     if row is None:
         return AppStateResponse()
-    panel_widths: dict[str, int] | None = None
-    raw_widths = row.get("panel_widths")
-    if raw_widths is not None:
-        try:
-            panel_widths = json.loads(str(raw_widths))
-        except json.JSONDecodeError:
-            panel_widths = None
     return AppStateResponse(
         last_document_id=cast(str | None, row.get("last_document_id")),
-        panel_widths=panel_widths,
+        panel_widths=_decoded(row.get("panel_widths")),
         edit_mode=cast(str | None, row.get("edit_mode")),
+        chapter_list_fields=_decoded(row.get("chapter_list_fields")),
     )
+
+
+def _decoded(raw: object) -> Any:
+    """A JSON-valued column's value, or None when it is unset or unreadable."""
+    if raw is None:
+        return None
+    try:
+        return json.loads(str(raw))
+    except json.JSONDecodeError:
+        return None
 
 
 @router.get("/state")
@@ -52,12 +58,14 @@ def put_app_state(
     user_id: str = Depends(get_current_user),
     svc: Any = Depends(get_auth_service),
 ) -> AppStateResponse:
-    svc.set_app_state(
-        user_id,
-        {
-            "last_document_id": body.last_document_id,
-            "panel_widths": None if body.panel_widths is None else json.dumps(body.panel_widths),
-            "edit_mode": body.edit_mode,
-        },
-    )
+    svc.set_app_state(user_id, _stored_fields(body))
     return _to_response(svc.get_app_state(user_id))
+
+
+def _stored_fields(body: AppStateRequest) -> dict[str, object]:
+    """The fields the request carries, as the store keeps them; the JSON-valued ones become text."""
+    stored: dict[str, object] = {}
+    for field in body.model_fields_set:
+        value = getattr(body, field)
+        stored[field] = json.dumps(value) if field in _JSON_FIELDS and value is not None else value
+    return stored

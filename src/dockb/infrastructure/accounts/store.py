@@ -566,25 +566,28 @@ class AccountStore(TwoFactorStoreMixin):  # pylint: disable=too-many-public-meth
             connection.close()
 
     def set_app_state(self, username: str, state: dict[str, Any]) -> None:
-        """Replace the per-user app state, inserting when absent."""
+        """Write the app-state fields *state* carries, inserting the row when absent.
+
+        A field *state* leaves out keeps its stored value, because the editor saves one
+        field at a time; a field set to None is cleared. The keys become column names,
+        so a key outside ``APP_STATE_FIELDS`` is refused rather than written.
+        """
+        unknown = sorted(set(state) - set(APP_STATE_FIELDS))
+        if unknown:
+            raise ValueError(f"app state has no field(s): {', '.join(unknown)}")
+        columns = [field for field in APP_STATE_FIELDS if field in state]
+        column_list = "".join(f", {column}" for column in columns)
+        placeholders = "".join(", ?" for _ in columns)
+        updates = "".join(f"{column} = excluded.{column}, " for column in columns)
         connection = self._connect()
         try:
             connection.execute(
-                """
-                INSERT INTO app_state (username, last_document_id, panel_widths, edit_mode, updated_at)
-                VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
-                ON CONFLICT (username) DO UPDATE SET
-                    last_document_id = excluded.last_document_id,
-                    panel_widths = excluded.panel_widths,
-                    edit_mode = excluded.edit_mode,
-                    updated_at = CURRENT_TIMESTAMP
+                f"""
+                INSERT INTO app_state (username{column_list}, updated_at)
+                VALUES (?{placeholders}, CURRENT_TIMESTAMP)
+                ON CONFLICT (username) DO UPDATE SET {updates}updated_at = CURRENT_TIMESTAMP
                 """,
-                (
-                    username,
-                    state.get("last_document_id"),
-                    state.get("panel_widths"),
-                    state.get("edit_mode"),
-                ),
+                (username, *(state[column] for column in columns)),
             )
             connection.commit()
         finally:
@@ -626,7 +629,10 @@ class AccountStore(TwoFactorStoreMixin):  # pylint: disable=too-many-public-meth
             connection.close()
 
 
-_SCHEMA_VERSION = 5
+_SCHEMA_VERSION = 6
+
+# The app-state columns the editor writes through ``set_app_state``.
+APP_STATE_FIELDS = ("last_document_id", "panel_widths", "edit_mode", "chapter_list_fields")
 
 # Created by name rather than as an inline UNIQUE on the column, so a fresh database and
 # a migrated one hold it under the same name. SQLite cannot add a constraint with ALTER
@@ -721,6 +727,20 @@ def _add_proofreading_language(connection: sqlite3.Connection) -> None:
         connection.executescript(_PROOFREADING_LANGUAGE_MIGRATION)
 
 
+_CHAPTER_LIST_FIELDS_MIGRATION = "ALTER TABLE app_state ADD COLUMN chapter_list_fields TEXT;"
+
+
+def _add_chapter_list_fields(connection: sqlite3.Connection) -> None:
+    """Add the chapter list's displayed fields to app state.
+
+    ``_SCHEMA`` creates ``app_state`` with the column already in place when the
+    table was missing entirely, so the ``ALTER`` is skipped there.
+    """
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(app_state)")}
+    if "chapter_list_fields" not in columns:
+        connection.executescript(_CHAPTER_LIST_FIELDS_MIGRATION)
+
+
 def _add_password_credentials(connection: sqlite3.Connection) -> None:
     """Add the credential, blocking and deletion columns, and the unique email index.
 
@@ -742,6 +762,7 @@ _MIGRATIONS: tuple[tuple[int, Callable[[sqlite3.Connection], None]], ...] = (
     (3, _add_document_glossary),
     (4, _add_proofreading_language),
     (5, add_two_factor),
+    (6, _add_chapter_list_fields),
 )
 
 _BASE_SCHEMA = """
@@ -778,6 +799,7 @@ CREATE TABLE IF NOT EXISTS app_state (
     panel_widths           TEXT,
     edit_mode              TEXT,
     proofreading_language  TEXT,
+    chapter_list_fields    TEXT,
     updated_at             TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (username) REFERENCES users (username) ON DELETE CASCADE
 );

@@ -295,14 +295,20 @@ export interface GlossaryResponse {
   words: string[];
 }
 
+/** A value the chapter list can show in the parentheses after a chapter's title. */
+export type ChapterListField = "pov" | "word_count";
+
 export interface AppState {
   last_document_id: string | null;
   panel_widths: Record<string, number> | null;
   edit_mode: string | null;
+  /** The fields the chapter list shows; null until the user first chooses. */
+  chapter_list_fields: ChapterListField[] | null;
 }
 
 export interface AppStatePatch {
   last_document_id?: string | null;
   panel_widths?: Record<string, number> | null;
   edit_mode?: string | null;
+  chapter_list_fields?: ChapterListField[] | null;
 }

@@ -1,21 +1,27 @@
 """GET/PUT /api/app/state schemas — per-user editor state.
 
-The three fields are opaque storage from the backend's point of view:
+The fields are opaque storage from the backend's point of view:
 ``panel_widths`` is a free-form JSON object, ``edit_mode`` an open string,
-``last_document_id`` a document id. See ``README_auth.md`` §3.
+``last_document_id`` a document id, ``chapter_list_fields`` the values the
+chapter list shows after a title. See ``README_auth.md`` §3.
 """
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel
+
+ChapterListField = Literal["pov", "word_count"]
 
 
 class AppStateRequest(BaseModel):
-    """PUT /api/app/state request body; every field is optional."""
+    """PUT /api/app/state request body; every field is optional, and an absent one is left as stored."""
 
     last_document_id: str | None = None
     panel_widths: dict[str, int] | None = None
     edit_mode: str | None = None
+    chapter_list_fields: list[ChapterListField] | None = None
 
 
 class AppStateResponse(BaseModel):
@@ -24,3 +30,4 @@ class AppStateResponse(BaseModel):
     last_document_id: str | None = None
     panel_widths: dict[str, int] | None = None
     edit_mode: str | None = None
+    chapter_list_fields: list[ChapterListField] | None = None

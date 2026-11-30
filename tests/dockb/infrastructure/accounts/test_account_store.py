@@ -182,6 +182,76 @@ def test_app_state_upserts(tmp_path) -> None:
     assert state["edit_mode"] == "wysiwyg"
 
 
+def test_saving_one_app_state_field_keeps_the_others(tmp_path) -> None:
+    store = _store(tmp_path)
+    store.create_user(_USERNAME, email=_EMAIL, display_name="Abby")
+    store.set_app_state(_USERNAME, {"last_document_id": "doc-1", "panel_widths": '{"left": 300}', "edit_mode": "raw"})
+
+    store.set_app_state(_USERNAME, {"edit_mode": "wysiwyg"})
+
+    state = store.get_app_state(_USERNAME)
+    assert state is not None
+    assert state["last_document_id"] == "doc-1"
+    assert state["panel_widths"] == '{"left": 300}'
+    assert state["edit_mode"] == "wysiwyg"
+
+
+def test_an_explicit_none_clears_an_app_state_field(tmp_path) -> None:
+    store = _store(tmp_path)
+    store.create_user(_USERNAME, email=_EMAIL, display_name="Abby")
+    store.set_app_state(_USERNAME, {"last_document_id": "doc-1", "edit_mode": "raw"})
+
+    store.set_app_state(_USERNAME, {"last_document_id": None})
+
+    state = store.get_app_state(_USERNAME)
+    assert state is not None
+    assert state["last_document_id"] is None
+    assert state["edit_mode"] == "raw"
+
+
+def test_app_state_keeps_the_chapter_list_fields(tmp_path) -> None:
+    store = _store(tmp_path)
+    store.create_user(_USERNAME, email=_EMAIL, display_name="Abby")
+
+    store.set_app_state(_USERNAME, {"chapter_list_fields": '["pov", "word_count"]'})
+    store.set_app_state(_USERNAME, {"edit_mode": "raw"})
+
+    state = store.get_app_state(_USERNAME)
+    assert state is not None
+    assert state["chapter_list_fields"] == '["pov", "word_count"]'
+
+
+def test_app_state_refuses_a_field_it_does_not_store(tmp_path) -> None:
+    store = _store(tmp_path)
+    store.create_user(_USERNAME, email=_EMAIL, display_name="Abby")
+
+    with pytest.raises(ValueError, match="username"):
+        store.set_app_state(_USERNAME, {"username": "mallory"})
+
+
+def test_migration_from_v5_adds_the_chapter_list_fields(tmp_path) -> None:
+    store = _store(tmp_path)
+    store.create_user(_USERNAME, email=_EMAIL, display_name="Abby")
+    store.set_app_state(_USERNAME, {"edit_mode": "raw"})
+    connection = sqlite3.connect(tmp_path / "dockb_app.db")
+    try:
+        connection.execute("ALTER TABLE app_state DROP COLUMN chapter_list_fields")
+        connection.execute("PRAGMA user_version = 5")
+        connection.commit()
+    finally:
+        connection.close()
+
+    migrated = _store(tmp_path)
+    migrated.get_user(_USERNAME)
+
+    assert "chapter_list_fields" in _app_state_columns(tmp_path)
+    assert _user_version(tmp_path) == _SCHEMA_VERSION
+    state = migrated.get_app_state(_USERNAME)
+    assert state is not None
+    assert state["edit_mode"] == "raw"
+    assert state["chapter_list_fields"] is None
+
+
 def _app_state_columns(tmp_path) -> set[str]:
     connection = sqlite3.connect(tmp_path / "dockb_app.db")
     try:
