@@ -147,6 +147,12 @@ export interface ChapterListRow {
   category?: "Chapter" | "Character";
   /** The chapter's POV character's title, when one is set. */
   pov?: string | null;
+  /** The chapter's POV character chapter's id; empty when no POV is set. */
+  pov_id?: string;
+  /** The chapter's words, not counting punctuation or the contraction pieces spaCy splits off. */
+  word_count?: number;
+  /** The ids of the character chapters this chapter's mentions rollup names. */
+  mentions?: string[];
 }
 
 export interface ChapterRelations {

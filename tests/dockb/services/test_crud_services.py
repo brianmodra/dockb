@@ -192,6 +192,9 @@ class StubChapterRepo(StubOwnedRepo):  # pylint: disable=too-many-instance-attri
             return None
         return self._document_of.get(chapter_id)
 
+    def list_for_display(self, document_id: str, owner: str = "") -> list[dict[str, object]]:
+        return [dict(row) for row in self.list_by_document(document_id, owner)]
+
     def list_by_document(self, document_id: str, owner: str = "") -> list[dict[str, str | int]]:
         rows = [
             {
@@ -1193,6 +1196,12 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
         assert ch.state == DataState.NEW
         assert self.uow.committed
         assert self.uow.registered[0][1] == {"document_id": "d1", "index": "0", "owner": self._OWNER}
+
+    def test_list_by_document_returns_the_display_rows(self) -> None:
+        rows = [{"id": "c1", "title": "Ch1", "word_count": 12, "pov_id": "k1", "mentions": ["k1"]}]
+        self.repo.list_for_display = lambda document_id, owner: rows if (document_id, owner) == ("doc1", self._OWNER) else []
+
+        assert self.svc.list_by_document("doc1", owner=self._OWNER) == rows
 
     def test_list_by_document_empty(self) -> None:
         assert self.svc.list_by_document("doc1", owner=self._OWNER) == []

@@ -13,6 +13,12 @@ When it reads the Chapter object, it will therefore know about a list of Paragra
 So it will get the Paragraphs. From the Paragraphs, it will know about a list of Sentences,
 and each Sentence will have a list of Tokens.
 
+`ChapterRepository.list_by_document` returns a document's chapter summaries for the
+services that walk a document's chapters. The editor's chapter list uses
+`list_for_display` instead, which adds each chapter's word count, POV character id and
+mentions rollup; counting words reads every token of the document, so the internal
+callers keep the cheaper query.
+
 Chapter-level paths that only need the document's title or chapter ids use
 `DocumentRepository.load_shell` (attrs + chapter id stubs, no paragraph
 hierarchy). The full `load` is for paths that render whole documents, such as

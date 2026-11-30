@@ -160,6 +160,24 @@ RETURN c.id AS id, c.title AS title, c.act AS act, c.category AS category, r.ind
 ORDER BY r.index
 """
 
+# A word is a word or number token, or an untyped token holding a letter (such as
+# "O’Donnell"), except the contraction pieces spaCy splits off ("n’t", "’s", "’ll"),
+# which belong to the word before them.
+_LIST_FOR_DISPLAY_CYPHER = """
+MATCH (c:Chapter)-[r:PART_OF]->(d:Document {id: $document_id, owner: $owner})
+OPTIONAL MATCH (pov:Chapter {id: c.pov})
+RETURN c.id AS id, c.title AS title, c.act AS act, c.category AS category, r.index AS index,
+  pov.title AS pov, pov.id AS pov_id,
+  COLLECT { MATCH (c)-[:MENTIONS]->(mentioned:Chapter {category: 'Character'}) RETURN mentioned.id } AS mentions,
+  COUNT {
+    MATCH (t:Token)-[:PART_OF]->(:Sentence)-[:PART_OF]->(:Paragraph)-[:PART_OF]->(c)
+    WHERE t.type IN ['word', 'number']
+       OR (t.type = '' AND t.text =~ '.*\\p{L}.*'
+           AND NOT t.text =~ "^['’].*" AND NOT toLower(t.text) IN ["n’t", "n't"])
+  } AS word_count
+ORDER BY r.index
+"""
+
 _FIND_DOCUMENT_CYPHER = """
 MATCH (c:Chapter {id: $chapter_id})-[:PART_OF]->(d:Document {owner: $owner})
 RETURN d.id AS document_id
@@ -245,6 +263,29 @@ class ChapterRepository(BaseRepository[Chapter]):
                 "category": r.get("category") or "Chapter",
                 "index": r.get("index") or 0,
                 "pov": r.get("pov") or "",
+            }
+            for r in records
+        ]
+
+    def list_for_display(self, document_id: str, owner: str) -> list[dict[str, object]]:
+        """Return the editor's chapter list rows: the summary plus ``pov_id``, ``word_count`` and ``mentions``.
+
+        ``mentions`` holds the character chapter ids of the chapter's MENTIONS rollup.
+        Counting words reads every token of the document, which is why the other
+        callers of :meth:`list_by_document` do not use this.
+        """
+        records = list(self._session.run(_LIST_FOR_DISPLAY_CYPHER, {"document_id": document_id, "owner": owner}))
+        return [
+            {
+                "id": r["id"],
+                "title": r.get("title") or "",
+                "act": r.get("act") or "",
+                "category": r.get("category") or "Chapter",
+                "index": r.get("index") or 0,
+                "pov": r.get("pov") or "",
+                "pov_id": r.get("pov_id") or "",
+                "word_count": r.get("word_count") or 0,
+                "mentions": list(r.get("mentions") or []),
             }
             for r in records
         ]

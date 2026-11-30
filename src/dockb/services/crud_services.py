@@ -642,13 +642,13 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         finally:
             self._save_release(chapter_id)
 
-    def list_by_document(self, document_id: str, *, owner: str) -> list[dict[str, str | int]]:
-        """Return chapter summaries (ordered by index) for *owner*'s document.
+    def list_by_document(self, document_id: str, *, owner: str) -> list[dict[str, object]]:
+        """Return the editor's chapter list rows (ordered by index) for *owner*'s document.
 
         A document the caller does not own lists the same as one with no chapters:
         an empty list. Both mean the same thing to the caller — nothing here.
         """
-        return self._chapter_repo.list_by_document(document_id, owner)
+        return self._chapter_repo.list_for_display(document_id, owner)
 
     def get(self, chapter_id: str, *, owner: str) -> Chapter | None:
         """Load a full chapter hierarchy, or None.

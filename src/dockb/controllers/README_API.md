@@ -455,7 +455,12 @@ option for `""`.
 ### Chapter CRUD
 
 Note that the GET list of chapters is filtered by document_id. Each summary carries the
-chapter's `act` attribute, so the editor can group chapters under act headers.
+chapter's `act` attribute, so the editor can group chapters under act headers. It also carries
+what the chapter list can show and filter on: `pov` (the POV character's title) and `pov_id`,
+`word_count`, and `mentions` — the character chapter ids of the chapter's mentions rollup, so a
+chapter whose mentions have not been evaluated yet mentions nobody. A word is a word or number
+token, or an untyped token holding a letter (such as `O’Donnell`), except the contraction pieces
+spaCy splits off (`n’t`, `’s`, `’ll`).
 
 | Method | Path | Purpose |
 |---|---|---|
