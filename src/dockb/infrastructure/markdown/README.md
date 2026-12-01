@@ -82,6 +82,13 @@ Rendering rules:
   HTML-escaped list of the mentioned characters' chapter titles. It is derived
   from the graph, omitted when empty, and ignored by every reader and change
   detector, so a hand edit cannot turn it into prose or a graph change.
+- A paragraph with manual speaker corrections writes `data-speakers` as a
+  comma-separated, HTML-escaped list of `ordinal:Title@hash` entries, such as
+  `data-speakers="1:Mary@3fa2,3:~Jeremiah Adams@9c01"`, where `~` marks a
+  correction the model has superseded. Unlike `data-mentions` it is
+  source data: readers parse it into the paragraph's `manual_speakers`, and a
+  change to it alone is a change to the paragraph. Its meaning is specified in
+  `src/dockb/services/README_utterances.md`.
 - A character's name is wrapped in `<span character="Title">`, the
   HTML-escaped title of the character chapter its tokens are linked to by
   NAMES (see `src/dockb/services/README_mentions.md`). The writer is given the
@@ -91,6 +98,12 @@ Rendering rules:
   name's edge is written as two spans that readers merge again. Like
   `data-mentions`, it is derived from the graph and every reader treats it as
   plain text.
+- A quote is wrapped in `<span speaker="Title">`, the HTML-escaped title of
+  its chosen speaker (see `src/dockb/services/README_utterances.md`). It is
+  derived like the `character` span, written by the same refreshes, treated as
+  plain text by every reader, and dropped by the editor on save; a `character`
+  span inside a quote nests inside it. Unlike `data-speakers`, a hand edit of
+  it changes nothing.
 - A paragraph with sentences emits one rstripped sentence per line.
 - A paragraph without sentences, and a `dirty` chapter's blank-line block, is
   wrapped as raw text in a **fresh-id** span (a paragraph id is never reused);

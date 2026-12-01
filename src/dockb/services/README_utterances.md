@@ -1,0 +1,125 @@
+# Utterances and Their Speakers
+
+## Executive Summary
+
+This note specifies a planned design. It attaches each line of dialogue to the character who speaks it, with a stored confidence, instead of attaching speakers to whole sentences. The line of dialogue becomes its own graph node, an utterance, which is also where the voice labels in [README_voice.md](README_voice.md) are stored.
+
+Today the model's attribution pass credits every speaker in a paragraph with every quote in it. A two-person exchange in one paragraph therefore credits both people with both lines, so any question about what a character said returns the other character's lines too. Attaching the speaker to the quote itself removes that error. The editor shows the speaker of the quote at the caret and lets the writer correct it; corrections are kept in the chapter's markdown so that rebuilding the graph from the files never loses them.
+
+## The utterance
+
+An utterance is one logical quote: the dialogue group that `find_dialogue` returns as the spans sharing a `DialogueSpan.group`. It may be part of a sentence, or run across several sentences, and across paragraphs when one paragraph's quote continues into the next. It is the unit a person actually says, so it is the unit that carries a speaker.
+
+```
+(:Utterance {id, paragraph_id, ordinal, text, text_hash, checked_at})-[:SPANS {start_token, end_token}]->(:Sentence)
+(:Utterance)-[:SPOKEN_BY {method, confidence, reference}]->(:Chapter)
+```
+
+- An utterance belongs to the paragraph where it starts, `paragraph_id`. Its `ordinal` counts, from 1, the utterances that start in that paragraph, in reading order.
+- Its `text` is the words between its quote marks, without the marks: the paragraph text between them with surrounding whitespace removed, and, for a quote continued into following paragraphs, each paragraph's part so trimmed and joined by a single space. Its `text_hash` is the first four hex digits of the SHA-256 of that text in UTF-8.
+- Its `id` is `{paragraph_id}:{h}:{n}`, where `h` is the first twelve hex digits of the same SHA-256 and `n` counts, from 1, the earlier utterances starting in the paragraph with the same text, so two identical "No." lines differ. Sentence ids cannot be used, because any change to a paragraph splits its sentences afresh with new ids, and `group` cannot be used, because every dialogue pass renumbers it. An unchanged quote therefore keeps its id, and everything attached to it, across passes and edits to the rest of its paragraph. An edited quote gets a new id, and the utterance under the old id is deleted, because what was attached to it described text that no longer exists.
+- `SPANS` carries the inclusive token range of the quote inside each sentence it touches.
+- An interrupted quote ("I think," she said, "we should go.") is two utterances, because quote pairing makes it two groups. Each resolves its speaker separately.
+
+## Speaker verdicts and confidence
+
+`SPOKEN_BY` keeps the existing properties:
+
+- `method` is `name` (confidence 1.0), `pronoun` (0.8), `gender` (0.8), `unresolved` (0.0), `model` (the model's own confidence), or `manual` (1.0).
+- `reference` keeps the raw name or pronoun the deterministic pass found.
+
+A `manual` verdict is the writer's own correction of a speaker, made in the editor or through a `set_speaker(utterance_id, character)` tool. Its source is the chapter's markdown (see [Manual corrections in the markdown](#manual-corrections-in-the-markdown)), and the graph edge is a copy of it. No pass writes one, and only the model may override one, under the rules in [When the model may override a correction](#when-the-model-may-override-a-correction).
+
+An utterance may hold one `SPOKEN_BY` edge per method, so passes never delete each other's edges. A reader takes the speaker from the edge whose method comes first in this order:
+
+1. `manual`
+2. `model`
+3. superseded `manual`
+4. `name`
+5. `pronoun`, `gender`
+6. `unresolved`
+
+The order is by method, not by confidence. The deterministic confidences are fixed per method rather than measured accuracy, so comparing them with the model's own confidence would compare two different scales. The model outranks a name tag because "nearest name beside the speech verb" misreads lines such as `"Come here," Mary told John`. Confidence is kept for filtering, such as the threshold a voice profile applies, not for choosing between methods.
+
+An utterance is marked `disputed`, with the model's `reason` when it gave one, when a `model` verdict names a different character from either a `name` verdict or a current `manual` verdict on the same utterance. Disputed utterances are the short list for the writer to check.
+
+An edited quote is a new utterance, so after a save it shows its deterministic speaker, or its manual one, at once, and gains a `model` verdict when the structured attribution pass runs. An unchanged quote keeps its `model` verdict until that pass replaces it. Each dialogue pass replaces every utterance's deterministic edge, because a change to the narration around an unchanged quote, such as "she said" becoming "he said", can change it.
+
+## Manual corrections in the markdown
+
+Every graph fact except a manual correction can be rebuilt from the chapter files. Manual corrections are the writer's decisions, so they are kept in the markdown, where an import, a reconstruct or a reset cannot lose them.
+
+- A paragraph with corrections writes `data-speakers` on its `data-par-id` span: a comma-separated list of `ordinal:Title@hash` entries, such as `data-speakers="1:Mary@3fa2,3:Jeremiah Adams@9c01"`.
+  - The ordinal counts, from 1, the utterances that start in that paragraph; an utterance continued from the previous paragraph belongs to the paragraph where it starts.
+  - The title is the character chapter's title, as the front matter's `pov` names a character.
+  - The hash is the first four hex digits of the SHA-256 of the quote's text, after quote normalisation, as it stood when the correction was made. It records which words the writer was looking at.
+  - A `~` before the title, as in `1:~Mary@3fa2`, marks a correction the model has superseded. Only the most recent superseded correction of a quote is kept; git keeps the file's earlier versions.
+- Unlike `data-mentions`, the attribute is source data. Readers parse it into the paragraph's `manual_speakers` property, and the write-back after a pass writes it back from that property, so it survives every rewrite of the file.
+- A change to a paragraph's `data-speakers` alone counts as a change to that paragraph and clears its sentences' `dialogue_checked_at`, so the dialogue pass runs and applies it.
+- The editor writes the attribute into its buffer, and the next save carries it. The `set_speaker` tool writes it to the chapter file through the server's chapter save path, under the chapter's lock. Both take the hash from the utterance as the server last returned it.
+
+### Applying a correction
+
+The dialogue pass applies each entry of a paragraph before any model is asked:
+
+- **Current**: the nth utterance's text still has the entry's hash. The pass writes a `manual` edge from it to the named character.
+- **Re-homed**: the nth utterance's text no longer has the hash, but exactly one other utterance in the paragraph does, and that utterance has no entry of its own. The entry moves to that utterance's ordinal and is applied there. This repairs the common case of a quote added or removed earlier in the paragraph, with no model call.
+- **Stale**: no utterance in the paragraph has the hash. The entry is still applied to the nth utterance, but as a stale correction, which the model may override. An edited quote, a typo fix included, makes its correction stale.
+- An entry whose ordinal the paragraph no longer has is removed from `manual_speakers`, and the next write-back removes it from the file.
+- An entry whose title names no character is kept but not applied, so renaming the character back, or correcting the title, restores it.
+
+### When the model may override a correction
+
+The structured attribution payload gives each utterance its manual speaker, if any, and `changed_since_manual`, true for a stale correction. The prompt tells the model to treat a manual speaker as authoritative, and to override it only when it is clearly wrong. Each answer may carry `overrides_manual: true` and a `reason`.
+
+- **A current correction is never overridden.** The writer chose a speaker for exactly these words, and when the model disagrees it is most often a deliberate choice the model cannot see, such as one character imitating another. A model answer that names someone else marks the utterance `disputed` with its reason instead.
+- **A stale correction may be overridden** only when the answer has `overrides_manual: true`, a `reason`, and confidence of at least 0.9. Any other disagreement marks the utterance `disputed`, and the correction stands.
+- An accepted override writes the `model` edge with `overrides_manual: true` and the `reason`, marks the `manual` edge `superseded: true`, and puts `~` before the entry's title, so the next write-back records it in the file.
+- A superseded correction stays as evidence, ranked below the model verdict that replaced it. The writer resolves it in the editor: keeping the model's speaker writes it as a current manual correction and drops the superseded entry; restoring their own writes their speaker as a current correction against the quote's present text, so the model cannot override it again unless the text changes.
+
+## Speakers in the editor
+
+The write-back that refreshes `data-mentions` and the `character` name spans also wraps each quote in `<span speaker="Title">`, the title of its chosen speaker. Like the name spans, it is derived from the graph, ignored by every reader, and dropped by the editor on save. It carries the name only, so a model pass that changes a confidence does not rewrite the file. A paragraph that a save changed is written without speaker spans, as it is without name spans, until the passes the save schedules have run.
+
+The editor shows that name for the quote at the caret, and asks for the rest only when the writer opens the speaker dialog, from `GET /api/paragraphs/{paragraph_id}/utterances/{ordinal}`:
+
+```json
+{
+  "id": "p-42:9b3e07c51a2d:1", "paragraph_id": "p-42", "ordinal": 2,
+  "text": "Why?", "text_hash": "e07c",
+  "speaker": {"character_id": "c-john", "title": "John", "method": "model", "confidence": 0.95,
+              "overrides_manual": true, "reason": "John answers Mary's order"},
+  "superseded_manual": {"character_id": "c-mary", "title": "Mary"},
+  "other_verdicts": [{"character_id": "c-john", "title": "John", "method": "pronoun", "confidence": 0.8, "reference": "he"}],
+  "disputed": false,
+  "dispute_reason": null
+}
+```
+
+- `speaker` is the verdict chosen by method order; `other_verdicts` are the rest of its edges. `superseded_manual` is null unless the model has overridden a correction of this quote.
+- `text` lets the editor refuse a correction on a quote with unsaved edits, and `text_hash` is the hash it writes into a new correction.
+- A paragraph id the account does not own, or an ordinal the paragraph does not have, answers 404.
+
+## Changes to the passes
+
+- **`speakers.find_speakers`**: already resolves one speaker per group, then copies it onto each sentence. It returns one verdict per utterance instead.
+- **`dialogue_pipeline`**: whenever any sentence lacks `dialogue_checked_at`, writes every utterance of the chapter, with its `SPANS` and deterministic `SPOKEN_BY` edges, and deletes the chapter's utterances whose ids the pass no longer produces. Sentence stamps are still written only for sentences without `dialogue_checked_at`, but utterances are written for the whole chapter: one added or removed quote mark changes how every later quote pairs, and new sentence ids change the `SPANS` of unchanged quotes. When no sentence lacks the stamp, no text has changed since the last pass, so the pass does nothing.
+- **`structured_attribution`**:
+  - `build_payload` sends each quote marked with its utterance id, its deterministic speaker, and its manual speaker with `changed_since_manual`, so the model confirms or corrects those verdicts rather than judging blind.
+  - The answer gains `utterances: {id: {speaker_id, confidence, overrides_manual?, reason?}}` beside the paragraph roles, validated as strictly as the roles are.
+  - `apply_response` writes one `SPOKEN_BY` edge per utterance and no longer writes every paragraph speaker onto every dialogue sentence. It accepts or refuses each override of a manual correction by the rules above, and returns the superseded entries for the write-back.
+  - The model sees the quotes in order with their ids, so it can follow who speaks in an exchange with no speech tags, which the deterministic pass cannot do.
+- **`sentence_repository`**: sentences no longer carry `SPOKEN_BY`. A chapter reset deletes the chapter's utterances and any sentence-level `SPOKEN_BY` edges left from before utterances existed.
+
+## Migration
+
+Existing chapters have sentence-level speakers and no utterances. They are rebuilt by the existing sweep, with no separate migration command:
+
+```
+dockb mentions sweep <document-title-or-id> --owner <username-or-user-id> --full
+```
+
+- `--full` clears every sentence's `dialogue_checked_at`, deletes the chapter's utterances and the old sentence-level `SPOKEN_BY` edges. The dialogue pass then builds each chapter's utterances and their deterministic speakers.
+- The structured attribution pass in the same sweep writes the model's speaker for each utterance. Old sentence-level model verdicts are not converted, because a paragraph with several speakers cannot be split between its quotes without asking the model again.
+- `--full` also re-judges every paragraph's mentions, so the sweep makes a model call per ambiguous paragraph as well as one per chapter. `--no-ai` rebuilds only the utterances and deterministic speakers, and a later run without it adds the model's verdicts.
+- Like any sweep, it writes chapter files outside the server's per-chapter locks, so run it while the document is not being edited.

@@ -151,6 +151,77 @@ reported to the message log while the strip stays open for another try. Changing
 loading another chapter, submitting a new AI prompt, or pressing Escape closes the menu, the last
 returning focus to the editor.
 
+## `speaker` — the speaker of the quote at the caret
+
+This section specifies a planned feature; the utterances and their speakers are specified in
+`src/dockb/services/README_utterances.md`.
+
+The chapter file wraps each quote in a derived `<span speaker="Title">`, the chosen speaker's
+title. The editor reads it as a mark, the way it reads `<span character="Title">`, and drops it on
+save. The mark moves with the text as the writer types, so the editor needs no offsets and no
+request to know who speaks the quote at the caret.
+
+When the WYSIWYG caret is inside a speaker mark, the strip shows the speaker and one button:
+
+```
+Spoken by Mary
+[Change speaker]
+```
+
+- The strip is driven by the caret only; a click places the caret, so the mouse reaches it too.
+  It is not driven by hover, because the strip is shared and a hover-driven strip would overwrite
+  it as the pointer crosses the page, and move the button away as the pointer reaches for it.
+- The line is shown with `AppLayout.showResponse`, like the unsaved-changes notice, so it never
+  takes focus. It is cleared when the caret leaves the quote, and it never replaces an open menu,
+  an AI reply, or the unsaved-changes notice.
+- A quote with no speaker mark, such as one typed or changed since the last save, shows
+  `Speaker not known yet` and no button. The marks arrive when the chapter is next opened after
+  the passes that follow its save.
+
+**Change speaker** carries args `{ paragraph_id, ordinal }`: the canonical id of the caret's
+paragraph, and the quote's position, counted from 1, among the speaker marks that start in that
+paragraph. It identifies the quote by those rather than by a document position, which an
+intervening edit would shift.
+
+### The speaker dialog
+
+**Change speaker** first fetches the quote's full record,
+`GET /api/paragraphs/{paragraph_id}/utterances/{ordinal}`, then opens a modal dialog:
+
+```
+Speaker of "Why?"
+
+Spoken by John — model, 95%
+Replaces your correction: Mary — John answers Mary's order
+Other verdicts: John — pronoun "he", 80%
+
+Character: [John            ]
+                         [Use automatic] [Cancel] [Apply]
+```
+
+- The dialog lists the chosen speaker with its method and confidence, and, when present, the
+  dispute and its reason, the correction the model superseded and its reason, and the other
+  verdicts.
+- The **Character** box starts with the chosen speaker's title. Enter, or **Apply**, matches the
+  typed name through `GET /api/documents/{id}/characters/match` (`ApiClient.matchCharacter`),
+  which matches a name the way a POV name matches, against every character's name parts. A match
+  is applied under the character's title; no match shows `No character matches "<name>"` and
+  the dialog stays open.
+- **Apply** sets the ordinal's entry in the paragraph's `data-speakers` attribute to the matched
+  title and the record's `text_hash`, in one transaction, exactly as `quote` sets the layout
+  attributes, and the next save carries it. Keeping the model's speaker over a superseded
+  correction is **Apply** with the box unchanged; restoring the correction is typing its name.
+- **Use automatic**, shown only when the quote has a current or superseded `manual` verdict,
+  removes the ordinal's entry instead.
+- When the editor's text of the quote no longer equals the record's `text`, the quote has unsaved
+  edits. The dialog shows its information, says `Save the chapter before changing this speaker`,
+  and disables **Apply** and **Use automatic**, because a correction must carry the hash of the
+  words it was made on.
+- A failed request reports to the message log and opens no dialog.
+
+The dialog is a modal rather than a strip menu because it takes typed input, as the POV dialog
+does; the strip remains the place for choices made by button alone.
+
 **Any editor menu belongs in the response area.** The strip is the renderer's one surface
 for asking "what do you want to do with this?" — one styling, one teardown rule, one place the
 writer has already learned — so a new menu reuses it instead of spawning a floating popover with

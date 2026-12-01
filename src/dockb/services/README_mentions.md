@@ -202,6 +202,8 @@ A dialogue pass reads each paragraph as its sentences' reconstructed text. Any o
 
 Each sentence records `is_dialogue`, `dialogue_checked_at`, the first span's `dialogue_start_token`/`dialogue_end_token`, and every inclusive token range in `dialogue_spans` (stored flat on the graph node). Speaker detection looks for a speech verb near the span and takes the nearest proper name or pronoun beside it: names are resolved through `ChapterRepository.find_character_by_name`. Pronouns use the same backward `nsubj` context as the mention pass first, falling back to the single character of the matching gender in `ChapterRepository.list_characters`. Zero, several, or no candidates resolve to the `unresolved` sentinel while keeping the raw `reference` on the edge.
 
+The planned move of speakers from sentences to utterances is specified in [README_utterances.md](README_utterances.md), and the voice labels built on it in [README_voice.md](README_voice.md).
+
 ## 7. Phase 2 work for later
 
 - **Precision on homographs**: a character nicknamed "Rose" matches the flower. Tier 3 weeds out the obvious ones; a real person-resolution (spaCy NER or the model with the whole document's cast in context) is a later refinement and only touches the pipeline's judgement step.

@@ -122,9 +122,8 @@ def resolve_pronoun(
 
 @dataclass(frozen=True)
 class SpeakerVerdict:
-    """The speaker resolved for one sentence of dialogue."""
+    """The speaker resolved for one dialogue group."""
 
-    sentence_id: str
     group: int
     reference: str
     character_id: str
@@ -141,7 +140,7 @@ def find_speakers(  # pylint: disable=too-many-arguments,too-many-locals
     document_id: str,
     owner: str,
 ) -> list[SpeakerVerdict]:
-    """Resolve one speaker per sentence in each dialogue group."""
+    """Resolve one speaker for each dialogue group."""
     if not spans:
         return []
 
@@ -176,17 +175,7 @@ def find_speakers(  # pylint: disable=too-many-arguments,too-many-locals
             document_id=document_id,
             owner=owner,
         )
-        for paragraph_index, sentence_index in dict.fromkeys((span.paragraph, span.sentence) for span in group_spans):
-            verdicts.append(
-                SpeakerVerdict(
-                    sentence_id=paragraphs[paragraph_index][sentence_index].id,
-                    group=group,
-                    reference=reference,
-                    character_id=character_id,
-                    method=method,
-                    confidence=confidence,
-                )
-            )
+        verdicts.append(SpeakerVerdict(group=group, reference=reference, character_id=character_id, method=method, confidence=confidence))
     return verdicts
 
 

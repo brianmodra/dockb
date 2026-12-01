@@ -88,7 +88,7 @@ def test_resolves_a_proper_name_after_the_dialogue() -> None:
 
     verdicts = _run([[sentence]], [_span(sentence, 1, 3)], [_character("c1", name="Mary")], repo)
 
-    assert verdicts == [SpeakerVerdict("s1", 0, "Mary", "c1", "name", 1.0)]
+    assert verdicts == [SpeakerVerdict(0, "Mary", "c1", "name", 1.0)]
     repo.find_character_by_name.assert_called_once_with(_DOC, ["mary"], _OWNER)
 
 
@@ -107,7 +107,7 @@ def test_resolves_a_proper_name_before_the_dialogue() -> None:
 
     verdicts = _run([[sentence]], [_span(sentence, 4, 5)], [_character("c1", name="Mary")], repo)
 
-    assert verdicts == [SpeakerVerdict("s1", 0, "Mary", "c1", "name", 1.0)]
+    assert verdicts == [SpeakerVerdict(0, "Mary", "c1", "name", 1.0)]
 
 
 def test_resolves_a_full_proper_name() -> None:
@@ -145,7 +145,7 @@ def test_resolves_a_hyphenated_proper_name() -> None:
 
     verdicts = _run([[sentence]], [_span(sentence, 1, 3)], [_character("c1", name="Jer-bear")], repo)
 
-    assert verdicts == [SpeakerVerdict("s1", 0, "Jer bear", "c1", "name", 1.0)]
+    assert verdicts == [SpeakerVerdict(0, "Jer bear", "c1", "name", 1.0)]
     repo.find_character_by_name.assert_called_once_with(_DOC, ["jer", "bear"], _OWNER)
 
 
@@ -183,7 +183,7 @@ def test_resolves_a_pronoun_by_gender() -> None:
 
     verdicts = _run([[sentence]], [_span(sentence, 1, 2)], [_character("c1", gender="female")], repo)
 
-    assert verdicts == [SpeakerVerdict("s1", 0, "she", "c1", "gender", 0.8)]
+    assert verdicts == [SpeakerVerdict(0, "she", "c1", "gender", 0.8)]
     repo.find_character_by_name.assert_not_called()
 
 
@@ -206,7 +206,7 @@ def test_resolves_an_ambiguous_pronoun_from_a_prior_subject() -> None:
         _repo(),
     )
 
-    assert verdicts == [SpeakerVerdict("s1", 0, "she", "c1", "pronoun", 0.8)]
+    assert verdicts == [SpeakerVerdict(0, "she", "c1", "pronoun", 0.8)]
 
 
 def test_resolves_a_male_pronoun_by_gender() -> None:
@@ -222,7 +222,7 @@ def test_resolves_a_male_pronoun_by_gender() -> None:
 
     verdicts = _run([[sentence]], [_span(sentence, 1, 2)], [_character("c1", gender="male")], _repo())
 
-    assert verdicts == [SpeakerVerdict("s1", 0, "he", "c1", "gender", 0.8)]
+    assert verdicts == [SpeakerVerdict(0, "he", "c1", "gender", 0.8)]
 
 
 def test_unresolvable_pronoun_uses_the_sentinel() -> None:
@@ -243,7 +243,7 @@ def test_unresolvable_pronoun_uses_the_sentinel() -> None:
         _repo(),
     )
 
-    assert verdicts == [SpeakerVerdict("s1", 0, "she", UNRESOLVED_ID, "unresolved", 0.0)]
+    assert verdicts == [SpeakerVerdict(0, "she", UNRESOLVED_ID, "unresolved", 0.0)]
 
 
 def test_neutral_pronoun_is_unresolved() -> None:
@@ -276,7 +276,7 @@ def test_unknown_name_is_unresolved() -> None:
 
     verdicts = _run([[sentence]], [_span(sentence, 1, 2)], [_character("c1")], _repo())
 
-    assert verdicts == [SpeakerVerdict("s1", 0, "Stranger", UNRESOLVED_ID, "unresolved", 0.0)]
+    assert verdicts == [SpeakerVerdict(0, "Stranger", UNRESOLVED_ID, "unresolved", 0.0)]
 
 
 def test_attribution_inside_dialogue_is_ignored() -> None:
@@ -308,7 +308,7 @@ def test_no_speech_verb_is_unresolved() -> None:
 
     verdicts = _run([[sentence]], [_span(sentence, 1, 2)], [_character("c1")], _repo({"mary": "c1"}))
 
-    assert verdicts == [SpeakerVerdict("s1", 0, "", UNRESOLVED_ID, "unresolved", 0.0)]
+    assert verdicts == [SpeakerVerdict(0, "", UNRESOLVED_ID, "unresolved", 0.0)]
 
 
 def test_distinct_groups_get_distinct_speakers() -> None:
@@ -337,12 +337,12 @@ def test_distinct_groups_get_distinct_speakers() -> None:
     )
 
     assert verdicts == [
-        SpeakerVerdict("s1", 0, "Mary", "c1", "name", 1.0),
-        SpeakerVerdict("s1", 1, "John", "c2", "name", 1.0),
+        SpeakerVerdict(0, "Mary", "c1", "name", 1.0),
+        SpeakerVerdict(1, "John", "c2", "name", 1.0),
     ]
 
 
-def test_every_sentence_in_a_group_gets_the_same_speaker() -> None:
+def test_a_group_spanning_sentences_gets_one_verdict() -> None:
     first = _sentence(
         "s1",
         _token('"', POS.PUNCT, trailing_ws=""),
@@ -369,7 +369,4 @@ def test_every_sentence_in_a_group_gets_the_same_speaker() -> None:
         _repo(),
     )
 
-    assert verdicts == [
-        SpeakerVerdict("s1", 0, "she", "c1", "gender", 0.8),
-        SpeakerVerdict("s2", 0, "she", "c1", "gender", 0.8),
-    ]
+    assert verdicts == [SpeakerVerdict(0, "she", "c1", "gender", 0.8)]

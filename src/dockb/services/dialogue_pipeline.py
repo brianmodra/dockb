@@ -86,9 +86,14 @@ def evaluate_chapter_dialogue(  # pylint: disable=too-many-arguments,too-many-po
         )
 
     pending_ids = {paragraphs[p][s].id for p, s in pending}
+    sentence_ids_by_group: dict[int, list[str]] = {}
+    for span in result.spans:
+        sentence_id = paragraphs[span.paragraph][span.sentence].id
+        if sentence_id not in sentence_ids_by_group.setdefault(span.group, []):
+            sentence_ids_by_group[span.group].append(sentence_id)
     spoken_by = [
         {
-            "sentence_id": verdict.sentence_id,
+            "sentence_id": sentence_id,
             "character_id": verdict.character_id,
             "method": verdict.method,
             "confidence": verdict.confidence,
@@ -96,7 +101,8 @@ def evaluate_chapter_dialogue(  # pylint: disable=too-many-arguments,too-many-po
             "stale": False,
         }
         for verdict in verdicts
-        if verdict.sentence_id in pending_ids
+        for sentence_id in sentence_ids_by_group.get(verdict.group, [])
+        if sentence_id in pending_ids
     ]
 
     sentence_repo.stamp_dialogue(stamps, owner=owner)
