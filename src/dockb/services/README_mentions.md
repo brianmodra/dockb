@@ -147,7 +147,7 @@ is logged verbatim at warning level.
 
 | Event | Effect |
 |---|---|
-| A save changes a paragraph's text | The save's diff already names the changed paragraphs; their verdicts become state 4 and are recomputed. Deleted paragraphs' MENTIONS die with the node. |
+| A save changes a paragraph's text | The save's diff already names the changed paragraphs, and the paragraph repository's CHANGED write invalidates them: their MENTIONS become stale (state 4), or a "mentions nobody" stamp is cleared (state 1), so the mention passes and the structured pass re-judge them from the new text. Deleted paragraphs' MENTIONS die with the node. |
 | A save changes a sentence's text | Its SPOKEN_BY edges become stale and `dialogue_checked_at` is cleared; the next evaluation re-finds the dialogue, fixes quote marks on the graph tokens, and writes fresh speaker verdicts. Canonical markdown is untouched. |
 | A character's identity changes (name parts, nicknames) | The document's mentions become state 4 — ambiguity is document-wide: Jeremiah losing the nickname "Adams" changes whether "Adams" is ambiguous for Jael. |
 | A character chapter is deleted | Its node dies; MENTIONS pointing at it die with it. Nothing dangles. |

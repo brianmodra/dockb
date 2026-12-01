@@ -145,6 +145,26 @@ class TestSaveChangedParagraph:
         assert sentences[0]["id"] == sent_b.id
         assert sentences[0]["index"] == 0
 
+    def test_marks_the_mention_verdicts_stale(self, paragraph_repo, neo4j_session, paragraph):
+        paragraph.state = DataState.CHANGED
+        paragraph.sentences.append(Sentence(text="Hello."))
+
+        paragraph_repo.save(paragraph, chapter_id="ch1", owner=_OWNER)
+
+        cypher, _ = extract_call(neo4j_session)
+        assert "(p)-[m:MENTIONS]->()" in cypher
+        assert "SET m.stale = true" in cypher
+        assert "SET p.mentions_checked_at = null" in cypher
+
+    def test_new_paragraph_leaves_mentions_alone(self, paragraph_repo, neo4j_session, paragraph):
+        paragraph.state = DataState.NEW
+        paragraph.sentences.append(Sentence(text="Hello."))
+
+        paragraph_repo.save(paragraph, chapter_id="ch1", owner=_OWNER)
+
+        cypher, _ = extract_call(neo4j_session)
+        assert "MENTIONS" not in cypher
+
 
 class TestSaveDeletedParagraph:  # pylint: disable=too-few-public-methods
     """Behaviour when paragraph.state == DataState.DELETED."""
@@ -211,6 +231,16 @@ class TestSaveMany:
         cypher, _ = extract_call(neo4j_session)
         assert "OPTIONAL MATCH" in cypher
         assert "DETACH DELETE orphan" in cypher
+
+    def test_changed_batch_marks_the_mention_verdicts_stale(self, paragraph_repo, neo4j_session):
+        p = Paragraph(id="p1", state=DataState.CHANGED)
+        p.sentences.append(Sentence(text="Hello."))
+
+        paragraph_repo.save_many([(p, {"chapter_id": "c1", "owner": _OWNER})])
+
+        cypher, _ = extract_call(neo4j_session)
+        assert "SET m.stale = true" in cypher
+        assert "SET p.mentions_checked_at = null" in cypher
 
     def test_deleted_batch_detaches_each_paragraph(self, paragraph_repo, neo4j_session):
         p1 = Paragraph(id="p1", state=DataState.DELETED)

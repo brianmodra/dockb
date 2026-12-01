@@ -30,12 +30,26 @@ MERGE (sent)-[r:PART_OF]->(p)
 SET r.index = s.index
 """
 
+
+# A changed paragraph's mention verdicts describe its old text: they become
+# stale (state 4) so the mention passes re-judge them, and a "mentions nobody"
+# stamp is cleared (state 1). Unchanged verdicts would be skipped by every pass.
+_INVALIDATE_MENTIONS_CYPHER = """
+WITH DISTINCT p
+OPTIONAL MATCH (p)-[m:MENTIONS]->()
+WITH p, collect(m) AS rels
+FOREACH (m IN rels | SET m.stale = true)
+WITH p, rels
+WHERE size(rels) = 0
+SET p.mentions_checked_at = null
+"""
+
 _CHANGED_CYPHER = _NEW_CYPHER + """
 WITH p, COLLECT(s.id) AS keep_ids
 OPTIONAL MATCH (p)<-[r:PART_OF]-(orphan:Sentence)
 WHERE NOT orphan.id IN keep_ids
 DETACH DELETE orphan
-"""
+""" + _INVALIDATE_MENTIONS_CYPHER
 
 _DELETE_CYPHER = """
 MATCH (p:Paragraph {id: $paragraph_id})-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: $owner})
@@ -64,7 +78,7 @@ WITH p, COLLECT(s.id) AS keep_ids
 OPTIONAL MATCH (p)<-[r:PART_OF]-(orphan:Sentence)
 WHERE NOT orphan.id IN keep_ids
 DETACH DELETE orphan
-"""
+""" + _INVALIDATE_MENTIONS_CYPHER
 
 _DELETE_ROWS_CYPHER = """
 UNWIND $rows AS row

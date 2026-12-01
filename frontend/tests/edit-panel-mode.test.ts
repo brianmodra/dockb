@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DocumentContentResponse } from "../src/renderer/api/types";
 import { EditPanel, type EditPanelApi } from "../src/renderer/layout/editPanel";
+import type { WysiwygView } from "../src/renderer/layout/wysiwyg";
 
 function doc(content: string): DocumentContentResponse {
   return { content, summary: null };
@@ -173,6 +174,24 @@ describe("EditPanel mention highlight", () => {
     panel.setMode("raw");
     panel.setMode("wysiwyg");
     expect(marked()).toEqual(["Jael waited."]);
+  });
+
+  it("keeps the filtered character's mentions through a switch to raw and back with unsaved edits", async () => {
+    const api = fakeApi();
+    api.getChapterDocument = vi.fn(async () => doc(content));
+    const panel = new EditPanel({ api });
+    document.body.append(panel.element);
+    panel.highlightFilteredMentionsOf("Jael");
+    await panel.load("c1");
+    const view = (panel as unknown as { wysiwyg: WysiwygView }).wysiwyg.view;
+    view.dispatch(view.state.tr.insertText(" Again.", view.state.doc.content.size - 1));
+
+    panel.setMode("raw");
+    expect(panel.content()).toContain('<span data-par-id="p-1" data-mentions="Jael">');
+    panel.setMode("wysiwyg");
+
+    const marked = Array.from(wysiwygHostOf(panel).querySelectorAll("p.filtered-mention")).map((p) => p.textContent ?? "");
+    expect(marked).toEqual(["Jael waited."]);
   });
 
   it("highlights nothing in raw mode", async () => {

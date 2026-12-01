@@ -564,7 +564,12 @@ export function docToString(doc: Node): string {
   return parts.join("");
 }
 
-export function docToCanonical(doc: Node): string {
+/**
+ * The canonical span form of *doc*. Each paragraph listed in *mentions* keeps
+ * its `data-mentions` attribute, so a switch to the raw view and back still
+ * knows which characters the paragraphs mention.
+ */
+export function docToCanonical(doc: Node, mentions: ReadonlyMap<string, string[]> = new Map()): string {
   const parts: string[] = [];
   const seen = new Set<string>();
   let isFirst = true;
@@ -586,12 +591,16 @@ export function docToCanonical(doc: Node): string {
         : "";
     const body =
       id !== null
-        ? `<span data-par-id="${escapeHtml(id)}"${quote}>\n${lines}\n</span>`
+        ? `<span data-par-id="${escapeHtml(id)}"${mentionsAttribute(mentions.get(id))}${quote}>\n${lines}\n</span>`
         : lines;
     parts.push("\n".repeat(separator) + body);
     isFirst = false;
   });
   return parts.join("");
+}
+
+function mentionsAttribute(titles: string[] | undefined): string {
+  return titles && titles.length > 0 ? ` data-mentions="${escapeHtml(titles.join(","))}"` : "";
 }
 
 export function findHeadingLines(
@@ -1219,7 +1228,7 @@ export class WysiwygView {
   }
 
   content(): string {
-    const body = this.innerView ? docToCanonical(this.innerView.state.doc) : "";
+    const body = this.innerView ? docToCanonical(this.innerView.state.doc, this.mentionsByParagraph) : "";
     const frontMatter = this.lastFrontMatter ? this.lastFrontMatter.replace(/\r?\n$/, "") : null;
     return frontMatter === null ? body : frontMatter + "\n\n" + body;
   }
