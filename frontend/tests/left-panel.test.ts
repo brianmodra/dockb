@@ -965,6 +965,16 @@ describe("LeftPanel filter bar", () => {
     expect([bar().method.value, bar().name.value]).toEqual(["mentions", "Jael"]);
   });
 
+  it("filters on the chapters' current mentions, not the ones loaded with the document", async () => {
+    const listChapters = vi.fn(async () => rows);
+    await mounted({ listChapters, matchCharacter: vi.fn(async () => ({ id: "k1", title: "Jael" })) });
+    listChapters.mockResolvedValue(rows.map((row) => (row.id === "b" ? { ...row, mentions: [] } : row)));
+
+    await filter("mentions", "Jael");
+
+    expect(shownIds()).toEqual([]);
+  });
+
   it("names the character a Mentions filter matched, and no character once the filter is not Mentions", async () => {
     const onMentionsFilter = vi.fn();
     const matchCharacter = vi.fn(async () => ({ id: "k1", title: "Jael" }));

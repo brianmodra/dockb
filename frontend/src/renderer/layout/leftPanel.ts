@@ -137,7 +137,8 @@ export class LeftPanel {
   /**
    * Filter the list to the manuscript chapters whose POV is, or which mention, the
    * character *name* matches. No method, or a name that matches nobody, clears the
-   * filter and blanks the bar.
+   * filter and blanks the bar. The chapters are fetched again first, because the
+   * mention passes update each chapter's mentions in the background after a save.
    */
   private async applyFilter(method: ChapterFilterMethod, name: string): Promise<void> {
     if (method === "" || this.documentId === null) {
@@ -150,7 +151,15 @@ export class LeftPanel {
       return;
     }
     try {
-      const character = await this.api.matchCharacter(this.documentId, name);
+      const documentId = this.documentId;
+      const [character, chapters] = await Promise.all([
+        this.api.matchCharacter(documentId, name),
+        this.api.listChapters(documentId),
+      ]);
+      if (documentId !== this.documentId) {
+        return;
+      }
+      this.chapters = chapters;
       if (character === null) {
         this.clearFilter();
       } else {
