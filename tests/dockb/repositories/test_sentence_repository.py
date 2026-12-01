@@ -679,12 +679,23 @@ class TestStampSpokenBy:
 class TestResetDialogue:
     """Behaviour of SentenceRepository.reset_dialogue()."""
 
-    def test_clears_the_dialogue_stamps_and_marks_the_speakers_stale(self, repo, neo4j_session):
+    def test_clears_the_dialogue_stamps_and_deletes_sentence_speakers(self, repo, neo4j_session):
         repo.reset_dialogue("c-1", owner=_OWNER)
 
         cypher, _ = extract_call(neo4j_session)
-        assert "SET spoken.stale = true" in cypher
+        assert "DELETE spoken" in cypher
         assert "SET s.dialogue_checked_at = null" in cypher
+
+    def test_deletes_the_chapters_utterances(self, repo, neo4j_session):
+        repo.reset_dialogue("c-1", owner=_OWNER)
+
+        cypher, params = extract_call(neo4j_session, 1)
+        assert (
+            "MATCH (u:Utterance)-[:PART_OF]->(:Paragraph)-[:PART_OF]->(:Chapter {id: $chapter_id})"
+            "-[:PART_OF]->(:Document {owner: $owner})" in cypher
+        )
+        assert "DETACH DELETE u" in cypher
+        assert params == {"chapter_id": "c-1", "owner": _OWNER}
 
     def test_scopes_the_reset_to_one_chapter_of_the_owners_document(self, repo, neo4j_session):
         repo.reset_dialogue("c-1", owner=_OWNER)
@@ -695,3 +706,68 @@ class TestResetDialogue:
             "-[:PART_OF]->(:Document {owner: $owner})" in cypher
         )
         assert params == {"chapter_id": "c-1", "owner": _OWNER}
+
+
+class TestWriteUtterances:
+    """Behaviour of SentenceRepository.write_utterances()."""
+
+    _ROW = {
+        "id": "p-1:abc:1",
+        "paragraph_id": "p-1",
+        "ordinal": 1,
+        "text": "Hello,",
+        "text_hash": "abcd",
+        "checked_at": "2026-12-02T00:00:00+00:00",
+        "spans": [{"sentence_id": "s-1", "start_token": 1, "end_token": 2}],
+        "speaker": {"character_id": "c-9", "method": "name", "confidence": 1.0, "reference": "Mary"},
+    }
+
+    def test_first_deletes_the_chapters_utterances_that_no_row_carries(self, repo, neo4j_session):
+        repo.write_utterances("c-1", [self._ROW], owner=_OWNER)
+
+        cypher, params = extract_call(neo4j_session)
+        assert (
+            "MATCH (u:Utterance)-[:PART_OF]->(:Paragraph)-[:PART_OF]->(:Chapter {id: $chapter_id})"
+            "-[:PART_OF]->(:Document {owner: $owner})" in cypher
+        )
+        assert "WHERE NOT u.id IN $keep_ids" in cypher
+        assert "DETACH DELETE u" in cypher
+        assert params == {"chapter_id": "c-1", "owner": _OWNER, "keep_ids": ["p-1:abc:1"]}
+
+    def test_then_merges_each_utterance_into_its_owned_paragraph(self, repo, neo4j_session):
+        repo.write_utterances("c-1", [self._ROW], owner=_OWNER)
+
+        cypher, params = extract_call(neo4j_session, 1)
+        assert "UNWIND $rows AS row" in cypher
+        assert "MATCH (p:Paragraph {id: row.paragraph_id})-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: row.owner})" in cypher
+        assert "MERGE (u:Utterance {id: row.id})" in cypher
+        assert "MERGE (u)-[:PART_OF]->(p)" in cypher
+        for field in ("paragraph_id", "ordinal", "text", "text_hash", "checked_at"):
+            assert f"u.{field} = row.{field}" in cypher
+        assert params["rows"] == [{**self._ROW, "owner": _OWNER}]
+
+    def test_replaces_spans_and_only_the_deterministic_speaker(self, repo, neo4j_session):
+        repo.write_utterances("c-1", [self._ROW], owner=_OWNER)
+
+        cypher, _ = extract_call(neo4j_session, 1)
+        assert "OPTIONAL MATCH (u)-[old_span:SPANS]->(:Sentence)" in cypher
+        assert "det.method IN ['name', 'pronoun', 'gender', 'unresolved']" in cypher
+        assert "MERGE (u)-[spoken:SPOKEN_BY {method: row.speaker.method}]->(c)" in cypher
+        assert "spoken.confidence = row.speaker.confidence" in cypher
+        assert "spoken.reference = row.speaker.reference" in cypher
+        assert "MERGE (u)-[r:SPANS]->(s)" in cypher
+        assert "r.start_token = span.start_token" in cypher
+
+    def test_creates_the_unresolved_sentinel_when_needed(self, repo, neo4j_session):
+        repo.write_utterances("c-1", [self._ROW], owner=_OWNER)
+
+        cypher, _ = extract_call(neo4j_session, 1)
+        assert "MERGE (c:Chapter {id: row.speaker.character_id})" in cypher
+        assert "ON CREATE SET c.category = 'Character', c.title = 'unresolved'" in cypher
+
+    def test_no_rows_still_deletes_the_chapters_utterances(self, repo, neo4j_session):
+        repo.write_utterances("c-1", [], owner=_OWNER)
+
+        cypher, params = extract_call(neo4j_session)
+        assert "DETACH DELETE u" in cypher
+        assert params["keep_ids"] == []

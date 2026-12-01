@@ -218,15 +218,15 @@ class TestSaveNewChapter:
 class TestSaveChangedChapter:
     """Behaviour when chapter.state == DataState.CHANGED."""
 
-    def test_includes_orphan_cleanup(self, chapter_repo, neo4j_session, chapter):
+    def test_orphan_paragraphs_take_their_utterances_with_them(self, chapter_repo, neo4j_session, chapter):
         chapter.state = DataState.CHANGED
         chapter.paragraphs.append(Paragraph(text="Hello."))
 
         chapter_repo.save(chapter, document_id="d1", owner=_OWNER)
 
         cypher, _ = extract_call(neo4j_session)
-        assert "OPTIONAL MATCH" in cypher
-        assert "DETACH DELETE orphan" in cypher
+        assert "OPTIONAL MATCH (orphan_utterance:Utterance)-[:PART_OF]->(orphan)" in cypher
+        assert "DETACH DELETE orphan_utterance, orphan" in cypher
 
     def test_changed_sets_document_id_and_title_key(self, chapter_repo, neo4j_session, chapter):
         chapter.state = DataState.CHANGED
@@ -268,12 +268,12 @@ class TestSaveChangedChapter:
 class TestSaveDeletedChapter:  # pylint: disable=too-few-public-methods
     """Behaviour when chapter.state == DataState.DELETED."""
 
-    def test_detach_deletes_the_chapter(self, chapter_repo, neo4j_session, chapter):
+    def test_detach_deletes_the_chapter_and_its_utterances(self, chapter_repo, neo4j_session, chapter):
         chapter.state = DataState.DELETED
         chapter_repo.save(chapter, document_id="d1", owner=_OWNER)
 
         cypher, params = extract_call(neo4j_session)
-        assert "DETACH DELETE" in cypher
+        assert "OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(p)\nDETACH DELETE u, t, s, p, c" in cypher
         assert params["chapter_id"] == chapter.id
 
 

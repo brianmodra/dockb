@@ -177,6 +177,14 @@ class TestSaveDeletedParagraph:  # pylint: disable=too-few-public-methods
         assert "DETACH DELETE" in cypher
         assert params["paragraph_id"] == paragraph.id
 
+    def test_deletes_the_paragraphs_utterances(self, paragraph_repo, neo4j_session, paragraph):
+        paragraph.state = DataState.DELETED
+        paragraph_repo.save(paragraph, chapter_id="ch1", owner=_OWNER)
+
+        cypher, _ = extract_call(neo4j_session)
+        assert "OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(p)" in cypher
+        assert "DETACH DELETE u, p" in cypher
+
 
 class TestSaveSkipStates:  # pylint: disable=too-few-public-methods
     """States that should NOT call session.run()."""
@@ -256,6 +264,13 @@ class TestSaveMany:
         cypher, params = extract_call(neo4j_session)
         assert "DETACH DELETE" in cypher
         assert [r["paragraph_id"] for r in params["rows"]] == ["p1", "p2"]
+
+    def test_deleted_batch_deletes_each_paragraphs_utterances(self, paragraph_repo, neo4j_session):
+        paragraph_repo.save_many([(Paragraph(id="p1", state=DataState.DELETED), {"chapter_id": "c1", "owner": _OWNER})])
+
+        cypher, _ = extract_call(neo4j_session)
+        assert "OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(p)" in cypher
+        assert "DETACH DELETE u, p" in cypher
 
     def test_separates_states_into_separate_runs(self, paragraph_repo, neo4j_session):
         new = Paragraph(id="p1", state=DataState.NEW)

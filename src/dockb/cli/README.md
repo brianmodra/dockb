@@ -178,8 +178,8 @@ structured attribution pass is skipped.
 
 Each manuscript chapter first gets the same dialogue pass a chapter save runs, which needs no
 model and so also runs under `--no-ai`. It only checks sentences without a `dialogue_checked_at`
-stamp. `--full` clears those stamps first and marks the chapter's SPOKEN_BY edges stale, as a text
-change does, so every sentence's dialogue and speakers are found again. Tier 2 is given the spaCy
+stamp. `--full` clears those stamps first and deletes the chapter's utterances and sentence-level
+SPOKEN_BY edges, so every sentence's dialogue and every quote's speakers are found again. Tier 2 is given the spaCy
 model, so its NER step can settle a candidate before the model is asked.
 
 Each manuscript chapter's file is then rewritten so its `data-mentions` match the new verdicts.

@@ -12,6 +12,7 @@ An utterance is one logical quote: the dialogue group that `find_dialogue` retur
 
 ```
 (:Utterance {id, paragraph_id, ordinal, text, text_hash, checked_at})-[:SPANS {start_token, end_token}]->(:Sentence)
+(:Utterance)-[:PART_OF]->(:Paragraph)
 (:Utterance)-[:SPOKEN_BY {method, confidence, reference}]->(:Chapter)
 ```
 
@@ -19,6 +20,7 @@ An utterance is one logical quote: the dialogue group that `find_dialogue` retur
 - Its `text` is the words between its quote marks, without the marks: the paragraph text between them with surrounding whitespace removed, and, for a quote continued into following paragraphs, each paragraph's part so trimmed and joined by a single space. Its `text_hash` is the first four hex digits of the SHA-256 of that text in UTF-8.
 - Its `id` is `{paragraph_id}:{h}:{n}`, where `h` is the first twelve hex digits of the same SHA-256 and `n` counts, from 1, the earlier utterances starting in the paragraph with the same text, so two identical "No." lines differ. Sentence ids cannot be used, because any change to a paragraph splits its sentences afresh with new ids, and `group` cannot be used, because every dialogue pass renumbers it. An unchanged quote therefore keeps its id, and everything attached to it, across passes and edits to the rest of its paragraph. An edited quote gets a new id, and the utterance under the old id is deleted, because what was attached to it described text that no longer exists.
 - `SPANS` carries the inclusive token range of the quote inside each sentence it touches.
+- `PART_OF` links the utterance to the paragraph where it starts. Paragraph ids survive edits while sentence ids do not, so this is how a chapter's utterances are found, and deleting a paragraph, chapter or document deletes the utterances that are part of it, so no utterance outlives its text.
 - An interrupted quote ("I think," she said, "we should go.") is two utterances, because quote pairing makes it two groups. Each resolves its speaker separately.
 
 ## Speaker verdicts and confidence

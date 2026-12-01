@@ -18,16 +18,16 @@ A mention is stored as a relationship from the paragraph to the character chapte
 - **Paragraph granularity**, the unit the tools return, even when a judgement was made from a sentence's context.
 - `method` says how the verdict was reached: a deterministic name or pronoun match, or the model's judgement.
 
-Sentences carry the speaker result beside the paragraph verdicts:
+Each quote is an utterance that carries its speakers beside the paragraph verdicts; the graph shape is specified in [README_utterances.md](README_utterances.md):
 
 ```
-(:Sentence)-[:SPOKEN_BY {method, confidence, stale, reference}]->(:Chapter)
+(:Utterance)-[:SPOKEN_BY {method, confidence, reference}]->(:Chapter)
 ```
 
-- `method` is `name`, `pronoun`, `gender`, or `unresolved`; `confidence` is 1.0, 0.8, 0.8, or 0.0 respectively.
+- The dialogue pass writes the deterministic `method`, `name`, `pronoun`, `gender`, or `unresolved`, with `confidence` 1.0, 0.8, 0.8, or 0.0 respectively.
 - `reference` keeps the raw name or pronoun that was found, even when no character resolved.
-- `stale` follows the same keep-old-verdict convention as MENTIONS: a text change marks the old edge stale, and the next evaluation refreshes it.
-- Unresolved speakers point at a sentinel Chapter with `id: 'unresolved'`, so no sentence is left without an edge.
+- Unresolved speakers point at a sentinel Chapter with `id: 'unresolved'`, so no utterance is left without an edge.
+- The structured attribution pass still writes its `model` speakers as `(:Sentence)-[:SPOKEN_BY {method: "model", confidence, stale, reference}]->(:Chapter)` on every dialogue sentence of the paragraph, until it moves to utterances as README_utterances.md specifies.
 
 The tokens of a character's actual name link to that character:
 
@@ -153,7 +153,7 @@ is logged verbatim at warning level.
 | Event | Effect |
 |---|---|
 | A save changes a paragraph's text | The save's diff already names the changed paragraphs, and the paragraph repository's CHANGED write invalidates them: their MENTIONS become stale (state 4), or a "mentions nobody" stamp is cleared (state 1), so the mention passes and the structured pass re-judge them from the new text. Deleted paragraphs' MENTIONS die with the node. |
-| A save changes a sentence's text | Its SPOKEN_BY edges become stale and `dialogue_checked_at` is cleared; the next evaluation re-finds the dialogue, fixes quote marks on the graph tokens, and writes fresh speaker verdicts. Canonical markdown is untouched. |
+| A save changes a sentence's text | `dialogue_checked_at` is cleared; the next evaluation re-finds the chapter's dialogue, fixes quote marks on the graph tokens, and rewrites the chapter's utterances with fresh deterministic speakers. Canonical markdown is untouched. |
 | A character's identity changes (name parts, nicknames) | The document's mentions become state 4 — ambiguity is document-wide: Jeremiah losing the nickname "Adams" changes whether "Adams" is ambiguous for Jael. |
 | A character chapter is deleted | Its node dies; MENTIONS pointing at it die with it. Nothing dangles. |
 | A save that changed nothing relevant, or a restart | Nothing: the verdict is in the database and survives. |
@@ -162,14 +162,14 @@ is logged verbatim at warning level.
 
 A search never evaluates. The deterministic/dialogue triggers are chapter saves and the sweep CLI. Those auto triggers go through **`mentions_scheduler.py`**, which runs evaluations on a single worker thread in FIFO order and, per triggering chapter, keeps at most one running evaluation and one pending — freshest — factory: a save that lands while that chapter's evaluation is running cancels it (cooperatively) and queues the latest state next, and a burst of saves queues the fresh state once, not once per save (its module docstring carries the coalescing and cancellation semantics; an already-sent model batch may finish, but its verdicts are discarded).
 
-Every scheduled evaluation first runs one **dialogue pass** for the chapter: it pairs double quotes across paragraphs, writes the normalized marks and dialogue spans to the graph, resolves the speaker of each span, and writes the SPOKEN_BY verdicts. Paragraph mentions are then evaluated against the same chapter, so both kinds of cached verdict come from one background job and one cancel signal.
+Every scheduled evaluation first runs one **dialogue pass** for the chapter: it pairs double quotes across paragraphs, writes the normalized marks and dialogue spans to the graph, resolves the speaker of each quote, and writes the chapter's utterances with their deterministic SPOKEN_BY verdicts. Paragraph mentions are then evaluated against the same chapter, so both kinds of cached verdict come from one background job and one cancel signal.
 
 The **structured attribution pass** is scheduled by every manuscript chapter save, after the MentionsJob, and run by the sweep CLI (below). **`attribution_scheduler.py`** holds one in-memory deadline per chapter: a new trigger replaces the old one, so the pass runs 60 seconds after the last save and an editing burst produces one model call. A chapter never runs two passes at once: a deadline that falls while its chapter's pass is still waiting on the model is held, and the freshest held pass runs as soon as the running one ends, so the delay does not have to outlast a model call. The deadline is not persisted, so a restart drops pending passes. A character chapter save schedules no attribution pass. Both the tier-2 judge and this pass call `DOCKB_MENTIONS_MODEL`, default `gpt-4.1`, because `gpt-4o-mini` skipped paragraphs and missed speakers and addressees that the chapter context makes clear.
 
 - **A manuscript chapter save** schedules one **MentionsJob** for that chapter: it runs the dialogue pass, then evaluates the chapter's state 1 and state 4 paragraphs.
 - **A character chapter save that changed the identity properties** schedules one **document-wide MentionsJob** — it evaluates every manuscript chapter of the document (the ambiguity set is document-wide, so the scope is too). It is coalesced by the *character* chapter, so saving that same character again while its document-wide evaluation is still running cancels the superseded run and queues the fresh state.
 - **The sweep CLI** — `dockb mentions sweep <document-title-or-id>` — is the operator's manual, once-per-book backfill (and the retry after an outage).
-  Default: the document's state 1 and 4 paragraphs, resumable by construction (each paragraph is stamped as it is judged, so an interrupted sweep just continues). `--full`: re-evaluate every paragraph, ignoring existing MENTIONS, and clear every sentence's `dialogue_checked_at` (marking its SPOKEN_BY edges stale) so the dialogue pass re-checks the whole chapter. Each manuscript chapter first gets the dialogue pass a save runs (also under `--no-ai`, since it calls no model), and tier 2 is given the spaCy model for its NER step. After the two tiers, every manuscript chapter gets one structured attribution pass, run synchronously (skipped, with a log line, under `--no-ai`), and then its file is rewritten so its `data-mentions` match the verdicts — the same write-back a save's refresh does, committed as `mentions: chapter <id>`. Character chapters get neither. The sweep writes the files from its own process, outside the server's per-chapter locks, so run it while the chapter is not being edited. It prints per-chapter state counts before, and anything left **pending** after — pending meaning still state 1 or 4, i.e. no verdict was reached. A complete sweep leaves nothing pending except when the model could not answer (`OPENAI_API_KEY` missing, a network failure, or `--no-ai`), which those paragraphs are retried by the next sweep; it does not run at startup and is never automatic.
+  Default: the document's state 1 and 4 paragraphs, resumable by construction (each paragraph is stamped as it is judged, so an interrupted sweep just continues). `--full`: re-evaluate every paragraph, ignoring existing MENTIONS, and clear every sentence's `dialogue_checked_at`, deleting the chapter's utterances and sentence-level SPOKEN_BY edges, so the dialogue pass re-checks the whole chapter. Each manuscript chapter first gets the dialogue pass a save runs (also under `--no-ai`, since it calls no model), and tier 2 is given the spaCy model for its NER step. After the two tiers, every manuscript chapter gets one structured attribution pass, run synchronously (skipped, with a log line, under `--no-ai`), and then its file is rewritten so its `data-mentions` match the verdicts — the same write-back a save's refresh does, committed as `mentions: chapter <id>`. Character chapters get neither. The sweep writes the files from its own process, outside the server's per-chapter locks, so run it while the chapter is not being edited. It prints per-chapter state counts before, and anything left **pending** after — pending meaning still state 1 or 4, i.e. no verdict was reached. A complete sweep leaves nothing pending except when the model could not answer (`OPENAI_API_KEY` missing, a network failure, or `--no-ai`), which those paragraphs are retried by the next sweep; it does not run at startup and is never automatic.
 
 ## 5. How a search uses it
 
@@ -200,9 +200,7 @@ people as if they were written into the text.
 
 A dialogue pass reads each paragraph as its sentences' reconstructed text. Any of the supported double-quote characters may open or close a span; position, not glyph, decides which. A leading quote in the following paragraph continues the same logical dialogue as another span of that group, while an unclosed quote without such a leader produces no span and leaves its mark alone. Opening marks become `“` and closing marks `”`; the rewritten text is stored on Token nodes only, never in the canonical markdown.
 
-Each sentence records `is_dialogue`, `dialogue_checked_at`, the first span's `dialogue_start_token`/`dialogue_end_token`, and every inclusive token range in `dialogue_spans` (stored flat on the graph node). Speaker detection looks for a speech verb near the span and takes the nearest proper name or pronoun beside it: names are resolved through `ChapterRepository.find_character_by_name`. Pronouns use the same backward `nsubj` context as the mention pass first, falling back to the single character of the matching gender in `ChapterRepository.list_characters`. Zero, several, or no candidates resolve to the `unresolved` sentinel while keeping the raw `reference` on the edge.
-
-The planned move of speakers from sentences to utterances is specified in [README_utterances.md](README_utterances.md), and the voice labels built on it in [README_voice.md](README_voice.md).
+Each sentence records `is_dialogue`, `dialogue_checked_at`, the first span's `dialogue_start_token`/`dialogue_end_token`, and every inclusive token range in `dialogue_spans` (stored flat on the graph node). Speaker detection looks for a speech verb near the span and takes the nearest proper name or pronoun beside it: names are resolved through `ChapterRepository.find_character_by_name`. Pronouns use the same backward `nsubj` context as the mention pass first, falling back to the single character of the matching gender in `ChapterRepository.list_characters`. Zero, several, or no candidates resolve to the `unresolved` sentinel while keeping the raw `reference` on the edge. Each quote's speaker is written to its utterance, as [README_utterances.md](README_utterances.md) specifies; the voice labels planned on utterances are in [README_voice.md](README_voice.md).
 
 ## 7. Phase 2 work for later
 

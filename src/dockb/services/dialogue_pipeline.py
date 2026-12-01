@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from typing import Any
 
 from dockb.services.dialogue import DialogueSpan, QuoteCorrection, find_dialogue, token_quote_fixes, token_spans
-from dockb.services.speakers import find_speakers
+from dockb.services.speakers import UNRESOLVED_ID, SpeakerVerdict, find_speakers
+from dockb.services.utterances import Utterance, build_utterances
 
 logger = logging.getLogger(__name__)
 
@@ -85,26 +87,39 @@ def evaluate_chapter_dialogue(  # pylint: disable=too-many-arguments,too-many-po
             }
         )
 
-    pending_ids = {paragraphs[p][s].id for p, s in pending}
-    sentence_ids_by_group: dict[int, list[str]] = {}
-    for span in result.spans:
-        sentence_id = paragraphs[span.paragraph][span.sentence].id
-        if sentence_id not in sentence_ids_by_group.setdefault(span.group, []):
-            sentence_ids_by_group[span.group].append(sentence_id)
-    spoken_by = [
+    rows = utterance_rows(build_utterances(chapter.paragraphs, result.spans), verdicts, checked_at)
+    sentence_repo.stamp_dialogue(stamps, owner=owner)
+    sentence_repo.write_utterances(chapter_id, rows, owner=owner)
+    logger.debug("Dialogue pass for chapter '%s': %d sentences, %d utterances", chapter_id, len(stamps), len(rows))
+
+
+def utterance_rows(utterances: Sequence[Utterance], verdicts: Sequence[SpeakerVerdict], checked_at: str) -> list[dict[str, Any]]:
+    """The rows ``SentenceRepository.write_utterances`` takes: each utterance with its group's deterministic speaker."""
+    verdict_by_group = {verdict.group: verdict for verdict in verdicts}
+    return [
         {
-            "sentence_id": sentence_id,
-            "character_id": verdict.character_id,
-            "method": verdict.method,
-            "confidence": verdict.confidence,
-            "reference": verdict.reference,
-            "stale": False,
+            "id": utterance.id,
+            "paragraph_id": utterance.paragraph_id,
+            "ordinal": utterance.ordinal,
+            "text": utterance.text,
+            "text_hash": utterance.text_hash,
+            "checked_at": checked_at,
+            "spans": [
+                {"sentence_id": span.sentence_id, "start_token": span.start_token, "end_token": span.end_token} for span in utterance.spans
+            ],
+            "speaker": _speaker(verdict_by_group.get(utterance.group)),
         }
-        for verdict in verdicts
-        for sentence_id in sentence_ids_by_group.get(verdict.group, [])
-        if sentence_id in pending_ids
+        for utterance in utterances
     ]
 
-    sentence_repo.stamp_dialogue(stamps, owner=owner)
-    sentence_repo.stamp_spoken_by(spoken_by, owner=owner)
-    logger.debug("Dialogue pass for chapter '%s': %d sentences, %d speakers", chapter_id, len(stamps), len(spoken_by))
+
+def _speaker(verdict: SpeakerVerdict | None) -> dict[str, Any]:
+    """The deterministic speaker of one row; a group without a verdict is unresolved."""
+    if verdict is None:
+        return {"character_id": UNRESOLVED_ID, "method": "unresolved", "confidence": 0.0, "reference": ""}
+    return {
+        "character_id": verdict.character_id,
+        "method": verdict.method,
+        "confidence": verdict.confidence,
+        "reference": verdict.reference,
+    }

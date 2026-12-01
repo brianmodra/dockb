@@ -52,7 +52,8 @@ MERGE (c)-[:PART_OF]->(d)
 WITH c, COLLECT(p.id) AS keep_ids
 OPTIONAL MATCH (c)<-[r:PART_OF]-(orphan:Paragraph)
 WHERE NOT orphan.id IN keep_ids
-DETACH DELETE orphan
+OPTIONAL MATCH (orphan_utterance:Utterance)-[:PART_OF]->(orphan)
+DETACH DELETE orphan_utterance, orphan
 """
 
 _DELETE_CYPHER = """
@@ -60,7 +61,8 @@ MATCH (c:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
 OPTIONAL MATCH (p:Paragraph)-[:PART_OF]->(c)
 OPTIONAL MATCH (s:Sentence)-[:PART_OF]->(p)
 OPTIONAL MATCH (t:Token)-[:PART_OF]->(s)
-DETACH DELETE t, s, p, c
+OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(p)
+DETACH DELETE u, t, s, p, c
 """
 
 _REORDER_CYPHER = """

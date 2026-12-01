@@ -228,8 +228,8 @@ during `DETACH DELETE`.
 | Scenario | Mechanism |
 |---|---|
 | `DELETE /api/sentences/{id}` | Repo Cypher: `MATCH (s:Sentence {id}) DETACH DELETE s` |
-| `DELETE /api/paragraphs/{id}` | Repo Cypher cascade: all sentences + tokens |
-| `DELETE /api/chapters/{id}` | Repo Cypher cascade: all paragraphs + sentences + tokens |
+| `DELETE /api/paragraphs/{id}` | Repo Cypher cascade: all sentences + tokens + utterances |
+| `DELETE /api/chapters/{id}` | Repo Cypher cascade: all paragraphs + sentences + tokens + utterances |
 | `DELETE /api/documents/{id}` | Repo Cypher cascade: entire hierarchy |
 | Re-parent a sentence to another paragraph | `paragraph_a.delete_child(s_id)` + `paragraph_b.insert_child(s, after=...)` |
 

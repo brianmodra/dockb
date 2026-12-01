@@ -53,7 +53,8 @@ DETACH DELETE orphan
 
 _DELETE_CYPHER = """
 MATCH (p:Paragraph {id: $paragraph_id})-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: $owner})
-DETACH DELETE p
+OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(p)
+DETACH DELETE u, p
 """
 
 # ---------------------------------------------------------------------------
@@ -83,7 +84,8 @@ DETACH DELETE orphan
 _DELETE_ROWS_CYPHER = """
 UNWIND $rows AS row
 MATCH (p:Paragraph {id: row.paragraph_id})-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: row.owner})
-DETACH DELETE p
+OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(p)
+DETACH DELETE u, p
 """
 
 # ---------------------------------------------------------------------------

@@ -184,6 +184,14 @@ class TestSaveDeletedDocument:  # pylint: disable=too-few-public-methods
         assert "DETACH DELETE" in cypher
         assert params["document_id"] == document.id
 
+    def test_deletes_the_documents_utterances(self, document_repo, neo4j_session, document):
+        document.state = DataState.DELETED
+        document_repo.save(document)
+
+        cypher, _ = extract_call(neo4j_session)
+        assert "OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(p)" in cypher
+        assert "DETACH DELETE u, t, s, p, c, d" in cypher
+
 
 class TestSaveSkipStates:  # pylint: disable=too-few-public-methods
     """States that should NOT call session.run()."""

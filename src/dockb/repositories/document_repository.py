@@ -42,7 +42,8 @@ OPTIONAL MATCH (c:Chapter)-[:PART_OF]->(d)
 OPTIONAL MATCH (p:Paragraph)-[:PART_OF]->(c)
 OPTIONAL MATCH (s:Sentence)-[:PART_OF]->(p)
 OPTIONAL MATCH (t:Token)-[:PART_OF]->(s)
-DETACH DELETE t, s, p, c, d
+OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(p)
+DETACH DELETE u, t, s, p, c, d
 """
 
 _LOAD_CYPHER = """

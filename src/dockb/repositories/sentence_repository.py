@@ -68,7 +68,59 @@ SET s.dialogue_checked_at = null
 
 _RESET_CHAPTER_DIALOGUE_CYPHER = """
 MATCH (s:Sentence)-[:PART_OF]->(:Paragraph)-[:PART_OF]->(:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
-""" + _INVALIDATE_DIALOGUE_CYPHER
+SET s.dialogue_checked_at = null
+WITH s
+OPTIONAL MATCH (s)-[spoken:SPOKEN_BY]->(:Chapter)
+DELETE spoken
+"""
+
+_DELETE_CHAPTER_UTTERANCES_CYPHER = """
+MATCH (u:Utterance)-[:PART_OF]->(:Paragraph)-[:PART_OF]->(:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
+DETACH DELETE u
+"""
+
+_DELETE_UNKEPT_UTTERANCES_CYPHER = """
+MATCH (u:Utterance)-[:PART_OF]->(:Paragraph)-[:PART_OF]->(:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
+WHERE NOT u.id IN $keep_ids
+DETACH DELETE u
+"""
+
+# The deterministic speaker is replaced on every pass, because the narration
+# around an unchanged quote can change; the model's and the writer's edges are
+# left for their own passes. Spans are written last, so an utterance whose
+# quote covers no token still gets its speaker.
+_WRITE_UTTERANCES_CYPHER = """
+UNWIND $rows AS row
+MATCH (p:Paragraph {id: row.paragraph_id})-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: row.owner})
+MERGE (u:Utterance {id: row.id})
+SET u.paragraph_id = row.paragraph_id,
+    u.ordinal = row.ordinal,
+    u.text = row.text,
+    u.text_hash = row.text_hash,
+    u.checked_at = row.checked_at
+MERGE (u)-[:PART_OF]->(p)
+WITH u, row
+OPTIONAL MATCH (u)-[old_span:SPANS]->(:Sentence)
+WITH u, row, collect(old_span) AS old_spans
+FOREACH (old IN old_spans | DELETE old)
+WITH u, row
+OPTIONAL MATCH (u)-[det:SPOKEN_BY]->(:Chapter)
+WHERE det.method IN ['name', 'pronoun', 'gender', 'unresolved']
+WITH u, row, collect(det) AS deterministic
+FOREACH (old IN deterministic | DELETE old)
+WITH u, row
+MERGE (c:Chapter {id: row.speaker.character_id})
+ON CREATE SET c.category = 'Character', c.title = 'unresolved'
+MERGE (u)-[spoken:SPOKEN_BY {method: row.speaker.method}]->(c)
+SET spoken.confidence = row.speaker.confidence,
+    spoken.reference = row.speaker.reference
+WITH u, row
+UNWIND row.spans AS span
+MATCH (s:Sentence {id: span.sentence_id})
+MERGE (u)-[r:SPANS]->(s)
+SET r.start_token = span.start_token,
+    r.end_token = span.end_token
+"""
 
 _INVALIDATE_NAMES_CYPHER = """
 WITH DISTINCT s
@@ -348,12 +400,34 @@ class SentenceRepository(BaseRepository[Sentence]):
         self._run_batched(_STAMP_DIALOGUE_CYPHER, rows, session=session)
 
     def reset_dialogue(self, chapter_id: str, *, owner: str) -> None:
-        """Clear the chapter's dialogue stamps so its next dialogue pass re-checks every sentence.
+        """Clear the chapter's dialogue so its next dialogue pass rebuilds it from the text.
 
-        The SPOKEN_BY edges are marked stale rather than deleted, exactly as a text
-        change invalidates them, so a reader sees the same state either way.
+        The stamps are cleared, the chapter's utterances are deleted, and any
+        sentence-level SPOKEN_BY edges written before utterances existed go with them.
         """
-        self._session.run(_RESET_CHAPTER_DIALOGUE_CYPHER, {"chapter_id": chapter_id, "owner": owner})
+        params = {"chapter_id": chapter_id, "owner": owner}
+        self._session.run(_RESET_CHAPTER_DIALOGUE_CYPHER, params)
+        self._session.run(_DELETE_CHAPTER_UTTERANCES_CYPHER, params)
+
+    def write_utterances(
+        self,
+        chapter_id: str,
+        rows: Sequence[dict[str, Any]],
+        *,
+        owner: str,
+        session: SessionLike | None = None,
+    ) -> None:
+        """Make *rows* the chapter's whole set of utterances.
+
+        Each row carries an utterance's properties, its ``spans`` and its
+        deterministic ``speaker``. Utterances of the chapter whose ids no row
+        carries are deleted; an existing utterance keeps its non-deterministic
+        ``SPOKEN_BY`` edges and has its spans and deterministic edge replaced.
+        """
+        session = session or self._session
+        keep_ids = [row["id"] for row in rows]
+        session.run(_DELETE_UNKEPT_UTTERANCES_CYPHER, {"chapter_id": chapter_id, "owner": owner, "keep_ids": keep_ids})
+        self._run_batched(_WRITE_UTTERANCES_CYPHER, [{**row, "owner": owner} for row in rows], session=session)
 
     def stamp_spoken_by(
         self,
