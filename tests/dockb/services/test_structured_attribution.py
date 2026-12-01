@@ -402,3 +402,53 @@ def test_invalid_model_output_logs_the_raw_answer(caplog: pytest.LogCaptureFixtu
 
     assert "The structured attribution model answer was not valid JSON in the required shape" in caplog.text
     assert raw_answer in caplog.text
+
+
+def test_a_model_verdict_the_new_answer_omits_is_dropped_while_a_name_match_is_kept() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture()
+    mentions_repo.paragraph_verdicts.return_value = {
+        "p1": [{"character_id": "c1", "method": "name", "confidence": 1.0}],
+        "p2": [{"character_id": "c1", "method": "model", "confidence": 1.0}],
+    }
+    answer = json.dumps({"paragraphs": {"p1": [], "p2": [{"character_id": "c2", "roles": ["mentioned"], "confidence": 0.9}]}})
+
+    evaluate_chapter_structured_attribution(
+        "c1",
+        owner=_OWNER,
+        mentions_repo=mentions_repo,
+        chapter_repo=chapter_repo,
+        sentence_repo=sentence_repo,
+        complete=lambda _prompt: answer,
+    )
+
+    stamps = {stamp["paragraph_id"]: stamp["verdicts"] for stamp in mentions_repo.stamp_many.call_args.args[0]}
+    assert stamps["p1"] == [{"character_id": "c1", "method": "name", "confidence": 1.0}]
+    assert stamps["p2"] == [{"character_id": "c2", "method": "model", "confidence": 0.9}]
+
+
+def test_the_model_is_told_only_the_name_and_pronoun_matches_as_existing_mentions() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture()
+    mentions_repo.paragraph_verdicts.return_value = {
+        "p1": [
+            {"character_id": "c1", "method": "name", "confidence": 1.0},
+            {"character_id": "c2", "method": "model", "confidence": 1.0},
+        ],
+        "p2": [{"character_id": "c2", "method": "pronoun", "confidence": 0.8}],
+    }
+    prompts: list[str] = []
+
+    def complete(prompt: str) -> str:
+        prompts.append(prompt)
+        return json.dumps({"paragraphs": {"p1": [], "p2": []}})
+
+    evaluate_chapter_structured_attribution(
+        "c1",
+        owner=_OWNER,
+        mentions_repo=mentions_repo,
+        chapter_repo=chapter_repo,
+        sentence_repo=sentence_repo,
+        complete=complete,
+    )
+
+    sent = json.loads(prompts[0].split("# Input\n\n", 1)[1])
+    assert [item["mentions"] for item in sent["paragraphs"]] == [["c1"], ["c2"]]

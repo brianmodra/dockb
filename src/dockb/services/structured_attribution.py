@@ -341,6 +341,19 @@ def apply_response(  # pylint: disable=too-many-locals
     return stamps, spoken
 
 
+def _name_and_pronoun_verdicts(verdicts_by_paragraph: dict[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
+    """The verdicts this pass builds on: every one except the model's own.
+
+    A model verdict is re-judged by each pass rather than kept, because the
+    prompt presents the existing mentions as explicit and a kept guess would
+    then confirm itself on every later pass.
+    """
+    return {
+        paragraph_id: [verdict for verdict in verdicts if verdict["method"] != "model"]
+        for paragraph_id, verdicts in verdicts_by_paragraph.items()
+    }
+
+
 def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-locals
     chapter_id: str,
     *,
@@ -365,7 +378,7 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
         return
 
     characters = chapter_repo.list_characters(document_id, owner)
-    existing_verdicts = mentions_repo.paragraph_verdicts(owner, chapter_id=chapter_id)
+    existing_verdicts = _name_and_pronoun_verdicts(mentions_repo.paragraph_verdicts(owner, chapter_id=chapter_id))
     mentions_by_paragraph = {
         paragraph_id: [str(verdict["character_id"]) for verdict in verdicts] for paragraph_id, verdicts in existing_verdicts.items()
     }

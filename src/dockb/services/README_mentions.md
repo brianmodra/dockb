@@ -101,7 +101,7 @@ resolved this way stays for the dialogue pass's gender fallback or the model.
 
 **Structured attribution — whole chapter.** A separate pass sends the entire
 chapter as JSON: paragraphs in order with `id`, `text`, and the character ids
-already in their valid MENTIONS, plus a character map keyed by id with
+of their valid `name` and `pronoun` MENTIONS, plus a character map keyed by id with
 `first_name`, `middle_names`, `surname`, `nicknames`, and `gender`. The model
 answers with a JSON object whose `paragraphs` object maps each supplied
 paragraph id to an array of `{character_id, roles, confidence}` entries; one
@@ -123,6 +123,11 @@ in its paragraph. A character
 already in the paragraph's MENTIONS gets confidence `0.5` when the model
 returned below `0.5`, `0.75` when it returned between `0.5` and `0.75`, and is
 otherwise left as returned. Below `0.5` with no incoming mention is omitted.
+An accepted paragraph keeps its `name` and `pronoun` verdicts and takes the
+answer's mentions in place of every earlier `model` verdict, tier 3's included,
+so a character the answer no longer names loses the mention. An earlier guess
+is never sent back as an existing mention, because the prompt calls those
+explicit and the guess would confirm itself on every later pass.
 The pass refreshes the chapter rollup after writing.
 
 **Tier 3 — NER, then the model.** First a NER pass (spaCy's entity spans, from
