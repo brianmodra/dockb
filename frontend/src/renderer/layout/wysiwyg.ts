@@ -65,6 +65,7 @@ const schema = new Schema({
         id: { default: null },
         layoutKind: { default: "normal" },
         layoutVariant: { default: "" },
+        speakers: { default: [] },
       },
       toDOM: (node) =>
         node.attrs.layoutKind === "quoted"
@@ -101,12 +102,27 @@ const schema = new Schema({
       inclusive: false,
       toDOM: (mark) => ["span", { "data-character": String(mark.attrs.title) }],
     },
+    // A quote's speaker, read from the backend's write-only
+    // `<span speaker="Title" utterance="ID">`. It is never serialized, and
+    // typing at its edge does not extend it.
+    speaker: {
+      attrs: { title: { default: "" }, utterance: { default: "" } },
+      inclusive: false,
+      toDOM: (mark) => ["span", { "data-speaker": String(mark.attrs.title) }],
+    },
   },
 });
 
 const SENTENCE_BREAK = "sentenceBreak";
 const FORMAT = "format";
 const CHARACTER_NAME = "characterName";
+const SPEAKER = "speaker";
+
+/** The speaker mark the caret sits in: its speaker's title, empty when unknown, and its utterance. */
+export interface CaretSpeaker {
+  title: string;
+  utteranceId: string;
+}
 
 const FRONT_MATTER_RE = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
 const SPAN_TAG_RE = /<\/?span(\s[^>]*)?>/g;
@@ -185,6 +201,17 @@ export function escapeHtml(text: string): string {
 interface SpanAttrs {
   ids: Array<string | null>;
   layouts: Array<ParagraphLayout | null>;
+  speakers: string[][];
+}
+
+/** A paragraph span's `data-speakers` entries, as written; the attribute is the writer's, never derived. */
+function speakersFromAttributes(attrs: string): string[] {
+  const value = attrs.match(/\bdata-speakers="([^"]*)"/);
+  if (!value) return [];
+  return unescapeHtml(value[1])
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== "");
 }
 
 /** Read a span's layout, accepting legacy `data-quote-type` as final fallback. */
@@ -215,18 +242,21 @@ function extractSpanAttrs(buffer: string): SpanAttrs {
   const body = hadFrontMatter ? withoutFrontMatter.replace(/^\n/, "") : withoutFrontMatter;
   const ids: Array<string | null> = [];
   const layouts: Array<ParagraphLayout | null> = [];
+  const speakers: string[][] = [];
   body.split("\n\n").forEach((block) => {
     const open = block.match(/<span\b([^>]*)>/);
     if (!open) {
       ids.push(null);
       layouts.push(null);
+      speakers.push([]);
       return;
     }
     const attr = open[1].match(/\bdata-par-id="([^"]*)"/);
     ids.push(attr ? unescapeHtml(attr[1]) : null);
     layouts.push(layoutFromAttributes(open[1]));
+    speakers.push(speakersFromAttributes(open[1]));
   });
-  return { ids, layouts };
+  return { ids, layouts, speakers };
 }
 
 /**
@@ -267,14 +297,17 @@ function layoutOf(paragraph: Node): ParagraphLayout {
 /** The per-paragraph layouts of *doc*, in order — the dirty check's comparison. */
 function signatureFromDoc(doc: Node): string {
   const types: string[] = [];
-  doc.forEach((paragraph) => types.push(layoutKey(layoutOf(paragraph))));
+  doc.forEach((paragraph) => {
+    const speakers = paragraph.attrs.speakers as string[];
+    types.push(speakers.length > 0 ? `${layoutKey(layoutOf(paragraph))}\u241E${speakers.join(",")}` : layoutKey(layoutOf(paragraph)));
+  });
   return types.join("\u241F");
 }
 
-/** The canonical *buffer*'s per-paragraph layouts, in order — see `WysiwygView.layoutSignature`. */
+/** The canonical *buffer*'s per-paragraph layouts and speaker corrections, in order — see `WysiwygView.layoutSignature`. */
 export function layoutSignatureOf(buffer: string): string {
-  const { ids, layouts } = extractSpanAttrs(buffer);
-  return signatureFromDoc(bufferToDocWithIds(chapterBody(buffer), ids, layouts));
+  const { ids, layouts, speakers } = extractSpanAttrs(buffer);
+  return signatureFromDoc(bufferToDocWithIds(chapterBody(buffer), ids, layouts, speakers));
 }
 
 function bodyWithoutFrontMatter(buffer: string): string {
@@ -360,10 +393,20 @@ function parseBodyBlocks(body: string): BodyBlock[] {
   return blocks;
 }
 
+interface SpeakerAttrs {
+  title: string;
+  utterance: string;
+}
+
 interface TextSegment {
   text: string;
   format: FormatAttrs | null;
   character?: string | null;
+  speaker?: SpeakerAttrs | null;
+}
+
+function sameSpeaker(a: SpeakerAttrs | null | undefined, b: SpeakerAttrs | null | undefined): boolean {
+  return (a ?? null) === null ? (b ?? null) === null : b != null && a!.title === b.title && a!.utterance === b.utterance;
 }
 
 function appendSegment(
@@ -371,18 +414,26 @@ function appendSegment(
   text: string,
   format: FormatAttrs | null,
   character: string | null = null,
+  speaker: SpeakerAttrs | null = null,
 ): void {
   if (!text) return;
   const previous = segments[segments.length - 1];
   if (
     previous &&
     formatKey(previous.format ?? UNSET_FORMAT) === formatKey(format ?? UNSET_FORMAT) &&
-    (previous.character ?? null) === character
+    (previous.character ?? null) === character &&
+    sameSpeaker(previous.speaker, speaker)
   ) {
     previous.text += text;
   } else {
-    segments.push({ text, format, character });
+    segments.push({ text, format, character, speaker });
   }
+}
+
+function speakerFromAttributes(attrs: string): SpeakerAttrs | null {
+  const title = attrs.match(/\bspeaker="([^"]*)"/);
+  const utterance = attrs.match(/\butterance="([^"]*)"/);
+  return title && utterance ? { title: unescapeHtml(title[1]), utterance: unescapeHtml(utterance[1]) } : null;
 }
 
 function characterFromAttributes(attrs: string): string | null {
@@ -395,13 +446,13 @@ function parseLine(line: string): TextSegment[] {
   // Every span pushes one entry, so its closing tag pops its own: a span
   // without formatting (such as a character name span) inherits the
   // formatting around it, and a span without `character` the name around it.
-  const stack: Array<{ format: FormatAttrs | null; character: string | null }> = [];
-  const top = () => stack[stack.length - 1] ?? { format: null, character: null };
+  const stack: Array<{ format: FormatAttrs | null; character: string | null; speaker: SpeakerAttrs | null }> = [];
+  const top = () => stack[stack.length - 1] ?? { format: null, character: null, speaker: null };
   const tag = /<span\b([^>]*)>|<\/span>/g;
   let cursor = 0;
   let match: RegExpExecArray | null;
   while ((match = tag.exec(line)) !== null) {
-    appendSegment(segments, unescapeHtml(line.slice(cursor, match.index)), top().format, top().character);
+    appendSegment(segments, unescapeHtml(line.slice(cursor, match.index)), top().format, top().character, top().speaker);
     if (match[0].startsWith("</")) {
       stack.pop();
     } else {
@@ -415,11 +466,15 @@ function parseLine(line: string): TextSegment[] {
         if (format.family) merged.family = format.family;
         if (format.size) merged.size = format.size;
       }
-      stack.push({ format: merged, character: characterFromAttributes(match[1]) ?? enclosing.character });
+      stack.push({
+        format: merged,
+        character: characterFromAttributes(match[1]) ?? enclosing.character,
+        speaker: speakerFromAttributes(match[1]) ?? enclosing.speaker,
+      });
     }
     cursor = tag.lastIndex;
   }
-  appendSegment(segments, unescapeHtml(line.slice(cursor)), top().format, top().character);
+  appendSegment(segments, unescapeHtml(line.slice(cursor)), top().format, top().character, top().speaker);
   return segments;
 }
 
@@ -447,6 +502,7 @@ function segmentsToNodes(segments: TextSegment[]): Node[] {
       schema.text(segment.text, [
         ...(segment.format ? [schema.mark(FORMAT, markFormat(segment.format))] : []),
         ...(segment.character ? [schema.mark(CHARACTER_NAME, { title: segment.character })] : []),
+        ...(segment.speaker ? [schema.mark(SPEAKER, { title: segment.speaker.title, utterance: segment.speaker.utterance })] : []),
       ]),
     );
 }
@@ -476,6 +532,7 @@ export function bufferToDocWithIds(
   body: string,
   ids: Array<string | null>,
   layouts: Array<ParagraphLayout | null> = [],
+  speakers: string[][] = [],
 ) {
   const blocks = parseBodyBlocks(body);
   const paragraphs =
@@ -489,6 +546,7 @@ export function bufferToDocWithIds(
               id: ids[index] ?? null,
               layoutKind: layout.kind,
               layoutVariant: layout.variant,
+              speakers: speakers[index] ?? [],
             },
             paragraphContent(block),
           );
@@ -591,12 +649,16 @@ export function docToCanonical(doc: Node, mentions: ReadonlyMap<string, string[]
         : "";
     const body =
       id !== null
-        ? `<span data-par-id="${escapeHtml(id)}"${mentionsAttribute(mentions.get(id))}${quote}>\n${lines}\n</span>`
+        ? `<span data-par-id="${escapeHtml(id)}"${mentionsAttribute(mentions.get(id))}${speakersAttribute(paragraph.attrs.speakers)}${quote}>\n${lines}\n</span>`
         : lines;
     parts.push("\n".repeat(separator) + body);
     isFirst = false;
   });
   return parts.join("");
+}
+
+function speakersAttribute(entries: string[]): string {
+  return entries.length > 0 ? ` data-speakers="${escapeHtml(entries.join(","))}"` : "";
 }
 
 function mentionsAttribute(titles: string[] | undefined): string {
@@ -1176,10 +1238,10 @@ export class WysiwygView {
         return;
       }
       tr.setNodeMarkup(pos, null, {
+        ...node.attrs,
         id: node.attrs.id ?? crypto.randomUUID(),
         layoutKind: layout.kind,
         layoutVariant: layout.variant,
-        blanksBefore: node.attrs.blanksBefore,
       });
     });
     this.innerView.dispatch(tr);
@@ -1187,7 +1249,7 @@ export class WysiwygView {
   }
 
   setContent(buffer: string): void {
-    const { ids, layouts } = extractSpanAttrs(buffer);
+    const { ids, layouts, speakers } = extractSpanAttrs(buffer);
     const display = editorBody(buffer);
     this.lastFrontMatter = buffer.match(FRONT_MATTER_RE)?.[0] ?? null;
     this.mentionsByParagraph = paragraphMentions(buffer);
@@ -1195,7 +1257,7 @@ export class WysiwygView {
     if (!this.innerView) {
       const state = EditorState.create({
         schema,
-        doc: bufferToDocWithIds(display, ids, layouts),
+        doc: bufferToDocWithIds(display, ids, layouts, speakers),
         plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), paragraphClassPlugin(mentionHighlightKey, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention")],
       });
       this.innerView = new EditorView(this.element, {
@@ -1220,7 +1282,7 @@ export class WysiwygView {
     this.innerView.updateState(
       EditorState.create({
         schema,
-        doc: bufferToDocWithIds(display, ids, layouts),
+        doc: bufferToDocWithIds(display, ids, layouts, speakers),
         plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), paragraphClassPlugin(mentionHighlightKey, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention")],
       }),
     );
@@ -1271,6 +1333,67 @@ export class WysiwygView {
     });
     ranges.push({ from: start, to: pos });
     return ranges.filter((range) => range.from < range.to);
+  }
+
+  /** The speaker mark just before or just after the caret, or null when the caret is in no marked quote. */
+  speakerAtCaret(): CaretSpeaker | null {
+    if (!this.innerView) {
+      return null;
+    }
+    const { $from } = this.innerView.state.selection;
+    for (const node of [$from.nodeAfter, $from.nodeBefore]) {
+      const mark = node?.marks.find((candidate) => candidate.type.name === SPEAKER);
+      if (mark) {
+        return { title: String(mark.attrs.title), utteranceId: String(mark.attrs.utterance) };
+      }
+    }
+    return null;
+  }
+
+  /** The text of every span carrying *utteranceId*'s speaker mark, in document order, joined by spaces. */
+  utteranceText(utteranceId: string): string {
+    if (!this.innerView) {
+      return "";
+    }
+    const ranges: string[] = [];
+    let previousEnd = -1;
+    this.innerView.state.doc.descendants((node, pos) => {
+      const marked = node.isText && node.marks.some((mark) => mark.type.name === SPEAKER && mark.attrs.utterance === utteranceId);
+      if (!marked) {
+        return;
+      }
+      if (pos === previousEnd && ranges.length > 0) {
+        ranges[ranges.length - 1] += node.text;
+      } else {
+        ranges.push(node.text ?? "");
+      }
+      previousEnd = pos + node.nodeSize;
+    });
+    return ranges.join(" ");
+  }
+
+  /**
+   * Set — or, with a null *entry*, remove — the `data-speakers` entry for
+   * *ordinal* on the paragraph with *paragraphId*, in one transaction.
+   * An unknown paragraph answers false and changes nothing.
+   */
+  setSpeakerEntry(paragraphId: string, ordinal: number, entry: string | null): boolean {
+    if (!this.innerView) {
+      return false;
+    }
+    const target = paragraphSpans(this.innerView.state.doc).find((span) => span.node.attrs.id === paragraphId);
+    if (!target) {
+      return false;
+    }
+    const prefix = `${ordinal}:`;
+    const current = target.node.attrs.speakers as string[];
+    const first = current.findIndex((candidate) => candidate.startsWith(prefix));
+    const entries = current.filter((candidate) => !candidate.startsWith(prefix));
+    if (entry !== null) {
+      entries.splice(first === -1 ? entries.length : first, 0, entry);
+    }
+    this.innerView.dispatch(this.innerView.state.tr.setNodeMarkup(target.pos, null, { ...target.node.attrs, speakers: entries }));
+    return true;
   }
 
   /** The text the current selection spans, joined by spaces at paragraph bounds. */

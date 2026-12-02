@@ -312,3 +312,27 @@ export interface AppStatePatch {
   edit_mode?: string | null;
   chapter_list_fields?: ChapterListField[] | null;
 }
+/** One speaker verdict on a quote, as the speaker dialog shows it. */
+export interface UtteranceVerdict {
+  character_id: string;
+  title: string | null;
+  method: string;
+  confidence: number;
+  reference?: string;
+  overrides_manual?: boolean;
+  reason?: string;
+}
+
+/** One quote's speaker record, from `GET /api/utterances/{utterance_id}`. */
+export interface UtteranceRecordResponse {
+  id: string;
+  paragraph_id: string;
+  ordinal: number;
+  text: string;
+  text_hash: string;
+  speaker: UtteranceVerdict | null;
+  superseded_manual: { character_id: string; title: string | null } | null;
+  other_verdicts: UtteranceVerdict[];
+  disputed: boolean;
+  dispute_reason: string | null;
+}

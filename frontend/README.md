@@ -186,8 +186,11 @@ same width as the chapter list (240px) and shrinks back to its 10px floor.
   and reporting failures to it.
 - `editPanel.ts` / `wysiwyg.ts` — CodeMirror raw and ProseMirror WYSIWYG views
   of the same canonical buffer; dirty = buffer vs last canonical, where the
-  paragraph layouts count too (`layoutSignature`), so a quote-only change is
-  still saved. The canonical side's signature is read from the same paragraphs the
+  paragraph layouts and `data-speakers` corrections count too (`layoutSignature`), so a
+  quote-only or correction-only change is still saved. The WYSIWYG view reads each quote's
+  derived `<span speaker utterance>` as a mark and drops it on save, and keeps each paragraph's
+  `data-speakers`; `speakerDialog.ts` is the speaker dialog the response strip opens (see
+  `src/renderer/layout/README_response_area.md`). The canonical side's signature is read from the same paragraphs the
   loaded doc has — a file's trailing newline shows as an empty final paragraph
   there too — so a freshly loaded writer-canonical file is clean and switching
   chapters does not save it. Right-clicking a proofreading squiggle (or pressing

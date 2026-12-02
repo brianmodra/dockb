@@ -53,6 +53,7 @@ export class AppLayout {
   private readonly menubar: Menubar;
   private rawMarkdownEnabledFlag = false;
   private menuOpen = false;
+  private caretNoteShown = false;
   leftPanelEl(): HTMLElement {
     return this.leftPanel;
   }
@@ -308,6 +309,7 @@ export class AppLayout {
    * fit both; a taller panel keeps its writer-set height.
    */
   beginResponse(): void {
+    this.caretNoteShown = false;
     this.chatLine.hidden = true;
     this.chatWrap.hidden = true;
     const needed =
@@ -320,10 +322,31 @@ export class AppLayout {
   }
 
   showResponse(objects: ResponseObject[]): void {
+    this.caretNoteShown = false;
     this.chatLine.hidden = false;
     this.chatWrap.hidden = false;
     this.responseArea.show(objects);
     this.sizeResponse(objects);
+  }
+
+  /**
+   * Show a note about the text at the caret — only while the strip is empty or
+   * already holds a caret note, so it never replaces a menu, a reply, or the
+   * unsaved-changes notice. It never takes focus.
+   */
+  showCaretNote(objects: ResponseObject[]): void {
+    if (!this.responseArea.element.hidden && !this.caretNoteShown) {
+      return;
+    }
+    this.showResponse(objects);
+    this.caretNoteShown = true;
+  }
+
+  /** Clear the caret note, and nothing that it did not put in the strip. */
+  clearCaretNote(): void {
+    if (this.caretNoteShown) {
+      this.cancelResponse();
+    }
   }
 
   /**
@@ -332,6 +355,7 @@ export class AppLayout {
    * activation) closes it and returns focus to the editor.
    */
   showMenu(objects: ResponseObject[]): void {
+    this.caretNoteShown = false;
     this.menuOpen = true;
     this.chatLine.hidden = false;
     this.chatWrap.hidden = false;
@@ -350,6 +374,7 @@ export class AppLayout {
   }
 
   cancelResponse(): void {
+    this.caretNoteShown = false;
     this.chatLine.hidden = false;
     this.chatWrap.hidden = false;
     this.responseArea.clear();

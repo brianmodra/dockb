@@ -280,6 +280,16 @@ describe("ApiClient chapters and lifecycle", () => {
     expect(result).toEqual({ id: "k1", title: "Karakas" });
   });
 
+  it("reads one quote's speaker record by its encoded utterance id", async () => {
+    mockFetch(200, { id: "p1:abc:1", paragraph_id: "p1" });
+    const client = new ApiClient();
+    const result = await client.getUtterance("p1:abc:1");
+    const call = fetchCalls()[0];
+    expect(call.url).toBe("/api/utterances/p1%3Aabc%3A1");
+    expect(call.init.method ?? "GET").toBe("GET");
+    expect(result).toEqual({ id: "p1:abc:1", paragraph_id: "p1" });
+  });
+
   it("answers null when no character matches the name", async () => {
     mockFetch(200, { character: null });
     const client = new ApiClient();

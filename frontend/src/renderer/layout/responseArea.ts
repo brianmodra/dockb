@@ -10,6 +10,7 @@ export const PROOFREADING_REPLACE_FUNCTION = "proofreading-replace";
 export const PROOFREADING_ADD_WORD_FUNCTION = "proofreading-add-word";
 export const PROOFREADING_FIX_PAIR_FUNCTION = "proofreading-fix-pair";
 export const SAVE_CHAPTER_FUNCTION = "save-chapter";
+export const CHANGE_SPEAKER_FUNCTION = "change-speaker";
 
 export interface ResponseButton {
   label: string;
@@ -45,6 +46,34 @@ function isResponseObject(value: unknown): value is ResponseObject {
     return true;
   }
   return "button" in object && isResponseButton(object.button);
+}
+
+/** The caret note for a quote: who speaks it, and the button that opens the speaker dialog. */
+export function speakerNoteObjects(title: string, utteranceId: string): ResponseObject[] {
+  return [
+    { text: title ? `Spoken by ${title}` : "Speaker unknown" },
+    { button: { label: "Change speaker", function: CHANGE_SPEAKER_FUNCTION, args: { utterance_id: utteranceId } } },
+  ];
+}
+
+/**
+ * The caret note right after the writer corrects a quote's speaker. The quote's
+ * mark names its old speaker until the chapter is saved and reopened, so the
+ * note names the correction instead.
+ */
+export function pendingSpeakerNoteObjects(
+  choice: { kind: "apply"; title: string } | { kind: "automatic" },
+  utteranceId: string,
+): ResponseObject[] {
+  return [
+    {
+      text:
+        choice.kind === "apply"
+          ? `Spoken by ${choice.title} — correction saved with the chapter`
+          : "Automatic speaker after the chapter is saved",
+    },
+    { button: { label: "Change speaker", function: CHANGE_SPEAKER_FUNCTION, args: { utterance_id: utteranceId } } },
+  ];
 }
 
 /**

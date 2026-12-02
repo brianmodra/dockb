@@ -8,10 +8,14 @@ import {
   PROOFREADING_FIX_PAIR_FUNCTION,
   PROOFREADING_REPLACE_FUNCTION,
   SAVE_CHAPTER_FUNCTION,
+  CHANGE_SPEAKER_FUNCTION,
   parseResponseReply,
   selectionActionObjects,
+  pendingSpeakerNoteObjects,
+  speakerNoteObjects,
   unsavedChangesObjects,
 } from "./layout/responseArea";
+import { runChangeSpeaker } from "./layout/speakerDialog";
 import { EditPanel } from "./layout/editPanel";
 import { ProofreadingController } from "./layout/proofreading";
 import { LeftPanel } from "./layout/leftPanel";
@@ -92,6 +96,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
   let currentDocumentTitle: string | null = null;
   let runHighlight: (rawArgs: unknown) => Promise<void> = async () => {};
   let runQuote: (rawArgs: unknown) => void = () => {};
+  let runChangeSpeakerButton: (rawArgs: unknown) => void = () => {};
   let runFormat: (rawArgs: unknown) => void = () => {};
   let runReadonlyScroll: (rawArgs: unknown) => void = () => {};
   let loadDocumentMentions: (documentId: string) => void = () => {};
@@ -245,6 +250,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       [SAVE_CHAPTER_FUNCTION]: () => {
         void editPanel?.save();
       },
+      [CHANGE_SPEAKER_FUNCTION]: (args) => runChangeSpeakerButton(args),
     },
   });
   root.append(layout.element);
@@ -494,9 +500,45 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       );
     };
 
+    let shownSpeakerKey: string | null = null;
+    const refreshSpeakerNote = (): void => {
+      const speaker = editPanel.speakerAtCaret();
+      const key = speaker === null ? null : `${speaker.utteranceId}\u241E${speaker.title}`;
+      if (key === shownSpeakerKey) {
+        return;
+      }
+      shownSpeakerKey = key;
+      if (speaker === null) {
+        layout.clearCaretNote();
+      } else {
+        layout.showCaretNote(speakerNoteObjects(speaker.title, speaker.utteranceId));
+      }
+    };
+
+    runChangeSpeakerButton = (rawArgs: unknown): void => {
+      const documentId = currentDocumentId();
+      if (documentId === null || !connectivity.isOnline()) {
+        layout.pushMessage("Changing a speaker needs the open document online.");
+        return;
+      }
+      const utteranceId = (rawArgs as { utterance_id?: unknown } | null)?.utterance_id;
+      void runChangeSpeaker(rawArgs, {
+        getUtterance: (id) => api.getUtterance(id),
+        utteranceText: (id) => editPanel.utteranceText(id),
+        matchCharacter: (name) => api.matchCharacter(documentId, name),
+        setSpeakerEntry: (paragraphId, ordinal, entry) => editPanel.setSpeakerEntry(paragraphId, ordinal, entry),
+        onMessage: (text) => layout.pushMessage(text),
+      }).then((choice) => {
+        if (choice !== null && typeof utteranceId === "string") {
+          layout.showCaretNote(pendingSpeakerNoteObjects(choice, utteranceId));
+        }
+      });
+    };
+
     editPanel.onSelectionChange = () => {
       layout.closeMenu();
       refreshMentionTabs();
+      refreshSpeakerNote();
     };
 
     if (

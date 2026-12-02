@@ -27,6 +27,7 @@ import type {
   TwoFactorEnrollment,
   TwoFactorMethod,
   UserProfile,
+  UtteranceRecordResponse,
 } from "./types";
 
 export interface UpdateChapterData {
@@ -245,6 +246,11 @@ export class ApiClient {
         body: JSON.stringify({ after_chapter_id: afterChapterId }),
       },
     );
+  }
+
+  /** Return one quote's speaker record: who speaks it, how that was decided, and the evidence beside it. */
+  async getUtterance(utteranceId: string): Promise<UtteranceRecordResponse> {
+    return request<UtteranceRecordResponse>(this.url(`/utterances/${encodeURIComponent(utteranceId)}`));
   }
 
   /** Return the character *name* matches in the document, the way a POV name matches; null when none does. */

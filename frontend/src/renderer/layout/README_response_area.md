@@ -153,8 +153,7 @@ returning focus to the editor.
 
 ## `speaker` — the speaker of the quote at the caret
 
-This section specifies a planned feature; the utterances and their speakers are specified in
-`src/dockb/services/README_utterances.md`.
+The utterances and their speakers are specified in `src/dockb/services/README_utterances.md`.
 
 The chapter file wraps each quote in a derived `<span speaker="Title" utterance="ID">`: the chosen
 speaker's title, empty when the speaker is unresolved, and the quote's utterance id, shared by
@@ -172,13 +171,16 @@ Spoken by Mary
 - The strip is driven by the caret only; a click places the caret, so the mouse reaches it too.
   It is not driven by hover, because the strip is shared and a hover-driven strip would overwrite
   it as the pointer crosses the page, and move the button away as the pointer reaches for it.
-- The line is shown with `AppLayout.showResponse`, like the unsaved-changes notice, so it never
-  takes focus. It is cleared when the caret leaves the quote, and it never replaces an open menu,
-  an AI reply, or the unsaved-changes notice.
+- The line is shown with `AppLayout.showCaretNote`, which shows it only while the strip is empty
+  or already holds a caret note, so it never replaces an open menu, an AI reply, or the
+  unsaved-changes notice. Like the unsaved-changes notice it never takes focus. It is cleared,
+  through `AppLayout.clearCaretNote`, when the caret leaves the quote; that clears nothing the
+  caret note did not put there.
+- The caret is in a quote when the text just before or just after it carries a speaker mark.
 - A mark with an empty speaker shows `Speaker unknown` and the same button.
-- A quote with no speaker mark, such as one typed or changed since the last save, shows
-  `Speaker not known yet` and no button. The marks arrive when the chapter is next opened after
-  the passes that follow its save.
+- A quote without a speaker mark, such as one typed or changed since the last save, shows no
+  line, because the editor does not find quotes itself. Its mark arrives when the chapter is next
+  opened after the passes that follow its save.
 
 **Change speaker** carries args `{ utterance_id }`, the mark's `utterance`, which identifies the
 quote however the document has shifted since.
@@ -205,18 +207,25 @@ Character: [John            ]
 - The **Character** box starts with the chosen speaker's title. Enter, or **Apply**, matches the
   typed name through `GET /api/documents/{id}/characters/match` (`ApiClient.matchCharacter`),
   which matches a name the way a POV name matches, against every character's name parts. A match
-  is applied under the character's title; no match shows `No character matches "<name>"` and
-  the dialog stays open.
+  is applied under the character's title. No match opens the dialog again with the typed name
+  and `No character matches "<name>"`, as the POV flow asks again. A matched title containing a
+  comma cannot be stored, because the comma separates entries, so it opens the dialog again with
+  `A title containing a comma cannot be a speaker correction`.
 - **Apply** sets the record's `ordinal`'s entry in the `data-speakers` attribute of the record's
   `paragraph_id` to the matched title and the record's `text_hash`, in one transaction, exactly as `quote` sets the layout
   attributes, and the next save carries it. Keeping the model's speaker over a superseded
   correction is **Apply** with the box unchanged; restoring the correction is typing its name.
 - **Use automatic**, shown only when the quote has a `manual` verdict, superseded or not,
   removes that ordinal's entry instead.
-- When the editor's text of the quote no longer equals the record's `text`, the quote has unsaved
-  edits. The dialog shows its information, says `Save the chapter before changing this speaker`,
-  and disables **Apply** and **Use automatic**, because a correction must carry the hash of the
-  words it was made on.
+- The quote's mark keeps naming its old speaker until the chapter is saved and next opened, so
+  after **Apply** the caret note reads `Spoken by <title> — correction saved with the chapter`,
+  and after **Use automatic** `Automatic speaker after the chapter is saved`, each with the
+  **Change speaker** button, until the caret leaves the quote.
+- The editor's text of the quote is the text of every span carrying its `utterance`, in document
+  order, joined by spaces. When it differs from the record's `text`, with runs of whitespace
+  compared as single spaces, the quote has unsaved edits. The dialog then shows its information,
+  says `Save the chapter before changing this speaker`, and offers only **Close**, because a
+  correction must carry the hash of the words it was made on.
 - A failed request reports to the message log and opens no dialog.
 
 The dialog is a modal rather than a strip menu because it takes typed input, as the POV dialog

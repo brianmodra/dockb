@@ -25,6 +25,7 @@ import {
   rawProofreadingText,
 } from "./rawProofreading";
 import {
+  type CaretSpeaker,
   WysiwygView,
   chapterBody,
   isParagraphLayout,
@@ -235,6 +236,21 @@ export class EditPanel {
     }
     const word = rawProofreadingText(this.view.state.doc.sliceString(found.from, found.to));
     return { ...meta, from: found.from, to: found.to, word };
+  }
+
+  /** The speaker mark at the WYSIWYG caret; the raw view has no marks, so it answers null. */
+  speakerAtCaret(): CaretSpeaker | null {
+    return this.mode === "wysiwyg" ? this.wysiwyg.speakerAtCaret() : null;
+  }
+
+  /** The WYSIWYG text of the quote with *utteranceId*, joined across its lines. */
+  utteranceText(utteranceId: string): string {
+    return this.mode === "wysiwyg" ? this.wysiwyg.utteranceText(utteranceId) : "";
+  }
+
+  /** Set or remove one `data-speakers` entry in the WYSIWYG buffer; the next save carries it. */
+  setSpeakerEntry(paragraphId: string, ordinal: number, entry: string | null): boolean {
+    return this.mode === "wysiwyg" && this.wysiwyg.setSpeakerEntry(paragraphId, ordinal, entry);
   }
 
   /**
