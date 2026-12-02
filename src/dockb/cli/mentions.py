@@ -43,6 +43,7 @@ from dockb.services.chapter_front_matter import write_mentions_markup
 from dockb.services.dialogue_pipeline import evaluate_chapter_dialogue
 from dockb.services.mentions import evaluate_chapter_tier1, evaluate_chapter_tier2, mentions_titles_by_paragraph
 from dockb.services.structured_attribution import evaluate_chapter_structured_attribution
+from dockb.services.utterances import speaker_markup
 
 _STATE_NAMES = {1: "never evaluated", 2: "no mentions", 3: "mentions", 4: "stale"}
 
@@ -157,14 +158,16 @@ def _refresh_markup(  # pylint: disable=too-many-arguments
     nlp: Language,
     chapter_repo: ChapterRepository,
     mentions_repo: MentionsRepository,
+    sentence_repo: SentenceRepository,
 ) -> None:
-    """Rewrite one manuscript chapter's file so its ``data-mentions`` match the verdicts just stamped."""
+    """Rewrite one manuscript chapter's file so its ``data-mentions`` and speaker spans match the verdicts just stamped."""
     chapter = chapter_repo.load(chapter_id, owner)
     if chapter is None:
         return
     mentions = mentions_titles_by_paragraph(document.id, owner=owner, mentions_repo=mentions_repo, chapter_repo=chapter_repo)
     names = mentions_repo.token_names(owner, chapter_id=chapter_id)
-    write_mentions_markup(store, document, chapter, nlp, mentions=mentions, names=names)
+    speakers = speaker_markup(chapter_id, owner=owner, sentence_repo=sentence_repo)
+    write_mentions_markup(store, document, chapter, nlp, mentions=mentions, names=names, speakers=speakers)
 
 
 def _log_chapter_mentions(
@@ -335,6 +338,7 @@ def main(argv: list[str] | None = None) -> int:  # pylint: disable=too-many-loca
                     nlp=nlp,
                     chapter_repo=chapter_repo,
                     mentions_repo=mentions_repo,
+                    sentence_repo=sentence_repo,
                 )
             _log_chapter_mentions(chapter, owner=owner, mentions_repo=mentions_repo, document=document)
 

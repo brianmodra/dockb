@@ -316,3 +316,57 @@ class TestNameSpans:
         rendered = writer.render_chapter_markdown(_chapter(paragraph), nlp, names={"t1": "Jael"})
 
         assert '<span character="Jael">Jael</span> waited' in rendered
+
+
+def _spoken(sentence: Sentence, speakers: dict[str, writer.SpeakerMark], names: dict[str, str] | None = None) -> str:
+    paragraph = Paragraph(id="p1")
+    paragraph.sentences.append(sentence)
+    body = writer.serialize_body(_chapter(paragraph), None, names=names or {}, speakers=speakers)
+    return body.removeprefix('<span data-par-id="p1">\n').removesuffix("\n</span>")
+
+
+class TestSpeakerSpans:
+    """A quote's tokens are wrapped in a write-only ``<span speaker="Title" utterance="ID">``."""
+
+    def test_the_quoted_tokens_are_wrapped_and_the_marks_stay_outside(self):
+        sentence = _named_sentence(
+            ("t0", '"', ""), ("t1", "Hello", ""), ("t2", ",", ""), ("t3", '"', " "), ("t4", "she", " "), ("t5", "said.", "")
+        )
+        mark = writer.SpeakerMark(title="Mary", utterance_id="u-1")
+
+        assert _spoken(sentence, {"t1": mark, "t2": mark}) == ('&quot;<span speaker="Mary" utterance="u-1">Hello,</span>&quot; she said.')
+
+    def test_whitespace_between_quoted_words_stays_inside_and_after_the_quote_outside(self):
+        sentence = _named_sentence(("t0", "Come", " "), ("t1", "here", " "), ("t2", "now", ""))
+        mark = writer.SpeakerMark(title="Mary", utterance_id="u-1")
+
+        assert _spoken(sentence, {"t0": mark, "t1": mark}) == '<span speaker="Mary" utterance="u-1">Come here</span> now'
+
+    def test_a_name_inside_a_quote_nests_inside_the_speaker_span(self):
+        sentence = _named_sentence(("t0", "Hi", " "), ("t1", "John", ""))
+        mark = writer.SpeakerMark(title="Mary", utterance_id="u-1")
+
+        assert _spoken(sentence, {"t0": mark, "t1": mark}, {"t1": "John"}) == (
+            '<span speaker="Mary" utterance="u-1">Hi <span character="John">John</span></span>'
+        )
+
+    def test_an_unknown_speaker_writes_an_empty_title(self):
+        sentence = _named_sentence(("t0", "Hi", ""))
+
+        assert _spoken(sentence, {"t0": writer.SpeakerMark(title="", utterance_id="u-1")}) == '<span speaker="" utterance="u-1">Hi</span>'
+
+    def test_the_title_and_id_are_escaped(self):
+        sentence = _named_sentence(("t0", "Hi", ""))
+
+        assert _spoken(sentence, {"t0": writer.SpeakerMark(title='Mary & "Jo"', utterance_id="p<1>:a:1")}) == (
+            '<span speaker="Mary &amp; &quot;Jo&quot;" utterance="p&lt;1&gt;:a:1">Hi</span>'
+        )
+
+    def test_two_quotes_side_by_side_get_a_span_each(self):
+        sentence = _named_sentence(("t0", "Yes", " "), ("t1", "No", ""))
+        first = writer.SpeakerMark(title="Mary", utterance_id="u-1")
+        second = writer.SpeakerMark(title="John", utterance_id="u-2")
+
+        assert _spoken(sentence, {"t0": first, "t1": second}) == (
+            '<span speaker="Mary" utterance="u-1">Yes</span> <span speaker="John" utterance="u-2">No</span>'
+        )

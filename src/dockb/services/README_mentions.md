@@ -70,7 +70,9 @@ The NAMES links are mirrored the same way: each character name is wrapped in a
 same writes refresh it, readers ignore it, and the editor drops it on save.
 A paragraph the save itself changed or added is written without name spans,
 because its tokens were just re-read; the mention passes that the save
-schedules link them again and their markup refresh writes the spans.
+schedules link them again and their markup refresh writes the spans. The same
+writes, under the same rule, wrap each quote in a derived
+`<span speaker="Title" utterance="ID">`, specified in README_utterances.md.
 
 ## 2. The name set, and the two judgement tiers
 

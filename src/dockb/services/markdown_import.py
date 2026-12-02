@@ -8,7 +8,7 @@ import uuid
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Literal, TypeVar
 
 import yaml
 from spacy.language import Language
@@ -22,6 +22,7 @@ from dockb.infrastructure.changes.detect_changes import (
 )
 from dockb.infrastructure.document_store.store import DocumentMetadata
 from dockb.infrastructure.markdown import front_matter
+from dockb.infrastructure.markdown.writer import SpeakerMark
 from dockb.infrastructure.neo4j.unit_of_work_factory import UnitOfWorkFactory
 from dockb.models.base import DataState
 from dockb.models.chapter import Chapter
@@ -76,6 +77,7 @@ def apply_chapter_file(  # pylint: disable=too-many-arguments,too-many-positiona
     preloaded: Chapter | None = None,
     mentions: Mapping[str, str] | None = None,
     names: Mapping[str, str] | None = None,
+    speakers: Mapping[str, SpeakerMark] | None = None,
 ) -> ChapterImportSummary:
     """Persist the changes a markdown chapter file makes to *document*.
 
@@ -210,7 +212,8 @@ def apply_chapter_file(  # pylint: disable=too-many-arguments,too-many-positiona
                 nlp,
                 pov_title=reconcile_pov_title(chapter, document.id, chapter_repo, owner),
                 mentions=mentions,
-                names=_names_of_unchanged_tokens(names, changed_paragraphs + added_paragraphs),
+                names=_without_rewritten_tokens(names, changed_paragraphs + added_paragraphs),
+                speakers=_without_rewritten_tokens(speakers, changed_paragraphs + added_paragraphs),
             )
 
     return ChapterImportSummary(
@@ -723,7 +726,10 @@ def _place_new_paragraphs(chapter: Chapter, new_paragraphs: list[NewParagraph], 
     return placed
 
 
-def _names_of_unchanged_tokens(names: Mapping[str, str] | None, rewritten: list[Paragraph]) -> dict[str, str]:
-    """*names* without the tokens of the *rewritten* paragraphs."""
+_Mark = TypeVar("_Mark")
+
+
+def _without_rewritten_tokens(markup: Mapping[str, _Mark] | None, rewritten: list[Paragraph]) -> dict[str, _Mark]:
+    """*markup* without the tokens of the *rewritten* paragraphs, whose tokens were just re-read."""
     rewritten_ids = {str(token.id) for paragraph in rewritten for sentence in paragraph.sentences for token in sentence.tokens}
-    return {token_id: title for token_id, title in (names or {}).items() if token_id not in rewritten_ids}
+    return {token_id: mark for token_id, mark in (markup or {}).items() if token_id not in rewritten_ids}

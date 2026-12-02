@@ -10,6 +10,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from dockb.exceptions import ChapterMismatchError, DocumentFormatError
+from dockb.infrastructure.markdown.writer import SpeakerMark
 from dockb.models.base import DataState
 from dockb.models.chapter import Chapter
 from dockb.models.document import Document
@@ -452,7 +453,7 @@ class TestExistingChapter:
 
         assert '<span data-par-id="par-1" data-mentions="Veronica">\nNew.\n</span>' in file.read_text()
 
-    def test_write_back_keeps_name_spans_only_for_unchanged_paragraphs(self, nlp, tmp_path):
+    def test_write_back_keeps_name_and_speaker_spans_only_for_unchanged_paragraphs(self, nlp, tmp_path):
         kept = Paragraph(id="par-1", state=DataState.SYNC)
         kept_sentence = Sentence(state=DataState.SYNC)
         kept_sentence.tokens.append(Token(id="t1", text="Jael", trailing_ws=" ", state=DataState.SYNC))
@@ -479,12 +480,14 @@ class TestExistingChapter:
             uow_factory,
             owner=_OWNER,
             names={"t1": "Jael", "t3": "Ian"},
+            speakers={"t2": SpeakerMark(title="Mary", utterance_id="u-1"), "t4": SpeakerMark(title="John", utterance_id="u-2")},
         )
 
         written = file.read_text()
-        assert '<span character="Jael">Jael</span> waited.' in written
+        assert '<span character="Jael">Jael</span> <span speaker="Mary" utterance="u-1">waited.</span>' in written
         assert "Ian stayed." in written
         assert 'character="Ian"' not in written
+        assert 'utterance="u-2"' not in written
 
     def test_pov_title_resolves_to_the_character_chapter_id(self, nlp, tmp_path):
         chapter = _make_chapter("c1", _make_paragraph("par-1", "First sentence."))

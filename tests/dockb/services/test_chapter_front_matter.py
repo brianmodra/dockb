@@ -3,6 +3,7 @@
 import subprocess
 
 from dockb.infrastructure.document_store.store import DocumentStore
+from dockb.infrastructure.markdown.writer import SpeakerMark
 from dockb.models.base import DataState
 from dockb.models.chapter import Chapter
 from dockb.models.document import Document
@@ -42,6 +43,19 @@ def test_the_markup_is_written_into_the_chapter_file_and_committed(tmp_path, nlp
     assert '<span character="Jael">Jael</span> waited.' in content
     log = subprocess.run(["git", "log", "--format=%s"], cwd=str(store.account_dir()), capture_output=True, text=True, check=False)
     assert "mentions: chapter c1" in log.stdout
+
+
+def test_the_speaker_spans_are_written_into_the_chapter_file(tmp_path, nlp) -> None:
+    store = DocumentStore(base_dir=tmp_path, account_id=_OWNER)
+    store.write_chapter("Faith", "", "Intro", "---\nid: c1\ntitle: Intro\n---\n", "Chapter")
+
+    write_mentions_markup(
+        store, _document(), _chapter(), nlp, mentions={}, names={}, speakers={"t1": SpeakerMark(title="Mary", utterance_id="u-1")}
+    )
+
+    content = store.read_chapter("Faith", "", "Intro")
+    assert content is not None
+    assert '<span speaker="Mary" utterance="u-1">Jael</span> waited.' in content
 
 
 def test_a_chapter_without_a_file_is_not_written(tmp_path, nlp) -> None:

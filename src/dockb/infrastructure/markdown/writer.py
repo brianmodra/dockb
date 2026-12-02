@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from itertools import groupby
 from pathlib import Path
 
@@ -18,11 +19,20 @@ from dockb.models.sentence import Sentence
 from dockb.models.token import Token
 
 
+@dataclass(frozen=True)
+class SpeakerMark:
+    """The derived speaker span a quote's tokens are wrapped in: its speaker's title, empty when unknown, and its utterance."""
+
+    title: str
+    utterance_id: str
+
+
 def serialize_body(
     chapter: Chapter,
     _nlp: Language | None,
     mentions: Mapping[str, str] | None = None,
     names: Mapping[str, str] | None = None,
+    speakers: Mapping[str, SpeakerMark] | None = None,
 ) -> str:
     """Serialize *chapter*'s text as one id-span per paragraph, blank-line separated.
 
@@ -31,23 +41,27 @@ def serialize_body(
     holding its sentences, one per line. *mentions* maps paragraph ids to the
     comma-separated character titles written as ``data-mentions``. *names* maps
     token ids to the title of the character whose name they spell, written as
-    ``<span character="Title">`` around the name.
+    ``<span character="Title">`` around the name. *speakers* maps quoted token
+    ids to their quote's speaker mark, written as ``<span speaker utterance>``
+    around the quoted words.
     """
     if chapter.dirty:
         blocks = [_serialize_plain_text(block) for block in chapter.text.split("\n\n")]
     elif chapter.paragraphs:
-        blocks = [_serialize_paragraph(paragraph, mentions, names) for paragraph in chapter.paragraphs]
+        blocks = [_serialize_paragraph(paragraph, mentions, names, speakers) for paragraph in chapter.paragraphs]
     else:
         blocks = []
     return "\n\n".join(block for block in blocks if block)
 
 
-def render_chapter_markdown(
+def render_chapter_markdown(  # pylint: disable=too-many-arguments
     chapter: Chapter,
     nlp: Language | None,
     attrs: dict[str, object] | None = None,
+    *,
     mentions: Mapping[str, str] | None = None,
     names: Mapping[str, str] | None = None,
+    speakers: Mapping[str, SpeakerMark] | None = None,
 ) -> str:
     """Render *chapter* as a complete markdown file: front matter block plus body.
 
@@ -55,7 +69,8 @@ def render_chapter_markdown(
     and ``title`` (plus ``act`` when set and ``category`` always), joined by the
     chapter's character properties when it has any. *mentions* becomes
     ``data-mentions`` on the matching paragraph spans, and *names* the
-    ``<span character>`` around each character name. The body is
+    ``<span character>`` around each character name, and *speakers* the
+    ``<span speaker>`` around each quote. The body is
     appended after a blank
     line (or omitted entirely when the chapter has no text), mirroring the
     history snapshot format.
@@ -69,7 +84,7 @@ def render_chapter_markdown(
             front_attrs["act"] = chapter.act
         front_attrs["category"] = chapter.category
         front_attrs.update(character_front_matter(chapter))
-    body = serialize_body(chapter, nlp, mentions=mentions, names=names)
+    body = serialize_body(chapter, nlp, mentions=mentions, names=names, speakers=speakers)
     parts = [front_matter.render(front_attrs)]
     if body:
         parts.append("\n")
@@ -117,6 +132,7 @@ def _serialize_paragraph(
     paragraph: Paragraph,
     mentions: Mapping[str, str] | None = None,
     names: Mapping[str, str] | None = None,
+    speakers: Mapping[str, SpeakerMark] | None = None,
 ) -> str:
     """Serialize one paragraph as a single identity span around its sentence lines."""
     if not paragraph.sentences:
@@ -125,7 +141,11 @@ def _serialize_paragraph(
             layout_kind=paragraph.layout_kind,
             layout_variant=paragraph.layout_variant,
         )
-    lines = [_serialize_sentence(sentence, names or {}).rstrip() for sentence in paragraph.sentences if sentence.get_text().strip()]
+    lines = [
+        _serialize_sentence(sentence, names or {}, speakers or {}).rstrip()
+        for sentence in paragraph.sentences
+        if sentence.get_text().strip()
+    ]
     if not lines:
         return ""
     return _paragraph_span(
@@ -139,30 +159,63 @@ def _serialize_paragraph(
     )
 
 
-def _serialize_sentence(sentence: Sentence, names: Mapping[str, str]) -> str:
-    """Serialize a sentence, wrapping character names and runs of equally formatted tokens."""
+def _serialize_sentence(sentence: Sentence, names: Mapping[str, str], speakers: Mapping[str, SpeakerMark]) -> str:
+    """Serialize a sentence, wrapping quotes, character names and runs of equally formatted tokens."""
     if not sentence.tokens:
         return _serialize_transient_runs(sentence.get_text(), sentence.format_runs)
-    named = any(str(token.id) in names for token in sentence.tokens)
+    named = any(str(token.id) in names or str(token.id) in speakers for token in sentence.tokens)
     if not named and not any(token.format_key() != (Style._, Weight._, Family._, "") for token in sentence.tokens):
         return html.escape(sentence.get_text(), quote=True)
-    return _serialize_tokens(list(sentence.tokens), names)
+    return _serialize_tokens(list(sentence.tokens), names, speakers)
 
 
-def _serialize_tokens(tokens: list[Token], names: Mapping[str, str]) -> str:
-    """Render *tokens* as name spans holding formatting spans.
+_Piece = tuple[SpeakerMark | None, str | None, str, tuple[Style, Weight, Family, str]]
 
-    A token's trailing whitespace belongs to its name only when the next token
-    names the same character, so the space after a name stays outside its span.
+
+def _serialize_tokens(tokens: list[Token], names: Mapping[str, str], speakers: Mapping[str, SpeakerMark]) -> str:
+    """Render *tokens* as speaker spans holding name spans holding formatting spans.
+
+    A token's trailing whitespace belongs to its quote, or its name, only when
+    the next token is in the same one, so the space after a quote or a name
+    stays outside its span.
     """
-    pieces: list[tuple[str | None, str, tuple[Style, Weight, Family, str]]] = []
+    pieces: list[_Piece] = []
     for index, token in enumerate(tokens):
+        speaker = speakers.get(str(token.id))
         title = names.get(str(token.id))
-        key = token.format_key()
-        pieces.append((title, token.text, key))
-        following = names.get(str(tokens[index + 1].id)) if index + 1 < len(tokens) else None
+        pieces.append((speaker, title, token.text, token.format_key()))
         if token.trailing_ws:
-            pieces.append((title if following == title else None, token.trailing_ws, key))
+            following = tokens[index + 1] if index + 1 < len(tokens) else None
+            pieces.append((*_spans_shared_with(following, speaker, title, names, speakers), token.trailing_ws, token.format_key()))
+    parts: list[str] = []
+    for speaker, group in groupby(pieces, key=lambda piece: piece[0]):
+        rendered = _render_named([(title, text, key) for _speaker, title, text, key in group])
+        if speaker is None:
+            parts.append(rendered)
+        else:
+            title_attr = html.escape(speaker.title, quote=True)
+            utterance_attr = html.escape(speaker.utterance_id, quote=True)
+            parts.append(f'<span speaker="{title_attr}" utterance="{utterance_attr}">{rendered}</span>')
+    return "".join(parts)
+
+
+def _spans_shared_with(
+    following: Token | None,
+    speaker: SpeakerMark | None,
+    title: str | None,
+    names: Mapping[str, str],
+    speakers: Mapping[str, SpeakerMark],
+) -> tuple[SpeakerMark | None, str | None]:
+    """The quote and name a token's trailing whitespace belongs to: those the next token is also in."""
+    following_speaker = speakers.get(str(following.id)) if following is not None else None
+    following_title = names.get(str(following.id)) if following is not None else None
+    shared_speaker = speaker if following_speaker == speaker else None
+    shared_title = title if following_title == title and shared_speaker == speaker else None
+    return shared_speaker, shared_title
+
+
+def _render_named(pieces: list[tuple[str | None, str, tuple[Style, Weight, Family, str]]]) -> str:
+    """Render text pieces, one name span per run of tokens naming the same character."""
     parts: list[str] = []
     for title, group in groupby(pieces, key=lambda piece: piece[0]):
         rendered = _render_formatted([(text, key) for _title, text, key in group])

@@ -729,3 +729,12 @@ def test_a_new_paragraph_carries_its_speakers():
     diff = detect_changes(_front_matter() + body, _get_old(old), _no_create)
 
     assert [paragraph.manual_speakers for paragraph in diff.new] == [["1:~Mary & Co@3fa2"]]
+
+
+def test_speaker_spans_are_not_text_or_a_change():
+    old = _chapter([("par-1", ['"Hi," she said.'])])
+    body = '<span data-par-id="par-1">\n"<span speaker="Mary" utterance="u-1">Hi,</span>" she said.\n</span>'
+
+    diff = detect_changes(_front_matter() + body, _get_old(old), _no_create)
+
+    assert not diff.changed and not diff.new

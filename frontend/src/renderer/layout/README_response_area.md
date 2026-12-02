@@ -156,9 +156,10 @@ returning focus to the editor.
 This section specifies a planned feature; the utterances and their speakers are specified in
 `src/dockb/services/README_utterances.md`.
 
-The chapter file wraps each quote in a derived `<span speaker="Title">`, the chosen speaker's
-title. The editor reads it as a mark, the way it reads `<span character="Title">`, and drops it on
-save. The mark moves with the text as the writer types, so the editor needs no offsets and no
+The chapter file wraps each quote in a derived `<span speaker="Title" utterance="ID">`: the chosen
+speaker's title, empty when the speaker is unresolved, and the quote's utterance id, shared by
+every span of a quote that runs over several lines. The editor reads it as a mark, the way it reads
+`<span character="Title">`, and drops it on save. The mark moves with the text as the writer types, so the editor needs no offsets and no
 request to know who speaks the quote at the caret.
 
 When the WYSIWYG caret is inside a speaker mark, the strip shows the speaker and one button:
@@ -174,19 +175,18 @@ Spoken by Mary
 - The line is shown with `AppLayout.showResponse`, like the unsaved-changes notice, so it never
   takes focus. It is cleared when the caret leaves the quote, and it never replaces an open menu,
   an AI reply, or the unsaved-changes notice.
+- A mark with an empty speaker shows `Speaker unknown` and the same button.
 - A quote with no speaker mark, such as one typed or changed since the last save, shows
   `Speaker not known yet` and no button. The marks arrive when the chapter is next opened after
   the passes that follow its save.
 
-**Change speaker** carries args `{ paragraph_id, ordinal }`: the canonical id of the caret's
-paragraph, and the quote's position, counted from 1, among the speaker marks that start in that
-paragraph. It identifies the quote by those rather than by a document position, which an
-intervening edit would shift.
+**Change speaker** carries args `{ utterance_id }`, the mark's `utterance`, which identifies the
+quote however the document has shifted since.
 
 ### The speaker dialog
 
 **Change speaker** first fetches the quote's full record,
-`GET /api/paragraphs/{paragraph_id}/utterances/{ordinal}`, then opens a modal dialog:
+`GET /api/utterances/{utterance_id}`, then opens a modal dialog:
 
 ```
 Speaker of "Why?"
@@ -207,12 +207,12 @@ Character: [John            ]
   which matches a name the way a POV name matches, against every character's name parts. A match
   is applied under the character's title; no match shows `No character matches "<name>"` and
   the dialog stays open.
-- **Apply** sets the ordinal's entry in the paragraph's `data-speakers` attribute to the matched
-  title and the record's `text_hash`, in one transaction, exactly as `quote` sets the layout
+- **Apply** sets the record's `ordinal`'s entry in the `data-speakers` attribute of the record's
+  `paragraph_id` to the matched title and the record's `text_hash`, in one transaction, exactly as `quote` sets the layout
   attributes, and the next save carries it. Keeping the model's speaker over a superseded
   correction is **Apply** with the box unchanged; restoring the correction is typing its name.
 - **Use automatic**, shown only when the quote has a `manual` verdict, superseded or not,
-  removes the ordinal's entry instead.
+  removes that ordinal's entry instead.
 - When the editor's text of the quote no longer equals the record's `text`, the quote has unsaved
   edits. The dialog shows its information, says `Save the chapter before changing this speaker`,
   and disables **Apply** and **Use automatic**, because a correction must carry the hash of the

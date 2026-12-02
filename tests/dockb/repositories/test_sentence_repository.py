@@ -809,3 +809,18 @@ class TestStampModelSpeakers:  # pylint: disable=too-few-public-methods
         assert "spoken.overrides_manual = row.overrides_manual" in cypher
         assert "spoken.reason = row.reason" in cypher
         assert params["rows"] == [{**row, "owner": _OWNER}]
+
+
+class TestUtteranceTokens:  # pylint: disable=too-few-public-methods
+    """Behaviour of SentenceRepository.utterance_tokens()."""
+
+    def test_maps_each_utterance_to_the_tokens_inside_its_spans(self, repo, neo4j_session):
+        neo4j_session.run.return_value = [{"id": "u-1", "token_ids": ["t1", "t2"]}]
+
+        assert repo.utterance_tokens("c-1", owner=_OWNER) == {"u-1": ["t1", "t2"]}
+
+        cypher, params = extract_call(neo4j_session)
+        assert "(:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})" in cypher
+        assert "MATCH (u)-[r:SPANS]->(s:Sentence)<-[pt:PART_OF]-(t:Token)" in cypher
+        assert "WHERE pt.index >= r.start_token AND pt.index <= r.end_token" in cypher
+        assert params == {"chapter_id": "c-1", "owner": _OWNER}

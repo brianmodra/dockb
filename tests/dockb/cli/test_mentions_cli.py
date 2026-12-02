@@ -180,6 +180,7 @@ def test_the_sweep_refreshes_each_manuscript_chapters_markup_after_attribution(
         assert args[1] is document and args[2].id == "c1"
         assert kwargs["mentions"] == {"p1": "Karakas"}
         assert kwargs["names"] == {"t1": "Karakas"}
+        assert kwargs["speakers"] == {}
 
     hooks.write_markup.side_effect = write
     wired[2].token_names.return_value = {"t1": "Karakas"}

@@ -35,6 +35,7 @@ from dockb.infrastructure.document_store.journal import JournalRecord
 from dockb.infrastructure.document_store.store import ChapterRename, DocumentMetadata
 from dockb.infrastructure.markdown import front_matter
 from dockb.infrastructure.markdown import writer as markdown_writer
+from dockb.infrastructure.markdown.writer import SpeakerMark
 from dockb.models.base import DataState
 from dockb.models.chapter import Chapter, name_words
 from dockb.models.document import Document
@@ -53,6 +54,7 @@ from dockb.services.mentions_scheduler import MentionsScheduler
 from dockb.services.semantics.async_reconstructor import AsyncReconstructor
 from dockb.services.semantics.commit_job import CommitJob
 from dockb.services.structured_attribution import evaluate_chapter_structured_attribution
+from dockb.services.utterances import speaker_markup
 from dockb.timing import measure
 
 if TYPE_CHECKING:
@@ -575,6 +577,10 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
             return {}
         return dict(self._mentions_repo.token_names(owner, chapter_id=chapter_id))
 
+    def _speakers_markup(self, chapter_id: str, owner: str) -> dict[str, SpeakerMark]:
+        """Return the chapter's quoted token ids mapped to the speaker spans written around each quote."""
+        return speaker_markup(chapter_id, owner=owner, sentence_repo=self._mentions_sentence_repo)
+
     def _refresh_mentions_markup(self, chapter_id: str, *, owner: str) -> None:
         """Refresh one chapter file's derived mention attributes."""
         store = self._store(owner)
@@ -597,6 +603,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
                 self._nlp,
                 mentions=self._mentions_markup(document_id, owner),
                 names=self._names_markup(chapter_id, owner),
+                speakers=self._speakers_markup(chapter_id, owner),
             )
 
     def _save_lock(self, chapter_id: str) -> threading.Lock:
@@ -715,6 +722,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
             return None
         mentions_by_paragraph = self._mentions_markup(document_id, owner)
         names_by_token = self._names_markup(chapter_id, owner)
+        speakers_by_token = self._speakers_markup(chapter_id, owner)
         with self._document_locks.shared(document_id), self._save_scope(chapter_id):
             updates = {"id": chapter_id, "title": ch.title}
             if ch.act:
@@ -739,6 +747,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
                     preloaded=ch,
                     mentions=mentions_by_paragraph,
                     names=names_by_token,
+                    speakers=speakers_by_token,
                 )
             with measure("stage.git_commit"):
                 store.git_commit(document.title, f"save: chapter {chapter_id[:8]}")
@@ -849,10 +858,13 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
             return None
         mentions_by_paragraph = self._mentions_markup(document_id, owner)
         names_by_token = self._names_markup(chapter_id, owner)
+        speakers_by_token = self._speakers_markup(chapter_id, owner)
         with self._document_locks.shared(document_id), self._save_scope(chapter_id):
             if not store.chapter_exists(document.title, ch.act, ch.title, ch.category):
                 with measure("stage.materialize"):
-                    self._materialize_chapter(store, document, ch, mentions=mentions_by_paragraph, names=names_by_token)
+                    self._materialize_chapter(
+                        store, document, ch, mentions=mentions_by_paragraph, names=names_by_token, speakers=speakers_by_token
+                    )
             elif not readonly:
                 with measure("stage.apply_chapter_file"):
                     apply_chapter_file(
@@ -865,6 +877,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
                         preloaded=ch,
                         mentions=mentions_by_paragraph,
                         names=names_by_token,
+                        speakers=speakers_by_token,
                     )
                 with measure("stage.git_commit"):
                     store.git_commit(document.title, f"open: chapter {chapter_id[:8]}")
@@ -879,9 +892,10 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         *,
         mentions: dict[str, str] | None = None,
         names: dict[str, str] | None = None,
+        speakers: dict[str, SpeakerMark] | None = None,
     ) -> None:
         """Write the chapter's owned markdown file from the graph and git-commit it."""
-        content = markdown_writer.render_chapter_markdown(ch, self._nlp, mentions=mentions, names=names)
+        content = markdown_writer.render_chapter_markdown(ch, self._nlp, mentions=mentions, names=names, speakers=speakers)
         store.write_chapter(document.title, ch.act, ch.title, content, ch.category)
         store.git_commit(document.title, f"materialize: chapter {ch.id[:8]}")
 

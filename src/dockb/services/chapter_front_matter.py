@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 from dockb.infrastructure.markdown import front_matter
 from dockb.infrastructure.markdown import writer as markdown_writer
+from dockb.infrastructure.markdown.writer import SpeakerMark
 from dockb.models.base import DataState
 from dockb.models.chapter import Chapter, name_words
 
@@ -135,6 +136,7 @@ def write_back_chapter_file(  # pylint: disable=too-many-arguments
     *,
     mentions: Mapping[str, str] | None = None,
     names: Mapping[str, str] | None = None,
+    speakers: Mapping[str, SpeakerMark] | None = None,
 ) -> None:
     """Rewrite *chapter_file* so its text mirrors *chapter*.
 
@@ -146,8 +148,9 @@ def write_back_chapter_file(  # pylint: disable=too-many-arguments
     dangling POV (or a cleared one) empties out of the file. Left as None the
     file's own pov line is untouched. *mentions* maps paragraph ids to their
     comma-separated character titles for the derived ``data-mentions`` attribute,
-    and *names* maps token ids to the title written as a ``<span character>``
-    around each character name.
+    *names* maps token ids to the title written as a ``<span character>``
+    around each character name, and *speakers* maps quoted token ids to the
+    ``<span speaker>`` around each quote.
     """
     existing = chapter_file.read_text(encoding="utf-8")
     attrs, _body = front_matter.parse(existing)
@@ -163,7 +166,7 @@ def write_back_chapter_file(  # pylint: disable=too-many-arguments
         else:
             attrs.pop("pov", None)
     chapter_file.write_text(
-        markdown_writer.render_chapter_markdown(chapter, nlp, attrs=attrs, mentions=mentions, names=names),
+        markdown_writer.render_chapter_markdown(chapter, nlp, attrs=attrs, mentions=mentions, names=names, speakers=speakers),
         encoding="utf-8",
     )
 
@@ -176,11 +179,13 @@ def write_mentions_markup(  # pylint: disable=too-many-arguments
     *,
     mentions: Mapping[str, str],
     names: Mapping[str, str],
+    speakers: Mapping[str, SpeakerMark] | None = None,
 ) -> bool:
-    """Rewrite *chapter*'s file with its derived mention markup and git-commit it.
+    """Rewrite *chapter*'s file with its derived mention and speaker markup and git-commit it.
 
     *mentions* maps paragraph ids to their comma-separated character titles,
-    and *names* maps token ids to the titles of the characters they name.
+    *names* maps token ids to the titles of the characters they name, and
+    *speakers* maps quoted token ids to their quotes' speaker marks.
     A chapter whose file does not exist yet is left alone and answers False:
     opening it materialises the file with the markup already in it.
     """
@@ -192,6 +197,7 @@ def write_mentions_markup(  # pylint: disable=too-many-arguments
         nlp,
         mentions=mentions,
         names=names,
+        speakers=speakers,
     )
     store.git_commit(document.title, f"mentions: chapter {chapter.id[:8]}")
     return True

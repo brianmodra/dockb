@@ -13,10 +13,12 @@ import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
+from dockb.infrastructure.markdown.writer import SpeakerMark
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
-from dockb.models.utterance import SpeakerEdge
+from dockb.models.utterance import SpeakerEdge, UtteranceRecord
 from dockb.services.dialogue import DialogueSpan, token_spans
 
 
@@ -245,3 +247,28 @@ def _target(
     if own is not None:
         return own, True
     return None
+
+
+def speaker_marks(records: Sequence[UtteranceRecord], tokens_by_utterance: Mapping[str, Sequence[str]]) -> dict[str, SpeakerMark]:
+    """Each quoted token's id mapped to the speaker span it is written in.
+
+    The title is the chosen speaker's, and empty when that speaker is
+    unresolved or the utterance has no verdict.
+    """
+    marks: dict[str, SpeakerMark] = {}
+    for record in records:
+        speaker = choose_speaker(record.edges).speaker
+        mark = SpeakerMark(title=(speaker.title or "") if speaker is not None else "", utterance_id=record.id)
+        for token_id in tokens_by_utterance.get(record.id, ()):
+            marks[token_id] = mark
+    return marks
+
+
+def speaker_markup(chapter_id: str, *, owner: str, sentence_repo: Any) -> dict[str, SpeakerMark]:
+    """The chapter's quoted token ids mapped to their speaker spans, read from its stored utterances."""
+    if sentence_repo is None:
+        return {}
+    return speaker_marks(
+        sentence_repo.list_utterances(chapter_id, owner=owner),
+        sentence_repo.utterance_tokens(chapter_id, owner=owner),
+    )

@@ -30,7 +30,8 @@ OPTIONAL MATCH (ch:Chapter)-[:PART_OF]->(d)
 OPTIONAL MATCH (p:Paragraph)-[:PART_OF]->(ch)
 OPTIONAL MATCH (s:Sentence)-[:PART_OF]->(p)
 OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(p)
-DETACH DELETE d, ch, p, s, u
+OPTIONAL MATCH (t:Token)-[:PART_OF]->(s)
+DETACH DELETE d, ch, p, s, u, t
 """
 
 _SETUP_CYPHER = """
@@ -238,3 +239,19 @@ def test_a_model_speaker_for_another_owners_utterance_is_not_written(repo, neo4j
     )
 
     assert _edges(neo4j_session, "u-1") == [("name", MARY)]
+
+
+def test_utterance_tokens_are_the_tokens_inside_the_spans(repo, neo4j_session):
+    neo4j_session.run(
+        """
+        MATCH (s:Sentence {id: $sentence_id})
+        UNWIND range(0, 3) AS i
+        CREATE (t:Token {id: $sentence_id + '-t' + toString(i)})-[:PART_OF {index: i}]->(s)
+        """,
+        sentence_id=SENTENCE_ID,
+    )
+    repo.write_utterances(CHAPTER_ID, [_row("u-1", MARY, "name")], owner=OWNER)
+
+    tokens = repo.utterance_tokens(CHAPTER_ID, owner=OWNER)
+
+    assert {utterance_id: sorted(ids) for utterance_id, ids in tokens.items()} == {"u-1": [f"{SENTENCE_ID}-t1", f"{SENTENCE_ID}-t2"]}

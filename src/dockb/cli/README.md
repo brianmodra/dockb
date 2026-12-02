@@ -182,7 +182,7 @@ stamp. `--full` clears those stamps first and deletes the chapter's utterances a
 SPOKEN_BY edges, so every sentence's dialogue and every quote's speakers are found again. Tier 2 is given the spaCy
 model, so its NER step can settle a candidate before the model is asked.
 
-Each manuscript chapter's file is then rewritten so its `data-mentions` match the new verdicts.
+Each manuscript chapter's file is then rewritten so its `data-mentions`, name spans and speaker spans match the new verdicts.
 The sweep writes those files from its own process, outside the server's per-chapter locks, so run
 it while the document is not being edited. It prints each chapter's state counts before the sweep
 and the number still pending after it.

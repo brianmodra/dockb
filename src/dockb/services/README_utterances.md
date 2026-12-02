@@ -82,9 +82,15 @@ The structured attribution payload gives each utterance its manual speaker, if a
 
 ## Speakers in the editor
 
-The write-back that refreshes `data-mentions` and the `character` name spans also wraps each quote in `<span speaker="Title">`, the title of its chosen speaker. Like the name spans, it is derived from the graph, ignored by every reader, and dropped by the editor on save. It carries the name only, so a model pass that changes a confidence does not rewrite the file. A paragraph that a save changed is written without speaker spans, as it is without name spans, until the passes the save schedules have run.
+The write-back that refreshes `data-mentions` and the `character` name spans also wraps each quote in `<span speaker="Title" utterance="ID">`: the title of its chosen speaker, and the utterance's id.
 
-The editor shows that name for the quote at the caret, and asks for the rest only when the writer opens the speaker dialog, from `GET /api/paragraphs/{paragraph_id}/utterances/{ordinal}`:
+- The span covers the tokens between the quote marks. The file writes one sentence per line, so a quote that runs over several sentences, or into the next paragraph, is written as one span per sentence, each with the same `utterance`. That id is how the editor knows which quote the caret is in.
+- `speaker` is empty when the chosen speaker is unresolved, or when the utterance has no verdict, so the quote still carries a span and can still be corrected.
+- Like the name spans, it is derived from the graph, ignored by every reader, and dropped by the editor on save. It carries no method or confidence, so a model pass that changes only a confidence does not rewrite the file.
+- A paragraph that a save changed is written without speaker spans, as it is without name spans, because its tokens were just re-read; the write-back after the passes the save schedules writes them again.
+- A `character` span inside a quote nests inside the speaker span, and formatting nests inside both.
+
+The editor shows the span's name for the quote at the caret, and asks for the rest only when the writer opens the speaker dialog, from `GET /api/utterances/{utterance_id}`:
 
 ```json
 {
@@ -103,7 +109,7 @@ The editor shows that name for the quote at the caret, and asks for the rest onl
 - An `unresolved` verdict has `character_id` `unresolved` and `title` null, because the sentinel is not a character.
 - A model verdict's `overrides_manual` and `reason` appear on it only when the model gave them.
 - `text` lets the editor refuse a correction on a quote with unsaved edits, and `text_hash` is the hash it writes into a new correction.
-- A paragraph id the account does not own, or an ordinal the paragraph does not have, answers 404.
+- An utterance the account does not own, or one that no longer exists, answers 404. `paragraph_id`, `ordinal` and `text_hash` are what a new `data-speakers` entry is written from.
 
 ## Changes to the passes
 

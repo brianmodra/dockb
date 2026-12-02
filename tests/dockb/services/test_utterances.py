@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import re
+from unittest.mock import MagicMock
 
+from dockb.infrastructure.markdown.writer import SpeakerMark
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.models.token import Token
-from dockb.models.utterance import SpeakerEdge
+from dockb.models.utterance import SpeakerEdge, UtteranceRecord
 from dockb.services.dialogue import find_dialogue
 from dockb.services.utterances import (
     ManualVerdict,
@@ -20,6 +22,8 @@ from dockb.services.utterances import (
     choose_speaker,
     parse_speaker_entry,
     resolve_manual_speakers,
+    speaker_marks,
+    speaker_markup,
     utterance_text_hash,
 )
 
@@ -361,3 +365,47 @@ def test_corrections_apply_only_to_utterances_starting_in_their_paragraph() -> N
     verdicts = _resolve([opening, continuation])
 
     assert verdicts == {_id("Good,", paragraph_id="p2"): ManualVerdict(character_id="c-mary", text_changed=False)}
+
+
+def _record(utterance_id: str, *edges: SpeakerEdge) -> UtteranceRecord:
+    return UtteranceRecord(id=utterance_id, paragraph_id="p1", ordinal=1, text="Hi", text_hash="abcd", edges=edges)
+
+
+def test_each_quoted_token_is_marked_with_its_utterances_chosen_speaker() -> None:
+    records = [_record("u-1", _edge("john", "name"), _edge("mary", "model")), _record("u-2", _edge("john", "pronoun"))]
+
+    marks = speaker_marks(records, {"u-1": ["t1", "t2"], "u-2": ["t5"]})
+
+    assert marks == {
+        "t1": SpeakerMark(title="Mary", utterance_id="u-1"),
+        "t2": SpeakerMark(title="Mary", utterance_id="u-1"),
+        "t5": SpeakerMark(title="John", utterance_id="u-2"),
+    }
+
+
+def test_an_unresolved_or_unjudged_quote_is_marked_with_an_empty_title() -> None:
+    unresolved = SpeakerEdge(character_id="unresolved", title=None, method="unresolved", confidence=0.0)
+
+    marks = speaker_marks([_record("u-1", unresolved), _record("u-2")], {"u-1": ["t1"], "u-2": ["t2"]})
+
+    assert marks == {"t1": SpeakerMark(title="", utterance_id="u-1"), "t2": SpeakerMark(title="", utterance_id="u-2")}
+
+
+def test_an_utterance_without_tokens_marks_nothing() -> None:
+    assert not speaker_marks([_record("u-1", _edge("mary", "name"))], {})
+
+
+def test_a_chapters_speaker_markup_comes_from_its_stored_utterances_and_their_tokens() -> None:
+    sentence_repo = MagicMock()
+    sentence_repo.list_utterances.return_value = [_record("u-1", _edge("mary", "manual"))]
+    sentence_repo.utterance_tokens.return_value = {"u-1": ["t1"]}
+
+    marks = speaker_markup("c1", owner="acct-1", sentence_repo=sentence_repo)
+
+    assert marks == {"t1": SpeakerMark(title="Mary", utterance_id="u-1")}
+    sentence_repo.list_utterances.assert_called_once_with("c1", owner="acct-1")
+    sentence_repo.utterance_tokens.assert_called_once_with("c1", owner="acct-1")
+
+
+def test_without_a_sentence_repository_there_is_no_speaker_markup() -> None:
+    assert not speaker_markup("c1", owner="acct-1", sentence_repo=None)

@@ -97,12 +97,15 @@ Rendering rules:
   name's edge is written as two spans that readers merge again. Like
   `data-mentions`, it is derived from the graph and every reader treats it as
   plain text.
-- A quote is wrapped in `<span speaker="Title">`, the HTML-escaped title of
-  its chosen speaker (see `src/dockb/services/README_utterances.md`). It is
-  derived like the `character` span, written by the same refreshes, treated as
-  plain text by every reader, and dropped by the editor on save; a `character`
-  span inside a quote nests inside it. Unlike `data-speakers`, a hand edit of
-  it changes nothing.
+- The tokens of a quote are wrapped in `<span speaker="Title" utterance="ID">`:
+  the HTML-escaped title of its chosen speaker, empty when unresolved, and the
+  utterance's id (see `src/dockb/services/README_utterances.md`). A quote over
+  several sentence lines gets one span per line with the same `utterance`. The
+  writer is given the token ids mapped to speaker and utterance, as it is for
+  names. It is derived like the `character` span, written by the same
+  refreshes, treated as plain text by every reader, and dropped by the editor
+  on save; a `character` span inside a quote nests inside it. Unlike
+  `data-speakers`, a hand edit of it changes nothing.
 - A paragraph with sentences emits one rstripped sentence per line.
 - A paragraph without sentences, and a `dirty` chapter's blank-line block, is
   wrapped as raw text in a **fresh-id** span (a paragraph id is never reused);

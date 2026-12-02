@@ -265,6 +265,13 @@ RETURN u.id AS id, p.id AS paragraph_id, u.ordinal AS ordinal, u.text AS text, u
 ORDER BY rp.index, u.ordinal
 """
 
+_UTTERANCE_TOKENS_CYPHER = """
+MATCH (u:Utterance)-[:PART_OF]->(:Paragraph)-[:PART_OF]->(:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
+MATCH (u)-[r:SPANS]->(s:Sentence)<-[pt:PART_OF]-(t:Token)
+WHERE pt.index >= r.start_token AND pt.index <= r.end_token
+RETURN u.id AS id, collect(t.id) AS token_ids
+"""
+
 _STAMP_MODEL_SPEAKERS_CYPHER = """
 UNWIND $rows AS row
 MATCH (u:Utterance {id: row.utterance_id})-[:PART_OF]->(:Paragraph)-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: row.owner})
@@ -496,6 +503,11 @@ class SentenceRepository(BaseRepository[Sentence]):
         if record is None:
             return None
         return _utterance_record(record)
+
+    def utterance_tokens(self, chapter_id: str, *, owner: str) -> dict[str, list[str]]:
+        """Each utterance of the owner's chapter mapped to the ids of the tokens its spans cover."""
+        records = self._session.run(_UTTERANCE_TOKENS_CYPHER, {"chapter_id": chapter_id, "owner": owner})
+        return {record["id"]: list(record["token_ids"]) for record in records}
 
     def list_utterances(self, chapter_id: str, *, owner: str) -> list[UtteranceRecord]:
         """Every utterance of the owner's chapter with its verdicts, in paragraph order and then ordinal."""

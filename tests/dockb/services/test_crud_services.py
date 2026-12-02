@@ -35,6 +35,7 @@ from dockb.models.document import Document
 from dockb.models.formatting import FormatRun, Style
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
+from dockb.models.utterance import SpeakerEdge, UtteranceRecord
 from dockb.services.crud_services import (
     ChapterService,
     DocumentService,
@@ -2156,6 +2157,43 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
 
         assert again is not None
         assert f'<span character="Jael">{hello_token.text}</span>' in again.content
+
+    def test_refresh_mentions_markup_writes_the_speaker_spans(self, tmp_path, nlp, doc_repo) -> None:
+        ch = Chapter(id="c1", title="Intro", state=DataState.SYNC)
+        doc = Document(id="d1", title="Faith", author="Paul", owner=self._OWNER, state=DataState.SYNC)
+        doc.chapters.append(ch)
+        doc_repo._store["d1"] = doc
+        self.repo._store["c1"] = ch
+        self.repo.set_document("c1", "d1")
+        store = DocumentStore(base_dir=tmp_path, account_id=self._OWNER)
+        mentions_repo = MagicMock()
+        mentions_repo.document_mentions.return_value = {}
+        mentions_repo.token_names.return_value = {}
+        sentence_repo = MagicMock()
+        svc = ChapterService(
+            uow_factory=self.factory,
+            chapter_repo=self.repo,
+            document_repo=doc_repo,
+            document_store_factory=DocumentStoreFactory(base_dir=tmp_path),
+            nlp=nlp,
+            mentions_repo=mentions_repo,
+            mentions_chapter_repo=MagicMock(),
+            mentions_sentence_repo=sentence_repo,
+            mentions_scheduler=MagicMock(),
+        )
+        assert svc.save_document("c1", "Hello there.", owner=self._OWNER) is not None
+        hello_token = self.repo._store["c1"].paragraphs[0].sentences[0].tokens[0]
+        mary = SpeakerEdge(character_id="k1", title="Mary", method="name", confidence=1.0)
+        sentence_repo.list_utterances.return_value = [
+            UtteranceRecord(id="u-1", paragraph_id="p", ordinal=1, text="Hello", text_hash="abcd", edges=(mary,))
+        ]
+        sentence_repo.utterance_tokens.return_value = {"u-1": [hello_token.id]}
+
+        svc._refresh_mentions_markup("c1", owner=self._OWNER)
+
+        content = store.read_chapter("Faith", "", "Intro")
+        assert content is not None
+        assert f'<span speaker="Mary" utterance="u-1">{hello_token.text}</span>' in content
 
     def test_refresh_mentions_markup_writes_and_commits_data_mentions(self, tmp_path, nlp, doc_repo) -> None:
         ch = Chapter(id="c1", title="Intro", state=DataState.SYNC)
