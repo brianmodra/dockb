@@ -92,6 +92,13 @@ class TestCreateApp:
         assert "/api/paragraphs" in routes or "/api/paragraphs/{paragraph_id}" in routes
         assert "/api/sentences" in routes or "/api/sentences/{sentence_id}" in routes
 
+    def test_utterances_router_registered(self) -> None:
+        from dockb.app_factory import create_app
+
+        app = create_app()
+        routes = {r.path for r in app.routes if hasattr(r, "path")}
+        assert "/api/utterances/{utterance_id}" in routes
+
     def test_history_router_registered(self) -> None:
         from dockb.app_factory import create_app
 
@@ -218,6 +225,7 @@ class TestWireServices:
         from dockb.controllers.documents import get_doc_service
         from dockb.controllers.paragraphs import get_para_service
         from dockb.controllers.sentences import get_sent_service
+        from dockb.controllers.utterances import get_utterance_repo
 
         mock_sf = MagicMock()
         mock_sf.session.return_value.__enter__ = MagicMock(return_value=MagicMock())
@@ -227,6 +235,7 @@ class TestWireServices:
         assert get_doc_service() is not None
         assert get_ch_service() is not None
         assert get_ch_service()._mentions_repo is not None  # the save trigger evaluates mentions for real
+        assert get_utterance_repo() is not None  # the speaker dialog's record route is wired
         assert get_para_service() is not None
         assert get_sent_service() is not None
 
@@ -374,6 +383,7 @@ class TestWireServices:
         from dockb.controllers.history import get_history_service
         from dockb.controllers.paragraphs import get_para_service
         from dockb.controllers.sentences import get_sent_service
+        from dockb.controllers.utterances import get_utterance_repo
 
         unwire()
 
@@ -382,6 +392,7 @@ class TestWireServices:
         assert get_para_service() is None
         assert get_sent_service() is None
         assert get_history_service() is None
+        assert get_utterance_repo() is None
 
     @patch("dockb.composition.DocumentRepository")
     @patch("dockb.composition.ChapterRepository")

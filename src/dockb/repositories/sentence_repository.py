@@ -287,8 +287,7 @@ SET spoken.confidence = row.confidence,
 """
 
 _LOAD_UTTERANCE_CYPHER = f"""
-MATCH (u:Utterance {{ordinal: $ordinal}})-[:PART_OF]->(p:Paragraph {{id: $paragraph_id}})
-      -[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {{owner: $owner}})
+MATCH (u:Utterance {{id: $utterance_id}})-[:PART_OF]->(p:Paragraph)-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {{owner: $owner}})
 OPTIONAL MATCH (u)-[spoken:SPOKEN_BY]->(c:Chapter)
 WITH u, p, {_EDGES_COLLECT}
 RETURN u.id AS id, p.id AS paragraph_id, u.ordinal AS ordinal, u.text AS text, u.text_hash AS text_hash, edges
@@ -494,12 +493,9 @@ class SentenceRepository(BaseRepository[Sentence]):
         session.run(_DELETE_UNKEPT_UTTERANCES_CYPHER, {"chapter_id": chapter_id, "owner": owner, "keep_ids": keep_ids})
         self._run_batched(_WRITE_UTTERANCES_CYPHER, [{**row, "owner": owner} for row in rows], session=session)
 
-    def load_utterance(self, paragraph_id: str, ordinal: int, *, owner: str) -> UtteranceRecord | None:
-        """The *ordinal*-th utterance starting in the owner's paragraph, or None when there is none.
-
-        Its edges are sorted by method and then character id, so equal graphs read back equally.
-        """
-        record = self._session.run(_LOAD_UTTERANCE_CYPHER, {"paragraph_id": paragraph_id, "ordinal": ordinal, "owner": owner}).single()
+    def load_utterance(self, utterance_id: str, *, owner: str) -> UtteranceRecord | None:
+        """The owner's utterance with *utterance_id*, or None when there is none."""
+        record = self._session.run(_LOAD_UTTERANCE_CYPHER, {"utterance_id": utterance_id, "owner": owner}).single()
         if record is None:
             return None
         return _utterance_record(record)

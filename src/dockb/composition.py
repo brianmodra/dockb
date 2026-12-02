@@ -29,6 +29,7 @@ from dockb.controllers.notifications import set_session_context
 from dockb.controllers.paragraphs import set_para_service
 from dockb.controllers.proofreading import get_proofreading_service, set_proofreading_service
 from dockb.controllers.sentences import set_sent_service
+from dockb.controllers.utterances import set_utterance_repo
 from dockb.infrastructure.accounts.store import AccountStore
 from dockb.infrastructure.document_store import DocumentStoreFactory
 from dockb.infrastructure.email.service import EmailService, EmailSettings
@@ -298,6 +299,7 @@ def wire(  # pylint: disable=too-many-locals
     set_mcp_issuer(PromptTokenIssuer())
     set_mcp_repos(repos[Chapter], ParagraphSearchRepository(session))
     set_mentions_repo(MentionsRepository(session))
+    set_utterance_repo(SentenceRepository(session))
     set_mint_issuer(get_mcp_issuer())
     set_mint_secret(os.environ.get("DOCKB_SECRET_KEY"))
 
@@ -340,6 +342,7 @@ def unwire() -> None:
     set_mcp_issuer(None)
     set_mcp_repos(None, None)
     set_mentions_repo(None)
+    set_utterance_repo(None)
     set_mint_issuer(None)
     set_mint_secret(None)
     if _stack is not None:

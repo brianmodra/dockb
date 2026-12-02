@@ -728,23 +728,23 @@ class TestWriteUtterances:
 class TestLoadUtterance:
     """Behaviour of SentenceRepository.load_utterance()."""
 
-    def test_finds_the_utterance_by_paragraph_and_ordinal_in_the_owners_document(self, repo, neo4j_session):
+    def test_finds_the_utterance_by_id_in_the_owners_document(self, repo, neo4j_session):
         neo4j_session.run.return_value.single.return_value = None
 
-        repo.load_utterance("p-1", 2, owner=_OWNER)
+        repo.load_utterance("u-1", owner=_OWNER)
 
         cypher, params = extract_call(neo4j_session)
         assert (
-            "MATCH (u:Utterance {ordinal: $ordinal})-[:PART_OF]->(p:Paragraph {id: $paragraph_id})\n"
-            "      -[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: $owner})" in cypher
+            "MATCH (u:Utterance {id: $utterance_id})-[:PART_OF]->(p:Paragraph)"
+            "-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: $owner})" in cypher
         )
         assert "OPTIONAL MATCH (u)-[spoken:SPOKEN_BY]->(c:Chapter)" in cypher
-        assert params == {"paragraph_id": "p-1", "ordinal": 2, "owner": _OWNER}
+        assert params == {"utterance_id": "u-1", "owner": _OWNER}
 
     def test_none_when_no_utterance_matches(self, repo, neo4j_session):
         neo4j_session.run.return_value.single.return_value = None
 
-        assert repo.load_utterance("p-1", 2, owner=_OWNER) is None
+        assert repo.load_utterance("u-1", owner=_OWNER) is None
 
 
 class TestListUtterances:  # pylint: disable=too-few-public-methods

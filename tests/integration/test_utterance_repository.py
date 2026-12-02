@@ -173,7 +173,7 @@ def test_loading_returns_the_utterance_and_each_verdict_with_its_title_sorted_by
     repo.write_utterances(CHAPTER_ID, [_row("u-1", MARY, "name")], owner=OWNER)
     neo4j_session.run(_MODEL_EDGE_CYPHER, utterance_id="u-1", character_id=JOHN)
 
-    record = repo.load_utterance(PARAGRAPH_ID, 1, owner=OWNER)
+    record = repo.load_utterance("u-1", owner=OWNER)
 
     assert record == UtteranceRecord(
         id="u-1",
@@ -191,17 +191,17 @@ def test_loading_returns_the_utterance_and_each_verdict_with_its_title_sorted_by
 def test_loading_an_unresolved_verdict_gives_no_title(repo):
     repo.write_utterances(CHAPTER_ID, [_row("u-1", "unresolved", "unresolved")], owner=OWNER)
 
-    record = repo.load_utterance(PARAGRAPH_ID, 1, owner=OWNER)
+    record = repo.load_utterance("u-1", owner=OWNER)
 
     assert record is not None
     assert record.edges == (SpeakerEdge(character_id="unresolved", title=None, method="unresolved", confidence=1.0, reference="x"),)
 
 
-def test_loading_another_owners_or_a_missing_ordinal_gives_none(repo):
+def test_loading_another_owners_or_a_missing_utterance_gives_none(repo):
     repo.write_utterances(CHAPTER_ID, [_row("u-1", MARY, "name")], owner=OWNER)
 
-    assert repo.load_utterance(PARAGRAPH_ID, 2, owner=OWNER) is None
-    assert repo.load_utterance(PARAGRAPH_ID, 1, owner="acct-someone-else") is None
+    assert repo.load_utterance("u-2", owner=OWNER) is None
+    assert repo.load_utterance("u-1", owner="acct-someone-else") is None
 
 
 def test_a_manual_correction_is_written_and_removed_with_its_entry(repo, neo4j_session):
@@ -209,7 +209,7 @@ def test_a_manual_correction_is_written_and_removed_with_its_entry(repo, neo4j_s
     repo.write_utterances(CHAPTER_ID, [corrected], owner=OWNER)
     neo4j_session.run(_MODEL_EDGE_CYPHER, utterance_id="u-1", character_id=MARY)
 
-    record = repo.load_utterance(PARAGRAPH_ID, 1, owner=OWNER)
+    record = repo.load_utterance("u-1", owner=OWNER)
     assert record is not None
     assert SpeakerEdge(character_id=JOHN, title="John", method="manual", confidence=1.0, text_changed=True) in record.edges
 

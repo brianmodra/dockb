@@ -107,7 +107,7 @@ The editor shows the span's name for the quote at the caret, and asks for the re
 
 - `speaker` is the verdict chosen by method order. `superseded_manual` is null unless the model has overridden a correction of this quote. `other_verdicts` are the rest of its edges, in method order, leaving out the superseded correction, which `superseded_manual` already reports.
 - An `unresolved` verdict has `character_id` `unresolved` and `title` null, because the sentinel is not a character.
-- A model verdict's `overrides_manual` and `reason` appear on it only when the model gave them.
+- Each verdict carries `character_id`, `title`, `method` and `confidence`; `reference` only when the deterministic pass kept one, and `overrides_manual` and `reason` only when the model gave them. `superseded_manual` carries only `character_id` and `title`.
 - `text` lets the editor refuse a correction on a quote with unsaved edits, and `text_hash` is the hash it writes into a new correction.
 - An utterance the account does not own, or one that no longer exists, answers 404. `paragraph_id`, `ordinal` and `text_hash` are what a new `data-speakers` entry is written from.
 

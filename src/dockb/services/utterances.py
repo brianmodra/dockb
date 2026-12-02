@@ -272,3 +272,38 @@ def speaker_markup(chapter_id: str, *, owner: str, sentence_repo: Any) -> dict[s
         sentence_repo.list_utterances(chapter_id, owner=owner),
         sentence_repo.utterance_tokens(chapter_id, owner=owner),
     )
+
+
+def utterance_view(record: UtteranceRecord) -> dict[str, Any]:
+    """The speaker dialog's view of one stored utterance: its chosen speaker and the evidence beside it."""
+    choice = choose_speaker(record.edges)
+    superseded = choice.superseded_manual
+    return {
+        "id": record.id,
+        "paragraph_id": record.paragraph_id,
+        "ordinal": record.ordinal,
+        "text": record.text,
+        "text_hash": record.text_hash,
+        "speaker": None if choice.speaker is None else _verdict_view(choice.speaker),
+        "superseded_manual": None if superseded is None else {"character_id": superseded.character_id, "title": superseded.title},
+        "other_verdicts": [_verdict_view(edge) for edge in choice.other_verdicts],
+        "disputed": choice.disputed,
+        "dispute_reason": choice.dispute_reason,
+    }
+
+
+def _verdict_view(edge: SpeakerEdge) -> dict[str, Any]:
+    """One verdict as the dialog shows it; the optional fields appear only when set."""
+    view: dict[str, Any] = {
+        "character_id": edge.character_id,
+        "title": edge.title,
+        "method": edge.method,
+        "confidence": edge.confidence,
+    }
+    if edge.reference:
+        view["reference"] = edge.reference
+    if edge.overrides_manual:
+        view["overrides_manual"] = True
+    if edge.reason:
+        view["reason"] = edge.reason
+    return view

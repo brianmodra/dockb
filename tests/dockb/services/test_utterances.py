@@ -25,6 +25,7 @@ from dockb.services.utterances import (
     speaker_marks,
     speaker_markup,
     utterance_text_hash,
+    utterance_view,
 )
 
 _TOKEN = re.compile(r"(\w+|[^\w\s])(\s*)")
@@ -409,3 +410,82 @@ def test_a_chapters_speaker_markup_comes_from_its_stored_utterances_and_their_to
 
 def test_without_a_sentence_repository_there_is_no_speaker_markup() -> None:
     assert not speaker_markup("c1", owner="acct-1", sentence_repo=None)
+
+
+def test_the_view_of_an_overridden_correction_matches_the_specified_record() -> None:
+    record = UtteranceRecord(
+        id="p-42:9b3e07c51a2d:1",
+        paragraph_id="p-42",
+        ordinal=2,
+        text="Why?",
+        text_hash="e07c",
+        edges=(
+            SpeakerEdge(
+                character_id="c-john",
+                title="John",
+                method="model",
+                confidence=0.95,
+                overrides_manual=True,
+                reason="John answers Mary's order",
+            ),
+            SpeakerEdge(character_id="c-mary", title="Mary", method="manual", confidence=1.0, text_changed=True),
+            SpeakerEdge(character_id="c-john", title="John", method="pronoun", confidence=0.8, reference="he"),
+        ),
+    )
+
+    assert utterance_view(record) == {
+        "id": "p-42:9b3e07c51a2d:1",
+        "paragraph_id": "p-42",
+        "ordinal": 2,
+        "text": "Why?",
+        "text_hash": "e07c",
+        "speaker": {
+            "character_id": "c-john",
+            "title": "John",
+            "method": "model",
+            "confidence": 0.95,
+            "overrides_manual": True,
+            "reason": "John answers Mary's order",
+        },
+        "superseded_manual": {"character_id": "c-mary", "title": "Mary"},
+        "other_verdicts": [{"character_id": "c-john", "title": "John", "method": "pronoun", "confidence": 0.8, "reference": "he"}],
+        "disputed": False,
+        "dispute_reason": None,
+    }
+
+
+def test_the_view_of_a_disputed_name_tag_reports_the_dispute() -> None:
+    record = _record("u-1", _edge("john", "name", reference="John"), _edge("mary", "model", reason="Mary gives the order"))
+
+    view = utterance_view(record)
+
+    assert view["speaker"] == {
+        "character_id": "mary",
+        "title": "Mary",
+        "method": "model",
+        "confidence": 0.9,
+        "reason": "Mary gives the order",
+    }
+    assert view["other_verdicts"] == [{"character_id": "john", "title": "John", "method": "name", "confidence": 1.0, "reference": "John"}]
+    assert view["superseded_manual"] is None
+    assert view["disputed"] is True
+    assert view["dispute_reason"] == "Mary gives the order"
+
+
+def test_the_view_of_an_unresolved_quote_has_no_title() -> None:
+    unresolved = SpeakerEdge(character_id="unresolved", title=None, method="unresolved", confidence=0.0, reference="she")
+
+    assert utterance_view(_record("u-1", unresolved))["speaker"] == {
+        "character_id": "unresolved",
+        "title": None,
+        "method": "unresolved",
+        "confidence": 0.0,
+        "reference": "she",
+    }
+
+
+def test_the_view_of_an_unjudged_quote_has_no_speaker() -> None:
+    view = utterance_view(_record("u-1"))
+
+    assert view["speaker"] is None
+    assert view["other_verdicts"] == []

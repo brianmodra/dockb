@@ -351,6 +351,15 @@ only paragraphs with a valid (state 3) verdict appear, and only their mentioned
 characters. It is the cached verdicts the mention pipeline writes, so an unsaved
 paragraph is absent until a save re-evaluates it.
 
+#### GET Utterance
+
+`GET /api/utterances/{utterance_id}` answers the record of one quote for the editor's speaker
+dialog: its `paragraph_id`, `ordinal`, `text` and `text_hash`, the chosen `speaker`, any
+`superseded_manual` correction, the `other_verdicts`, and `disputed` with its `dispute_reason`.
+The shape and its rules are specified in `../services/README_utterances.md`. An utterance the
+caller does not own, or one that no longer exists, answers 404 `utterance_not_found`. Nothing is
+written; a correction reaches the graph through the chapter file's `data-speakers` on save.
+
 #### GET Character Match
 
 `GET /api/documents/{id}/characters/match?name=…` answers `{ "character": { "id", "title" } }`
