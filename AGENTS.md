@@ -16,6 +16,7 @@
 - When editing Python code, autofix/format and check via `make`; do not call black or ruff directly.
 - Backend dev server: from `src/`, `source ../.venv/bin/activate && python main.py` runs both listeners in one process — the manuscript API on `127.0.0.1:8000` and the MCP endpoint on `127.0.0.1:8001`. To run the API alone with auto-reload, `uvicorn main:app --host 127.0.0.1 --port 8000 --reload` still works via the app's own startup wiring. Requires the `NEO4J_URL`, `NEO4J_USER`, and `NEO4J_PASSWORD` environment variables (`.env` in the repo root, or exported).
 - Focused tests: e.g. `rtk pytest tests/dockb/models/test_document.py`.
+- Integration tests against a real Neo4j: `make test_integration`, which reads the `NEO4J_*` variables from `.env` itself; plain `make` leaves them out.
 
 ## Frontend Commands
 - Lint: `cd frontend && rtk npm run lint`

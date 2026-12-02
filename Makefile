@@ -21,7 +21,7 @@ test:
 	pytest --ignore=tests/integration
 
 test_integration:
-	pytest tests/integration -v -s
+	if [ -f .env ]; then set -a; . ./.env; set +a; fi; pytest tests/integration -v -s
 
 run:
 	@bash scripts/run.sh
