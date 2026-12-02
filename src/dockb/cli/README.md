@@ -2,16 +2,19 @@
 
 ## Executive Summary
 
-These are DockB's shell commands, all reached through one `dockb` command. Two work on chapter
-files: one imports a Markdown folder into the knowledge graph, and one writes a chapter back out.
-`users` creates and administers accounts, including password resets and disabling a lost second
-factor. `mentions sweep` works out which characters each paragraph of a document mentions.
-`migrate-layout` upgrades graphs written before paragraph layouts were structured.
+These are DockB's shell commands, all run through the one `dockb` command, for work done without the
+editor. `import-document` reads a folder of Markdown chapter files into the knowledge graph, and
+`reconstruct-chapter` writes one chapter back out as Markdown. `users` creates and administers
+accounts, issues temporary passwords, removes a lost second factor, and, with `assign`, gives a
+manuscript to an account so that it can be seen again. `mentions sweep` works out which characters
+each paragraph mentions and who speaks each quote, and rewrites the chapter files to match.
+`migrate-layout` moves the legacy `quote_type` paragraph property into the structured layout.
 
-Use them without opening the editor. Chapter commands name the owning account with
-`--owner <username-or-user-id>` because documents are stored per account; `users assign` hands a
-manuscript to an account so it becomes visible again. Every command uses the same settings as the
-API server and reports a refusal as one `error:` line, not a traceback.
+The chapter commands and `mentions sweep` name the owning account with `--owner
+<username-or-user-id>`, because documents are stored per account. Every command uses the same
+settings as the API server, checks for a missing setting before it opens the database, and reports a
+refusal as one `error:` line rather than a traceback: exit code 1 for a refusal, 2 for a malformed
+command line.
 
 ## Entry point and help
 

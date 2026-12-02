@@ -2,17 +2,20 @@
 
 ## Executive Summary
 
-This is the implementation guide to DockB's editor: how to run it, which module owns each area, and
-why the window is built that way. The browser build is a typed API client for sign-in, two-factor
-verification, password reset, document and chapter editing, delayed attribution scheduling, import,
-and proofreading. Electron adds a confined Markdown cache and offline mode; the backend still owns
-the manuscript, git history, and import write, and serves the editor from the same origin as the API
-so the session cookie reaches gated routes.
+This is the implementation guide to DockB's editor: how to build and run it, which module owns each
+part of the window, and why the window is built that way. The browser build talks to the server
+through a typed API client for sign-in, two-factor verification, password reset, document and
+chapter editing, delayed attribution scheduling, import, and proofreading. The desktop build, in
+Electron, adds a local Markdown file cache and an offline mode. The server owns the manuscript, its
+git history and the import, and it serves the editor from the same origin as the API so that the
+session cookie reaches the routes that need a session.
 
-It also records what a screenshot does not show: context menus, dialogs, the chapter list's
-chosen details and its character filter, the read-only reference shelf, the response strip, the shared canonical buffer behind raw and WYSIWYG views, file-cache
-conflicts, offline switching, and sign-out. Commands and a file map are here; writer-visible design
-is in `../README_markdown_editor_ui.md`, and the wire contract is in
+The guide also records what a screenshot does not show: context menus and dialogs, the chapter
+list's fields and character filter, the read-only reference shelf, the response strip and the
+speaker dialog it opens for the quote at the caret, the one canonical buffer behind the raw and
+WYSIWYG views and the `data-speakers` corrections it keeps, file-cache conflicts, offline switching,
+and sign-out. It ends with the commands and a file map. Writer-facing design is in
+`../README_markdown_editor_ui.md`, and the wire contract is in
 `../src/dockb/controllers/README_API.md`.
 
 ## API client and session

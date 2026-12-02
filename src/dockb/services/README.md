@@ -2,17 +2,19 @@
 
 ## Executive Summary
 
-This note explains how DockB edits a document after its text is saved: queued tokenization and
-sentence splits, model deletion, chapter front matter for character identity and point of view, and
-whole-document chapter operations such as renumbering. Renames and renumbering move git and the
-graph, which cannot share a transaction, so they are journaled and replayed on boot; per-document
-locks keep structural edits from interleaving with saves.
+This note explains how DockB's services edit a document once its text is saved: queued tokenization
+and sentence splits, deletion of a model and everything beneath it (its utterances included),
+chapter front matter for character identity and point of view, and whole-document chapter operations
+such as renumbering. Renames and renumbering move both the git tree and the graph, which cannot
+share a transaction, so they are written to a journal first and replayed on boot; per-document locks
+keep structural edits from interleaving with saves. Every service method names the account it acts
+for as a required `owner` argument.
 
-Proofreading and glossary services live here too: one shared LanguageTool server checks a paragraph
-in the writer's saved language, and each document's accepted words are merged with its character
-names only at check time. Every service method names its account explicitly. Mention evaluation has
-its own note in [README_mentions.md](README_mentions.md); this note is for changing the services,
-not the files on disk.
+Proofreading and the glossary live here too: one shared LanguageTool server checks a paragraph in
+the writer's chosen language, and each document's accepted words are merged with its character names
+only at check time. Character mentions and the speakers of quotes have their own notes,
+[README_mentions.md](README_mentions.md) and [README_utterances.md](README_utterances.md). This note
+is for changing the services, not the files on disk.
 
 ### Publishing
 

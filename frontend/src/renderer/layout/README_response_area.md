@@ -2,23 +2,23 @@
 
 ## Executive Summary
 
-This module renders interactive prompts and answers inside the message panel's response strip. It
-serves three flows through the same strip and function registry: the model's structured reply to a
-chat prompt, which pairs lines of text with buttons that open a named chapter and highlight its
-sentences; the editor's own prompt when the writer opens a menu over selected text (by right-click
-or Enter), which offers buttons to change the selection's inline formatting and, for a
-whole-paragraph selection, its quote layout; and the corrections for a proofreading squiggle
-(opened by right-click or Enter), which offer its replacements and Add to dictionary. The selection
-and squiggle menus are keyboard-navigable — focus moves to the first button, arrow keys move the
-highlight, Enter activates it, and Escape closes the menu and returns focus to the editor. In every
-flow, outside or selected text never enters the DOM as markup, and each button passes plain-data
-arguments to a registered editor function. The signed-in user's menu (Sign out and Settings) is a
-menubar dropdown like File and Settings, not part of the strip. Any new editor menu belongs here
-too, in the strip — never in a floating popover.
+This module renders prompts and answers in the response strip, the line of text and buttons
+between the message log and the chat box. Every flow uses the same strip and the same registry of
+named editor functions, so a button only ever passes plain data to a function the editor
+registered:
+- the model's structured reply to a chat prompt, whose buttons open a chapter and highlight its
+  sentences;
+- the menu over selected text, which changes inline formatting and, for a whole paragraph, its
+  quote layout;
+- the corrections offered for a proofreading squiggle;
+- the unsaved-changes notice;
+- a note naming who speaks the quote at the caret, with a button that opens the speaker dialog.
 
-When the server attaches its manuscript tools to a chat turn it constrains the model to the
-response syntax, so a plain answer arrives as a single text line; without them, or on a refusal,
-the reply falls back to the message log and restores the chat box.
+Menus are keyboard-navigable, and every new editor menu belongs in the strip rather than in a
+floating popover. The speaker dialog is the one modal, because it takes a typed name. Text from
+the model or the manuscript never enters the page as markup. When the server attaches its
+manuscript tools to a chat turn, it constrains the model to the response syntax; a reply in any
+other shape falls back to the message log.
 
 ## The panel strip
 

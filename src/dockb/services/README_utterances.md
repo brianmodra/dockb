@@ -2,9 +2,9 @@
 
 ## Executive Summary
 
-This note specifies a planned design. It attaches each line of dialogue to the character who speaks it, with a stored confidence, instead of attaching speakers to whole sentences. The line of dialogue becomes its own graph node, an utterance, which is also where the voice labels in [README_voice.md](README_voice.md) are stored.
+This note specifies how DockB records who speaks each line of dialogue. Every quote in a chapter is stored as its own graph node, an utterance, linked to the character who speaks it. A quote can carry several verdicts, one per way of deciding: a speech-tag rule, the model, and the writer's own correction. A fixed order of methods picks the speaker, and a confidence is kept beside each verdict. Attaching the speaker to the quote, rather than to the sentence or paragraph, means two people talking in one paragraph are not credited with each other's lines.
 
-Today the model's attribution pass credits every speaker in a paragraph with every quote in it. A two-person exchange in one paragraph therefore credits both people with both lines, so any question about what a character said returns the other character's lines too. Attaching the speaker to the quote itself removes that error. The editor shows the speaker of the quote at the caret and lets the writer correct it; corrections are kept in the chapter's markdown so that rebuilding the graph from the files never loses them.
+The writer's corrections are kept in the chapter's markdown, as `data-speakers`, so rebuilding the graph from the files never loses them. Each correction records the words it was made on, which lets it follow its quote when quotes are added around it. The model may only override a correction once those words have changed; otherwise it can only mark the quote as disputed. Chapter files mark each quote with its speaker, and the editor uses that mark to show who speaks the quote at the caret and to open a dialog for correcting it.
 
 ## The utterance
 
@@ -25,12 +25,12 @@ An utterance is one logical quote: the dialogue group that `find_dialogue` retur
 
 ## Speaker verdicts and confidence
 
-`SPOKEN_BY` keeps the existing properties:
+`SPOKEN_BY` carries:
 
 - `method` is `name` (confidence 1.0), `pronoun` (0.8), `gender` (0.8), `unresolved` (0.0), `model` (the model's own confidence), or `manual` (1.0).
 - `reference` keeps the raw name or pronoun the deterministic pass found.
 
-A `manual` verdict is the writer's own correction of a speaker, made in the editor or through a `set_speaker(utterance_id, character)` tool. Its source is the chapter's markdown (see [Manual corrections in the markdown](#manual-corrections-in-the-markdown)), and the graph edge is a copy of it. No pass writes one, and only the model may override one, under the rules in [When the model may override a correction](#when-the-model-may-override-a-correction).
+A `manual` verdict is the writer's own correction of a speaker, made in the editor's speaker dialog. Its source is the chapter's markdown (see [Manual corrections in the markdown](#manual-corrections-in-the-markdown)), and the graph edge is a copy of it. No pass writes one, and only the model may override one, under the rules in [When the model may override a correction](#when-the-model-may-override-a-correction).
 
 An utterance may hold one `SPOKEN_BY` edge per method, so passes never delete each other's edges. A reader takes the speaker from the edge whose method comes first in this order:
 
@@ -58,7 +58,7 @@ Every graph fact except a manual correction can be rebuilt from the chapter file
 - Unlike `data-mentions`, the attribute is source data. Readers parse it into the paragraph's `manual_speakers` property, a list of the entries as written, and every write-back writes it back from that property, so it survives every rewrite of the file. An entry that does not parse is kept and never applied.
 - The dialogue pass never rewrites an entry. The editor does not reload a chapter after a background write-back, so a rewritten attribute would disagree with the open buffer, and each save would then count the paragraph as changed, split it again and re-judge its mentions.
 - A change to a paragraph's `data-speakers` alone counts as a change to that paragraph and clears its sentences' `dialogue_checked_at`, so the dialogue pass runs and applies it.
-- The editor writes the attribute into its buffer, and the next save carries it. The `set_speaker` tool writes it to the chapter file through the server's chapter save path, under the chapter's lock. Both take the hash from the utterance as the server last returned it.
+- The editor writes the attribute into its buffer, and the next save carries it. It takes the hash from the utterance as the server last returned it.
 
 ### Applying a correction
 
@@ -111,21 +111,15 @@ The editor shows the span's name for the quote at the caret, and asks for the re
 - `text` lets the editor refuse a correction on a quote with unsaved edits, and `text_hash` is the hash it writes into a new correction.
 - An utterance the account does not own, or one that no longer exists, answers 404. `paragraph_id`, `ordinal` and `text_hash` are what a new `data-speakers` entry is written from.
 
-## Changes to the passes
+## The passes
 
-- **`speakers.find_speakers`**: already resolves one speaker per group, then copies it onto each sentence. It returns one verdict per utterance instead.
-- **`dialogue_pipeline`**: whenever any sentence lacks `dialogue_checked_at`, writes every utterance of the chapter, with its `SPANS` and deterministic `SPOKEN_BY` edges, and deletes the chapter's utterances whose ids the pass no longer produces. Sentence stamps are still written only for sentences without `dialogue_checked_at`, but utterances are written for the whole chapter: one added or removed quote mark changes how every later quote pairs, and new sentence ids change the `SPANS` of unchanged quotes. When no sentence lacks the stamp, no text has changed since the last pass, so the pass does nothing.
-- **`structured_attribution`**:
-  - `build_payload` gives each paragraph an `utterances` list, in reading order, of the quotes starting in it: `id`, `text`, `deterministic_speaker` (a character id, or null when unresolved), `manual_speaker` (a character id, or null) and `changed_since_manual`. The model confirms or corrects those verdicts rather than judging blind.
-  - The answer gains a top-level `utterances` object, `{id: {speaker_id, confidence, overrides_manual?, reason?}}`, beside the paragraph roles. Each entry is accepted or refused on its own: `speaker_id` must be a supplied character, `confidence` a number from 0 to 1, `overrides_manual` a boolean and `reason` a string when present. Ids the payload did not supply are ignored.
-  - `apply_response` writes one `model` edge per answered utterance, replacing the utterance's previous one, and no longer writes any speaker onto sentences. It accepts or refuses each override of a manual correction by the rules above. An utterance the answer leaves out keeps its previous `model` edge, as a paragraph the answer leaves out keeps its verdicts.
-  - A paragraph's `speaking` role still counts as a mention of that character, as before.
-  - The model sees the quotes in order with their ids, so it can follow who speaks in an exchange with no speech tags, which the deterministic pass cannot do.
-- **`sentence_repository`**: sentences no longer carry `SPOKEN_BY`. A chapter reset deletes the chapter's utterances and any sentence-level `SPOKEN_BY` edges left from before utterances existed.
+- **The dialogue pass** (`dialogue_pipeline`) runs whenever a sentence of the chapter lacks `dialogue_checked_at`, and then writes every utterance of the chapter, not only those of the changed sentences: one added or removed quote mark changes how every later quote pairs, and re-split sentences change the `SPANS` of unchanged quotes. It deletes the chapter's utterances whose ids it no longer produces. When no sentence lacks the stamp, no text has changed since the last pass, so it does nothing.
+- **The structured attribution pass** sends each paragraph's quotes, in reading order, with their `id`, `text`, `deterministic_speaker` (null when unresolved), `manual_speaker` and `changed_since_manual`, so the model confirms or corrects those verdicts rather than judging blind, and can follow who speaks in an exchange with no speech tags, which the deterministic pass cannot. The answer's top-level `utterances` object, `{id: {speaker_id, confidence, overrides_manual?, reason?}}`, sits beside the paragraph roles; each entry is accepted or refused on its own, and ids the payload did not supply are ignored. It writes one `model` edge per answered utterance, replacing that utterance's previous one; an utterance the answer leaves out keeps its `model` edge, as a paragraph the answer leaves out keeps its verdicts. A paragraph's `speaking` role counts as a mention of that character.
+- **Sentences carry no `SPOKEN_BY`.** A chapter reset deletes the chapter's utterances along with any sentence-level `SPOKEN_BY` edges written before utterances existed.
 
 ## Migration
 
-Existing chapters have sentence-level speakers and no utterances. They are rebuilt by the existing sweep, with no separate migration command:
+A chapter written before utterances existed has sentence-level speakers and no utterances. The sweep rebuilds it; there is no separate migration command:
 
 ```
 dockb mentions sweep <document-title-or-id> --owner <username-or-user-id> --full

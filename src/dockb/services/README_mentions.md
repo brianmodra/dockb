@@ -2,9 +2,9 @@
 
 ## Executive Summary
 
-This note describes how DockB decides which paragraphs mention which characters and remembers the answer in the graph. MENTIONS relationships carry the verdict in four paragraph states, SPOKEN_BY names dialogue speakers, and search reads those cached verdicts instead of judging text. The same verdicts are mirrored to canonical markdown as `data-mentions`, which readers ignore, and refreshed after asynchronous passes. Deterministic name and pronoun rules settle what they can; NER and the model handle the ambiguous remainder asynchronously after a save or operator sweep.
+This note describes how DockB decides which paragraphs mention which characters, and keeps the answer in the graph so that a search reads stored verdicts instead of judging text each time. Each paragraph is in one of four states, from never checked to checked with a verdict that a later edit has made stale. Simple name and pronoun rules settle the clear cases at once. Named-entity recognition and the model settle the ambiguous rest in the background after a save, or in an operator's sweep. The verdicts are mirrored into the chapter's markdown as `data-mentions` and name spans, which readers ignore.
 
-The reason is that a question like "which paragraphs involve Karakas?" must distinguish Jael Adams from Jeremiah's nickname "Adams" and shared surnames from two people. A whole-chapter structured pass folds authoritative roles into the same edges, and a separate one-minute, process-local trigger schedules it when the editor leaves a saved chapter; multiple triggers coalesce, and a restart drops pending deadlines.
+The need comes from questions like "which paragraphs involve Karakas?", where one name can belong to two people and one person can go by several names. The same background work runs the dialogue pass, which records each quote as an utterance with its speaker, as README_utterances.md specifies. A separate whole-chapter model pass, run a minute after the last save, confirms mentions and names each quote's speaker.
 
 ## 1. The graph: a MENTIONS relationship, and four paragraph states
 
@@ -113,7 +113,7 @@ one malformed entry costs that paragraph and not the chapter: a paragraph whose
 entries include an unknown character, a duplicate character, a key other than
 the three, an unknown or empty role list, or a confidence outside 0–1 is
 rejected, and a supplied paragraph the answer leaves out is missing. Rejected
-and missing paragraphs keep their verdicts, stamps and SPOKEN_BY rows; the
+and missing paragraphs keep their verdicts and stamps; the
 accepted ones are written. Paragraph ids the payload did not supply, and extra
 top-level keys, are ignored. Whenever a paragraph is skipped, or the whole
 answer is rejected, the warning names the skipped ids and logs the raw answer.

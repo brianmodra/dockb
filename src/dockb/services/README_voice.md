@@ -2,9 +2,9 @@
 
 ## Executive Summary
 
-This note specifies a planned design. It describes how each line of dialogue sounds using a fixed set of labels, so that a character's overall voice can be summarised, and the lines that break it can be found, mostly by database query. A model is needed only to label lines and to write the final prose.
+This note specifies a planned design that is not built yet. It describes each line of dialogue with labels from a fixed set, such as register, grammar, vocabulary and politeness, so that a character's overall voice can be summarised, and the lines that do not fit it can be found, mostly by database query. A model is needed only to label the lines and to write the final description. A list of each character's distinctive words, computed without a model, catches the slang and verbal tics that fixed labels miss.
 
-The labels sit on the utterances specified in [README_utterances.md](README_utterances.md), which attach each line of dialogue to its speaker with a confidence. A voice profile is only as good as that attribution: a line credited to the wrong character looks like a line out of voice.
+The labels sit on the utterances specified in [README_utterances.md](README_utterances.md), which record who speaks each quote and how sure that is. Labels are split into the habits that make up a voice and the state of the moment, such as anger or a lie, so that a line spoken in a temper is not reported as out of character. A voice profile is only as good as the speaker attribution under it, so it counts only lines whose speaker is known with confidence.
 
 ## Stable traits and situational state
 
