@@ -43,7 +43,7 @@ An utterance may hold one `SPOKEN_BY` edge per method, so passes never delete ea
 
 The order is by method, not by confidence. The deterministic confidences are fixed per method rather than measured accuracy, so comparing them with the model's own confidence would compare two different scales. The model outranks a name tag because "nearest name beside the speech verb" misreads lines such as `"Come here," Mary told John`. Confidence is kept for filtering, such as the threshold a voice profile applies, not for choosing between methods.
 
-An utterance is marked `disputed`, with the model's `reason` when it gave one, when a `model` verdict names a different character from either a `name` verdict or a current `manual` verdict on the same utterance. Disputed utterances are the short list for the writer to check.
+An utterance is `disputed` when its `model` verdict names a different character from its `name` verdict or from a `manual` verdict that is not superseded; its `dispute_reason` is the `reason` the model gave, if any. It is worked out from the edges whenever the utterance is read, never stored, so it cannot fall out of step with them. Disputed utterances are the short list for the writer to check.
 
 An edited quote is a new utterance, so after a save it shows its deterministic speaker, or its manual one, at once, and gains a `model` verdict when the structured attribution pass runs. An unchanged quote keeps its `model` verdict until that pass replaces it. Each dialogue pass replaces every utterance's deterministic edge, because a change to the narration around an unchanged quote, such as "she said" becoming "he said", can change it.
 
@@ -98,7 +98,9 @@ The editor shows that name for the quote at the caret, and asks for the rest onl
 }
 ```
 
-- `speaker` is the verdict chosen by method order; `other_verdicts` are the rest of its edges. `superseded_manual` is null unless the model has overridden a correction of this quote.
+- `speaker` is the verdict chosen by method order. `superseded_manual` is null unless the model has overridden a correction of this quote. `other_verdicts` are the rest of its edges, in method order, leaving out the superseded correction, which `superseded_manual` already reports.
+- An `unresolved` verdict has `character_id` `unresolved` and `title` null, because the sentinel is not a character.
+- A model verdict's `overrides_manual` and `reason` appear on it only when the model gave them.
 - `text` lets the editor refuse a correction on a quote with unsaved edits, and `text_hash` is the hash it writes into a new correction.
 - A paragraph id the account does not own, or an ordinal the paragraph does not have, answers 404.
 

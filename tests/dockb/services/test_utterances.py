@@ -8,8 +8,16 @@ import re
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.models.token import Token
+from dockb.models.utterance import SpeakerEdge
 from dockb.services.dialogue import find_dialogue
-from dockb.services.utterances import Utterance, UtteranceSpan, build_utterances, utterance_text_hash
+from dockb.services.utterances import (
+    SpeakerChoice,
+    Utterance,
+    UtteranceSpan,
+    build_utterances,
+    choose_speaker,
+    utterance_text_hash,
+)
 
 _TOKEN = re.compile(r"(\w+|[^\w\s])(\s*)")
 
@@ -143,3 +151,84 @@ def test_a_sentence_holding_only_whitespace_of_the_quote_gets_no_span() -> None:
 
     assert utterances[0].text == "Hi."
     assert utterances[0].spans == (UtteranceSpan("s2", 0, 1),)
+
+
+def _edge(character_id: str, method: str, **fields) -> SpeakerEdge:
+    confidence = {"name": 1.0, "pronoun": 0.8, "gender": 0.8, "unresolved": 0.0, "manual": 1.0}.get(method, 0.9)
+    return SpeakerEdge(character_id=character_id, title=character_id.title(), method=method, confidence=confidence, **fields)
+
+
+def test_a_manual_verdict_outranks_every_other_method() -> None:
+    manual = _edge("mary", "manual")
+    choice = choose_speaker([_edge("john", "name"), _edge("john", "model"), manual, _edge("john", "pronoun")])
+
+    assert choice.speaker == manual
+
+
+def test_the_model_outranks_a_name_tag() -> None:
+    model = _edge("mary", "model")
+    choice = choose_speaker([_edge("john", "name"), model])
+
+    assert choice.speaker == model
+
+
+def test_a_superseded_correction_ranks_between_the_model_and_a_name_tag() -> None:
+    superseded = _edge("mary", "manual", superseded=True)
+    name = _edge("john", "name")
+
+    assert choose_speaker([name, superseded, _edge("john", "model")]).speaker.method == "model"
+    assert choose_speaker([name, superseded]).speaker == superseded
+
+
+def test_a_superseded_correction_is_reported_apart_from_the_other_verdicts() -> None:
+    superseded = _edge("mary", "manual", superseded=True)
+    choice = choose_speaker([_edge("john", "pronoun"), _edge("john", "model"), superseded])
+
+    assert choice.superseded_manual == superseded
+    assert choice.other_verdicts == (_edge("john", "pronoun"),)
+
+
+def test_the_other_verdicts_follow_method_order() -> None:
+    choice = choose_speaker([_edge("x", "unresolved"), _edge("john", "pronoun"), _edge("mary", "manual"), _edge("john", "model")])
+
+    assert [edge.method for edge in choice.other_verdicts] == ["model", "pronoun", "unresolved"]
+
+
+def test_an_utterance_without_verdicts_has_no_speaker_and_no_dispute() -> None:
+    assert choose_speaker([]) == SpeakerChoice(speaker=None, superseded_manual=None, other_verdicts=(), disputed=False, dispute_reason=None)
+
+
+def test_the_model_disagreeing_with_a_name_tag_is_a_dispute_with_its_reason() -> None:
+    choice = choose_speaker([_edge("john", "name"), _edge("mary", "model", reason="Mary gives the order")])
+
+    assert choice.disputed
+    assert choice.dispute_reason == "Mary gives the order"
+
+
+def test_the_model_agreeing_with_a_name_tag_is_no_dispute() -> None:
+    assert not choose_speaker([_edge("mary", "name"), _edge("mary", "model")]).disputed
+
+
+def test_the_model_disagreeing_with_a_current_correction_is_a_dispute_the_correction_wins() -> None:
+    choice = choose_speaker([_edge("mary", "manual"), _edge("john", "model", reason="John answers")])
+
+    assert choice.speaker.method == "manual"
+    assert choice.disputed
+    assert choice.dispute_reason == "John answers"
+
+
+def test_the_model_overriding_a_superseded_correction_is_no_dispute() -> None:
+    choice = choose_speaker([_edge("mary", "manual", superseded=True), _edge("john", "model", overrides_manual=True, reason="r")])
+
+    assert not choice.disputed
+
+
+def test_the_model_disagreeing_only_with_a_pronoun_is_no_dispute() -> None:
+    assert not choose_speaker([_edge("john", "pronoun"), _edge("mary", "model")]).disputed
+
+
+def test_a_dispute_without_a_reason_has_none() -> None:
+    choice = choose_speaker([_edge("john", "name"), _edge("mary", "model")])
+
+    assert choice.disputed
+    assert choice.dispute_reason is None

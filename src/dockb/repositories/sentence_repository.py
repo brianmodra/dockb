@@ -10,6 +10,7 @@ from dockb.models.base import DataState
 from dockb.models.formatting import Family, Style, Weight
 from dockb.models.sentence import Sentence, flatten_dialogue_spans, sentence_from_record
 from dockb.models.token import POS, Token, Type
+from dockb.models.utterance import UNRESOLVED_CHARACTER_ID, SpeakerEdge, UtteranceRecord
 from dockb.repositories.ownership import owned_node_exists
 
 logger = logging.getLogger(__name__)
@@ -262,6 +263,33 @@ SET spoken.method = row.method,
 """
 
 
+_LOAD_UTTERANCE_CYPHER = """
+MATCH (u:Utterance {ordinal: $ordinal})-[:PART_OF]->(:Paragraph {id: $paragraph_id})
+      -[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: $owner})
+OPTIONAL MATCH (u)-[spoken:SPOKEN_BY]->(c:Chapter)
+RETURN u.id AS id, u.text AS text, u.text_hash AS text_hash,
+       collect({
+         character_id: c.id, title: c.title, method: spoken.method, confidence: spoken.confidence,
+         reference: spoken.reference, superseded: spoken.superseded,
+         overrides_manual: spoken.overrides_manual, reason: spoken.reason
+       }) AS edges
+"""
+
+
+def _speaker_edge(edge: dict[str, Any]) -> SpeakerEdge:
+    """One verdict read back; the unresolved sentinel has no title because it is not a character."""
+    return SpeakerEdge(
+        character_id=edge["character_id"],
+        title=None if edge["character_id"] == UNRESOLVED_CHARACTER_ID else edge["title"],
+        method=edge["method"],
+        confidence=edge["confidence"],
+        reference=edge["reference"] or "",
+        superseded=bool(edge["superseded"]),
+        overrides_manual=bool(edge["overrides_manual"]),
+        reason=edge["reason"] or "",
+    )
+
+
 class SentenceRepository(BaseRepository[Sentence]):
     """Persists Sentence models to Neo4j."""
 
@@ -428,6 +456,27 @@ class SentenceRepository(BaseRepository[Sentence]):
         keep_ids = [row["id"] for row in rows]
         session.run(_DELETE_UNKEPT_UTTERANCES_CYPHER, {"chapter_id": chapter_id, "owner": owner, "keep_ids": keep_ids})
         self._run_batched(_WRITE_UTTERANCES_CYPHER, [{**row, "owner": owner} for row in rows], session=session)
+
+    def load_utterance(self, paragraph_id: str, ordinal: int, *, owner: str) -> UtteranceRecord | None:
+        """The *ordinal*-th utterance starting in the owner's paragraph, or None when there is none.
+
+        Its edges are sorted by method and then character id, so equal graphs read back equally.
+        """
+        record = self._session.run(_LOAD_UTTERANCE_CYPHER, {"paragraph_id": paragraph_id, "ordinal": ordinal, "owner": owner}).single()
+        if record is None:
+            return None
+        edges = sorted(
+            (_speaker_edge(edge) for edge in record["edges"] if edge["method"] is not None),
+            key=lambda edge: (edge.method, edge.character_id),
+        )
+        return UtteranceRecord(
+            id=record["id"],
+            paragraph_id=paragraph_id,
+            ordinal=ordinal,
+            text=record["text"],
+            text_hash=record["text_hash"],
+            edges=tuple(edges),
+        )
 
     def stamp_spoken_by(
         self,

@@ -16,9 +16,10 @@ from typing import Any
 from dockb.models.chapter import Chapter, Gender, name_entries, name_words
 from dockb.models.sentence import Sentence
 from dockb.models.token import POS, Token
+from dockb.models.utterance import UNRESOLVED_CHARACTER_ID
 from dockb.services.dialogue import DialogueSpan
 
-UNRESOLVED_ID = "unresolved"
+UNRESOLVED_ID = UNRESOLVED_CHARACTER_ID
 
 SPEECH_VERBS = frozenset(
     {
