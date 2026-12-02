@@ -27,7 +27,7 @@ Each quote is an utterance that carries its speakers beside the paragraph verdic
 - The dialogue pass writes the deterministic `method`, `name`, `pronoun`, `gender`, or `unresolved`, with `confidence` 1.0, 0.8, 0.8, or 0.0 respectively.
 - `reference` keeps the raw name or pronoun that was found, even when no character resolved.
 - Unresolved speakers point at a sentinel Chapter with `id: 'unresolved'`, so no utterance is left without an edge.
-- The structured attribution pass still writes its `model` speakers as `(:Sentence)-[:SPOKEN_BY {method: "model", confidence, stale, reference}]->(:Chapter)` on every dialogue sentence of the paragraph, until it moves to utterances as README_utterances.md specifies.
+- The structured attribution pass writes its `model` speaker on each quote it answers for, and the writer's corrections become `manual` edges, as README_utterances.md specifies.
 
 The tokens of a character's actual name link to that character:
 
@@ -117,9 +117,9 @@ top-level keys, are ignored. Whenever a paragraph is skipped, or the whole
 answer is rejected, the warning names the skipped ids and logs the raw answer.
 `mentioned`, `inferred`, `addressed`, `referenced`, and `speaking` roles become
 MENTIONS, so a character spoken to ("Pleased to meet you Mr Mordecai") is
-mentioned; `present` alone is not. `speaking` also
-becomes SPOKEN_BY — every returned speaker is written to every dialogue sentence
-in its paragraph. A character
+mentioned; `present` alone is not. The speaker of each quote comes from the
+answer's separate `utterances` object, one per quote, as README_utterances.md
+specifies. A character
 already in the paragraph's MENTIONS gets confidence `0.5` when the model
 returned below `0.5`, `0.75` when it returned between `0.5` and `0.75`, and is
 otherwise left as returned. Below `0.5` with no incoming mention is omitted.

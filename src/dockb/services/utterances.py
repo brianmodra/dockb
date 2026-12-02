@@ -119,21 +119,29 @@ _METHOD_RANK = {"manual": 0, "model": 1, "name": 3, "pronoun": 4, "gender": 4, "
 _SUPERSEDED_MANUAL_RANK = 2
 
 
-def _rank(edge: SpeakerEdge) -> int:
-    if edge.method == "manual" and edge.superseded:
-        return _SUPERSEDED_MANUAL_RANK
-    return _METHOD_RANK.get(edge.method, len(_METHOD_RANK))
-
-
 def choose_speaker(edges: Sequence[SpeakerEdge]) -> SpeakerChoice:
-    """Choose the speaker by method order and work out whether the model disputes it."""
-    ordered = sorted(edges, key=_rank)
+    """Choose the speaker by method order and work out whether the model disputes it.
+
+    A ``manual`` edge is superseded when its words have changed since the
+    correction and the model's edge on the same utterance overrides it.
+    """
+    model = next((edge for edge in edges if edge.method == "model"), None)
+    overridden = model is not None and model.overrides_manual
+
+    def is_superseded(edge: SpeakerEdge) -> bool:
+        return edge.method == "manual" and edge.text_changed and overridden
+
+    def rank(edge: SpeakerEdge) -> int:
+        if is_superseded(edge):
+            return _SUPERSEDED_MANUAL_RANK
+        return _METHOD_RANK.get(edge.method, len(_METHOD_RANK))
+
+    ordered = sorted(edges, key=rank)
     speaker = ordered[0] if ordered else None
-    superseded_manual = next((edge for edge in ordered if _rank(edge) == _SUPERSEDED_MANUAL_RANK), None)
+    superseded_manual = next((edge for edge in ordered if is_superseded(edge)), None)
     other_verdicts = tuple(edge for edge in ordered[1:] if edge is not superseded_manual)
 
-    model = next((edge for edge in ordered if edge.method == "model"), None)
-    challenged = [edge for edge in ordered if edge.method == "name" or (edge.method == "manual" and not edge.superseded)]
+    challenged = [edge for edge in ordered if edge.method == "name" or (edge.method == "manual" and not is_superseded(edge))]
     disputed = model is not None and any(edge.character_id != model.character_id for edge in challenged)
     return SpeakerChoice(
         speaker=speaker,
@@ -144,17 +152,16 @@ def choose_speaker(edges: Sequence[SpeakerEdge]) -> SpeakerChoice:
     )
 
 
-_ENTRY = re.compile(r"(?P<ordinal>[1-9][0-9]*):(?P<superseded>~?)(?P<title>[^~].*)@(?P<hash>[0-9a-f]{4})")
+_ENTRY = re.compile(r"(?P<ordinal>[1-9][0-9]*):(?P<title>.+)@(?P<hash>[0-9a-f]{4})")
 
 
 @dataclass(frozen=True)
 class SpeakerEntry:
-    """One parsed ``data-speakers`` entry: ``ordinal:Title@hash``, with ``~`` before a superseded title."""
+    """One parsed ``data-speakers`` entry: ``ordinal:Title@hash``."""
 
     ordinal: int
     title: str
     text_hash: str
-    superseded: bool
 
 
 @dataclass(frozen=True)
@@ -162,7 +169,6 @@ class ManualVerdict:
     """A manual correction applied to one utterance."""
 
     character_id: str
-    superseded: bool
     text_changed: bool
 
 
@@ -175,7 +181,6 @@ def parse_speaker_entry(entry: str) -> SpeakerEntry | None:
         ordinal=int(match["ordinal"]),
         title=match["title"],
         text_hash=match["hash"],
-        superseded=bool(match["superseded"]),
     )
 
 
@@ -220,7 +225,7 @@ def _resolve_paragraph(
         held = resolved.get(utterance.id)
         if held is not None and not held[0] and text_changed:
             continue
-        resolved[utterance.id] = (not text_changed, ManualVerdict(character_id, entry.superseded, text_changed))
+        resolved[utterance.id] = (not text_changed, ManualVerdict(character_id, text_changed))
     return {utterance_id: verdict for utterance_id, (_, verdict) in resolved.items()}
 
 

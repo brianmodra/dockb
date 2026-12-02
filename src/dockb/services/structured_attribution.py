@@ -12,6 +12,7 @@ from typing import Any
 
 from dockb.models.chapter import Chapter
 from dockb.models.paragraph import Paragraph
+from dockb.models.utterance import UtteranceRecord
 from dockb.services.mentions import MarkupRefresh, openai_complete, paragraph_names, parse_json_reply, refresh_chapter_rollup
 
 logger = logging.getLogger(__name__)
@@ -29,6 +30,16 @@ You will receive two JSON objects:
    - `id`: Unique paragraph identifier.
    - `text`: The complete text of the paragraph.
    - `mentions`: An array of character IDs previously identified as explicitly mentioned in the paragraph. This array may be empty.
+   - `utterances`: An ordered array of the quotes that start in the paragraph. A quote
+     continued from an earlier paragraph appears only in the paragraph where it starts.
+     Each contains:
+     - `id`: Unique utterance identifier.
+     - `text`: The words between the quotation marks.
+     - `deterministic_speaker`: The character ID a simple rule found from the speech tag
+       nearest the quote, or null. It can be wrong, for example when a name in the tag is
+       the person spoken to.
+     - `manual_speaker`: The character ID the author chose for this quote, or null.
+     - `changed_since_manual`: true when the quote's words have changed since the author chose `manual_speaker`.
 
 2. `characters`: An object indexed by character ID. Each value contains:
    - `first_name`
@@ -97,6 +108,16 @@ Do not assume that speakers alternate automatically.
 
 Where the speaker cannot be established reliably, leave the dialogue unattributed.
 
+Give a speaker for each utterance whose speaker can be established, in the top-level
+`utterances` object, keyed by utterance ID. Judge each quote on its own: two quotes in the
+same paragraph may have different speakers.
+
+Treat `manual_speaker` as authoritative. Name a different speaker only when the author's
+choice is clearly wrong, and then give a short `reason`. Set `overrides_manual` to true
+only when `changed_since_manual` is true, you are at least 0.9 confident, and you give a
+`reason`; otherwise leave it out. When you disagree with `deterministic_speaker`, give a
+short `reason` as well.
+
 ## 4. Character roles
 
 For each character associated with a paragraph, assign one or more of the following roles:
@@ -152,12 +173,22 @@ Use this exact structure:
         "confidence": 1.0
       }
     ]
+  },
+  "utterances": {
+    "UTTERANCE_ID": {
+      "speaker_id": "CHARACTER_ID",
+      "confidence": 0.95,
+      "overrides_manual": false,
+      "reason": "Short explanation, only when overriding or disagreeing."
+    }
   }
 }
 
 Requirements:
 
 - Include every paragraph ID exactly once.
+- Include an utterance only when its speaker can be established; leave out the others.
+- In an utterance, `overrides_manual` and `reason` are optional; `speaker_id` and `confidence` are required.
 - Include each character only once per paragraph.
 - Combine all applicable roles into the character's roles array.
 - Use only character IDs supplied in the input.
@@ -165,6 +196,10 @@ Requirements:
 - Do not include explanations, commentary, markdown fences, or additional properties.
 - Ensure the JSON is syntactically valid.
 """
+
+_DETERMINISTIC_METHODS = frozenset({"name", "pronoun", "gender", "unresolved"})
+_UTTERANCE_ANSWER_KEYS = frozenset({"speaker_id", "confidence", "overrides_manual", "reason"})
+_OVERRIDE_CONFIDENCE = 0.9
 
 MENTION_ROLES = frozenset({"mentioned", "inferred", "addressed", "referenced"})
 SPEAKING_ROLE = "speaking"
@@ -183,19 +218,35 @@ class ParsedAttribution:
     accepted: dict[str, list[dict[str, Any]]]
     rejected: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
+    utterances: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 def build_payload(
     chapter: Chapter,
     characters: Sequence[Chapter],
     mentions_by_paragraph: dict[str, list[str]],
+    utterances: Sequence[UtteranceRecord] = (),
 ) -> dict[str, Any]:
-    """The whole-chapter JSON sent to the attribution model."""
+    """The whole-chapter JSON sent to the attribution model.
+
+    Each paragraph lists the *utterances* starting in it, with the speakers the
+    deterministic pass and the writer gave them.
+    """
+    utterances_by_paragraph: dict[str, list[UtteranceRecord]] = {}
+    for utterance in sorted(utterances, key=lambda utterance: utterance.ordinal):
+        utterances_by_paragraph.setdefault(utterance.paragraph_id, []).append(utterance)
     paragraph_payload = []
     for paragraph in chapter.paragraphs:
         text = " ".join(sentence.get_text().rstrip() for sentence in paragraph.sentences)
         mentions = list(dict.fromkeys(mentions_by_paragraph.get(paragraph.id, [])))
-        paragraph_payload.append({"id": paragraph.id, "text": text, "mentions": mentions})
+        paragraph_payload.append(
+            {
+                "id": paragraph.id,
+                "text": text,
+                "mentions": mentions,
+                "utterances": [_utterance_payload(utterance) for utterance in utterances_by_paragraph.get(paragraph.id, [])],
+            }
+        )
     character_payload = {
         character.id: {
             "first_name": character.first_name,
@@ -208,6 +259,54 @@ def build_payload(
         if character.category == "Character"
     }
     return {"paragraphs": paragraph_payload, "characters": character_payload}
+
+
+def model_speaker_rows(payload: dict[str, Any], answers: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """One ``model`` speaker row per answered utterance, with each override of a correction accepted or refused.
+
+    An override stands only for a correction whose words have changed, and only
+    with ``overrides_manual``, a reason and a confidence of at least 0.9.
+    """
+    supplied = {str(item["id"]): item for paragraph in payload["paragraphs"] for item in paragraph.get("utterances", [])}
+    rows: list[dict[str, Any]] = []
+    for utterance_id, answer in answers.items():
+        utterance = supplied.get(utterance_id)
+        if utterance is None:
+            continue
+        reason = str(answer.get("reason", ""))
+        confidence = float(answer["confidence"])
+        manual = utterance.get("manual_speaker")
+        overrides_manual = (
+            bool(answer.get("overrides_manual"))
+            and manual is not None
+            and manual != answer["speaker_id"]
+            and bool(utterance.get("changed_since_manual"))
+            and bool(reason.strip())
+            and confidence >= _OVERRIDE_CONFIDENCE
+        )
+        rows.append(
+            {
+                "utterance_id": utterance_id,
+                "character_id": answer["speaker_id"],
+                "confidence": confidence,
+                "overrides_manual": overrides_manual,
+                "reason": reason,
+            }
+        )
+    return rows
+
+
+def _utterance_payload(utterance: UtteranceRecord) -> dict[str, Any]:
+    """One quote as the model sees it: its words, and the speakers already given to it."""
+    deterministic = next((edge for edge in utterance.edges if edge.method in _DETERMINISTIC_METHODS), None)
+    manual = next((edge for edge in utterance.edges if edge.method == "manual"), None)
+    return {
+        "id": utterance.id,
+        "text": utterance.text,
+        "deterministic_speaker": None if deterministic is None or deterministic.method == "unresolved" else deterministic.character_id,
+        "manual_speaker": None if manual is None else manual.character_id,
+        "changed_since_manual": manual is not None and manual.text_changed,
+    }
 
 
 def make_prompt(payload: dict[str, Any]) -> str:
@@ -232,7 +331,7 @@ def parse_response(text: str, payload: dict[str, Any]) -> ParsedAttribution | No
     raw = data["paragraphs"]
     character_ids = set(payload["characters"])
 
-    parsed = ParsedAttribution(accepted={})
+    parsed = ParsedAttribution(accepted={}, utterances=_valid_utterance_answers(data.get("utterances"), payload, character_ids))
     for item in payload["paragraphs"]:
         paragraph_id = str(item["id"])
         if paragraph_id not in raw:
@@ -244,6 +343,32 @@ def parse_response(text: str, payload: dict[str, Any]) -> ParsedAttribution | No
         else:
             parsed.accepted[paragraph_id] = entries
     return parsed
+
+
+def _valid_utterance_answers(answers: object, payload: dict[str, Any], character_ids: set[str]) -> dict[str, dict[str, Any]]:
+    """The answers for supplied utterances that have a known speaker and well-typed fields; the rest are dropped one by one."""
+    if not isinstance(answers, dict):
+        return {}
+    supplied = {str(item["id"]) for paragraph in payload["paragraphs"] for item in paragraph.get("utterances", [])}
+    return {
+        utterance_id: dict(answer)
+        for utterance_id, answer in answers.items()
+        if utterance_id in supplied and _is_valid_utterance_answer(answer, character_ids)
+    }
+
+
+def _is_valid_utterance_answer(answer: object, character_ids: set[str]) -> bool:
+    if not isinstance(answer, dict) or not {"speaker_id", "confidence"} <= set(answer) <= _UTTERANCE_ANSWER_KEYS:
+        return False
+    confidence = answer["confidence"]
+    return (
+        answer["speaker_id"] in character_ids
+        and not isinstance(confidence, bool)
+        and isinstance(confidence, (int, float))
+        and 0.0 <= float(confidence) <= 1.0
+        and isinstance(answer.get("overrides_manual", False), bool)
+        and isinstance(answer.get("reason", ""), str)
+    )
 
 
 def _valid_entries(entries: object, character_ids: set[str]) -> list[dict[str, Any]] | None:
@@ -283,12 +408,11 @@ def apply_response(  # pylint: disable=too-many-locals
     response: dict[str, list[dict[str, Any]]],
     existing_verdicts: dict[str, list[dict[str, Any]]],
     paragraphs: Sequence[Paragraph],
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Fold the model's roles into MENTIONS stamps and SPOKEN_BY rows."""
+) -> list[dict[str, Any]]:
+    """Fold the model's roles into MENTIONS stamps; a ``speaking`` role counts as a mention."""
     now = datetime.now(timezone.utc).isoformat()
     mentions_by_id = {str(item["id"]): set(item["mentions"]) for item in payload["paragraphs"]}
     stamps: list[dict[str, Any]] = []
-    spoken: list[dict[str, Any]] = []
 
     for paragraph in paragraphs:
         paragraph_id = paragraph.id
@@ -296,7 +420,6 @@ def apply_response(  # pylint: disable=too-many-locals
             continue
         verdicts = {str(verdict["character_id"]): dict(verdict) for verdict in existing_verdicts.get(paragraph_id, [])}
         already_mentioned = mentions_by_id.get(paragraph_id, set())
-        speakers: list[tuple[str, float]] = []
         for entry in response.get(paragraph_id, []):
             character_id = entry["character_id"]
             confidence = float(entry["confidence"])
@@ -315,22 +438,6 @@ def apply_response(  # pylint: disable=too-many-locals
                     "method": "model",
                     "confidence": confidence,
                 }
-            if SPEAKING_ROLE in roles:
-                speakers.append((character_id, confidence))
-        for sentence in paragraph.sentences:
-            if not sentence.is_dialogue:
-                continue
-            for character_id, confidence in speakers:
-                spoken.append(
-                    {
-                        "sentence_id": sentence.id,
-                        "character_id": character_id,
-                        "method": "model",
-                        "confidence": confidence,
-                        "reference": "",
-                        "stale": False,
-                    }
-                )
         stamps.append(
             {
                 "paragraph_id": paragraph_id,
@@ -338,7 +445,7 @@ def apply_response(  # pylint: disable=too-many-locals
                 "checked_at": now,
             }
         )
-    return stamps, spoken
+    return stamps
 
 
 def _name_and_pronoun_verdicts(verdicts_by_paragraph: dict[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
@@ -382,7 +489,7 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
     mentions_by_paragraph = {
         paragraph_id: [str(verdict["character_id"]) for verdict in verdicts] for paragraph_id, verdicts in existing_verdicts.items()
     }
-    payload = build_payload(chapter, characters, mentions_by_paragraph)
+    payload = build_payload(chapter, characters, mentions_by_paragraph, sentence_repo.list_utterances(chapter_id, owner=owner))
 
     try:
         answer = complete(make_prompt(payload))
@@ -405,17 +512,18 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
             ", ".join(parsed.missing) or "none",
             answer,
         )
-    if not parsed.accepted:
+    if not parsed.accepted and not parsed.utterances:
         return
 
-    stamps, spoken = apply_response(payload, parsed.accepted, existing_verdicts, chapter.paragraphs)
+    stamps = apply_response(payload, parsed.accepted, existing_verdicts, chapter.paragraphs)
     paragraphs_by_id = {paragraph.id: paragraph for paragraph in chapter.paragraphs}
     for stamp in stamps:
         verdict_ids = {str(verdict["character_id"]) for verdict in stamp["verdicts"]}
         stamp["names"] = paragraph_names(paragraphs_by_id[stamp["paragraph_id"]], list(characters), verdict_ids)
     mentions_repo.stamp_many(stamps, owner=owner)
-    if spoken:
-        sentence_repo.stamp_spoken_by(spoken, owner=owner)
+    model_speakers = model_speaker_rows(payload, parsed.utterances)
+    if model_speakers:
+        sentence_repo.stamp_model_speakers(model_speakers, owner=owner)
     refresh_chapter_rollup(
         chapter_id,
         owner=owner,

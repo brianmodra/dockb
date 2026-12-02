@@ -55,7 +55,6 @@ Every graph fact except a manual correction can be rebuilt from the chapter file
   - The ordinal counts, from 1, the utterances that start in that paragraph; an utterance continued from the previous paragraph belongs to the paragraph where it starts.
   - The title is the character chapter's title, as the front matter's `pov` names a character, matched without regard to case. A title cannot contain a comma, because the comma separates entries.
   - The hash is the utterance's `text_hash` as it stood when the correction was made. It records which words the writer was looking at.
-  - A `~` before the title, as in `1:~Mary@3fa2`, marks a correction the model has superseded. Only the most recent superseded correction of a quote is kept; git keeps the file's earlier versions.
 - Unlike `data-mentions`, the attribute is source data. Readers parse it into the paragraph's `manual_speakers` property, a list of the entries as written, and every write-back writes it back from that property, so it survives every rewrite of the file. An entry that does not parse is kept and never applied.
 - The dialogue pass never rewrites an entry. The editor does not reload a chapter after a background write-back, so a rewritten attribute would disagree with the open buffer, and each save would then count the paragraph as changed, split it again and re-judge its mentions.
 - A change to a paragraph's `data-speakers` alone counts as a change to that paragraph and clears its sentences' `dialogue_checked_at`, so the dialogue pass runs and applies it.
@@ -63,7 +62,7 @@ Every graph fact except a manual correction can be rebuilt from the chapter file
 
 ### Applying a correction
 
-Every dialogue pass works out afresh which utterance each entry of a paragraph applies to, before any model is asked, and writes that utterance's `manual` edge. The edge carries `superseded` from the entry's `~` and `text_changed` for a stale correction:
+Every dialogue pass works out afresh which utterance each entry of a paragraph applies to, before any model is asked, and writes that utterance's `manual` edge. The edge carries `text_changed`, true for a stale correction:
 
 - **Current**: the nth utterance's text still has the entry's hash. The edge goes on that utterance, with `text_changed: false`.
 - **Re-homed**: the nth utterance's text no longer has the hash, but exactly one other utterance in the paragraph does, and no entry of that ordinal is current. The edge goes on that utterance, with `text_changed: false`. This repairs the common case of a quote added or removed earlier in the paragraph, with no model call.
@@ -77,8 +76,9 @@ The structured attribution payload gives each utterance its manual speaker, if a
 
 - **A current correction is never overridden.** The writer chose a speaker for exactly these words, and when the model disagrees it is most often a deliberate choice the model cannot see, such as one character imitating another. A model answer that names someone else marks the utterance `disputed` with its reason instead.
 - **A stale correction may be overridden** only when the answer has `overrides_manual: true`, a `reason`, and confidence of at least 0.9. Any other disagreement marks the utterance `disputed`, and the correction stands.
-- An accepted override writes the `model` edge with `overrides_manual: true` and the `reason`, marks the `manual` edge `superseded: true`, and puts `~` before the entry's title, so the next write-back records it in the file.
-- A superseded correction stays as evidence, ranked below the model verdict that replaced it. The writer resolves it in the editor: keeping the model's speaker writes it as a current manual correction and drops the superseded entry; restoring their own writes their speaker as a current correction against the quote's present text, so the model cannot override it again unless the text changes.
+- An accepted override writes the `model` edge with `overrides_manual: true` and the `reason`. A refused one writes the `model` edge without `overrides_manual`, keeping any `reason`, so the disagreement shows as a dispute.
+- A `manual` edge is superseded when its `text_changed` is true and the utterance's `model` edge has `overrides_manual`. Superseded is worked out whenever the utterance is read, and nothing about it is written to the file: the server never rewrites the writer's entries, and a graph rebuilt from the files reaches the same answer at the next model pass.
+- A superseded correction stays as evidence, ranked below the model verdict that replaced it. The writer resolves it in the editor by writing a fresh entry against the quote's present text: keeping the model's speaker writes that speaker, and restoring their own writes theirs. Either way the new entry is current, so the model can no longer override it unless the text changes.
 
 ## Speakers in the editor
 
@@ -110,9 +110,10 @@ The editor shows that name for the quote at the caret, and asks for the rest onl
 - **`speakers.find_speakers`**: already resolves one speaker per group, then copies it onto each sentence. It returns one verdict per utterance instead.
 - **`dialogue_pipeline`**: whenever any sentence lacks `dialogue_checked_at`, writes every utterance of the chapter, with its `SPANS` and deterministic `SPOKEN_BY` edges, and deletes the chapter's utterances whose ids the pass no longer produces. Sentence stamps are still written only for sentences without `dialogue_checked_at`, but utterances are written for the whole chapter: one added or removed quote mark changes how every later quote pairs, and new sentence ids change the `SPANS` of unchanged quotes. When no sentence lacks the stamp, no text has changed since the last pass, so the pass does nothing.
 - **`structured_attribution`**:
-  - `build_payload` sends each quote marked with its utterance id, its deterministic speaker, and its manual speaker with `changed_since_manual`, so the model confirms or corrects those verdicts rather than judging blind.
-  - The answer gains `utterances: {id: {speaker_id, confidence, overrides_manual?, reason?}}` beside the paragraph roles, validated as strictly as the roles are.
-  - `apply_response` writes one `SPOKEN_BY` edge per utterance and no longer writes every paragraph speaker onto every dialogue sentence. It accepts or refuses each override of a manual correction by the rules above, and returns the superseded entries for the write-back.
+  - `build_payload` gives each paragraph an `utterances` list, in reading order, of the quotes starting in it: `id`, `text`, `deterministic_speaker` (a character id, or null when unresolved), `manual_speaker` (a character id, or null) and `changed_since_manual`. The model confirms or corrects those verdicts rather than judging blind.
+  - The answer gains a top-level `utterances` object, `{id: {speaker_id, confidence, overrides_manual?, reason?}}`, beside the paragraph roles. Each entry is accepted or refused on its own: `speaker_id` must be a supplied character, `confidence` a number from 0 to 1, `overrides_manual` a boolean and `reason` a string when present. Ids the payload did not supply are ignored.
+  - `apply_response` writes one `model` edge per answered utterance, replacing the utterance's previous one, and no longer writes any speaker onto sentences. It accepts or refuses each override of a manual correction by the rules above. An utterance the answer leaves out keeps its previous `model` edge, as a paragraph the answer leaves out keeps its verdicts.
+  - A paragraph's `speaking` role still counts as a mention of that character, as before.
   - The model sees the quotes in order with their ids, so it can follow who speaks in an exchange with no speech tags, which the deterministic pass cannot do.
 - **`sentence_repository`**: sentences no longer carry `SPOKEN_BY`. A chapter reset deletes the chapter's utterances and any sentence-level `SPOKEN_BY` edges left from before utterances existed.
 

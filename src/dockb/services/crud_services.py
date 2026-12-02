@@ -806,7 +806,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
 
         The scheduler debounces: further saves of the chapter restart its
         countdown, so an editing burst ends in one model call. It needs the
-        sentence repository, because the pass writes SPOKEN_BY verdicts.
+        sentence repository, because the pass reads utterances and writes their model speakers.
         """
         if self._mentions_repo is None or self._mentions_sentence_repo is None:
             return

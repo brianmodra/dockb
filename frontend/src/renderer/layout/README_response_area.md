@@ -211,7 +211,7 @@ Character: [John            ]
   title and the record's `text_hash`, in one transaction, exactly as `quote` sets the layout
   attributes, and the next save carries it. Keeping the model's speaker over a superseded
   correction is **Apply** with the box unchanged; restoring the correction is typing its name.
-- **Use automatic**, shown only when the quote has a current or superseded `manual` verdict,
+- **Use automatic**, shown only when the quote has a `manual` verdict, superseded or not,
   removes the ordinal's entry instead.
 - When the editor's text of the quote no longer equals the record's `text`, the quote has unsaved
   edits. The dialog shows its information, says `Save the chapter before changing this speaker`,

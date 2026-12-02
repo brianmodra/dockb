@@ -79,7 +79,6 @@ def test_the_pipeline_stamps_dialogue_quote_fixes_and_the_speaker() -> None:
     ]
     assert sentence_repo.stamp_dialogue.call_args.kwargs == {"owner": _OWNER}
 
-    sentence_repo.stamp_spoken_by.assert_not_called()
     assert sentence_repo.write_utterances.call_args.args[0] == _CHAPTER
     assert sentence_repo.write_utterances.call_args.kwargs == {"owner": _OWNER}
     (row,) = sentence_repo.write_utterances.call_args.args[1]
@@ -166,11 +165,11 @@ def test_utterance_rows_carry_each_utterance_and_its_groups_speaker() -> None:
 def test_utterance_rows_carry_the_manual_correction_applied_to_each_utterance() -> None:
     utterance = Utterance(id="u-1", paragraph_id="p-1", ordinal=1, text="Hi", text_hash="abcd", group=1, spans=())
     verdict = SpeakerVerdict(group=1, reference="", character_id="unresolved", method="unresolved", confidence=0.0)
-    manual = {"u-1": ManualVerdict(character_id="c-1", superseded=True, text_changed=False)}
+    manual = {"u-1": ManualVerdict(character_id="c-1", text_changed=True)}
 
     (row,) = dialogue_pipeline.utterance_rows([utterance], [verdict], manual, "t")
 
-    assert row["manual"] == {"character_id": "c-1", "superseded": True, "text_changed": False}
+    assert row["manual"] == {"character_id": "c-1", "text_changed": True}
 
 
 def test_the_pipeline_applies_the_paragraphs_manual_corrections() -> None:
@@ -182,4 +181,4 @@ def test_the_pipeline_applies_the_paragraphs_manual_corrections() -> None:
     dialogue_pipeline.evaluate_chapter_dialogue(_CHAPTER, owner=_OWNER, chapter_repo=chapter_repo, sentence_repo=sentence_repo)
 
     (row,) = sentence_repo.write_utterances.call_args.args[1]
-    assert row["manual"] == {"character_id": "c-7", "superseded": False, "text_changed": False}
+    assert row["manual"] == {"character_id": "c-7", "text_changed": False}

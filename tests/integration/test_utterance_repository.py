@@ -204,14 +204,37 @@ def test_loading_another_owners_or_a_missing_ordinal_gives_none(repo):
 
 
 def test_a_manual_correction_is_written_and_removed_with_its_entry(repo, neo4j_session):
-    corrected = {**_row("u-1", MARY, "name"), "manual": {"character_id": JOHN, "superseded": True, "text_changed": False}}
+    corrected = {**_row("u-1", MARY, "name"), "manual": {"character_id": JOHN, "text_changed": True}}
     repo.write_utterances(CHAPTER_ID, [corrected], owner=OWNER)
     neo4j_session.run(_MODEL_EDGE_CYPHER, utterance_id="u-1", character_id=MARY)
 
     record = repo.load_utterance(PARAGRAPH_ID, 1, owner=OWNER)
     assert record is not None
-    assert SpeakerEdge(character_id=JOHN, title="John", method="manual", confidence=1.0, superseded=True) in record.edges
+    assert SpeakerEdge(character_id=JOHN, title="John", method="manual", confidence=1.0, text_changed=True) in record.edges
 
     repo.write_utterances(CHAPTER_ID, [_row("u-1", MARY, "name")], owner=OWNER)
 
     assert _edges(neo4j_session, "u-1") == [("model", MARY), ("name", MARY)]
+
+
+def test_a_model_speaker_replaces_the_previous_one_and_keeps_the_others(repo, neo4j_session):
+    repo.write_utterances(CHAPTER_ID, [_row("u-1", MARY, "name")], owner=OWNER)
+    model = {"utterance_id": "u-1", "character_id": MARY, "confidence": 0.8, "overrides_manual": False, "reason": ""}
+    repo.stamp_model_speakers([model], owner=OWNER)
+
+    repo.stamp_model_speakers([{**model, "character_id": JOHN, "overrides_manual": True, "reason": "r"}], owner=OWNER)
+
+    assert _edges(neo4j_session, "u-1") == [("model", JOHN), ("name", MARY)]
+    (record,) = repo.list_utterances(CHAPTER_ID, owner=OWNER)
+    assert SpeakerEdge(character_id=JOHN, title="John", method="model", confidence=0.8, overrides_manual=True, reason="r") in record.edges
+
+
+def test_a_model_speaker_for_another_owners_utterance_is_not_written(repo, neo4j_session):
+    repo.write_utterances(CHAPTER_ID, [_row("u-1", MARY, "name")], owner=OWNER)
+
+    repo.stamp_model_speakers(
+        [{"utterance_id": "u-1", "character_id": JOHN, "confidence": 0.9, "overrides_manual": False, "reason": ""}],
+        owner="acct-someone-else",
+    )
+
+    assert _edges(neo4j_session, "u-1") == [("name", MARY)]

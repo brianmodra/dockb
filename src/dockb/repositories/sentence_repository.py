@@ -62,8 +62,6 @@ SET r.index = t.index
 
 _INVALIDATE_DIALOGUE_CYPHER = """
 WITH s
-OPTIONAL MATCH (s)-[spoken:SPOKEN_BY]->(:Chapter)
-SET spoken.stale = true
 SET s.dialogue_checked_at = null
 """
 
@@ -120,7 +118,6 @@ FOREACH (correction IN CASE WHEN row.manual IS NULL THEN [] ELSE [row.manual] EN
   MERGE (corrected:Chapter {id: correction.character_id})
   MERGE (u)-[manual:SPOKEN_BY {method: 'manual'}]->(corrected)
   SET manual.confidence = 1.0,
-      manual.superseded = correction.superseded,
       manual.text_changed = correction.text_changed
 )
 WITH u, row
@@ -254,34 +251,57 @@ MATCH (t:Token {id: token.id})-[rt:PART_OF]->(s)
 SET t.text = token.text, t.trailing_ws = token.trailing_ws
 """
 
-_STAMP_SPOKEN_BY_CYPHER = """
-UNWIND $rows AS row
-MATCH (s:Sentence {id: row.sentence_id})-[:PART_OF]->(:Paragraph)-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: row.owner})
-OPTIONAL MATCH (s)-[old:SPOKEN_BY]->(:Chapter)
-SET old.stale = true
-WITH s, row
-MERGE (c:Chapter {id: row.character_id})
-ON CREATE SET c.category = 'Character', c.title = 'unresolved'
-WITH s, c, row
-MERGE (s)-[spoken:SPOKEN_BY]->(c)
-SET spoken.method = row.method,
-    spoken.confidence = row.confidence,
-    spoken.stale = row.stale,
-    spoken.reference = row.reference
-"""
-
-
-_LOAD_UTTERANCE_CYPHER = """
-MATCH (u:Utterance {ordinal: $ordinal})-[:PART_OF]->(:Paragraph {id: $paragraph_id})
-      -[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: $owner})
-OPTIONAL MATCH (u)-[spoken:SPOKEN_BY]->(c:Chapter)
-RETURN u.id AS id, u.text AS text, u.text_hash AS text_hash,
-       collect({
+_EDGES_COLLECT = """collect({
          character_id: c.id, title: c.title, method: spoken.method, confidence: spoken.confidence,
-         reference: spoken.reference, superseded: spoken.superseded,
+         reference: spoken.reference, text_changed: spoken.text_changed,
          overrides_manual: spoken.overrides_manual, reason: spoken.reason
-       }) AS edges
+       }) AS edges"""
+
+_LIST_UTTERANCES_CYPHER = f"""
+MATCH (u:Utterance)-[:PART_OF]->(p:Paragraph)-[rp:PART_OF]->(:Chapter {{id: $chapter_id}})-[:PART_OF]->(:Document {{owner: $owner}})
+OPTIONAL MATCH (u)-[spoken:SPOKEN_BY]->(c:Chapter)
+WITH u, p, rp, {_EDGES_COLLECT}
+RETURN u.id AS id, p.id AS paragraph_id, u.ordinal AS ordinal, u.text AS text, u.text_hash AS text_hash, edges
+ORDER BY rp.index, u.ordinal
 """
+
+_STAMP_MODEL_SPEAKERS_CYPHER = """
+UNWIND $rows AS row
+MATCH (u:Utterance {id: row.utterance_id})-[:PART_OF]->(:Paragraph)-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: row.owner})
+OPTIONAL MATCH (u)-[old:SPOKEN_BY {method: 'model'}]->(:Chapter)
+WITH u, row, collect(old) AS previous
+FOREACH (edge IN previous | DELETE edge)
+WITH u, row
+MATCH (c:Chapter {id: row.character_id})
+MERGE (u)-[spoken:SPOKEN_BY {method: 'model'}]->(c)
+SET spoken.confidence = row.confidence,
+    spoken.overrides_manual = row.overrides_manual,
+    spoken.reason = row.reason
+"""
+
+_LOAD_UTTERANCE_CYPHER = f"""
+MATCH (u:Utterance {{ordinal: $ordinal}})-[:PART_OF]->(p:Paragraph {{id: $paragraph_id}})
+      -[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {{owner: $owner}})
+OPTIONAL MATCH (u)-[spoken:SPOKEN_BY]->(c:Chapter)
+WITH u, p, {_EDGES_COLLECT}
+RETURN u.id AS id, p.id AS paragraph_id, u.ordinal AS ordinal, u.text AS text, u.text_hash AS text_hash, edges
+"""
+
+
+def _utterance_record(record: Any) -> UtteranceRecord:
+    """A stored utterance read back, its edges sorted by method and then character id so equal graphs read back equally."""
+    edges = sorted(
+        (_speaker_edge(edge) for edge in record["edges"] if edge["method"] is not None),
+        key=lambda edge: (edge.method, edge.character_id),
+    )
+    return UtteranceRecord(
+        id=record["id"],
+        paragraph_id=record["paragraph_id"],
+        ordinal=record["ordinal"],
+        text=record["text"],
+        text_hash=record["text_hash"],
+        edges=tuple(edges),
+    )
 
 
 def _speaker_edge(edge: dict[str, Any]) -> SpeakerEdge:
@@ -292,7 +312,7 @@ def _speaker_edge(edge: dict[str, Any]) -> SpeakerEdge:
         method=edge["method"],
         confidence=edge["confidence"],
         reference=edge["reference"] or "",
-        superseded=bool(edge["superseded"]),
+        text_changed=bool(edge["text_changed"]),
         overrides_manual=bool(edge["overrides_manual"]),
         reason=edge["reason"] or "",
     )
@@ -475,26 +495,23 @@ class SentenceRepository(BaseRepository[Sentence]):
         record = self._session.run(_LOAD_UTTERANCE_CYPHER, {"paragraph_id": paragraph_id, "ordinal": ordinal, "owner": owner}).single()
         if record is None:
             return None
-        edges = sorted(
-            (_speaker_edge(edge) for edge in record["edges"] if edge["method"] is not None),
-            key=lambda edge: (edge.method, edge.character_id),
-        )
-        return UtteranceRecord(
-            id=record["id"],
-            paragraph_id=paragraph_id,
-            ordinal=ordinal,
-            text=record["text"],
-            text_hash=record["text_hash"],
-            edges=tuple(edges),
-        )
+        return _utterance_record(record)
 
-    def stamp_spoken_by(
+    def list_utterances(self, chapter_id: str, *, owner: str) -> list[UtteranceRecord]:
+        """Every utterance of the owner's chapter with its verdicts, in paragraph order and then ordinal."""
+        records = self._session.run(_LIST_UTTERANCES_CYPHER, {"chapter_id": chapter_id, "owner": owner})
+        return [_utterance_record(record) for record in records]
+
+    def stamp_model_speakers(
         self,
         rows: Sequence[dict[str, Any]],
         *,
         owner: str,
         session: SessionLike | None = None,
     ) -> None:
-        """Write SPOKEN_BY edges for dialogue sentences."""
-        owned_rows = [{**row, "owner": owner} for row in rows]
-        self._run_batched(_STAMP_SPOKEN_BY_CYPHER, owned_rows, session=session)
+        """Replace each named utterance's ``model`` edge with the row's verdict.
+
+        A row carries ``utterance_id``, ``character_id``, ``confidence``,
+        ``overrides_manual`` and ``reason``.
+        """
+        self._run_batched(_STAMP_MODEL_SPEAKERS_CYPHER, [{**row, "owner": owner} for row in rows], session=session)

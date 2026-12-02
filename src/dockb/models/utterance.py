@@ -19,7 +19,7 @@ class SpeakerEdge:  # pylint: disable=too-many-instance-attributes
     method: str
     confidence: float
     reference: str = ""
-    superseded: bool = False
+    text_changed: bool = False
     overrides_manual: bool = False
     reason: str = ""
 

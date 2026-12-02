@@ -176,17 +176,41 @@ def test_the_model_outranks_a_name_tag() -> None:
     assert choice.speaker == model
 
 
-def test_a_superseded_correction_ranks_between_the_model_and_a_name_tag() -> None:
-    superseded = _edge("mary", "manual", superseded=True)
-    name = _edge("john", "name")
+def test_a_stale_correction_the_model_overrides_is_superseded_and_ranks_below_the_model() -> None:
+    stale = _edge("mary", "manual", text_changed=True)
+    model = _edge("john", "model", overrides_manual=True, reason="r")
 
-    assert choose_speaker([name, superseded, _edge("john", "model")]).speaker.method == "model"
-    assert choose_speaker([name, superseded]).speaker == superseded
+    choice = choose_speaker([_edge("john", "name"), stale, model])
+
+    assert choice.speaker == model
+    assert choice.superseded_manual == stale
+
+
+def test_a_superseded_correction_still_outranks_a_name_tag_in_the_other_verdicts() -> None:
+    stale = _edge("mary", "manual", text_changed=True)
+    choice = choose_speaker([_edge("john", "name"), stale, _edge("john", "model", overrides_manual=True)])
+
+    assert choice.other_verdicts == (_edge("john", "name"),)
+
+
+def test_a_stale_correction_the_model_does_not_override_still_wins() -> None:
+    stale = _edge("mary", "manual", text_changed=True)
+    choice = choose_speaker([stale, _edge("john", "model", reason="r")])
+
+    assert choice.speaker == stale
+    assert choice.superseded_manual is None
+    assert choice.disputed
+
+
+def test_a_current_correction_is_never_superseded() -> None:
+    current = _edge("mary", "manual")
+
+    assert choose_speaker([current, _edge("john", "model", overrides_manual=True)]).speaker == current
 
 
 def test_a_superseded_correction_is_reported_apart_from_the_other_verdicts() -> None:
-    superseded = _edge("mary", "manual", superseded=True)
-    choice = choose_speaker([_edge("john", "pronoun"), _edge("john", "model"), superseded])
+    superseded = _edge("mary", "manual", text_changed=True)
+    choice = choose_speaker([_edge("john", "pronoun"), _edge("john", "model", overrides_manual=True), superseded])
 
     assert choice.superseded_manual == superseded
     assert choice.other_verdicts == (_edge("john", "pronoun"),)
@@ -222,7 +246,7 @@ def test_the_model_disagreeing_with_a_current_correction_is_a_dispute_the_correc
 
 
 def test_the_model_overriding_a_superseded_correction_is_no_dispute() -> None:
-    choice = choose_speaker([_edge("mary", "manual", superseded=True), _edge("john", "model", overrides_manual=True, reason="r")])
+    choice = choose_speaker([_edge("mary", "manual", text_changed=True), _edge("john", "model", overrides_manual=True, reason="r")])
 
     assert not choice.disputed
 
@@ -239,21 +263,15 @@ def test_a_dispute_without_a_reason_has_none() -> None:
 
 
 def test_an_entry_parses_into_its_ordinal_title_and_hash() -> None:
-    assert parse_speaker_entry("1:Mary@3fa2") == SpeakerEntry(ordinal=1, title="Mary", text_hash="3fa2", superseded=False)
-
-
-def test_a_tilde_marks_a_superseded_entry() -> None:
-    assert parse_speaker_entry("2:~Jeremiah Adams@9c01") == SpeakerEntry(
-        ordinal=2, title="Jeremiah Adams", text_hash="9c01", superseded=True
-    )
+    assert parse_speaker_entry("2:Jeremiah Adams@9c01") == SpeakerEntry(ordinal=2, title="Jeremiah Adams", text_hash="9c01")
 
 
 def test_the_hash_follows_the_last_at_sign() -> None:
-    assert parse_speaker_entry("1:Ann@Home@3fa2") == SpeakerEntry(ordinal=1, title="Ann@Home", text_hash="3fa2", superseded=False)
+    assert parse_speaker_entry("1:Ann@Home@3fa2") == SpeakerEntry(ordinal=1, title="Ann@Home", text_hash="3fa2")
 
 
 def test_malformed_entries_do_not_parse() -> None:
-    for entry in ("x:Mary@3fa2", "1:Mary", "1:@3fa2", "0:Mary@3fa2", "1:Mary@3fa", "1:Mary@3FA2", "1:~@3fa2"):
+    for entry in ("x:Mary@3fa2", "1:Mary", "1:@3fa2", "0:Mary@3fa2", "1:Mary@3fa", "1:Mary@3FA2"):
         assert parse_speaker_entry(entry) is None, entry
 
 
@@ -282,36 +300,30 @@ def _h(text: str) -> str:
 def test_a_current_correction_applies_to_its_ordinal() -> None:
     verdicts = _resolve([_exchange(f"2:Mary@{_h('Why?')}")])
 
-    assert verdicts == {_id("Why?"): ManualVerdict(character_id="c-mary", superseded=False, text_changed=False)}
+    assert verdicts == {_id("Why?"): ManualVerdict(character_id="c-mary", text_changed=False)}
 
 
 def test_titles_match_without_regard_to_case() -> None:
     assert _resolve([_exchange(f"1:MARY@{_h('Come here,')}")])[_id("Come here,")].character_id == "c-mary"
 
 
-def test_a_superseded_entry_applies_as_superseded() -> None:
-    verdicts = _resolve([_exchange(f"1:~Mary@{_h('Come here,')}")])
-
-    assert verdicts[_id("Come here,")].superseded
-
-
 def test_a_correction_whose_quote_moved_is_rehomed_by_its_hash() -> None:
     verdicts = _resolve([_exchange(f"1:John@{_h('Why?')}")])
 
-    assert verdicts == {_id("Why?"): ManualVerdict(character_id="c-john", superseded=False, text_changed=False)}
+    assert verdicts == {_id("Why?"): ManualVerdict(character_id="c-john", text_changed=False)}
 
 
 def test_a_correction_whose_words_changed_applies_to_its_ordinal_as_stale() -> None:
     verdicts = _resolve([_exchange(f"2:John@{_h('Why not?')}")])
 
-    assert verdicts == {_id("Why?"): ManualVerdict(character_id="c-john", superseded=False, text_changed=True)}
+    assert verdicts == {_id("Why?"): ManualVerdict(character_id="c-john", text_changed=True)}
 
 
 def test_rehoming_never_displaces_a_current_correction() -> None:
     verdicts = _resolve([_exchange(f"1:Mary@{_h('Come here,')}", f"2:John@{_h('Come here,')}")])
 
     assert verdicts[_id("Come here,")].character_id == "c-mary"
-    assert verdicts[_id("Why?")] == ManualVerdict(character_id="c-john", superseded=False, text_changed=True)
+    assert verdicts[_id("Why?")] == ManualVerdict(character_id="c-john", text_changed=True)
 
 
 def test_rehoming_needs_exactly_one_utterance_with_the_hash() -> None:
@@ -320,13 +332,13 @@ def test_rehoming_needs_exactly_one_utterance_with_the_hash() -> None:
 
     verdicts = _resolve([paragraph])
 
-    assert verdicts == {_id("Stop."): ManualVerdict(character_id="c-john", superseded=False, text_changed=True)}
+    assert verdicts == {_id("Stop."): ManualVerdict(character_id="c-john", text_changed=True)}
 
 
 def test_a_rehomed_correction_beats_a_stale_one_on_the_same_utterance() -> None:
     verdicts = _resolve([_exchange("2:John@zzzz", f"1:Mary@{_h('Why?')}")])
 
-    assert verdicts == {_id("Why?"): ManualVerdict(character_id="c-mary", superseded=False, text_changed=False)}
+    assert verdicts == {_id("Why?"): ManualVerdict(character_id="c-mary", text_changed=False)}
 
 
 def test_the_later_of_two_equal_corrections_wins() -> None:
@@ -348,4 +360,4 @@ def test_corrections_apply_only_to_utterances_starting_in_their_paragraph() -> N
 
     verdicts = _resolve([opening, continuation])
 
-    assert verdicts == {_id("Good,", paragraph_id="p2"): ManualVerdict(character_id="c-mary", superseded=False, text_changed=False)}
+    assert verdicts == {_id("Good,", paragraph_id="p2"): ManualVerdict(character_id="c-mary", text_changed=False)}

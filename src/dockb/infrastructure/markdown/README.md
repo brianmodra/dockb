@@ -84,8 +84,7 @@ Rendering rules:
   detector, so a hand edit cannot turn it into prose or a graph change.
 - A paragraph with manual speaker corrections writes `data-speakers` as a
   comma-separated, HTML-escaped list of `ordinal:Title@hash` entries, such as
-  `data-speakers="1:Mary@3fa2,3:~Jeremiah Adams@9c01"`, where `~` marks a
-  correction the model has superseded. Unlike `data-mentions` it is
+  `data-speakers="1:Mary@3fa2,3:Jeremiah Adams@9c01"`. Unlike `data-mentions` it is
   source data: readers parse it into the paragraph's `manual_speakers`, and a
   change to it alone is a change to the paragraph. Its meaning is specified in
   `src/dockb/services/README_utterances.md`.

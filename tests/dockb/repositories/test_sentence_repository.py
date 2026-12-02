@@ -517,7 +517,7 @@ class TestOwnershipScoping:
         repo.save(sentence, paragraph_id="p1", owner=_OWNER)
 
         cypher, _ = extract_call(neo4j_session)
-        assert "spoken.stale = true" in cypher
+        assert "SPOKEN_BY" not in cypher
         assert "s.dialogue_checked_at = null" in cypher
 
     def test_changed_sentence_drops_its_tokens_name_links(self, repo, neo4j_session, sentence):
@@ -619,63 +619,6 @@ class TestStampDialogue:
         assert "(:Document {owner: row.owner})" in cypher
 
 
-class TestStampSpokenBy:
-    """Behaviour of SentenceRepository.stamp_spoken_by()."""
-
-    def test_replaces_edges_with_the_verdict_properties(self, repo, neo4j_session):
-        rows = [
-            {
-                "sentence_id": "s-1",
-                "character_id": "c-1",
-                "method": "name",
-                "confidence": 1.0,
-                "reference": "Mary",
-                "stale": False,
-            }
-        ]
-
-        repo.stamp_spoken_by(rows, owner=_OWNER)
-
-        cypher, params = extract_call(neo4j_session)
-        assert "UNWIND $rows AS row" in cypher
-        assert "MATCH (s:Sentence {id: row.sentence_id})" in cypher
-        assert "OPTIONAL MATCH (s)-[old:SPOKEN_BY]->(:Chapter)" in cypher
-        assert "SET old.stale = true" in cypher
-        assert "DELETE old" not in cypher
-        assert "MERGE (c:Chapter {id: row.character_id})" in cypher
-        assert "MERGE (s)-[spoken:SPOKEN_BY]->(c)" in cypher
-        assert "spoken.method = row.method" in cypher
-        assert "spoken.confidence = row.confidence" in cypher
-        assert "spoken.stale = row.stale" in cypher
-        assert "spoken.reference = row.reference" in cypher
-        assert "(:Document {owner: row.owner})" in cypher
-        assert params["rows"][0] == {**rows[0], "owner": _OWNER}
-
-    def test_creates_the_unresolved_sentinel_when_needed(self, repo, neo4j_session):
-        rows = [
-            {
-                "sentence_id": "s-1",
-                "character_id": "unresolved",
-                "method": "unresolved",
-                "confidence": 0.0,
-                "reference": "he",
-                "stale": False,
-            }
-        ]
-
-        repo.stamp_spoken_by(rows, owner=_OWNER)
-
-        cypher, _ = extract_call(neo4j_session)
-        assert "MERGE (c:Chapter {id: row.character_id})" in cypher
-        assert "ON CREATE SET c.category = 'Character'" in cypher
-        assert "c.title = 'unresolved'" in cypher
-
-    def test_skips_when_no_rows(self, repo, neo4j_session):
-        repo.stamp_spoken_by([], owner=_OWNER)
-
-        neo4j_session.run.assert_not_called()
-
-
 class TestResetDialogue:
     """Behaviour of SentenceRepository.reset_dialogue()."""
 
@@ -759,13 +702,12 @@ class TestWriteUtterances:
         assert "r.start_token = span.start_token" in cypher
 
     def test_writes_the_manual_correction_when_the_row_has_one(self, repo, neo4j_session):
-        manual = {"character_id": "c-2", "superseded": False, "text_changed": True}
+        manual = {"character_id": "c-2", "text_changed": True}
         repo.write_utterances("c-1", [{**self._ROW, "manual": manual}], owner=_OWNER)
 
         cypher, _ = extract_call(neo4j_session, 1)
         assert "FOREACH (correction IN CASE WHEN row.manual IS NULL THEN [] ELSE [row.manual] END |" in cypher
         assert "MERGE (u)-[manual:SPOKEN_BY {method: 'manual'}]->(corrected)" in cypher
-        assert "manual.superseded = correction.superseded" in cypher
         assert "manual.text_changed = correction.text_changed" in cypher
 
     def test_creates_the_unresolved_sentinel_when_needed(self, repo, neo4j_session):
@@ -793,7 +735,7 @@ class TestLoadUtterance:
 
         cypher, params = extract_call(neo4j_session)
         assert (
-            "MATCH (u:Utterance {ordinal: $ordinal})-[:PART_OF]->(:Paragraph {id: $paragraph_id})\n"
+            "MATCH (u:Utterance {ordinal: $ordinal})-[:PART_OF]->(p:Paragraph {id: $paragraph_id})\n"
             "      -[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: $owner})" in cypher
         )
         assert "OPTIONAL MATCH (u)-[spoken:SPOKEN_BY]->(c:Chapter)" in cypher
@@ -803,3 +745,67 @@ class TestLoadUtterance:
         neo4j_session.run.return_value.single.return_value = None
 
         assert repo.load_utterance("p-1", 2, owner=_OWNER) is None
+
+
+class TestListUtterances:  # pylint: disable=too-few-public-methods
+    """Behaviour of SentenceRepository.list_utterances()."""
+
+    def test_reads_the_owners_chapters_utterances_in_order(self, repo, neo4j_session):
+        neo4j_session.run.return_value = [
+            {
+                "id": "u-1",
+                "paragraph_id": "p-1",
+                "ordinal": 1,
+                "text": "Hi.",
+                "text_hash": "abcd",
+                "edges": [
+                    {
+                        "character_id": "c-1",
+                        "title": "Mary",
+                        "method": "name",
+                        "confidence": 1.0,
+                        "reference": "Mary",
+                        "text_changed": None,
+                        "overrides_manual": None,
+                        "reason": None,
+                    },
+                    {
+                        "character_id": None,
+                        "title": None,
+                        "method": None,
+                        "confidence": None,
+                        "reference": None,
+                        "text_changed": None,
+                        "overrides_manual": None,
+                        "reason": None,
+                    },
+                ],
+            }
+        ]
+
+        (record,) = repo.list_utterances("c-1", owner=_OWNER)
+
+        cypher, params = extract_call(neo4j_session)
+        assert "(:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})" in cypher
+        assert "ORDER BY rp.index, u.ordinal" in cypher
+        assert params == {"chapter_id": "c-1", "owner": _OWNER}
+        assert record.id == "u-1" and record.paragraph_id == "p-1" and record.ordinal == 1
+        assert [edge.method for edge in record.edges] == ["name"]
+
+
+class TestStampModelSpeakers:  # pylint: disable=too-few-public-methods
+    """Behaviour of SentenceRepository.stamp_model_speakers()."""
+
+    def test_replaces_each_utterances_model_edge(self, repo, neo4j_session):
+        row = {"utterance_id": "u-1", "character_id": "c-2", "confidence": 0.9, "overrides_manual": True, "reason": "r"}
+
+        repo.stamp_model_speakers([row], owner=_OWNER)
+
+        cypher, params = extract_call(neo4j_session)
+        assert "MATCH (u:Utterance {id: row.utterance_id})-[:PART_OF]->(:Paragraph)-[:PART_OF]->(:Chapter)" in cypher
+        assert "(:Document {owner: row.owner})" in cypher
+        assert "OPTIONAL MATCH (u)-[old:SPOKEN_BY {method: 'model'}]->(:Chapter)" in cypher
+        assert "MERGE (u)-[spoken:SPOKEN_BY {method: 'model'}]->(c)" in cypher
+        assert "spoken.overrides_manual = row.overrides_manual" in cypher
+        assert "spoken.reason = row.reason" in cypher
+        assert params["rows"] == [{**row, "owner": _OWNER}]

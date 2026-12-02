@@ -10,12 +10,14 @@ from dockb.models.base import DataState
 from dockb.models.chapter import Chapter
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
+from dockb.models.utterance import SpeakerEdge, UtteranceRecord
 from dockb.services.structured_attribution import (
     ParsedAttribution,
     apply_response,
     build_payload,
     evaluate_chapter_structured_attribution,
     make_prompt,
+    model_speaker_rows,
     parse_response,
 )
 
@@ -50,11 +52,19 @@ def _characters() -> list[Chapter]:
     return [mary, john]
 
 
+def _edge(character_id: str, method: str, **fields) -> SpeakerEdge:
+    return SpeakerEdge(character_id=character_id, title=None, method=method, confidence=1.0, **fields)
+
+
+def _utterance(utterance_id: str, paragraph_id: str, ordinal: int, *edges: SpeakerEdge) -> UtteranceRecord:
+    return UtteranceRecord(id=utterance_id, paragraph_id=paragraph_id, ordinal=ordinal, text="Hi.", text_hash="abcd", edges=edges)
+
+
 def _payload() -> dict:
     return {
         "paragraphs": [
-            {"id": "p1", "text": "Mary spoke.", "mentions": ["c1"]},
-            {"id": "p2", "text": "John left.", "mentions": []},
+            {"id": "p1", "text": "Mary spoke.", "mentions": ["c1"], "utterances": []},
+            {"id": "p2", "text": "John left.", "mentions": [], "utterances": []},
         ],
         "characters": {
             "c1": {
@@ -176,10 +186,9 @@ def test_parse_response_ignores_invented_paragraph_ids_and_extra_top_level_keys(
 def test_apply_response_leaves_a_paragraph_without_an_accepted_answer_unstamped() -> None:
     response = {"p2": [{"character_id": "c2", "roles": ["mentioned"], "confidence": 0.9}]}
 
-    stamps, spoken = apply_response(_payload(), response, {"p1": [], "p2": []}, _chapter().paragraphs)
+    stamps = apply_response(_payload(), response, {"p1": [], "p2": []}, _chapter().paragraphs)
 
     assert [stamp["paragraph_id"] for stamp in stamps] == ["p2"]
-    assert not spoken
 
 
 def test_apply_response_floors_confidence_and_folds_roles() -> None:
@@ -200,7 +209,7 @@ def test_apply_response_floors_confidence_and_folds_roles() -> None:
         "p2": [{"character_id": "c1", "method": "model", "confidence": 0.8}],
     }
 
-    stamps, spoken = apply_response(payload, response, existing, _chapter().paragraphs)
+    stamps = apply_response(payload, response, existing, _chapter().paragraphs)
 
     assert stamps[0]["paragraph_id"] == "p1"
     assert stamps[0]["verdicts"] == [
@@ -209,8 +218,6 @@ def test_apply_response_floors_confidence_and_folds_roles() -> None:
     ]
     assert stamps[1]["paragraph_id"] == "p2"
     assert stamps[1]["verdicts"] == [{"character_id": "c1", "method": "model", "confidence": 0.5}]
-    assert [row["character_id"] for row in spoken] == ["c2"]
-    assert all(row["sentence_id"] == "s-p1" for row in spoken)
 
 
 def test_speaking_only_role_also_stamps_a_mention() -> None:
@@ -220,50 +227,26 @@ def test_speaking_only_role_also_stamps_a_mention() -> None:
         "p2": [],
     }
 
-    stamps, spoken = apply_response(payload, response, {"p1": [], "p2": []}, _chapter().paragraphs)
+    stamps = apply_response(payload, response, {"p1": [], "p2": []}, _chapter().paragraphs)
 
     assert stamps[0]["verdicts"] == [{"character_id": "c2", "method": "model", "confidence": 0.8}]
-    assert [row["character_id"] for row in spoken] == ["c2"]
 
 
 @pytest.mark.parametrize("role", ["addressed", "referenced"])
 def test_an_addressed_or_referenced_character_is_a_mention(role: str) -> None:
     response = {"p1": [], "p2": [{"character_id": "c2", "roles": [role], "confidence": 0.8}]}
 
-    stamps, spoken = apply_response(_payload(), response, {"p1": [], "p2": []}, _chapter().paragraphs)
+    stamps = apply_response(_payload(), response, {"p1": [], "p2": []}, _chapter().paragraphs)
 
     assert stamps[1]["verdicts"] == [{"character_id": "c2", "method": "model", "confidence": 0.8}]
-    assert not spoken
 
 
 def test_a_character_only_present_is_not_a_mention() -> None:
     response = {"p1": [], "p2": [{"character_id": "c2", "roles": ["present"], "confidence": 0.8}]}
 
-    stamps, _spoken = apply_response(_payload(), response, {"p1": [], "p2": []}, _chapter().paragraphs)
+    stamps = apply_response(_payload(), response, {"p1": [], "p2": []}, _chapter().paragraphs)
 
     assert stamps[1]["verdicts"] == []
-
-
-def test_every_speaker_writes_to_every_dialogue_sentence() -> None:
-    payload = _payload()
-    paragraph = _paragraph("p1", "One.", dialogue=True)
-    paragraph.sentences.append(_paragraph("p1b", "Two.", dialogue=True).sentences[0])
-    response = {
-        "p1": [
-            {"character_id": "c1", "roles": ["speaking"], "confidence": 0.9},
-            {"character_id": "c2", "roles": ["speaking"], "confidence": 0.8},
-        ],
-        "p2": [],
-    }
-
-    _stamps, spoken = apply_response(payload, response, {"p1": [], "p2": []}, [paragraph, _paragraph("p2", "Three.")])
-
-    assert [(row["sentence_id"], row["character_id"]) for row in spoken] == [
-        ("s-p1", "c1"),
-        ("s-p1", "c2"),
-        ("s-p1b", "c1"),
-        ("s-p1b", "c2"),
-    ]
 
 
 def _fixture():
@@ -273,6 +256,7 @@ def _fixture():
     chapter_repo.find_document_id.return_value = "d1"
     chapter_repo.load.return_value = _chapter()
     chapter_repo.list_characters.return_value = _characters()
+    sentence_repo.list_utterances.return_value = [_utterance("u-1", "p1", 1, _edge("c2", "name"))]
     mentions_repo.paragraph_verdicts.return_value = {"p1": [], "p2": []}
     mentions_repo.paragraph_states.return_value = [
         {"id": "p1", "state": 3, "mentions": ["c1"], "index": 0},
@@ -296,7 +280,6 @@ def test_evaluate_writes_attribution_and_refreshes_the_rollup() -> None:
 
     stamps = mentions_repo.stamp_many.call_args.args[0]
     assert stamps[0]["verdicts"] == [{"character_id": "c1", "method": "model", "confidence": 0.9}]
-    assert sentence_repo.stamp_spoken_by.call_args.args[0][0]["character_id"] == "c1"
     mentions_repo.stamp_chapter.assert_called_once_with("c1", ["c1"], owner=_OWNER)
 
 
@@ -333,7 +316,6 @@ def test_invalid_model_output_leaves_state_untouched() -> None:
     )
 
     mentions_repo.stamp_many.assert_not_called()
-    sentence_repo.stamp_spoken_by.assert_not_called()
     mentions_repo.stamp_chapter.assert_not_called()
     refresh.assert_not_called()
 
@@ -362,7 +344,6 @@ def test_a_partly_invalid_answer_writes_only_the_accepted_paragraphs() -> None:
 
     stamps = mentions_repo.stamp_many.call_args.args[0]
     assert [stamp["paragraph_id"] for stamp in stamps] == ["p2"]
-    sentence_repo.stamp_spoken_by.assert_not_called()
     refresh.assert_called_once_with("c1")
 
 
@@ -452,3 +433,159 @@ def test_the_model_is_told_only_the_name_and_pronoun_matches_as_existing_mention
 
     sent = json.loads(prompts[0].split("# Input\n\n", 1)[1])
     assert [item["mentions"] for item in sent["paragraphs"]] == [["c1"], ["c2"]]
+
+
+def test_build_payload_lists_each_paragraphs_utterances_with_their_speakers() -> None:
+    utterances = [
+        _utterance("u-2", "p1", 2, _edge("unresolved", "unresolved")),
+        _utterance("u-1", "p1", 1, _edge("c1", "name"), _edge("c2", "manual", text_changed=True), _edge("c2", "model")),
+    ]
+
+    payload = build_payload(_chapter(), _characters(), {}, utterances)
+
+    assert payload["paragraphs"][0]["utterances"] == [
+        {"id": "u-1", "text": "Hi.", "deterministic_speaker": "c1", "manual_speaker": "c2", "changed_since_manual": True},
+        {"id": "u-2", "text": "Hi.", "deterministic_speaker": None, "manual_speaker": None, "changed_since_manual": False},
+    ]
+    assert payload["paragraphs"][1]["utterances"] == []
+
+
+def test_prompt_explains_the_utterances_and_the_override_rule() -> None:
+    prompt = make_prompt(_payload())
+
+    assert '"utterances"' in prompt
+    assert "overrides_manual" in prompt
+    assert "changed_since_manual" in prompt
+
+
+def _utterance_payload(manual: str | None = None, changed: bool = False) -> dict:
+    payload = _payload()
+    payload["paragraphs"][0]["utterances"] = [
+        {"id": "u-1", "text": "Hi.", "deterministic_speaker": "c1", "manual_speaker": manual, "changed_since_manual": changed}
+    ]
+    return payload
+
+
+def test_parse_response_accepts_each_valid_utterance_answer_on_its_own() -> None:
+    payload = _utterance_payload()
+    payload["paragraphs"][1]["utterances"] = [
+        {"id": "u-2", "text": "Bye.", "deterministic_speaker": None, "manual_speaker": None, "changed_since_manual": False}
+    ]
+    text = json.dumps(
+        {
+            "paragraphs": {"p1": [], "p2": []},
+            "utterances": {
+                "u-1": {"speaker_id": "c2", "confidence": 0.95, "overrides_manual": False, "reason": "John answers"},
+                "u-2": {"speaker_id": "c-unknown", "confidence": 0.9},
+                "u-invented": {"speaker_id": "c1", "confidence": 0.9},
+            },
+        }
+    )
+
+    parsed = parse_response(text, payload)
+
+    assert parsed is not None
+    assert parsed.utterances == {"u-1": {"speaker_id": "c2", "confidence": 0.95, "overrides_manual": False, "reason": "John answers"}}
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"speaker_id": "c1", "confidence": 1.5},
+        {"speaker_id": "c1", "confidence": True},
+        {"speaker_id": "c1", "confidence": 0.9, "overrides_manual": "yes"},
+        {"speaker_id": "c1", "confidence": 0.9, "reason": 3},
+        {"speaker_id": "c1", "confidence": 0.9, "mood": "calm"},
+        {"confidence": 0.9},
+    ],
+)
+def test_parse_response_refuses_a_malformed_utterance_answer(answer: dict) -> None:
+    text = json.dumps({"paragraphs": {"p1": [], "p2": []}, "utterances": {"u-1": answer}})
+
+    parsed = parse_response(text, _utterance_payload())
+
+    assert parsed is not None and not parsed.utterances
+    assert parsed.accepted == {"p1": [], "p2": []}
+
+
+def test_parse_response_without_utterances_accepts_the_paragraphs() -> None:
+    parsed = parse_response(json.dumps({"paragraphs": {"p1": [], "p2": []}, "utterances": []}), _utterance_payload())
+
+    assert parsed is not None and not parsed.utterances and parsed.accepted == {"p1": [], "p2": []}
+
+
+def _rows(payload: dict, **answer) -> list[dict]:
+    return model_speaker_rows(payload, {"u-1": {"speaker_id": "c2", "confidence": 0.95, **answer}})
+
+
+def test_a_speaker_without_a_correction_is_a_plain_model_verdict() -> None:
+    assert _rows(_utterance_payload(), reason="John answers") == [
+        {"utterance_id": "u-1", "character_id": "c2", "confidence": 0.95, "overrides_manual": False, "reason": "John answers"}
+    ]
+
+
+def test_an_override_without_a_correction_is_ignored() -> None:
+    assert not _rows(_utterance_payload(), overrides_manual=True, reason="r")[0]["overrides_manual"]
+
+
+def test_a_current_correction_is_never_overridden() -> None:
+    row = _rows(_utterance_payload(manual="c1", changed=False), overrides_manual=True, reason="r")[0]
+
+    assert row["character_id"] == "c2"
+    assert not row["overrides_manual"]
+    assert row["reason"] == "r"
+
+
+def test_a_stale_correction_is_overridden_with_a_reason_and_high_confidence() -> None:
+    row = _rows(_utterance_payload(manual="c1", changed=True), overrides_manual=True, reason="r")[0]
+
+    assert row["overrides_manual"]
+
+
+def test_a_stale_correction_stands_without_a_reason_or_below_0_9() -> None:
+    payload = _utterance_payload(manual="c1", changed=True)
+
+    assert not _rows(payload, overrides_manual=True)[0]["overrides_manual"]
+    assert not _rows(payload, overrides_manual=True, reason="")[0]["overrides_manual"]
+    assert not model_speaker_rows(payload, {"u-1": {"speaker_id": "c2", "confidence": 0.85, "overrides_manual": True, "reason": "r"}})[0][
+        "overrides_manual"
+    ]
+
+
+def test_agreeing_with_a_correction_overrides_nothing() -> None:
+    answer = {"speaker_id": "c2", "confidence": 0.95, "overrides_manual": True, "reason": "r"}
+    rows = model_speaker_rows(_utterance_payload(manual="c2", changed=True), {"u-1": answer})
+
+    assert not rows[0]["overrides_manual"]
+
+
+def test_evaluate_writes_each_answered_utterances_model_speaker() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture()
+    answer = json.dumps(
+        {
+            "paragraphs": {"p1": [{"character_id": "c1", "roles": ["speaking"], "confidence": 0.9}], "p2": []},
+            "utterances": {"u-1": {"speaker_id": "c1", "confidence": 0.9, "reason": "Mary gives the order"}},
+        }
+    )
+
+    evaluate_chapter_structured_attribution(
+        "c1",
+        owner=_OWNER,
+        mentions_repo=mentions_repo,
+        chapter_repo=chapter_repo,
+        sentence_repo=sentence_repo,
+        complete=lambda _prompt: answer,
+    )
+
+    sentence_repo.list_utterances.assert_called_once_with("c1", owner=_OWNER)
+    sentence_repo.stamp_model_speakers.assert_called_once_with(
+        [{"utterance_id": "u-1", "character_id": "c1", "confidence": 0.9, "overrides_manual": False, "reason": "Mary gives the order"}],
+        owner=_OWNER,
+    )
+
+
+def test_an_override_at_exactly_0_9_confidence_stands() -> None:
+    answer = {"speaker_id": "c2", "confidence": 0.9, "overrides_manual": True, "reason": "r"}
+    rows = model_speaker_rows(_utterance_payload(manual="c1", changed=True), {"u-1": answer})
+
+    assert rows[0]["overrides_manual"]
