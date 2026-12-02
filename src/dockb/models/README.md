@@ -17,6 +17,9 @@ Paragraph has a list of Sentence objects.
 
 A paragraph's layout is `layout_kind` (`normal` or `quoted`) plus
 `layout_variant` (`reading` or `writing` for a quote, empty for normal).
+`manual_speakers` holds the writer's speaker corrections exactly as the
+paragraph's `data-speakers` attribute writes them, one string per entry; what an
+entry means is specified in `services/README_utterances.md`.
 `format_runs` is a transient list of character-range formatting runs over the
 paragraph text; hydration slices it onto the paragraph's sentences, and
 tokenization folds each sentence's runs onto whole tokens.

@@ -11,11 +11,15 @@ from dockb.models.token import Token
 from dockb.models.utterance import SpeakerEdge
 from dockb.services.dialogue import find_dialogue
 from dockb.services.utterances import (
+    ManualVerdict,
     SpeakerChoice,
+    SpeakerEntry,
     Utterance,
     UtteranceSpan,
     build_utterances,
     choose_speaker,
+    parse_speaker_entry,
+    resolve_manual_speakers,
     utterance_text_hash,
 )
 
@@ -232,3 +236,116 @@ def test_a_dispute_without_a_reason_has_none() -> None:
 
     assert choice.disputed
     assert choice.dispute_reason is None
+
+
+def test_an_entry_parses_into_its_ordinal_title_and_hash() -> None:
+    assert parse_speaker_entry("1:Mary@3fa2") == SpeakerEntry(ordinal=1, title="Mary", text_hash="3fa2", superseded=False)
+
+
+def test_a_tilde_marks_a_superseded_entry() -> None:
+    assert parse_speaker_entry("2:~Jeremiah Adams@9c01") == SpeakerEntry(
+        ordinal=2, title="Jeremiah Adams", text_hash="9c01", superseded=True
+    )
+
+
+def test_the_hash_follows_the_last_at_sign() -> None:
+    assert parse_speaker_entry("1:Ann@Home@3fa2") == SpeakerEntry(ordinal=1, title="Ann@Home", text_hash="3fa2", superseded=False)
+
+
+def test_malformed_entries_do_not_parse() -> None:
+    for entry in ("x:Mary@3fa2", "1:Mary", "1:@3fa2", "0:Mary@3fa2", "1:Mary@3fa", "1:Mary@3FA2", "1:~@3fa2"):
+        assert parse_speaker_entry(entry) is None, entry
+
+
+_CAST = {"mary": "c-mary", "john": "c-john"}
+
+
+def _resolve(paragraphs: list[Paragraph]) -> dict[str, ManualVerdict]:
+    texts = [[sentence.get_text() for sentence in paragraph.sentences] for paragraph in paragraphs]
+    return resolve_manual_speakers(paragraphs, build_utterances(paragraphs, find_dialogue(texts).spans), _CAST)
+
+
+def _exchange(*entries: str, first: str = "Come here,", second: str = "Why?") -> Paragraph:
+    paragraph = _paragraph("p1", _sentence("s1", f'"{first}" she said. '), _sentence("s2", f'"{second}" he asked.'))
+    paragraph.manual_speakers = list(entries)
+    return paragraph
+
+
+def _id(text: str, n: int = 1, paragraph_id: str = "p1") -> str:
+    return f"{paragraph_id}:{_digest(text)[:12]}:{n}"
+
+
+def _h(text: str) -> str:
+    return _digest(text)[:4]
+
+
+def test_a_current_correction_applies_to_its_ordinal() -> None:
+    verdicts = _resolve([_exchange(f"2:Mary@{_h('Why?')}")])
+
+    assert verdicts == {_id("Why?"): ManualVerdict(character_id="c-mary", superseded=False, text_changed=False)}
+
+
+def test_titles_match_without_regard_to_case() -> None:
+    assert _resolve([_exchange(f"1:MARY@{_h('Come here,')}")])[_id("Come here,")].character_id == "c-mary"
+
+
+def test_a_superseded_entry_applies_as_superseded() -> None:
+    verdicts = _resolve([_exchange(f"1:~Mary@{_h('Come here,')}")])
+
+    assert verdicts[_id("Come here,")].superseded
+
+
+def test_a_correction_whose_quote_moved_is_rehomed_by_its_hash() -> None:
+    verdicts = _resolve([_exchange(f"1:John@{_h('Why?')}")])
+
+    assert verdicts == {_id("Why?"): ManualVerdict(character_id="c-john", superseded=False, text_changed=False)}
+
+
+def test_a_correction_whose_words_changed_applies_to_its_ordinal_as_stale() -> None:
+    verdicts = _resolve([_exchange(f"2:John@{_h('Why not?')}")])
+
+    assert verdicts == {_id("Why?"): ManualVerdict(character_id="c-john", superseded=False, text_changed=True)}
+
+
+def test_rehoming_never_displaces_a_current_correction() -> None:
+    verdicts = _resolve([_exchange(f"1:Mary@{_h('Come here,')}", f"2:John@{_h('Come here,')}")])
+
+    assert verdicts[_id("Come here,")].character_id == "c-mary"
+    assert verdicts[_id("Why?")] == ManualVerdict(character_id="c-john", superseded=False, text_changed=True)
+
+
+def test_rehoming_needs_exactly_one_utterance_with_the_hash() -> None:
+    paragraph = _exchange(f"1:John@{_h('No.')}", first="Stop.", second="No.")
+    paragraph.sentences.append(_sentence("s3", ' "No."'))
+
+    verdicts = _resolve([paragraph])
+
+    assert verdicts == {_id("Stop."): ManualVerdict(character_id="c-john", superseded=False, text_changed=True)}
+
+
+def test_a_rehomed_correction_beats_a_stale_one_on_the_same_utterance() -> None:
+    verdicts = _resolve([_exchange("2:John@zzzz", f"1:Mary@{_h('Why?')}")])
+
+    assert verdicts == {_id("Why?"): ManualVerdict(character_id="c-mary", superseded=False, text_changed=False)}
+
+
+def test_the_later_of_two_equal_corrections_wins() -> None:
+    verdicts = _resolve([_exchange(f"1:Mary@{_h('Come here,')}", f"1:John@{_h('Come here,')}")])
+
+    assert verdicts[_id("Come here,")].character_id == "c-john"
+
+
+def test_corrections_that_cannot_apply_are_left_out() -> None:
+    verdicts = _resolve([_exchange("5:Mary@zzzz", f"1:Nobody@{_h('Come here,')}", "garbled")])
+
+    assert not verdicts
+
+
+def test_corrections_apply_only_to_utterances_starting_in_their_paragraph() -> None:
+    opening = _paragraph("p1", _sentence("s1", '"It was late. '))
+    continuation = _paragraph("p2", _sentence("s2", '"We left." '), _sentence("s3", '"Good," he said.'))
+    continuation.manual_speakers = [f"1:Mary@{_h('Good,')}"]
+
+    verdicts = _resolve([opening, continuation])
+
+    assert verdicts == {_id("Good,", paragraph_id="p2"): ManualVerdict(character_id="c-mary", superseded=False, text_changed=False)}

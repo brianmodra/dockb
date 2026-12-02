@@ -652,6 +652,7 @@ def _build_paragraph(new: NewParagraph, nlp: Language) -> Paragraph:
     paragraph = Paragraph()
     paragraph.layout_kind = new.layout_kind
     paragraph.layout_variant = new.layout_variant
+    paragraph.manual_speakers = list(new.manual_speakers)
     paragraph.sentences[:] = _split_sentences(new.text, nlp, new.format_runs)
     paragraph.state = DataState.NEW
     return paragraph
@@ -662,6 +663,7 @@ def _apply_changed(chapter: Chapter, changed: ChangedParagraph, nlp: Language) -
     paragraph = next(p for p in chapter.paragraphs if p.id == changed.par_id)
     paragraph.layout_kind = changed.layout_kind
     paragraph.layout_variant = changed.layout_variant
+    paragraph.manual_speakers = list(changed.manual_speakers)
     paragraph.sentences[:] = _split_sentences(changed.text, nlp, changed.format_runs)
     paragraph.state = DataState.CHANGED
     return paragraph

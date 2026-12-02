@@ -158,16 +158,18 @@ into fake paragraphs. The write-back is always canonical.
 ## Classification
 
 - **changed** — id present in the DB chapter and in the new file, and the sentence texts differ,
-  **the span's layout differs from the old side's**, **or the inline formatting runs differ**
+  **the span's layout differs from the old side's**, **the inline formatting runs differ**, **or
+  the span's `data-speakers` entries differ** (`manual_speakers` carries the file's entries as
+  written, empty when the attribute is absent)
   (`ChangedParagraph.layout_kind`/`layout_variant` carry the file's values, `normal`/`""` when the
   attributes are absent — so clearing a quote is a change too; `format_runs` carries the new file's
   runs, with the old side's runs derived from its token attributes)
-  → `ChangedParagraph(id, new_sentence_texts, layout_kind, layout_variant, format_runs)`. The
+  → `ChangedParagraph(id, new_sentence_texts, layout_kind, layout_variant, format_runs, manual_speakers)`. The
   paragraph's whole new sentence list is carried; every sentence is replaced by the caller.
 - **unchanged** — id in both, sentence texts identical **and** the layout the same → **omitted
   entirely**.
 - **new** — no id, or an id not present in the DB chapter →
-  `NewParagraph(sentence_texts, …, layout_kind, layout_variant, format_runs)`.
+  `NewParagraph(sentence_texts, …, layout_kind, layout_variant, format_runs, manual_speakers)`.
   A stale/unknown `data-par-id` is ignored: never reported, never stripped, never mutated.
   Positioning is described under "Data structures" below.
 - **deleted** — DB paragraph ids absent from the new file → listed as ids only.

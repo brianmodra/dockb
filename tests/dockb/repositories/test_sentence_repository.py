@@ -751,12 +751,22 @@ class TestWriteUtterances:
 
         cypher, _ = extract_call(neo4j_session, 1)
         assert "OPTIONAL MATCH (u)-[old_span:SPANS]->(:Sentence)" in cypher
-        assert "det.method IN ['name', 'pronoun', 'gender', 'unresolved']" in cypher
+        assert "det.method IN ['name', 'pronoun', 'gender', 'unresolved', 'manual']" in cypher
         assert "MERGE (u)-[spoken:SPOKEN_BY {method: row.speaker.method}]->(c)" in cypher
         assert "spoken.confidence = row.speaker.confidence" in cypher
         assert "spoken.reference = row.speaker.reference" in cypher
         assert "MERGE (u)-[r:SPANS]->(s)" in cypher
         assert "r.start_token = span.start_token" in cypher
+
+    def test_writes_the_manual_correction_when_the_row_has_one(self, repo, neo4j_session):
+        manual = {"character_id": "c-2", "superseded": False, "text_changed": True}
+        repo.write_utterances("c-1", [{**self._ROW, "manual": manual}], owner=_OWNER)
+
+        cypher, _ = extract_call(neo4j_session, 1)
+        assert "FOREACH (correction IN CASE WHEN row.manual IS NULL THEN [] ELSE [row.manual] END |" in cypher
+        assert "MERGE (u)-[manual:SPOKEN_BY {method: 'manual'}]->(corrected)" in cypher
+        assert "manual.superseded = correction.superseded" in cypher
+        assert "manual.text_changed = correction.text_changed" in cypher
 
     def test_creates_the_unresolved_sentinel_when_needed(self, repo, neo4j_session):
         repo.write_utterances("c-1", [self._ROW], owner=_OWNER)

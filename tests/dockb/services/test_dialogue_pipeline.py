@@ -11,7 +11,7 @@ from dockb.models.token import POS, Token
 from dockb.services import dialogue_pipeline
 from dockb.services.dialogue import CLOSING_QUOTE, OPENING_QUOTE
 from dockb.services.speakers import SpeakerVerdict
-from dockb.services.utterances import Utterance, UtteranceSpan
+from dockb.services.utterances import ManualVerdict, Utterance, UtteranceSpan, utterance_text_hash
 
 _OWNER = "acct-1"
 _DOC = "d-1"
@@ -146,7 +146,7 @@ def test_utterance_rows_carry_each_utterance_and_its_groups_speaker() -> None:
     )
     verdict = SpeakerVerdict(group=3, reference="she", character_id="c-1", method="gender", confidence=0.8)
 
-    rows = dialogue_pipeline.utterance_rows([utterance], [verdict], "2026-12-02T00:00:00+00:00")
+    rows = dialogue_pipeline.utterance_rows([utterance], [verdict], {}, "2026-12-02T00:00:00+00:00")
 
     assert rows == [
         {
@@ -158,5 +158,28 @@ def test_utterance_rows_carry_each_utterance_and_its_groups_speaker() -> None:
             "checked_at": "2026-12-02T00:00:00+00:00",
             "spans": [{"sentence_id": "s-1", "start_token": 1, "end_token": 2}],
             "speaker": {"character_id": "c-1", "method": "gender", "confidence": 0.8, "reference": "she"},
+            "manual": None,
         }
     ]
+
+
+def test_utterance_rows_carry_the_manual_correction_applied_to_each_utterance() -> None:
+    utterance = Utterance(id="u-1", paragraph_id="p-1", ordinal=1, text="Hi", text_hash="abcd", group=1, spans=())
+    verdict = SpeakerVerdict(group=1, reference="", character_id="unresolved", method="unresolved", confidence=0.0)
+    manual = {"u-1": ManualVerdict(character_id="c-1", superseded=True, text_changed=False)}
+
+    (row,) = dialogue_pipeline.utterance_rows([utterance], [verdict], manual, "t")
+
+    assert row["manual"] == {"character_id": "c-1", "superseded": True, "text_changed": False}
+
+
+def test_the_pipeline_applies_the_paragraphs_manual_corrections() -> None:
+    sentence = _dialogue_sentence()
+    chapter_repo, sentence_repo = _repos(sentence, characters=[Chapter(id="c-7", category="Character", title="Jael")])
+    paragraph = Paragraph(id="p-1", sentences=[sentence], manual_speakers=[f"1:jael@{utterance_text_hash('Hello,')}"])
+    chapter_repo.load.return_value = Chapter(id=_CHAPTER, title="Opening", paragraphs=[paragraph])
+
+    dialogue_pipeline.evaluate_chapter_dialogue(_CHAPTER, owner=_OWNER, chapter_repo=chapter_repo, sentence_repo=sentence_repo)
+
+    (row,) = sentence_repo.write_utterances.call_args.args[1]
+    assert row["manual"] == {"character_id": "c-7", "superseded": False, "text_changed": False}

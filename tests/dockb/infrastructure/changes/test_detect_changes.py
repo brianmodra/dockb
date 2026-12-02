@@ -687,3 +687,45 @@ def test_a_name_span_between_formatting_spans_keeps_one_formatting_run():
     diff = detect_changes(_front_matter() + body, _get_old(old), _no_create)
 
     assert diff.new == [NewParagraph(text="Hello Jael there.", after_id=None, format_runs=[FormatRun(0, 16, weight=Weight.BOLD)])]
+
+
+def test_a_speakers_only_change_marks_the_paragraph_changed():
+    old = _chapter([("par-1", ["First sentence."])])
+    old.paragraphs[0].manual_speakers = ["1:Mary@3fa2"]
+    body = '<span data-par-id="par-1" data-speakers="1:John@3fa2">\nFirst sentence.\n</span>'
+
+    diff = detect_changes(_front_matter() + body, _get_old(old), _no_create)
+
+    assert diff.changed == [ChangedParagraph(par_id="par-1", text="First sentence.", manual_speakers=["1:John@3fa2"])]
+
+
+def test_removing_the_speakers_marks_the_paragraph_changed():
+    old = _chapter([("par-1", ["First sentence."])])
+    old.paragraphs[0].manual_speakers = ["1:Mary@3fa2"]
+    body = '<span data-par-id="par-1">\nFirst sentence.\n</span>'
+
+    diff = detect_changes(_front_matter() + body, _get_old(old), _no_create)
+
+    assert diff.changed == [ChangedParagraph(par_id="par-1", text="First sentence.")]
+
+
+def test_the_same_speakers_leave_the_paragraph_unchanged():
+    old = _chapter([("par-1", ["First sentence."])])
+    old.paragraphs[0].manual_speakers = ["1:Mary@3fa2"]
+    body = '<span data-par-id="par-1" data-speakers="1:Mary@3fa2">\nFirst sentence.\n</span>'
+
+    diff = detect_changes(_front_matter() + body, _get_old(old), _no_create)
+
+    assert not diff.changed
+
+
+def test_a_new_paragraph_carries_its_speakers():
+    old = _chapter([("par-1", ["First sentence."])])
+    body = (
+        '<span data-par-id="par-1">\nFirst sentence.\n</span>\n\n'
+        '<span data-par-id="par-9" data-speakers="1:~Mary &amp; Co@3fa2">\n"Hi."\n</span>'
+    )
+
+    diff = detect_changes(_front_matter() + body, _get_old(old), _no_create)
+
+    assert [paragraph.manual_speakers for paragraph in diff.new] == [["1:~Mary & Co@3fa2"]]

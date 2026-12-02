@@ -62,6 +62,7 @@ RETURN
   c.gender AS chapter_gender, c.pov AS chapter_pov,
   p.id AS paragraph_id, rp.index AS paragraph_index,
   p.layout_kind AS paragraph_layout_kind, p.layout_variant AS paragraph_layout_variant,
+  p.manual_speakers AS paragraph_manual_speakers,
   s.id AS sentence_id, rs.index AS sentence_index,
   s.is_dialogue AS sentence_is_dialogue,
   s.dialogue_start_token AS sentence_dialogue_start_token,
@@ -371,6 +372,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
                     state=DataState.SYNC,
                     layout_kind=rec.get("paragraph_layout_kind") or "normal",
                     layout_variant=rec.get("paragraph_layout_variant") or "",
+                    manual_speakers=list(rec.get("paragraph_manual_speakers") or []),
                 )
                 if current_chapter is not None:
                     current_chapter.paragraphs.append(current_paragraph)

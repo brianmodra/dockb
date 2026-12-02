@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import html
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from itertools import groupby
 from pathlib import Path
 
 from spacy.language import Language
 
 from dockb.infrastructure.markdown import front_matter, layout, spans
+from dockb.infrastructure.markdown.manual_speakers import render_speakers_attr
 from dockb.models.chapter import Chapter
 from dockb.models.formatting import Family, FormatRun, LayoutKind, LayoutVariant, Style, Weight
 from dockb.models.paragraph import Paragraph
@@ -133,6 +134,7 @@ def _serialize_paragraph(
         layout_kind=paragraph.layout_kind,
         layout_variant=paragraph.layout_variant,
         mentions=(mentions or {}).get(paragraph.id, ""),
+        manual_speakers=paragraph.manual_speakers,
         escape=False,
     )
 
@@ -210,10 +212,12 @@ def _paragraph_span(  # pylint: disable=too-many-arguments,too-many-positional-a
     layout_kind: LayoutKind = "normal",
     layout_variant: LayoutVariant = "",
     mentions: str | None = None,
+    manual_speakers: Sequence[str] = (),
     escape: bool = True,
 ) -> str:
     par_id = html.escape(paragraph_id, quote=True)
     escaped = html.escape(text, quote=True) if escape else text
     layout_attrs = layout.render_layout_attributes(layout_kind, layout_variant)
     mention_attrs = f' data-mentions="{html.escape(mentions, quote=True)}"' if mentions else ""
-    return f'<span data-par-id="{par_id}"{mention_attrs}{layout_attrs}>\n{escaped}\n</span>'
+    speaker_attrs = render_speakers_attr(manual_speakers)
+    return f'<span data-par-id="{par_id}"{mention_attrs}{speaker_attrs}{layout_attrs}>\n{escaped}\n</span>'

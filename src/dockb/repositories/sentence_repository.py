@@ -87,9 +87,10 @@ DETACH DELETE u
 """
 
 # The deterministic speaker is replaced on every pass, because the narration
-# around an unchanged quote can change; the model's and the writer's edges are
-# left for their own passes. Spans are written last, so an utterance whose
-# quote covers no token still gets its speaker.
+# around an unchanged quote can change. The manual correction is replaced too,
+# because the pass works out afresh from the paragraph's entries which quote
+# each one applies to. The model's edges are left for its own pass. Spans are
+# written last, so an utterance whose quote covers no token still gets its speaker.
 _WRITE_UTTERANCES_CYPHER = """
 UNWIND $rows AS row
 MATCH (p:Paragraph {id: row.paragraph_id})-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: row.owner})
@@ -106,15 +107,22 @@ WITH u, row, collect(old_span) AS old_spans
 FOREACH (old IN old_spans | DELETE old)
 WITH u, row
 OPTIONAL MATCH (u)-[det:SPOKEN_BY]->(:Chapter)
-WHERE det.method IN ['name', 'pronoun', 'gender', 'unresolved']
-WITH u, row, collect(det) AS deterministic
-FOREACH (old IN deterministic | DELETE old)
+WHERE det.method IN ['name', 'pronoun', 'gender', 'unresolved', 'manual']
+WITH u, row, collect(det) AS replaced
+FOREACH (old IN replaced | DELETE old)
 WITH u, row
 MERGE (c:Chapter {id: row.speaker.character_id})
 ON CREATE SET c.category = 'Character', c.title = 'unresolved'
 MERGE (u)-[spoken:SPOKEN_BY {method: row.speaker.method}]->(c)
 SET spoken.confidence = row.speaker.confidence,
     spoken.reference = row.speaker.reference
+FOREACH (correction IN CASE WHEN row.manual IS NULL THEN [] ELSE [row.manual] END |
+  MERGE (corrected:Chapter {id: correction.character_id})
+  MERGE (u)-[manual:SPOKEN_BY {method: 'manual'}]->(corrected)
+  SET manual.confidence = 1.0,
+      manual.superseded = correction.superseded,
+      manual.text_changed = correction.text_changed
+)
 WITH u, row
 UNWIND row.spans AS span
 MATCH (s:Sentence {id: span.sentence_id})
@@ -450,7 +458,9 @@ class SentenceRepository(BaseRepository[Sentence]):
         Each row carries an utterance's properties, its ``spans`` and its
         deterministic ``speaker``. Utterances of the chapter whose ids no row
         carries are deleted; an existing utterance keeps its non-deterministic
-        ``SPOKEN_BY`` edges and has its spans and deterministic edge replaced.
+        ``SPOKEN_BY`` edges and has its spans, its deterministic edge and its
+        ``manual`` edge replaced; a row's ``manual`` is None when no correction
+        applies to it.
         """
         session = session or self._session
         keep_ids = [row["id"] for row in rows]

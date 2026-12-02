@@ -89,6 +89,7 @@ def _row(utterance_id: str, character_id: str, method: str, *, spans: bool = Tru
         "checked_at": "2026-12-02T00:00:00+00:00",
         "spans": [{"sentence_id": SENTENCE_ID, "start_token": 1, "end_token": 2}] if spans else [],
         "speaker": {"character_id": character_id, "method": method, "confidence": 1.0, "reference": "x"},
+        "manual": None,
     }
 
 
@@ -200,3 +201,17 @@ def test_loading_another_owners_or_a_missing_ordinal_gives_none(repo):
 
     assert repo.load_utterance(PARAGRAPH_ID, 2, owner=OWNER) is None
     assert repo.load_utterance(PARAGRAPH_ID, 1, owner="acct-someone-else") is None
+
+
+def test_a_manual_correction_is_written_and_removed_with_its_entry(repo, neo4j_session):
+    corrected = {**_row("u-1", MARY, "name"), "manual": {"character_id": JOHN, "superseded": True, "text_changed": False}}
+    repo.write_utterances(CHAPTER_ID, [corrected], owner=OWNER)
+    neo4j_session.run(_MODEL_EDGE_CYPHER, utterance_id="u-1", character_id=MARY)
+
+    record = repo.load_utterance(PARAGRAPH_ID, 1, owner=OWNER)
+    assert record is not None
+    assert SpeakerEdge(character_id=JOHN, title="John", method="manual", confidence=1.0, superseded=True) in record.edges
+
+    repo.write_utterances(CHAPTER_ID, [_row("u-1", MARY, "name")], owner=OWNER)
+
+    assert _edges(neo4j_session, "u-1") == [("model", MARY), ("name", MARY)]

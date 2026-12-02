@@ -53,26 +53,27 @@ Every graph fact except a manual correction can be rebuilt from the chapter file
 
 - A paragraph with corrections writes `data-speakers` on its `data-par-id` span: a comma-separated list of `ordinal:Title@hash` entries, such as `data-speakers="1:Mary@3fa2,3:Jeremiah Adams@9c01"`.
   - The ordinal counts, from 1, the utterances that start in that paragraph; an utterance continued from the previous paragraph belongs to the paragraph where it starts.
-  - The title is the character chapter's title, as the front matter's `pov` names a character.
-  - The hash is the first four hex digits of the SHA-256 of the quote's text, after quote normalisation, as it stood when the correction was made. It records which words the writer was looking at.
+  - The title is the character chapter's title, as the front matter's `pov` names a character, matched without regard to case. A title cannot contain a comma, because the comma separates entries.
+  - The hash is the utterance's `text_hash` as it stood when the correction was made. It records which words the writer was looking at.
   - A `~` before the title, as in `1:~Mary@3fa2`, marks a correction the model has superseded. Only the most recent superseded correction of a quote is kept; git keeps the file's earlier versions.
-- Unlike `data-mentions`, the attribute is source data. Readers parse it into the paragraph's `manual_speakers` property, and the write-back after a pass writes it back from that property, so it survives every rewrite of the file.
+- Unlike `data-mentions`, the attribute is source data. Readers parse it into the paragraph's `manual_speakers` property, a list of the entries as written, and every write-back writes it back from that property, so it survives every rewrite of the file. An entry that does not parse is kept and never applied.
+- The dialogue pass never rewrites an entry. The editor does not reload a chapter after a background write-back, so a rewritten attribute would disagree with the open buffer, and each save would then count the paragraph as changed, split it again and re-judge its mentions.
 - A change to a paragraph's `data-speakers` alone counts as a change to that paragraph and clears its sentences' `dialogue_checked_at`, so the dialogue pass runs and applies it.
 - The editor writes the attribute into its buffer, and the next save carries it. The `set_speaker` tool writes it to the chapter file through the server's chapter save path, under the chapter's lock. Both take the hash from the utterance as the server last returned it.
 
 ### Applying a correction
 
-The dialogue pass applies each entry of a paragraph before any model is asked:
+Every dialogue pass works out afresh which utterance each entry of a paragraph applies to, before any model is asked, and writes that utterance's `manual` edge. The edge carries `superseded` from the entry's `~` and `text_changed` for a stale correction:
 
-- **Current**: the nth utterance's text still has the entry's hash. The pass writes a `manual` edge from it to the named character.
-- **Re-homed**: the nth utterance's text no longer has the hash, but exactly one other utterance in the paragraph does, and that utterance has no entry of its own. The entry moves to that utterance's ordinal and is applied there. This repairs the common case of a quote added or removed earlier in the paragraph, with no model call.
-- **Stale**: no utterance in the paragraph has the hash. The entry is still applied to the nth utterance, but as a stale correction, which the model may override. An edited quote, a typo fix included, makes its correction stale.
-- An entry whose ordinal the paragraph no longer has is removed from `manual_speakers`, and the next write-back removes it from the file.
-- An entry whose title names no character is kept but not applied, so renaming the character back, or correcting the title, restores it.
+- **Current**: the nth utterance's text still has the entry's hash. The edge goes on that utterance, with `text_changed: false`.
+- **Re-homed**: the nth utterance's text no longer has the hash, but exactly one other utterance in the paragraph does, and no entry of that ordinal is current. The edge goes on that utterance, with `text_changed: false`. This repairs the common case of a quote added or removed earlier in the paragraph, with no model call.
+- **Stale**: no utterance in the paragraph has the hash. The edge goes on the nth utterance, with `text_changed: true`, which the model may override. An edited quote, a typo fix included, makes its correction stale.
+- Not applied: an entry whose ordinal the paragraph no longer has, and whose hash no utterance has, or whose title names no character. It stays in the file, so restoring the quote, renaming the character back, or correcting the title brings it back into force.
+- When two entries resolve to the same utterance, the current or re-homed one wins over a stale one, and otherwise the later entry wins.
 
 ### When the model may override a correction
 
-The structured attribution payload gives each utterance its manual speaker, if any, and `changed_since_manual`, true for a stale correction. The prompt tells the model to treat a manual speaker as authoritative, and to override it only when it is clearly wrong. Each answer may carry `overrides_manual: true` and a `reason`.
+The structured attribution payload gives each utterance its manual speaker, if any, and `changed_since_manual`, the `text_changed` of its `manual` edge. The prompt tells the model to treat a manual speaker as authoritative, and to override it only when it is clearly wrong. Each answer may carry `overrides_manual: true` and a `reason`.
 
 - **A current correction is never overridden.** The writer chose a speaker for exactly these words, and when the model disagrees it is most often a deliberate choice the model cannot see, such as one character imitating another. A model answer that names someone else marks the utterance `disputed` with its reason instead.
 - **A stale correction may be overridden** only when the answer has `overrides_manual: true`, a `reason`, and confidence of at least 0.9. Any other disagreement marks the utterance `disputed`, and the correction stands.

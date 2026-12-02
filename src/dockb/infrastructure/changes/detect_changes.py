@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any, get_args
 
 from dockb.infrastructure.markdown import front_matter, layout, spans
+from dockb.infrastructure.markdown.manual_speakers import SPEAKERS_ATTR, parse_speakers_attr
 from dockb.models.chapter import Chapter, Gender
 from dockb.models.formatting import FormatRun, LayoutKind, LayoutVariant
 from dockb.models.paragraph import Paragraph
@@ -23,6 +24,7 @@ class ChangedParagraph:
     layout_kind: LayoutKind = "normal"
     layout_variant: LayoutVariant = ""
     format_runs: list[FormatRun] = field(default_factory=list)
+    manual_speakers: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -35,6 +37,7 @@ class NewParagraph:
     layout_kind: LayoutKind = "normal"
     layout_variant: LayoutVariant = ""
     format_runs: list[FormatRun] = field(default_factory=list)
+    manual_speakers: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -106,8 +109,9 @@ def detect_changes(  # pylint: disable=too-many-locals
     old_texts = {paragraph.id: _old_texts(paragraph) for paragraph in old_chapter.paragraphs}
     old_layouts = {paragraph.id: (paragraph.layout_kind, paragraph.layout_variant) for paragraph in old_chapter.paragraphs}
     old_runs = {paragraph.id: _old_format_runs(paragraph) for paragraph in old_chapter.paragraphs}
+    old_speakers = {paragraph.id: list(paragraph.manual_speakers) for paragraph in old_chapter.paragraphs}
     changed, new, seen_ids = _classify_blocks(
-        body, old_texts, old_layouts, old_runs, bool(old_chapter.paragraphs), single_newline_paragraphs
+        body, old_texts, _OldParagraphs(old_layouts, old_runs, old_speakers), bool(old_chapter.paragraphs), single_newline_paragraphs
     )
 
     return ChapterDiff(
@@ -124,11 +128,19 @@ def detect_changes(  # pylint: disable=too-many-locals
     )
 
 
-def _classify_blocks(  # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-locals
+@dataclass
+class _OldParagraphs:
+    """What a block is compared against besides its text: each old paragraph's layout, formatting and corrections."""
+
+    layouts: dict[str, tuple[LayoutKind, LayoutVariant]]
+    runs: dict[str, list[FormatRun]]
+    speakers: dict[str, list[str]]
+
+
+def _classify_blocks(  # pylint: disable=too-many-locals
     body: str,
     old_texts: dict[str, str],
-    old_layouts: dict[str, tuple[LayoutKind, LayoutVariant]],
-    old_runs: dict[str, list[FormatRun]],
+    old: _OldParagraphs,
     chapter_has_paragraphs: bool,
     single_newline_paragraphs: bool,
 ) -> tuple[list[ChangedParagraph], list[NewParagraph], set[str]]:
@@ -148,7 +160,7 @@ def _classify_blocks(  # pylint: disable=too-many-arguments,too-many-positional-
     for block in _paragraph_blocks(body, single_newline_paragraphs):
         if not block:
             continue
-        par_id, layout_kind, layout_variant, text, format_runs = _parse_block(block)
+        par_id, layout_kind, layout_variant, text, format_runs, manual_speakers = _parse_block(block)
         if not text.strip():
             if par_id is not None:
                 seen_ids.add(par_id)
@@ -162,12 +174,17 @@ def _classify_blocks(  # pylint: disable=too-many-arguments,too-many-positional-
                     layout_kind=layout_kind,
                     layout_variant=layout_variant,
                     format_runs=format_runs,
+                    manual_speakers=manual_speakers,
                 )
             )
         else:
-            old_layout = old_layouts.get(par_id, ("normal", ""))
-            if text != old_texts[par_id] or (layout_kind, layout_variant) != old_layout or format_runs != old_runs.get(par_id, []):
-                changed.append(ChangedParagraph(par_id, text, layout_kind, layout_variant, format_runs))
+            if (
+                text != old_texts[par_id]
+                or (layout_kind, layout_variant) != old.layouts.get(par_id, ("normal", ""))
+                or format_runs != old.runs.get(par_id, [])
+                or manual_speakers != old.speakers.get(par_id, [])
+            ):
+                changed.append(ChangedParagraph(par_id, text, layout_kind, layout_variant, format_runs, manual_speakers))
             anchor = par_id
         if par_id is not None:
             seen_ids.add(par_id)
@@ -249,7 +266,7 @@ def _paragraph_blocks(body: str, single_newline: bool) -> list[str]:
 
 def _parse_block(  # pylint: disable=too-many-locals
     block: str,
-) -> tuple[str | None, LayoutKind, LayoutVariant, str, list[FormatRun]]:
+) -> tuple[str | None, LayoutKind, LayoutVariant, str, list[FormatRun], list[str]]:
     """Parse one paragraph block into ``(par_id, layout_kind, layout_variant, text)``.
 
     One identity span usually wraps the whole paragraph; its inner text minus the
@@ -261,9 +278,9 @@ def _parse_block(  # pylint: disable=too-many-locals
     """
     matches = spans.find_spans(block)
     if not matches:
-        return None, "normal", "", block, []
+        return None, "normal", "", block, [], []
     if len(matches) == 1 and not _span_attr(matches[0].attrs, "data-par-id"):
-        return None, "normal", "", block, []
+        return None, "normal", "", block, [], []
 
     parts: list[str] = []
     runs: list[FormatRun] = []
@@ -271,6 +288,7 @@ def _parse_block(  # pylint: disable=too-many-locals
     par_id: str | None = None
     layout_kind: LayoutKind = "normal"
     layout_variant: LayoutVariant = ""
+    manual_speakers: list[str] = []
     position = 0
     for match in matches:
         loose = html.unescape(block[position : match.start])
@@ -285,6 +303,7 @@ def _parse_block(  # pylint: disable=too-many-locals
                 _span_attr(tag, layout.LAYOUT_VARIANT_ATTR),
                 _span_attr(tag, layout.LEGACY_QUOTE_ATTR),
             )
+            manual_speakers = parse_speakers_attr(_span_attr(tag, SPEAKERS_ATTR))
         inner_text, inner_runs = spans.formatting_from_markup(match.inner.strip("\n"))
         parts.append(inner_text)
         runs.extend(spans.shift_runs(inner_runs, length))
@@ -294,8 +313,8 @@ def _parse_block(  # pylint: disable=too-many-locals
     parts.append(tail)
 
     if par_id is None:
-        return None, "normal", "", "".join(parts), []
-    return par_id, layout_kind, layout_variant, "".join(parts), spans.merge_runs(runs)
+        return None, "normal", "", "".join(parts), [], []
+    return par_id, layout_kind, layout_variant, "".join(parts), spans.merge_runs(runs), manual_speakers
 
 
 def _span_attr(tag: str, name: str) -> str | None:

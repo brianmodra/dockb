@@ -17,6 +17,7 @@ class Paragraph(DockbModel):
     sentences: DockbCollection[Sentence] = Field(default_factory=DockbCollection)
     layout_kind: LayoutKind = "normal"
     layout_variant: LayoutVariant = ""
+    manual_speakers: list[str] = Field(default_factory=list)
     _format_runs: list[FormatRun] = PrivateAttr(default_factory=list)
 
     @model_validator(mode="after")

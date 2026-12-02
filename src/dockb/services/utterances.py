@@ -9,8 +9,9 @@ afresh with new ids. The design is specified in ``README_utterances.md``.
 from __future__ import annotations
 
 import hashlib
+import re
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from dockb.models.paragraph import Paragraph
@@ -141,3 +142,101 @@ def choose_speaker(edges: Sequence[SpeakerEdge]) -> SpeakerChoice:
         disputed=disputed,
         dispute_reason=(model.reason or None) if disputed and model is not None else None,
     )
+
+
+_ENTRY = re.compile(r"(?P<ordinal>[1-9][0-9]*):(?P<superseded>~?)(?P<title>[^~].*)@(?P<hash>[0-9a-f]{4})")
+
+
+@dataclass(frozen=True)
+class SpeakerEntry:
+    """One parsed ``data-speakers`` entry: ``ordinal:Title@hash``, with ``~`` before a superseded title."""
+
+    ordinal: int
+    title: str
+    text_hash: str
+    superseded: bool
+
+
+@dataclass(frozen=True)
+class ManualVerdict:
+    """A manual correction applied to one utterance."""
+
+    character_id: str
+    superseded: bool
+    text_changed: bool
+
+
+def parse_speaker_entry(entry: str) -> SpeakerEntry | None:
+    """The parts of one ``data-speakers`` entry, or None when it does not parse."""
+    match = _ENTRY.fullmatch(entry)
+    if match is None:
+        return None
+    return SpeakerEntry(
+        ordinal=int(match["ordinal"]),
+        title=match["title"],
+        text_hash=match["hash"],
+        superseded=bool(match["superseded"]),
+    )
+
+
+def resolve_manual_speakers(
+    paragraphs: Sequence[Paragraph],
+    utterances: Sequence[Utterance],
+    character_ids_by_title: Mapping[str, str],
+) -> dict[str, ManualVerdict]:
+    """Each paragraph's manual corrections, keyed by the utterance id each one applies to.
+
+    *character_ids_by_title* maps lower-cased character titles to character ids.
+    """
+    by_paragraph: dict[str, list[Utterance]] = {}
+    for utterance in utterances:
+        by_paragraph.setdefault(utterance.paragraph_id, []).append(utterance)
+
+    verdicts: dict[str, ManualVerdict] = {}
+    for paragraph in paragraphs:
+        entries = [entry for entry in map(parse_speaker_entry, paragraph.manual_speakers) if entry is not None]
+        verdicts.update(_resolve_paragraph(entries, by_paragraph.get(paragraph.id, []), character_ids_by_title))
+    return verdicts
+
+
+def _resolve_paragraph(
+    entries: list[SpeakerEntry],
+    utterances: list[Utterance],
+    character_ids_by_title: Mapping[str, str],
+) -> dict[str, ManualVerdict]:
+    """One paragraph's entries resolved: current ones first, so re-homing can see which ordinals they hold."""
+    by_ordinal = {utterance.ordinal: utterance for utterance in utterances}
+    current_ordinals = {
+        entry.ordinal for entry in entries if entry.ordinal in by_ordinal and by_ordinal[entry.ordinal].text_hash == entry.text_hash
+    }
+
+    resolved: dict[str, tuple[bool, ManualVerdict]] = {}
+    for entry in entries:
+        character_id = character_ids_by_title.get(entry.title.lower())
+        target = _target(entry, by_ordinal, utterances, current_ordinals)
+        if character_id is None or target is None:
+            continue
+        utterance, text_changed = target
+        held = resolved.get(utterance.id)
+        if held is not None and not held[0] and text_changed:
+            continue
+        resolved[utterance.id] = (not text_changed, ManualVerdict(character_id, entry.superseded, text_changed))
+    return {utterance_id: verdict for utterance_id, (_, verdict) in resolved.items()}
+
+
+def _target(
+    entry: SpeakerEntry,
+    by_ordinal: Mapping[int, Utterance],
+    utterances: list[Utterance],
+    current_ordinals: set[int],
+) -> tuple[Utterance, bool] | None:
+    """The utterance *entry* applies to, and whether its words have changed since the correction."""
+    own = by_ordinal.get(entry.ordinal)
+    if own is not None and own.text_hash == entry.text_hash:
+        return own, False
+    matching = [utterance for utterance in utterances if utterance.text_hash == entry.text_hash]
+    if len(matching) == 1 and matching[0].ordinal not in current_ordinals:
+        return matching[0], False
+    if own is not None:
+        return own, True
+    return None

@@ -63,6 +63,25 @@ class TestSaveNewParagraph:
         _, params = extract_call(neo4j_session)
         assert params["chapter_id"] == "ch1"
 
+    def test_passes_the_manual_speakers(self, paragraph_repo, neo4j_session, paragraph):
+        paragraph.state = DataState.NEW
+        paragraph.manual_speakers = ["1:Mary@3fa2"]
+
+        paragraph_repo.save(paragraph, chapter_id="ch1", owner=_OWNER)
+
+        cypher, params = extract_call(neo4j_session)
+        assert "p.manual_speakers = $manual_speakers" in cypher
+        assert params["manual_speakers"] == ["1:Mary@3fa2"]
+
+    def test_batched_writes_pass_the_manual_speakers(self, paragraph_repo, neo4j_session):
+        paragraph = Paragraph(id="p1", state=DataState.CHANGED, manual_speakers=["1:Mary@3fa2"])
+
+        paragraph_repo.save_many([(paragraph, {"chapter_id": "c1", "owner": _OWNER})])
+
+        cypher, params = extract_call(neo4j_session)
+        assert "p.manual_speakers = row.manual_speakers" in cypher
+        assert params["rows"][0]["manual_speakers"] == ["1:Mary@3fa2"]
+
     def test_passes_the_layout(self, paragraph_repo, neo4j_session, paragraph):
         paragraph.state = DataState.NEW
         paragraph.layout_kind = "quoted"
@@ -372,6 +391,18 @@ class TestLoadParagraph:
         assert p.sentences[0].tokens[0].style is Style.ITALIC
         assert p.sentences[0].tokens[0].family is Family.MONOSPACE
         assert p.sentences[0].tokens[0].size == "2em"
+
+    def test_loads_the_manual_speakers_from_graph(self, paragraph_repo, neo4j_session):
+        neo4j_session.run.return_value = [{"paragraph_id": "p-1", "paragraph_manual_speakers": ["1:Mary@3fa2"]}]
+        p = paragraph_repo.load("p-1", _OWNER)
+        assert p is not None and p.manual_speakers == ["1:Mary@3fa2"]
+        cypher, _ = extract_call(neo4j_session)
+        assert "p.manual_speakers AS paragraph_manual_speakers" in cypher
+
+    def test_loads_no_manual_speakers_when_the_graph_has_none(self, paragraph_repo, neo4j_session):
+        neo4j_session.run.return_value = [{"paragraph_id": "p-1"}]
+        p = paragraph_repo.load("p-1", _OWNER)
+        assert p is not None and not p.manual_speakers
 
     def test_sets_state_to_sync(self, paragraph_repo, neo4j_session):
         neo4j_session.run.return_value = [{"paragraph_id": "p-1"}]

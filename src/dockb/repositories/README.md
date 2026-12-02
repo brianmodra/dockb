@@ -92,7 +92,9 @@ A Paragraph stores its structured layout as `layout_kind` and
 `dockb migrate-layout` copies a legacy `quote_type` property into that pair and
 removes the old property.
 The paragraph, chapter, document, and paragraph-search queries all expose those
-properties.
+properties. A Paragraph also stores `manual_speakers`, a list of strings, which
+the paragraph, chapter and document loads read back; a missing property loads as
+an empty list.
 
 # Writing to the database
 

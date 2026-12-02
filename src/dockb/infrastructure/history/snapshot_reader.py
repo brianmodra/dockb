@@ -12,6 +12,7 @@ from spacy.language import Language
 from dockb.exceptions import ChapterMismatchError, SnapshotError
 from dockb.infrastructure.markdown import front_matter, layout
 from dockb.infrastructure.markdown import spans as span_markup
+from dockb.infrastructure.markdown.manual_speakers import SPEAKERS_ATTR, parse_speakers_attr
 from dockb.models.chapter import Chapter
 from dockb.models.formatting import FormatRun, LayoutKind, LayoutVariant, slice_runs
 from dockb.models.paragraph import Paragraph
@@ -90,6 +91,7 @@ class SnapshotReader:
         paragraph_id: str | None = None
         layout_kind: LayoutKind = "normal"
         layout_variant: LayoutVariant = ""
+        manual_speakers: list[str] = []
         position = 0
         for match in matches:
             loose = html.unescape(text[position : match.start])
@@ -104,6 +106,7 @@ class SnapshotReader:
                     self._span_attr(tag, layout.LAYOUT_VARIANT_ATTR),
                     self._span_attr(tag, layout.LEGACY_QUOTE_ATTR),
                 )
+                manual_speakers = parse_speakers_attr(self._span_attr(tag, SPEAKERS_ATTR))
             inner_text, inner_runs = span_markup.formatting_from_markup(match.inner.strip("\n"))
             parts.append(inner_text)
             runs.extend(span_markup.shift_runs(inner_runs, length))
@@ -116,7 +119,7 @@ class SnapshotReader:
         if paragraph_id is None:
             paragraph = Paragraph(layout_kind=layout_kind, layout_variant=layout_variant)
         else:
-            paragraph = Paragraph(id=paragraph_id, layout_kind=layout_kind, layout_variant=layout_variant)
+            paragraph = Paragraph(id=paragraph_id, layout_kind=layout_kind, layout_variant=layout_variant, manual_speakers=manual_speakers)
         paragraph.format_runs = runs
         return paragraph, self._split_sentences(paragraph_text, runs)
 

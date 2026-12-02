@@ -22,7 +22,7 @@ _NEW_CYPHER = """
 MATCH (c:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
 MERGE (p:Paragraph {id: $paragraph_id})
 MERGE (p)-[:PART_OF]->(c)
-SET p.layout_kind = $layout_kind, p.layout_variant = $layout_variant
+SET p.layout_kind = $layout_kind, p.layout_variant = $layout_variant, p.manual_speakers = $manual_speakers
 WITH p
 UNWIND $sentences AS s
 MERGE (sent:Sentence {id: s.id})
@@ -66,7 +66,7 @@ UNWIND $rows AS row
 MATCH (c:Chapter {id: row.chapter_id})-[:PART_OF]->(:Document {owner: row.owner})
 MERGE (p:Paragraph {id: row.paragraph_id})
 MERGE (p)-[:PART_OF]->(c)
-SET p.layout_kind = row.layout_kind, p.layout_variant = row.layout_variant
+SET p.layout_kind = row.layout_kind, p.layout_variant = row.layout_variant, p.manual_speakers = row.manual_speakers
 WITH p, row
 UNWIND row.sentences AS s
 MERGE (sent:Sentence {id: s.id})
@@ -106,6 +106,7 @@ OPTIONAL MATCH (t:Token)-[rt:PART_OF]->(s)
 RETURN
   p.id AS paragraph_id,
   p.layout_kind AS paragraph_layout_kind, p.layout_variant AS paragraph_layout_variant,
+  p.manual_speakers AS paragraph_manual_speakers,
   s.id AS sentence_id, rs.index AS sentence_index,
   s.is_dialogue AS sentence_is_dialogue,
   s.dialogue_start_token AS sentence_dialogue_start_token,
@@ -146,6 +147,7 @@ class ParagraphRepository(BaseRepository[Paragraph]):
             "paragraph_id": model.id,
             "layout_kind": model.layout_kind,
             "layout_variant": model.layout_variant,
+            "manual_speakers": list(model.manual_speakers),
             "sentences": [{"id": s.id, "index": i} for i, s in enumerate(model.sentences)],
         }
 
@@ -206,6 +208,7 @@ class ParagraphRepository(BaseRepository[Paragraph]):
             state=DataState.SYNC,
             layout_kind=first.get("paragraph_layout_kind") or "normal",
             layout_variant=first.get("paragraph_layout_variant") or "",
+            manual_speakers=list(first.get("paragraph_manual_speakers") or []),
         )
 
         seen_sentences: set[str] = set()

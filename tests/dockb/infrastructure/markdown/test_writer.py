@@ -57,6 +57,11 @@ class TestSerializeBody:  # pylint: disable=too-many-public-methods
             '<span data-par-id="p1" data-layout-kind="quoted" data-layout-variant="reading">\nQuoted.\n</span>'
         )
 
+    def test_spans_carry_the_manual_speakers_as_written(self, nlp):
+        chapter = _chapter(_make_paragraph("Quoted.", p_id="p1"))
+        chapter.paragraphs[0].manual_speakers = ["1:Mary@3fa2", "garbled"]
+        assert writer.serialize_body(chapter, nlp) == '<span data-par-id="p1" data-speakers="1:Mary@3fa2,garbled">\nQuoted.\n</span>'
+
     def test_normal_layout_writes_no_layout_attributes(self, nlp):
         chapter = _chapter(_make_paragraph("Plain.", p_id="p1"))
         assert writer.serialize_body(chapter, nlp) == '<span data-par-id="p1">\nPlain.\n</span>'

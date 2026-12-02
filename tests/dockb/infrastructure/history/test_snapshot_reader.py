@@ -306,3 +306,14 @@ def test_read_span_bodies_become_fresh_id_sentences(reader, git_repo):
     assert paragraph.sentences[0].id != paragraph.sentences[1].id
     uuid.UUID(paragraph.sentences[0].id)
     uuid.UUID(paragraph.sentences[1].id)
+
+
+def test_read_keeps_the_manual_speakers(reader, git_repo):
+    _write_snapshot(
+        git_repo,
+        chapter_id="c-spk",
+        title="T",
+        body='<span data-par-id="par-1" data-speakers="1:Mary@3fa2,2:~John@9c01">\n"Hi." "Bye."\n</span>',
+    )
+    chapter = reader.read_chapter("c-spk")
+    assert chapter.paragraphs[0].manual_speakers == ["1:Mary@3fa2", "2:~John@9c01"]
