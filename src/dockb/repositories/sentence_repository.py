@@ -495,10 +495,10 @@ class SentenceRepository(BaseRepository[Sentence]):
 
     def load_utterance(self, utterance_id: str, *, owner: str) -> UtteranceRecord | None:
         """The owner's utterance with *utterance_id*, or None when there is none."""
-        record = self._session.run(_LOAD_UTTERANCE_CYPHER, {"utterance_id": utterance_id, "owner": owner}).single()
-        if record is None:
+        records = list(self._session.run(_LOAD_UTTERANCE_CYPHER, {"utterance_id": utterance_id, "owner": owner}))
+        if not records:
             return None
-        return _utterance_record(record)
+        return _utterance_record(records[0])
 
     def utterance_tokens(self, chapter_id: str, *, owner: str) -> dict[str, list[str]]:
         """Each utterance of the owner's chapter mapped to the ids of the tokens its spans cover."""

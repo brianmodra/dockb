@@ -729,7 +729,7 @@ class TestLoadUtterance:
     """Behaviour of SentenceRepository.load_utterance()."""
 
     def test_finds_the_utterance_by_id_in_the_owners_document(self, repo, neo4j_session):
-        neo4j_session.run.return_value.single.return_value = None
+        neo4j_session.run.return_value = []
 
         repo.load_utterance("u-1", owner=_OWNER)
 
@@ -742,7 +742,7 @@ class TestLoadUtterance:
         assert params == {"utterance_id": "u-1", "owner": _OWNER}
 
     def test_none_when_no_utterance_matches(self, repo, neo4j_session):
-        neo4j_session.run.return_value.single.return_value = None
+        neo4j_session.run.return_value = []
 
         assert repo.load_utterance("u-1", owner=_OWNER) is None
 
