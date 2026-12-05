@@ -111,6 +111,8 @@ The editor shows the span's name for the quote at the caret, and asks for the re
 - `text` lets the editor refuse a correction on a quote with unsaved edits, and `text_hash` is the hash it writes into a new correction.
 - An utterance the account does not own, or one that no longer exists, answers 404. `paragraph_id`, `ordinal` and `text_hash` are what a new `data-speakers` entry is written from.
 
+Each row of the editor's chapter list (`GET /api/chapters?document=…`) carries `spoken`: the sorted ids of the characters chosen as the speaker of at least one of the chapter's quotes. It uses the same choice as the speaker span, so the chapter list's **Spoken** filter finds a chapter exactly when one of its quotes is shown as the character's. An unresolved or unattributed quote counts for nobody, and a verdict the choice passed over does not count. It is read on every list fetch, so it reflects the passes that have finished by then.
+
 ## The passes
 
 - **The dialogue pass** (`dialogue_pipeline`) runs whenever a sentence of the chapter lacks `dialogue_checked_at`, and then writes every utterance of the chapter, not only those of the changed sentences: one added or removed quote mark changes how every later quote pairs, and re-split sentences change the `SPANS` of unchanged quotes. It deletes the chapter's utterances whose ids it no longer produces. When no sentence lacks the stamp, no text has changed since the last pass, so it does nothing.

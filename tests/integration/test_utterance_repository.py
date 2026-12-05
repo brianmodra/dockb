@@ -255,3 +255,24 @@ def test_utterance_tokens_are_the_tokens_inside_the_spans(repo, neo4j_session):
     tokens = repo.utterance_tokens(CHAPTER_ID, owner=OWNER)
 
     assert {utterance_id: sorted(ids) for utterance_id, ids in tokens.items()} == {"u-1": [f"{SENTENCE_ID}-t1", f"{SENTENCE_ID}-t2"]}
+
+
+def test_listing_the_documents_utterances_groups_them_by_chapter_with_their_verdicts(repo, neo4j_session):
+    repo.write_utterances(CHAPTER_ID, [_row("u-1", MARY, "name")], owner=OWNER)
+    neo4j_session.run(_MODEL_EDGE_CYPHER, utterance_id="u-1", character_id=JOHN)
+
+    grouped = repo.list_document_utterances(DOCUMENT_ID, owner=OWNER)
+
+    assert list(grouped) == [CHAPTER_ID]
+    (record,) = grouped[CHAPTER_ID]
+    assert record.id == "u-1"
+    assert [(edge.method, edge.character_id, edge.title) for edge in record.edges] == [
+        ("model", JOHN, "John"),
+        ("name", MARY, "Mary"),
+    ]
+
+
+def test_listing_another_owners_document_gives_no_utterances(repo):
+    repo.write_utterances(CHAPTER_ID, [_row("u-1", MARY, "name")], owner=OWNER)
+
+    assert repo.list_document_utterances(DOCUMENT_ID, owner="acct-someone-else") == {}

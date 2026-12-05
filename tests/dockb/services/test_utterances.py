@@ -24,6 +24,7 @@ from dockb.services.utterances import (
     resolve_manual_speakers,
     speaker_marks,
     speaker_markup,
+    spoken_by_chapter,
     utterance_text_hash,
     utterance_view,
 )
@@ -489,3 +490,28 @@ def test_the_view_of_an_unjudged_quote_has_no_speaker() -> None:
 
     assert view["speaker"] is None
     assert view["other_verdicts"] == []
+
+
+def test_spoken_by_chapter_counts_only_the_chosen_speaker() -> None:
+    utterance = _record("u-1", _edge("john", "pronoun"), _edge("mary", "manual"))
+
+    assert spoken_by_chapter({"c-1": [utterance]}) == {"c-1": ["mary"]}
+
+
+def test_spoken_by_chapter_follows_a_model_verdict_that_supersedes_a_stale_manual_one() -> None:
+    stale = _edge("mary", "manual", text_changed=True)
+    utterance = _record("u-1", stale, _edge("john", "model", overrides_manual=True))
+
+    assert spoken_by_chapter({"c-1": [utterance]}) == {"c-1": ["john"]}
+
+
+def test_spoken_by_chapter_lists_each_speaker_once_sorted() -> None:
+    utterances = [_record("u-1", _edge("mary", "name")), _record("u-2", _edge("john", "name")), _record("u-3", _edge("mary", "model"))]
+
+    assert spoken_by_chapter({"c-1": utterances}) == {"c-1": ["john", "mary"]}
+
+
+def test_spoken_by_chapter_skips_unresolved_and_unattributed_utterances() -> None:
+    unresolved = SpeakerEdge(character_id="unresolved", title=None, method="unresolved", confidence=0.0)
+
+    assert spoken_by_chapter({"c-1": [_record("u-1", unresolved), _record("u-2")]}) == {"c-1": []}

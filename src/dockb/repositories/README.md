@@ -17,7 +17,9 @@ and each Sentence will have a list of Tokens.
 services that walk a document's chapters. The editor's chapter list uses
 `list_for_display` instead, which adds each chapter's word count, POV character id and
 mentions rollup; counting words reads every token of the document, so the internal
-callers keep the cheaper query.
+callers keep the cheaper query. The chapter service adds each row's `spoken` speakers from
+`SentenceRepository.list_document_utterances`, which reads every utterance of the
+document with its verdicts, grouped by chapter id.
 
 Chapter-level paths that only need the document's title or chapter ids use
 `DocumentRepository.load_shell` (attrs + chapter id stubs, no paragraph

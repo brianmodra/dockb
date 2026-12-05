@@ -793,6 +793,34 @@ class TestListUtterances:  # pylint: disable=too-few-public-methods
         assert [edge.method for edge in record.edges] == ["name"]
 
 
+class TestListDocumentUtterances:  # pylint: disable=too-few-public-methods
+    """Behaviour of SentenceRepository.list_document_utterances()."""
+
+    def test_groups_the_owners_documents_utterances_by_chapter(self, repo, neo4j_session):
+        def record(chapter_id: str, utterance_id: str) -> dict[str, Any]:
+            return {
+                "chapter_id": chapter_id,
+                "id": utterance_id,
+                "paragraph_id": "p-1",
+                "ordinal": 1,
+                "text": "Hi.",
+                "text_hash": "abcd",
+                "edges": [],
+            }
+
+        neo4j_session.run.return_value = [record("c-1", "u-1"), record("c-1", "u-2"), record("c-2", "u-3")]
+
+        grouped = repo.list_document_utterances("d-1", owner=_OWNER)
+
+        cypher, params = extract_call(neo4j_session)
+        assert "(:Document {id: $document_id, owner: $owner})" in cypher
+        assert params == {"document_id": "d-1", "owner": _OWNER}
+        assert {chapter_id: [r.id for r in records] for chapter_id, records in grouped.items()} == {
+            "c-1": ["u-1", "u-2"],
+            "c-2": ["u-3"],
+        }
+
+
 class TestStampModelSpeakers:  # pylint: disable=too-few-public-methods
     """Behaviour of SentenceRepository.stamp_model_speakers()."""
 

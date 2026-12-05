@@ -265,6 +265,14 @@ RETURN u.id AS id, p.id AS paragraph_id, u.ordinal AS ordinal, u.text AS text, u
 ORDER BY rp.index, u.ordinal
 """
 
+_LIST_DOCUMENT_UTTERANCES_CYPHER = f"""
+MATCH (u:Utterance)-[:PART_OF]->(p:Paragraph)-[rp:PART_OF]->(ch:Chapter)-[:PART_OF]->(:Document {{id: $document_id, owner: $owner}})
+OPTIONAL MATCH (u)-[spoken:SPOKEN_BY]->(c:Chapter)
+WITH ch, u, p, rp, {_EDGES_COLLECT}
+RETURN ch.id AS chapter_id, u.id AS id, p.id AS paragraph_id, u.ordinal AS ordinal, u.text AS text, u.text_hash AS text_hash, edges
+ORDER BY chapter_id, rp.index, u.ordinal
+"""
+
 _UTTERANCE_TOKENS_CYPHER = """
 MATCH (u:Utterance)-[:PART_OF]->(:Paragraph)-[:PART_OF]->(:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
 MATCH (u)-[r:SPANS]->(s:Sentence)<-[pt:PART_OF]-(t:Token)
@@ -509,6 +517,14 @@ class SentenceRepository(BaseRepository[Sentence]):
         """Every utterance of the owner's chapter with its verdicts, in paragraph order and then ordinal."""
         records = self._session.run(_LIST_UTTERANCES_CYPHER, {"chapter_id": chapter_id, "owner": owner})
         return [_utterance_record(record) for record in records]
+
+    def list_document_utterances(self, document_id: str, *, owner: str) -> dict[str, list[UtteranceRecord]]:
+        """Every utterance of the owner's document with its verdicts, grouped by chapter id."""
+        records = self._session.run(_LIST_DOCUMENT_UTTERANCES_CYPHER, {"document_id": document_id, "owner": owner})
+        grouped: dict[str, list[UtteranceRecord]] = {}
+        for record in records:
+            grouped.setdefault(record["chapter_id"], []).append(_utterance_record(record))
+        return grouped
 
     def stamp_model_speakers(
         self,

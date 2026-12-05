@@ -54,7 +54,7 @@ from dockb.services.mentions_scheduler import MentionsScheduler
 from dockb.services.semantics.async_reconstructor import AsyncReconstructor
 from dockb.services.semantics.commit_job import CommitJob
 from dockb.services.structured_attribution import evaluate_chapter_structured_attribution
-from dockb.services.utterances import speaker_markup
+from dockb.services.utterances import speaker_markup, spoken_by_chapter
 from dockb.timing import measure
 
 if TYPE_CHECKING:
@@ -654,8 +654,14 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
 
         A document the caller does not own lists the same as one with no chapters:
         an empty list. Both mean the same thing to the caller — nothing here.
+        Each row's ``spoken`` lists the characters chosen as the speaker of at
+        least one of the chapter's quotes.
         """
-        return self._chapter_repo.list_for_display(document_id, owner)
+        rows = self._chapter_repo.list_for_display(document_id, owner)
+        spoken: dict[str, list[str]] = {}
+        if self._mentions_sentence_repo is not None:
+            spoken = spoken_by_chapter(self._mentions_sentence_repo.list_document_utterances(document_id, owner=owner))
+        return [{**row, "spoken": spoken.get(str(row["id"]), [])} for row in rows]
 
     def get(self, chapter_id: str, *, owner: str) -> Chapter | None:
         """Load a full chapter hierarchy, or None.

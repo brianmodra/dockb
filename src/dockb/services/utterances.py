@@ -264,6 +264,19 @@ def speaker_marks(records: Sequence[UtteranceRecord], tokens_by_utterance: Mappi
     return marks
 
 
+def spoken_by_chapter(utterances_by_chapter: Mapping[str, Sequence[UtteranceRecord]]) -> dict[str, list[str]]:
+    """Each chapter id mapped to the sorted ids of the characters chosen as the speaker of at least one of its utterances.
+
+    The chosen speaker is the one the editor's speaker span shows, so a chapter
+    is listed under a character exactly when one of its quotes is shown as theirs.
+    """
+    spoken: dict[str, list[str]] = {}
+    for chapter_id, records in utterances_by_chapter.items():
+        speakers = (choose_speaker(record.edges).speaker for record in records)
+        spoken[chapter_id] = sorted({speaker.character_id for speaker in speakers if speaker is not None and speaker.title is not None})
+    return spoken
+
+
 def speaker_markup(chapter_id: str, *, owner: str, sentence_repo: Any) -> dict[str, SpeakerMark]:
     """The chapter's quoted token ids mapped to their speaker spans, read from its stored utterances."""
     if sentence_repo is None:

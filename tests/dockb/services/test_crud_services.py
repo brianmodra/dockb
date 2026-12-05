@@ -1218,7 +1218,33 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
         rows = [{"id": "c1", "title": "Ch1", "word_count": 12, "pov_id": "k1", "mentions": ["k1"]}]
         self.repo.list_for_display = lambda document_id, owner: rows if (document_id, owner) == ("doc1", self._OWNER) else []
 
-        assert self.svc.list_by_document("doc1", owner=self._OWNER) == rows
+        assert self.svc.list_by_document("doc1", owner=self._OWNER) == [{**rows[0], "spoken": []}]
+
+    def test_list_by_document_adds_each_chapters_chosen_speakers(self) -> None:
+        rows = [{"id": "c1", "title": "Ch1"}, {"id": "c2", "title": "Ch2"}]
+        self.repo.list_for_display = lambda document_id, owner: [dict(row) for row in rows]
+        sentence_repo = MagicMock()
+        pronoun = SpeakerEdge(character_id="k2", title="John", method="pronoun", confidence=0.8)
+        manual = SpeakerEdge(character_id="k1", title="Mary", method="manual", confidence=1.0)
+        sentence_repo.list_document_utterances.return_value = {
+            "c1": [UtteranceRecord(id="u1", paragraph_id="p1", ordinal=1, text="Hi.", text_hash="abcd", edges=(pronoun, manual))]
+        }
+        svc = ChapterService(
+            uow_factory=self.factory,
+            chapter_repo=self.repo,
+            document_repo=self.doc_repo,
+            mentions_sentence_repo=sentence_repo,
+        )
+
+        result = svc.list_by_document("doc1", owner=self._OWNER)
+
+        sentence_repo.list_document_utterances.assert_called_once_with("doc1", owner=self._OWNER)
+        assert result == [{"id": "c1", "title": "Ch1", "spoken": ["k1"]}, {"id": "c2", "title": "Ch2", "spoken": []}]
+
+    def test_list_by_document_without_a_sentence_repository_speaks_for_nobody(self) -> None:
+        self.repo.list_for_display = lambda document_id, owner: [{"id": "c1", "title": "Ch1"}]
+
+        assert self.svc.list_by_document("doc1", owner=self._OWNER) == [{"id": "c1", "title": "Ch1", "spoken": []}]
 
     def test_list_by_document_empty(self) -> None:
         assert self.svc.list_by_document("doc1", owner=self._OWNER) == []
@@ -1228,7 +1254,7 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
         self.repo._store["c1"] = ch
         self.repo.set_index("c1", 2)
         result = self.svc.list_by_document("doc1", owner=self._OWNER)
-        assert result == [{"id": "c1", "title": "Ch1", "act": "", "category": "Chapter", "index": 2}]
+        assert result == [{"id": "c1", "title": "Ch1", "act": "", "category": "Chapter", "index": 2, "spoken": []}]
 
     def test_get_returns_none_when_missing(self) -> None:
         assert self.svc.get("nonexistent", owner=self._OWNER) is None
