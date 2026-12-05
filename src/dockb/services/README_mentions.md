@@ -144,6 +144,17 @@ so a character the answer no longer names loses the mention. An earlier guess
 is never sent back as an existing mention, because the prompt calls those
 explicit and the guess would confirm itself on every later pass.
 The pass refreshes the chapter rollup after writing.
+A pass whose payload has not changed since the last complete answer calls no
+model, because saving a chapter, even unchanged, schedules a pass, and the answer
+would be the one already written. Its fingerprint is the SHA-256 of the prompt
+template, the model name (`DOCKB_MENTIONS_MODEL`) and the payload with real ids,
+stored as `attribution_fingerprint` on the Chapter node. The payload leaves out
+the model's own verdicts, so a fingerprint changes only when the text, the name
+and pronoun matches, the quotes and their speakers, or the characters change. It
+is stored only after an answer in which no paragraph was rejected or missing, so
+an incomplete answer is retried by the next save. A change of model or prompt
+changes every fingerprint, so each chapter is judged again on its next save. The
+sweep's `--full` runs the pass whatever the fingerprint, and stores the new one.
 
 **Tier 3 — NER, then the model.** First a NER pass (spaCy's entity spans, from
 the `en_core_web_sm` model that `ChapterService` hands each MentionsJob and that
@@ -186,7 +197,7 @@ Each OpenAI call writes one INFO line, `OpenAI usage purpose=… model=… promp
 - **A manuscript chapter save** schedules one **MentionsJob** for that chapter: it runs the dialogue pass, then evaluates the chapter's state 1 and state 4 paragraphs.
 - **A character chapter save that changed the identity properties** schedules one **document-wide MentionsJob** — it evaluates every manuscript chapter of the document (the ambiguity set is document-wide, so the scope is too). It is coalesced by the *character* chapter, so saving that same character again while its document-wide evaluation is still running cancels the superseded run and queues the fresh state.
 - **The sweep CLI** — `dockb mentions sweep <document-title-or-id>` — is the operator's manual, once-per-book backfill (and the retry after an outage).
-  Default: the document's state 1 and 4 paragraphs, resumable by construction (each paragraph is stamped as it is judged, so an interrupted sweep just continues). `--full`: re-evaluate every paragraph, ignoring existing MENTIONS, and clear every sentence's `dialogue_checked_at`, deleting the chapter's utterances and sentence-level SPOKEN_BY edges, so the dialogue pass re-checks the whole chapter. Each manuscript chapter first gets the dialogue pass a save runs (also under `--no-ai`, since it calls no model), and tier 2 is given the spaCy model for its NER step. After the two tiers, every manuscript chapter gets one structured attribution pass, run synchronously (skipped, with a log line, under `--no-ai`), and then its file is rewritten so its `data-mentions` match the verdicts — the same write-back a save's refresh does, committed as `mentions: chapter <id>`. Character chapters get neither. The sweep writes the files from its own process, outside the server's per-chapter locks, so run it while the chapter is not being edited. It prints per-chapter state counts before, and anything left **pending** after — pending meaning still state 1 or 4, i.e. no verdict was reached. A complete sweep leaves nothing pending except when the model could not answer (`OPENAI_API_KEY` missing, a network failure, or `--no-ai`), which those paragraphs are retried by the next sweep; it does not run at startup and is never automatic.
+  Default: the document's state 1 and 4 paragraphs, resumable by construction (each paragraph is stamped as it is judged, so an interrupted sweep just continues). `--full`: re-evaluate every paragraph, ignoring existing MENTIONS, and clear every sentence's `dialogue_checked_at`, deleting the chapter's utterances and sentence-level SPOKEN_BY edges, so the dialogue pass re-checks the whole chapter. Each manuscript chapter first gets the dialogue pass a save runs (also under `--no-ai`, since it calls no model), and tier 2 is given the spaCy model for its NER step. After the two tiers, every manuscript chapter gets one structured attribution pass, run synchronously and skipped when the chapter's fingerprint shows nothing changed (§2), unless `--full` is given (skipped, with a log line, under `--no-ai`), and then its file is rewritten so its `data-mentions` match the verdicts — the same write-back a save's refresh does, committed as `mentions: chapter <id>`. Character chapters get neither. The sweep writes the files from its own process, outside the server's per-chapter locks, so run it while the chapter is not being edited. It prints per-chapter state counts before, and anything left **pending** after — pending meaning still state 1 or 4, i.e. no verdict was reached. A complete sweep leaves nothing pending except when the model could not answer (`OPENAI_API_KEY` missing, a network failure, or `--no-ai`), which those paragraphs are retried by the next sweep; it does not run at startup and is never automatic.
 
 ## 5. How a search uses it
 

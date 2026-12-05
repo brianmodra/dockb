@@ -327,6 +327,7 @@ def main(argv: list[str] | None = None) -> int:  # pylint: disable=too-many-loca
                         mentions_repo=mentions_repo,
                         chapter_repo=chapter_repo,
                         sentence_repo=sentence_repo,
+                        force=args.full,
                     )
                 if markup_store is None:
                     markup_store = _markup_store(owner)

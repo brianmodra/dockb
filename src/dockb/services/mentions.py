@@ -605,7 +605,7 @@ def _normalised(name: str) -> str:
 def _openai_complete(prompt: str, *, purpose: str) -> str:
     """One chat-completion, temperature 0, JSON out; its usage is logged under *purpose*."""
     key = os.environ.get(_KEY_ENV_VAR, "")
-    model = os.environ.get(_MENTIONS_MODEL_ENV_VAR, _DEFAULT_MODEL)
+    model = mentions_model()
     response = httpx2.post(
         "https://api.openai.com/v1/chat/completions",
         headers={"Authorization": f"Bearer {key}"},
@@ -620,6 +620,11 @@ def _openai_complete(prompt: str, *, purpose: str) -> str:
     payload = response.json()
     log_usage(purpose, model, payload)
     return str(payload["choices"][0]["message"]["content"])
+
+
+def mentions_model() -> str:
+    """The model the tier-2 judge and the structured attribution pass call."""
+    return os.environ.get(_MENTIONS_MODEL_ENV_VAR, _DEFAULT_MODEL)
 
 
 def openai_complete(prompt: str, *, purpose: str) -> str:

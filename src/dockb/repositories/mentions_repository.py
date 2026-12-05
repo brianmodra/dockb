@@ -117,6 +117,16 @@ MATCH (c:Chapter {id: character_id, category: 'Character'})
 CREATE (ch)-[:MENTIONS {method: "rollup", confidence: 1.0}]->(c)
 """
 
+_ATTRIBUTION_FINGERPRINT_CYPHER = """
+MATCH (ch:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
+RETURN ch.attribution_fingerprint AS fingerprint
+"""
+
+_STAMP_ATTRIBUTION_FINGERPRINT_CYPHER = """
+MATCH (ch:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
+SET ch.attribution_fingerprint = $fingerprint
+"""
+
 _STAMP_CYPHER = """
 MATCH (p:Paragraph {id: $paragraph_id})-[:PART_OF]->(ch:Chapter)-[:PART_OF]->(d:Document {owner: $owner})
 OPTIONAL MATCH (p)-[m:MENTIONS]->()
@@ -296,6 +306,20 @@ class MentionsRepository:
         named = [stamp for stamp in stamps if "names" in stamp]
         if named:
             self._session.run(_STAMP_NAMES_CYPHER, {"owner": owner, "stamps": named})
+
+    def attribution_fingerprint(self, chapter_id: str, *, owner: str) -> str | None:
+        """The fingerprint of the chapter's last complete structured attribution answer, if any."""
+        record = self._session.run(_ATTRIBUTION_FINGERPRINT_CYPHER, {"chapter_id": chapter_id, "owner": owner}).single()
+        if record is None or record["fingerprint"] is None:
+            return None
+        return str(record["fingerprint"])
+
+    def stamp_attribution_fingerprint(self, chapter_id: str, fingerprint: str, *, owner: str) -> None:
+        """Record *fingerprint* as the chapter's last complete structured attribution answer."""
+        self._session.run(
+            _STAMP_ATTRIBUTION_FINGERPRINT_CYPHER,
+            {"chapter_id": chapter_id, "fingerprint": fingerprint, "owner": owner},
+        )
 
     def reset(self, owner: str, *, chapter_id: str | None = None, document_id: str | None = None) -> None:
         """Forget every verdict in the scope: no stamp, no MENTIONS (all state 1).

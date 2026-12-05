@@ -274,3 +274,27 @@ def test_token_names_maps_a_chapters_name_tokens_to_character_titles(repo, neo4j
     assert "Document {owner: $owner}" in cypher
     assert "-[:NAMES]->" in cypher
     assert params == {"chapter_id": "c1", "owner": _OWNER}
+
+
+class TestAttributionFingerprint:
+    """The chapter's record of its last complete structured attribution answer."""
+
+    def test_reads_the_owned_chapters_fingerprint(self, repo, neo4j_session):
+        neo4j_session.run.return_value.single.return_value = {"fingerprint": "abc"}
+
+        assert repo.attribution_fingerprint("c1", owner=_OWNER) == "abc"
+        cypher, params = extract_call(neo4j_session)
+        assert "owner: $owner" in cypher
+        assert params == {"chapter_id": "c1", "owner": _OWNER}
+
+    def test_a_chapter_without_one_answers_none(self, repo, neo4j_session):
+        neo4j_session.run.return_value.single.return_value = None
+
+        assert repo.attribution_fingerprint("c1", owner=_OWNER) is None
+
+    def test_stamps_the_owned_chapters_fingerprint(self, repo, neo4j_session):
+        repo.stamp_attribution_fingerprint("c1", "abc", owner=_OWNER)
+
+        cypher, params = extract_call(neo4j_session)
+        assert "owner: $owner" in cypher and "attribution_fingerprint" in cypher
+        assert params == {"chapter_id": "c1", "fingerprint": "abc", "owner": _OWNER}

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -14,7 +15,14 @@ from typing import Any
 from dockb.models.chapter import Chapter
 from dockb.models.paragraph import Paragraph
 from dockb.models.utterance import UtteranceRecord
-from dockb.services.mentions import MarkupRefresh, openai_complete, paragraph_names, parse_json_reply, refresh_chapter_rollup
+from dockb.services.mentions import (
+    MarkupRefresh,
+    mentions_model,
+    openai_complete,
+    paragraph_names,
+    parse_json_reply,
+    refresh_chapter_rollup,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -339,6 +347,12 @@ def _aliased_payload(payload: dict[str, Any], aliases: dict[str, str]) -> dict[s
     }
 
 
+def attribution_fingerprint(payload: dict[str, Any], model: str) -> str:
+    """The SHA-256 of the prompt template, *model* and *payload*: equal only when the answer would be."""
+    canonical = json.dumps([ATTRIBUTION_PROMPT, model, payload], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def make_prompt(payload: dict[str, Any]) -> str:
     """The task prompt with the two input objects appended, aliased and without indentation."""
     aliased = _aliased_payload(payload, prompt_aliases(payload))
@@ -513,6 +527,7 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
     sentence_repo: Any,
     complete: Any = None,
     refresh_markup: MarkupRefresh | None = None,
+    force: bool = False,
 ) -> None:
     """Run one structured attribution pass over a whole chapter."""
     if complete is None:
@@ -533,6 +548,10 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
         paragraph_id: [str(verdict["character_id"]) for verdict in verdicts] for paragraph_id, verdicts in existing_verdicts.items()
     }
     payload = build_payload(chapter, characters, mentions_by_paragraph, sentence_repo.list_utterances(chapter_id, owner=owner))
+    fingerprint = attribution_fingerprint(payload, mentions_model())
+    if not force and mentions_repo.attribution_fingerprint(chapter_id, owner=owner) == fingerprint:
+        logger.info("Structured attribution skipped for chapter '%s': nothing changed since its last complete answer", chapter.title)
+        return
 
     try:
         answer = complete(make_prompt(payload))
@@ -574,5 +593,7 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
         chapter_repo=chapter_repo,
         chapter_title=chapter.title,
     )
+    if not parsed.rejected and not parsed.missing:
+        mentions_repo.stamp_attribution_fingerprint(chapter_id, fingerprint, owner=owner)
     if refresh_markup is not None:
         refresh_markup(chapter_id)

@@ -689,3 +689,167 @@ def test_an_id_outside_the_character_map_is_left_out_of_the_prompt() -> None:
 
     assert sent["paragraphs"][0]["mentions"] == ["C1"]
     assert sent["paragraphs"][0]["utterances"][0]["manual_speaker"] is None
+
+
+def _complete_answer(_prompt: str) -> str:
+    return _as_answer({"paragraphs": {"p1": {"c1": 0.9}, "p2": {}}})
+
+
+def _run(mentions_repo, chapter_repo, sentence_repo, complete=_complete_answer, **options) -> None:
+    evaluate_chapter_structured_attribution(
+        "c1",
+        owner=_OWNER,
+        mentions_repo=mentions_repo,
+        chapter_repo=chapter_repo,
+        sentence_repo=sentence_repo,
+        complete=complete,
+        **options,
+    )
+
+
+def _stored_fingerprint(mentions_repo) -> str:
+    call = mentions_repo.stamp_attribution_fingerprint.call_args
+    assert call.args[0] == "c1" and call.kwargs == {"owner": _OWNER}
+    return str(call.args[1])
+
+
+def test_a_complete_answer_stores_the_chapters_fingerprint() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture()
+    mentions_repo.attribution_fingerprint.return_value = None
+
+    _run(mentions_repo, chapter_repo, sentence_repo)
+
+    fingerprint = _stored_fingerprint(mentions_repo)
+    assert len(fingerprint) == 64 and int(fingerprint, 16) >= 0
+    mentions_repo.attribution_fingerprint.assert_called_once_with("c1", owner=_OWNER)
+
+
+def test_an_unchanged_chapter_calls_no_model_and_writes_nothing() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture()
+    mentions_repo.attribution_fingerprint.return_value = None
+    _run(mentions_repo, chapter_repo, sentence_repo)
+    unchanged = _fixture()
+    unchanged[0].attribution_fingerprint.return_value = _stored_fingerprint(mentions_repo)
+    complete = MagicMock(side_effect=AssertionError("an unchanged chapter must not reach the model"))
+    refresh = MagicMock()
+
+    _run(*unchanged, complete=complete, refresh_markup=refresh)
+
+    complete.assert_not_called()
+    unchanged[0].stamp_many.assert_not_called()
+    unchanged[0].stamp_attribution_fingerprint.assert_not_called()
+    unchanged[2].stamp_model_speakers.assert_not_called()
+    refresh.assert_not_called()
+
+
+def test_force_calls_the_model_for_an_unchanged_chapter_and_stores_its_fingerprint() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture()
+    mentions_repo.attribution_fingerprint.return_value = None
+    _run(mentions_repo, chapter_repo, sentence_repo)
+    fingerprint = _stored_fingerprint(mentions_repo)
+    unchanged = _fixture()
+    unchanged[0].attribution_fingerprint.return_value = fingerprint
+    complete = MagicMock(side_effect=_complete_answer)
+
+    _run(*unchanged, complete=complete, force=True)
+
+    complete.assert_called_once()
+    assert _stored_fingerprint(unchanged[0]) == fingerprint
+
+
+def test_a_different_fingerprint_calls_the_model() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture()
+    mentions_repo.attribution_fingerprint.return_value = "0" * 64
+    complete = MagicMock(side_effect=_complete_answer)
+
+    _run(mentions_repo, chapter_repo, sentence_repo, complete=complete)
+
+    complete.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        _as_answer({"paragraphs": {"p1": {"c1": 2.0}, "p2": {}}}),
+        _as_answer({"paragraphs": {"p1": {"c1": 0.9}}}),
+        "not json",
+    ],
+    ids=["a rejected paragraph", "a missing paragraph", "an unparseable answer"],
+)
+def test_an_incomplete_answer_stores_no_fingerprint(answer: str) -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture()
+    mentions_repo.attribution_fingerprint.return_value = None
+
+    _run(mentions_repo, chapter_repo, sentence_repo, complete=lambda _prompt: answer)
+
+    mentions_repo.stamp_attribution_fingerprint.assert_not_called()
+
+
+def test_a_failed_model_call_stores_no_fingerprint() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture()
+    mentions_repo.attribution_fingerprint.return_value = None
+
+    _run(mentions_repo, chapter_repo, sentence_repo, complete=MagicMock(side_effect=RuntimeError("the model is down")))
+
+    mentions_repo.stamp_attribution_fingerprint.assert_not_called()
+
+
+def _fingerprint_of_a_run(**fixture_changes) -> str:
+    mentions_repo, chapter_repo, sentence_repo = _fixture()
+    mentions_repo.attribution_fingerprint.return_value = None
+    if "verdicts" in fixture_changes:
+        mentions_repo.paragraph_verdicts.return_value = fixture_changes["verdicts"]
+    if "chapter" in fixture_changes:
+        chapter_repo.load.return_value = fixture_changes["chapter"]
+    if "utterances" in fixture_changes:
+        sentence_repo.list_utterances.return_value = fixture_changes["utterances"]
+    if "characters" in fixture_changes:
+        chapter_repo.list_characters.return_value = fixture_changes["characters"]
+    _run(mentions_repo, chapter_repo, sentence_repo)
+    return _stored_fingerprint(mentions_repo)
+
+
+def test_the_models_own_verdicts_do_not_change_the_fingerprint() -> None:
+    with_a_model_guess = {"p1": [], "p2": [{"character_id": "c2", "method": "model", "confidence": 0.7}]}
+
+    assert _fingerprint_of_a_run(verdicts=with_a_model_guess) == _fingerprint_of_a_run()
+
+
+def test_a_name_match_or_a_text_change_changes_the_fingerprint() -> None:
+    with_a_name_match = {"p1": [], "p2": [{"character_id": "c2", "method": "name", "confidence": 1.0}]}
+    edited = Chapter(id="c1", title="Opening", category="Chapter", state=DataState.SYNC)
+    edited.paragraphs.append(_paragraph("p1", "Mary spoke.", dialogue=True))
+    edited.paragraphs.append(_paragraph("p2", "John stayed."))
+
+    baseline = _fingerprint_of_a_run()
+
+    assert _fingerprint_of_a_run(verdicts=with_a_name_match) != baseline
+    assert _fingerprint_of_a_run(chapter=edited) != baseline
+
+
+def test_a_different_model_changes_the_fingerprint(monkeypatch) -> None:
+    monkeypatch.setenv("DOCKB_MENTIONS_MODEL", "gpt-4.1")
+    first = _fingerprint_of_a_run()
+    monkeypatch.setenv("DOCKB_MENTIONS_MODEL", "gpt-4.1-mini")
+
+    assert _fingerprint_of_a_run() != first
+
+
+def test_a_different_prompt_changes_the_fingerprint(monkeypatch) -> None:
+    from dockb.services import structured_attribution
+
+    first = _fingerprint_of_a_run()
+    monkeypatch.setattr(structured_attribution, "ATTRIBUTION_PROMPT", structured_attribution.ATTRIBUTION_PROMPT + "\nBe brief.")
+
+    assert _fingerprint_of_a_run() != first
+
+
+def test_a_quotes_speaker_or_a_characters_names_change_the_fingerprint() -> None:
+    corrected = [_utterance("u-1", "p1", 1, _edge("c2", "name"), _edge("c1", "manual"))]
+    renamed = _characters()
+    renamed[1].nicknames = ["Johnny"]
+
+    baseline = _fingerprint_of_a_run()
+
+    assert _fingerprint_of_a_run(utterances=corrected) != baseline
+    assert _fingerprint_of_a_run(characters=renamed) != baseline

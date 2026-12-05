@@ -448,3 +448,17 @@ def test_a_missing_spacy_model_is_one_error_line_before_any_session(unbuilt, mon
     assert code == 1
     assert capsys.readouterr().err == "error: the spaCy model 'en_core_web_sm' is not installed\n"
     unbuilt.assert_not_called()
+
+
+def test_full_runs_structured_attribution_whatever_its_fingerprint(wired, hooks):  # pylint: disable=unused-argument
+    cli.main(["sweep", "Linchpin", "--owner", "abby", "--full"])
+
+    assert hooks.attribute.call_args_list
+    assert all(call.kwargs.get("force") is True for call in hooks.attribute.call_args_list)
+
+
+def test_without_full_structured_attribution_honours_its_fingerprint(wired, hooks):  # pylint: disable=unused-argument
+    cli.main(["sweep", "Linchpin", "--owner", "abby"])
+
+    assert hooks.attribute.call_args_list
+    assert all(call.kwargs.get("force") is False for call in hooks.attribute.call_args_list)
