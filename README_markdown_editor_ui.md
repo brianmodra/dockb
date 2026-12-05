@@ -191,7 +191,11 @@ stays on for the session and turns the mode toggle on.
   While a Mentions filter is set, the editor gives every paragraph that mentions the character a
   `--accent-light-bright-bronze` background, in whichever chapter it shows; the paragraphs come
   from the chapter's `data-mentions` spans as last loaded. Hovering a character still highlights
-  that character's paragraphs over the filter's colour. The name box fills the space the pulldown
+  that character's paragraphs over the filter's colour. While a Spoken filter is set, the editor gives the same
+  background to the words of each quote whose speaker span names the character, not to the
+  paragraph around them; the quotes come from the chapter's speaker spans as last loaded, so a
+  paragraph a save changed, or a switch to raw and back with unsaved edits, shows no mark until the
+  chapter is loaded again after the attribution passes. The name box fills the space the pulldown
   and button leave, but never narrower than 40px.
 
 ## 5. Edit panel (decided)

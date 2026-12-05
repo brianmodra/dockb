@@ -739,6 +739,45 @@ function paragraphClassPlugin(key: PluginKey<ReadonlySet<string>>, className: st
   });
 }
 
+const filteredSpeechKey = new PluginKey<FilteredSpeech>("filtered-speech");
+
+interface FilteredSpeech {
+  title: string | null;
+  decorations: DecorationSet;
+}
+
+/** Give the text under every speaker mark titled with the plugin's character the class `filtered-speech`. */
+function filteredSpeechPlugin(): Plugin<FilteredSpeech> {
+  const decorate = (doc: Node, title: string | null): DecorationSet => {
+    if (title === null) {
+      return DecorationSet.empty;
+    }
+    const decorations: Decoration[] = [];
+    doc.descendants((node, pos) => {
+      if (node.isText && node.marks.some((mark) => mark.type.name === SPEAKER && mark.attrs.title === title)) {
+        decorations.push(Decoration.inline(pos, pos + node.nodeSize, { class: "filtered-speech" }));
+      }
+    });
+    return DecorationSet.create(doc, decorations);
+  };
+  return new Plugin({
+    key: filteredSpeechKey,
+    state: {
+      init: (): FilteredSpeech => ({ title: null, decorations: DecorationSet.empty }),
+      apply: (tr, speech, _oldState, newState) => {
+        const title = tr.getMeta(filteredSpeechKey) as string | null | undefined;
+        if (title !== undefined) {
+          return { title, decorations: decorate(newState.doc, title) };
+        }
+        return tr.docChanged ? { title: speech.title, decorations: decorate(newState.doc, speech.title) } : speech;
+      },
+    },
+    props: {
+      decorations: (state) => filteredSpeechKey.getState(state)?.decorations ?? DecorationSet.empty,
+    },
+  });
+}
+
 export interface WysiwygViewOptions {
   onChange?: (content: string) => void;
   onSelectionChange?: () => void;
@@ -1258,7 +1297,7 @@ export class WysiwygView {
       const state = EditorState.create({
         schema,
         doc: bufferToDocWithIds(display, ids, layouts, speakers),
-        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), paragraphClassPlugin(mentionHighlightKey, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention")],
+        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), paragraphClassPlugin(mentionHighlightKey, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), filteredSpeechPlugin()],
       });
       this.innerView = new EditorView(this.element, {
         state,
@@ -1277,16 +1316,18 @@ export class WysiwygView {
       });
       this.innerView.dom.setAttribute("lang", this.language);
       this.applyFilteredMentions();
+      this.applyFilteredSpeech();
       return;
     }
     this.innerView.updateState(
       EditorState.create({
         schema,
         doc: bufferToDocWithIds(display, ids, layouts, speakers),
-        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), paragraphClassPlugin(mentionHighlightKey, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention")],
+        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), paragraphClassPlugin(mentionHighlightKey, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), filteredSpeechPlugin()],
       }),
     );
     this.applyFilteredMentions();
+    this.applyFilteredSpeech();
   }
 
   content(): string {
@@ -1432,6 +1473,22 @@ export class WysiwygView {
   }
 
   private filteredCharacter: string | null = null;
+
+  /**
+   * Mark the words the character titled *title* speaks, the chapter list's
+   * Spoken filter, in this chapter and every chapter loaded after it; null
+   * clears it.
+   */
+  highlightFilteredSpeechOf(title: string | null): void {
+    this.filteredSpeaker = title;
+    this.applyFilteredSpeech();
+  }
+
+  private filteredSpeaker: string | null = null;
+
+  private applyFilteredSpeech(): void {
+    this.innerView?.dispatch(this.innerView.state.tr.setMeta(filteredSpeechKey, this.filteredSpeaker));
+  }
 
   private applyFilteredMentions(): void {
     this.markParagraphsMentioning(filteredMentionKey, this.filteredCharacter);

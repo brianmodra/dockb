@@ -948,6 +948,56 @@ describe("WysiwygView filtered mentions", () => {
   });
 });
 
+describe("WysiwygView filtered speech", () => {
+  const buffer = [
+    '<span data-par-id="p-1">',
+    '“<span speaker="Jael" utterance="u-1">Go now,</span>” Jael said. “<span speaker="Tobi" utterance="u-2">Why?</span>”',
+    "</span>",
+    "",
+    '<span data-par-id="p-2">',
+    '“<span speaker="Jael" utterance="u-3">Because.</span>”',
+    "</span>",
+  ].join("\n");
+
+  function marked(view: WysiwygView): string[] {
+    return Array.from(view.element.querySelectorAll(".filtered-speech")).map((node) => node.textContent ?? "");
+  }
+
+  it("marks only the words the filtered character speaks, not their paragraphs, and keeps them across loads", () => {
+    const view = new WysiwygView();
+    document.body.append(view.element);
+    view.highlightFilteredSpeechOf("Jael");
+
+    view.setContent(buffer);
+
+    expect(marked(view)).toEqual(["Go now,", "Because."]);
+    expect(view.element.querySelectorAll("p.filtered-speech, p.filtered-mention")).toHaveLength(0);
+  });
+
+  it("follows a change of character and clears with null", () => {
+    const view = new WysiwygView();
+    document.body.append(view.element);
+    view.setContent(buffer);
+
+    view.highlightFilteredSpeechOf("Tobi");
+    expect(marked(view)).toEqual(["Why?"]);
+
+    view.highlightFilteredSpeechOf(null);
+    expect(marked(view)).toEqual([]);
+  });
+
+  it("keeps marking the quote as the writer types elsewhere", () => {
+    const view = new WysiwygView();
+    document.body.append(view.element);
+    view.setContent(buffer);
+    view.highlightFilteredSpeechOf("Jael");
+
+    view.view.dispatch(view.view.state.tr.insertText("Then ", 1));
+
+    expect(marked(view)).toEqual(["Go now,", "Because."]);
+  });
+});
+
 describe("character name spans", () => {
   it("keeps the enclosing formatting after a name span closes", () => {
     const buffer =

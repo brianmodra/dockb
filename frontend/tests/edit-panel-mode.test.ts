@@ -208,3 +208,30 @@ describe("EditPanel mention highlight", () => {
     expect(highlightedTexts(panel)).toEqual([]);
   });
 });
+
+describe("EditPanel filtered speech", () => {
+  const content = [
+    '<span data-par-id="p-1">',
+    '“<span speaker="Jael" utterance="u-1">Go now.</span>” Rain fell.',
+    "</span>",
+  ].join("\n");
+
+  function marked(panel: EditPanel): string[] {
+    return Array.from(wysiwygHostOf(panel).querySelectorAll(".filtered-speech")).map((node) => node.textContent ?? "");
+  }
+
+  it("marks the filtered character's words in each chapter it opens, and after a switch back from raw", async () => {
+    const api = fakeApi();
+    api.getChapterDocument = vi.fn(async () => doc(content));
+    const panel = new EditPanel({ api });
+    document.body.append(panel.element);
+    panel.highlightFilteredSpeechOf("Jael");
+
+    await panel.load("c1");
+    expect(marked(panel)).toEqual(["Go now."]);
+
+    panel.setMode("raw");
+    panel.setMode("wysiwyg");
+    expect(marked(panel)).toEqual(["Go now."]);
+  });
+});

@@ -750,7 +750,8 @@ body {
   font-size: 18px;
 }
 
-.edit-panel .filtered-mention {
+.edit-panel .filtered-mention,
+.edit-panel .filtered-speech {
   background: var(--accent-light-bright-bronze);
 }
 

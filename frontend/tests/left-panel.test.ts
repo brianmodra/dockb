@@ -929,7 +929,12 @@ describe("LeftPanel filter bar", () => {
 
   async function mounted(
     overrides: Partial<LeftPanelApi> = {},
-    options: { offline?: () => boolean; onMessage?: (text: string) => void; onMentionsFilter?: (title: string | null) => void } = {},
+    options: {
+      offline?: () => boolean;
+      onMessage?: (text: string) => void;
+      onMentionsFilter?: (title: string | null) => void;
+      onSpokenFilter?: (title: string | null) => void;
+    } = {},
   ) {
     const api = fakeApi({ listChapters: vi.fn(async () => rows), ...overrides });
     const panel = new LeftPanel({ api, ...options });
@@ -1010,6 +1015,23 @@ describe("LeftPanel filter bar", () => {
     matchCharacter.mockResolvedValueOnce(null as never);
     await filter("mentions", "nobody");
     expect(onMentionsFilter).toHaveBeenLastCalledWith(null);
+  });
+
+  it("names the character a Spoken filter matched, and no character once the filter is not Spoken", async () => {
+    const onSpokenFilter = vi.fn();
+    const onMentionsFilter = vi.fn();
+    await mounted({ matchCharacter: vi.fn(async () => ({ id: "k1", title: "Jael" })) }, { onSpokenFilter, onMentionsFilter });
+
+    await filter("spoken", "jael");
+    expect(onSpokenFilter).toHaveBeenLastCalledWith("Jael");
+    expect(onMentionsFilter).toHaveBeenLastCalledWith(null);
+
+    await filter("mentions", "jael");
+    expect(onSpokenFilter).toHaveBeenLastCalledWith(null);
+
+    await filter("spoken", "jael");
+    await filter("", "");
+    expect(onSpokenFilter).toHaveBeenLastCalledWith(null);
   });
 
   it("names no character once another document clears a Mentions filter", async () => {

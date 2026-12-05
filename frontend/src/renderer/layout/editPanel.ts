@@ -495,6 +495,11 @@ export class EditPanel {
     this.wysiwyg.highlightFilteredMentionsOf(title);
   }
 
+  /** Mark the words the character titled *title* speaks in every chapter the panel shows, or stop when it is null. */
+  highlightFilteredSpeechOf(title: string | null): void {
+    this.wysiwyg.highlightFilteredSpeechOf(title);
+  }
+
   /**
    * Select one or more sentences of a paragraph as the WYSIWYG view shows it,
    * so a reply's highlight button can point the writer at them. No sentence
