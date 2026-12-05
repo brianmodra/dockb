@@ -11,7 +11,7 @@ git history and the import, and it serves the editor from the same origin as the
 session cookie reaches the routes that need a session.
 
 The guide also records what a screenshot does not show: context menus and dialogs, the chapter
-list's fields and character filter, the read-only reference shelf, the response strip and the
+list's fields and its character filter by POV, mentions or speech, the read-only reference shelf, the response strip and the
 speaker dialog it opens for the quote at the caret, the one canonical buffer behind the raw and
 WYSIWYG views and the `data-speakers` corrections it keeps, file-cache conflicts, offline switching,
 and sign-out. It ends with the commands and a file map. Writer-facing design is in

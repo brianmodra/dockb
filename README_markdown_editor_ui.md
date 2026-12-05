@@ -5,7 +5,7 @@
 This document specifies the DockB writing window: menubar, chapter list, editor, message panel,
 right-hand reference shelf, and the dialogs behind each command. It records why each interaction
 behaves as it does, including chapter open/save, rename/move/renumber/POV, what the chapter list
-shows after each title and how it is filtered by a character's POV or mentions, WYSIWYG and raw
+shows after each title and how it is filtered by a character's POV, mentions or speech, WYSIWYG and raw
 Markdown modes, proofreading corrections, AI chat, sign-in/recovery/two-factor flows, and the delayed
 attribution pass scheduled when the writer leaves a saved chapter.
 
