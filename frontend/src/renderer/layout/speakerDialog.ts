@@ -32,7 +32,7 @@ const COMMA_TITLE_WARNING = "A title containing a comma cannot be a speaker corr
 
 /** The lines the dialog shows above the name box: the chosen speaker and the evidence beside it. */
 export function speakerDialogLines(record: UtteranceRecordResponse): string[] {
-  const lines = [record.speaker ? `Spoken by ${verdictLine(record.speaker)}` : "No speaker found"];
+  const lines = [record.speaker ? `Spoken by ${chosenSpeakerLine(record.speaker)}` : "No speaker found"];
   if (record.superseded_manual) {
     const reason = record.speaker?.reason ? ` — ${record.speaker.reason}` : "";
     lines.push(`Replaces your correction: ${record.superseded_manual.title ?? "Unknown"}${reason}`);
@@ -46,10 +46,17 @@ export function speakerDialogLines(record: UtteranceRecordResponse): string[] {
   return lines;
 }
 
-/** One verdict as a line of the dialog: title, method, any reference, and confidence. */
+/** One verdict as a line of the dialog: title, method and any reference. */
 export function verdictLine(verdict: UtteranceVerdict): string {
-  const reference = verdict.reference ? ` "${verdict.reference}"` : "";
-  return `${verdict.title ?? "Unknown"} — ${verdict.method}${reference}, ${Math.round(verdict.confidence * 100)}%`;
+  return `${verdict.title ?? "Unknown"} — ${howDecided(verdict)}`;
+}
+
+function chosenSpeakerLine(speaker: UtteranceVerdict): string {
+  return `${speaker.title ?? "Unknown"} — chosen by ${howDecided(speaker)}`;
+}
+
+function howDecided(verdict: UtteranceVerdict): string {
+  return verdict.reference ? `${verdict.method} "${verdict.reference}"` : verdict.method;
 }
 
 /** Whether the editor's text of the quote is still the text the record was made from. */

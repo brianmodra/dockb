@@ -193,17 +193,18 @@ quote however the document has shifted since.
 ```
 Speaker of "Why?"
 
-Spoken by John — model, 95%
+Spoken by John — chosen by model
 Replaces your correction: Mary — John answers Mary's order
-Other verdicts: John — pronoun "he", 80%
+Other verdicts: John — pronoun "he"
 
 Character: [John            ]
                          [Use automatic] [Cancel] [Apply]
 ```
 
-- The dialog lists the chosen speaker with its method and confidence, and, when present, the
+- The dialog lists the chosen speaker with the method that chose it, and, when present, the
   dispute and its reason, the correction the model superseded and its reason, and the other
-  verdicts.
+  verdicts, each with its method only; no confidence is shown. A quote with no other verdicts
+  shows no **Other verdicts** line.
 - The **Character** box starts with the chosen speaker's title. Enter, or **Apply**, matches the
   typed name through `GET /api/documents/{id}/characters/match` (`ApiClient.matchCharacter`),
   which matches a name the way a POV name matches, against every character's name parts. A match

@@ -46,16 +46,26 @@ function input(): HTMLInputElement {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("speaker dialog text", () => {
-  it("writes a verdict as title, method, reference and confidence", () => {
-    expect(verdictLine({ character_id: "c", title: "John", method: "pronoun", confidence: 0.8, reference: "he" })).toBe('John — pronoun "he", 80%');
-    expect(verdictLine({ character_id: "unresolved", title: null, method: "unresolved", confidence: 0 })).toBe("Unknown — unresolved, 0%");
+  it("writes a verdict as title, method and reference, without its confidence", () => {
+    expect(verdictLine({ character_id: "c", title: "John", method: "pronoun", confidence: 0.8, reference: "he" })).toBe('John — pronoun "he"');
+    expect(verdictLine({ character_id: "unresolved", title: null, method: "unresolved", confidence: 0 })).toBe("Unknown — unresolved");
+  });
+
+  it("says how the chosen speaker was chosen, without its confidence", () => {
+    const chosenByPronoun = record({
+      speaker: { character_id: "c-john", title: "John", method: "pronoun", confidence: 0.8, reference: "he" },
+      superseded_manual: null,
+      other_verdicts: [],
+    });
+
+    expect(speakerDialogLines(chosenByPronoun)).toEqual(['Spoken by John — chosen by pronoun "he"']);
   });
 
   it("lists the speaker, the correction it replaced, and the other verdicts", () => {
     expect(speakerDialogLines(record())).toEqual([
-      "Spoken by John — model, 95%",
+      "Spoken by John — chosen by model",
       "Replaces your correction: Mary — John answers Mary's order",
-      'Other verdicts: John — pronoun "he", 80%',
+      'Other verdicts: John — pronoun "he"',
     ]);
   });
 
@@ -68,7 +78,7 @@ describe("speaker dialog text", () => {
       dispute_reason: "John answers",
     });
 
-    expect(speakerDialogLines(disputed)).toEqual(["Spoken by Mary — manual, 100%", "Disputed: John answers"]);
+    expect(speakerDialogLines(disputed)).toEqual(["Spoken by Mary — chosen by manual", "Disputed: John answers"]);
   });
 
   it("says when no speaker was found", () => {
