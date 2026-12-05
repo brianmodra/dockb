@@ -2,7 +2,7 @@
 
 import json
 import logging
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -19,6 +19,8 @@ from dockb.services.structured_attribution import (
     evaluate_chapter_structured_attribution,
     make_prompt,
     model_speaker_rows,
+    paragraph_hashes,
+    paragraphs_to_judge,
     parse_response,
 )
 
@@ -134,6 +136,7 @@ def test_the_prompt_is_compact_aliased_json_from_least_to_most_changing() -> Non
             "mentions": {"P1": ["C1"]},
             "utterances": {"U1": {"deterministic_speaker": "C1", "manual_speaker": "C2", "changed_since_manual": True}},
         },
+        "judge": ["P1", "P2"],
     }
     assert prompt == json.dumps(expected, ensure_ascii=False, separators=(",", ":"))
 
@@ -317,7 +320,8 @@ def test_the_prompt_asks_for_no_roles_and_for_every_paragraph() -> None:
 
     assert "roles" not in prompt
     assert '"PARAGRAPH_ID": {"CHARACTER_ID": 0.95}' in prompt
-    assert "Include every paragraph ID exactly once" in prompt
+    assert "Include every paragraph ID listed in `judge` exactly once, and no other paragraph ID." in prompt
+    assert "Give a speaker for each utterance in a paragraph listed in `judge`" in prompt
     assert "only physically present" in prompt
 
 
@@ -716,149 +720,223 @@ def _run(mentions_repo, chapter_repo, sentence_repo, complete=_complete_answer, 
     )
 
 
-def _stored_fingerprint(mentions_repo) -> str:
-    call = mentions_repo.stamp_attribution_fingerprint.call_args
-    assert call.args[0] == "c1" and call.kwargs == {"owner": _OWNER}
-    return str(call.args[1])
+def _stored_hashes(mentions_repo) -> dict[str, str]:
+    call = mentions_repo.stamp_attribution_hashes.call_args
+    assert call.kwargs == {"owner": _OWNER}
+    return dict(call.args[0])
 
 
-def test_a_complete_answer_stores_the_chapters_fingerprint() -> None:
+def _fixture_with_hashes(stored: dict[str, str]):
     mentions_repo, chapter_repo, sentence_repo = _fixture()
-    mentions_repo.attribution_fingerprint.return_value = None
+    mentions_repo.attribution_hashes.return_value = stored
+    return mentions_repo, chapter_repo, sentence_repo
 
+
+def _hashes_after_a_first_pass() -> dict[str, str]:
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_hashes({})
     _run(mentions_repo, chapter_repo, sentence_repo)
-
-    fingerprint = _stored_fingerprint(mentions_repo)
-    assert len(fingerprint) == 64 and int(fingerprint, 16) >= 0
-    mentions_repo.attribution_fingerprint.assert_called_once_with("c1", owner=_OWNER)
+    return _stored_hashes(mentions_repo)
 
 
-def test_an_unchanged_chapter_calls_no_model_and_writes_nothing() -> None:
-    mentions_repo, chapter_repo, sentence_repo = _fixture()
-    mentions_repo.attribution_fingerprint.return_value = None
-    _run(mentions_repo, chapter_repo, sentence_repo)
-    unchanged = _fixture()
-    unchanged[0].attribution_fingerprint.return_value = _stored_fingerprint(mentions_repo)
-    complete = MagicMock(side_effect=AssertionError("an unchanged chapter must not reach the model"))
-    refresh = MagicMock()
+def test_a_first_pass_judges_every_paragraph_and_stores_each_accepted_hash() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_hashes({})
+    prompts: list[str] = []
 
-    _run(*unchanged, complete=complete, refresh_markup=refresh)
-
-    complete.assert_not_called()
-    unchanged[0].stamp_many.assert_not_called()
-    unchanged[0].stamp_attribution_fingerprint.assert_not_called()
-    unchanged[2].stamp_model_speakers.assert_not_called()
-    refresh.assert_not_called()
-
-
-def test_force_calls_the_model_for_an_unchanged_chapter_and_stores_its_fingerprint() -> None:
-    mentions_repo, chapter_repo, sentence_repo = _fixture()
-    mentions_repo.attribution_fingerprint.return_value = None
-    _run(mentions_repo, chapter_repo, sentence_repo)
-    fingerprint = _stored_fingerprint(mentions_repo)
-    unchanged = _fixture()
-    unchanged[0].attribution_fingerprint.return_value = fingerprint
-    complete = MagicMock(side_effect=_complete_answer)
-
-    _run(*unchanged, complete=complete, force=True)
-
-    complete.assert_called_once()
-    assert _stored_fingerprint(unchanged[0]) == fingerprint
-
-
-def test_a_different_fingerprint_calls_the_model() -> None:
-    mentions_repo, chapter_repo, sentence_repo = _fixture()
-    mentions_repo.attribution_fingerprint.return_value = "0" * 64
-    complete = MagicMock(side_effect=_complete_answer)
+    def complete(prompt: str) -> str:
+        prompts.append(prompt)
+        return _complete_answer(prompt)
 
     _run(mentions_repo, chapter_repo, sentence_repo, complete=complete)
 
-    complete.assert_called_once()
+    assert json.loads(prompts[0])["judge"] == ["P1", "P2"]
+    hashes = _stored_hashes(mentions_repo)
+    assert set(hashes) == {"p1", "p2"} and all(len(value) == 64 for value in hashes.values())
+    mentions_repo.attribution_hashes.assert_called_once_with("c1", owner=_OWNER)
+
+
+def test_an_unchanged_chapter_calls_no_model_and_writes_nothing() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_hashes(_hashes_after_a_first_pass())
+    complete = MagicMock(side_effect=AssertionError("an unchanged chapter must not reach the model"))
+    refresh = MagicMock()
+
+    _run(mentions_repo, chapter_repo, sentence_repo, complete=complete, refresh_markup=refresh)
+
+    complete.assert_not_called()
+    mentions_repo.stamp_many.assert_not_called()
+    mentions_repo.stamp_attribution_hashes.assert_not_called()
+    sentence_repo.stamp_model_speakers.assert_not_called()
+    refresh.assert_not_called()
+
+
+def test_force_judges_every_paragraph_of_an_unchanged_chapter() -> None:
+    hashes = _hashes_after_a_first_pass()
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_hashes(hashes)
+    prompts: list[str] = []
+
+    def complete(prompt: str) -> str:
+        prompts.append(prompt)
+        return _complete_answer(prompt)
+
+    _run(mentions_repo, chapter_repo, sentence_repo, complete=complete, force=True)
+
+    assert json.loads(prompts[0])["judge"] == ["P1", "P2"]
+    assert _stored_hashes(mentions_repo) == hashes
+
+
+def test_only_the_judged_paragraphs_are_written_and_hashed() -> None:
+    hashes = _hashes_after_a_first_pass()
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_hashes({"p2": hashes["p2"]})
+    window = MagicMock(return_value=["p1"])
+    prompts: list[str] = []
+
+    def complete(prompt: str) -> str:
+        prompts.append(prompt)
+        return _as_answer({"paragraphs": {"p1": {"c1": 0.9}, "p2": {"c2": 0.9}}})
+
+    with patch("dockb.services.structured_attribution.paragraphs_to_judge", window):
+        _run(mentions_repo, chapter_repo, sentence_repo, complete=complete)
+
+    assert json.loads(prompts[0])["judge"] == ["P1"]
+    assert [stamp["paragraph_id"] for stamp in mentions_repo.stamp_many.call_args.args[0]] == ["p1"]
+    assert _stored_hashes(mentions_repo) == {"p1": hashes["p1"]}
+
+
+def test_a_rejected_paragraph_stores_no_hash_so_the_next_save_judges_it_again() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_hashes({})
+
+    _run(mentions_repo, chapter_repo, sentence_repo, complete=lambda _prompt: _as_answer({"paragraphs": {"p1": {"c1": 2.0}, "p2": {}}}))
+
+    assert set(_stored_hashes(mentions_repo)) == {"p2"}
 
 
 @pytest.mark.parametrize(
-    "answer",
-    [
-        _as_answer({"paragraphs": {"p1": {"c1": 2.0}, "p2": {}}}),
-        _as_answer({"paragraphs": {"p1": {"c1": 0.9}}}),
-        "not json",
-    ],
-    ids=["a rejected paragraph", "a missing paragraph", "an unparseable answer"],
+    "complete",
+    [lambda _prompt: "not json", MagicMock(side_effect=RuntimeError("the model is down"))],
+    ids=["an unparseable answer", "a failed call"],
 )
-def test_an_incomplete_answer_stores_no_fingerprint(answer: str) -> None:
-    mentions_repo, chapter_repo, sentence_repo = _fixture()
-    mentions_repo.attribution_fingerprint.return_value = None
+def test_a_pass_without_an_answer_stores_no_hash(complete) -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_hashes({})
 
-    _run(mentions_repo, chapter_repo, sentence_repo, complete=lambda _prompt: answer)
+    _run(mentions_repo, chapter_repo, sentence_repo, complete=complete)
 
-    mentions_repo.stamp_attribution_fingerprint.assert_not_called()
-
-
-def test_a_failed_model_call_stores_no_fingerprint() -> None:
-    mentions_repo, chapter_repo, sentence_repo = _fixture()
-    mentions_repo.attribution_fingerprint.return_value = None
-
-    _run(mentions_repo, chapter_repo, sentence_repo, complete=MagicMock(side_effect=RuntimeError("the model is down")))
-
-    mentions_repo.stamp_attribution_fingerprint.assert_not_called()
+    mentions_repo.stamp_attribution_hashes.assert_not_called()
 
 
-def _fingerprint_of_a_run(**fixture_changes) -> str:
-    mentions_repo, chapter_repo, sentence_repo = _fixture()
-    mentions_repo.attribution_fingerprint.return_value = None
-    if "verdicts" in fixture_changes:
-        mentions_repo.paragraph_verdicts.return_value = fixture_changes["verdicts"]
-    if "chapter" in fixture_changes:
-        chapter_repo.load.return_value = fixture_changes["chapter"]
-    if "utterances" in fixture_changes:
-        sentence_repo.list_utterances.return_value = fixture_changes["utterances"]
-    if "characters" in fixture_changes:
-        chapter_repo.list_characters.return_value = fixture_changes["characters"]
-    _run(mentions_repo, chapter_repo, sentence_repo)
-    return _stored_fingerprint(mentions_repo)
+def test_the_prompt_ends_with_the_judged_paragraphs() -> None:
+    sent = json.loads(make_prompt(_payload(), judged=["p2"]))
+
+    assert list(sent) == ["characters", "paragraphs", "hints", "judge"]
+    assert sent["judge"] == ["P2"]
 
 
-def test_the_models_own_verdicts_do_not_change_the_fingerprint() -> None:
-    with_a_model_guess = {"p1": [], "p2": [{"character_id": "c2", "method": "model", "confidence": 0.7}]}
-
-    assert _fingerprint_of_a_run(verdicts=with_a_model_guess) == _fingerprint_of_a_run()
+def test_without_a_judged_list_every_paragraph_is_judged() -> None:
+    assert json.loads(make_prompt(_payload()))["judge"] == ["P1", "P2"]
 
 
-def test_a_name_match_or_a_text_change_changes_the_fingerprint() -> None:
-    with_a_name_match = {"p1": [], "p2": [{"character_id": "c2", "method": "name", "confidence": 1.0}]}
-    edited = Chapter(id="c1", title="Opening", category="Chapter", state=DataState.SYNC)
-    edited.paragraphs.append(_paragraph("p1", "Mary spoke.", dialogue=True))
-    edited.paragraphs.append(_paragraph("p2", "John stayed."))
+def test_the_answer_is_required_and_read_only_for_the_judged_paragraphs() -> None:
+    payload = _utterance_payload()
+    payload["paragraphs"][1]["utterances"] = [
+        {"id": "u-2", "text": "Bye.", "deterministic_speaker": None, "manual_speaker": None, "changed_since_manual": False}
+    ]
+    text = _as_answer(
+        {
+            "paragraphs": {"p1": {"c1": 0.9}},
+            "utterances": {"u-1": {"speaker_id": "c1", "confidence": 0.9}, "u-2": {"speaker_id": "c2", "confidence": 0.9}},
+        }
+    )
 
-    baseline = _fingerprint_of_a_run()
+    parsed = parse_response(text, payload, judged=["p2"])
 
-    assert _fingerprint_of_a_run(verdicts=with_a_name_match) != baseline
-    assert _fingerprint_of_a_run(chapter=edited) != baseline
-
-
-def test_a_different_model_changes_the_fingerprint(monkeypatch) -> None:
-    monkeypatch.setenv("DOCKB_MENTIONS_MODEL", "gpt-4.1")
-    first = _fingerprint_of_a_run()
-    monkeypatch.setenv("DOCKB_MENTIONS_MODEL", "gpt-4.1-mini")
-
-    assert _fingerprint_of_a_run() != first
+    expected_utterances = {"u-2": {"speaker_id": "c2", "confidence": 0.9}}
+    assert parsed == ParsedAttribution(accepted={}, rejected=[], missing=["p2"], utterances=expected_utterances)
 
 
-def test_a_different_prompt_changes_the_fingerprint(monkeypatch) -> None:
+def _ids(count: int) -> list[str]:
+    return [f"p{number}" for number in range(count)]
+
+
+def test_paragraphs_without_a_stored_hash_are_all_judged() -> None:
+    ids = _ids(3)
+
+    assert paragraphs_to_judge(ids, {pid: "h" for pid in ids}, {}) == ids
+
+
+def test_paragraphs_whose_hashes_all_match_are_not_judged() -> None:
+    ids = _ids(3)
+    hashes = {pid: "h" for pid in ids}
+
+    assert not paragraphs_to_judge(ids, hashes, dict(hashes))
+
+
+@pytest.mark.parametrize(
+    ("changed", "judged"),
+    [(5, [4, 5, 6, 7, 8]), (0, [0, 1, 2, 3]), (9, [8, 9])],
+    ids=["middle", "first", "last"],
+)
+def test_a_changed_paragraph_is_judged_with_one_before_and_three_after(changed: int, judged: list[int]) -> None:
+    ids = _ids(10)
+    hashes = {pid: "h" for pid in ids}
+    stored = dict(hashes, **{ids[changed]: "old"})
+
+    assert paragraphs_to_judge(ids, hashes, stored) == [ids[index] for index in judged]
+
+
+def test_overlapping_windows_judge_each_paragraph_once_in_reading_order() -> None:
+    ids = _ids(10)
+    hashes = {pid: "h" for pid in ids}
+    stored = dict(hashes, p2="old", p4="old")
+
+    assert paragraphs_to_judge(ids, hashes, stored) == ["p1", "p2", "p3", "p4", "p5", "p6", "p7"]
+
+
+def _hash_of(payload: dict, paragraph_id: str, model: str = "gpt-4.1") -> str:
+    return paragraph_hashes(payload, model)[paragraph_id]
+
+
+def test_a_paragraphs_hash_follows_its_own_text_mentions_and_quotes() -> None:
+    baseline = _utterance_payload()
+    edited_text = _utterance_payload()
+    edited_text["paragraphs"][0]["text"] = "Mary shouted."
+    new_mention = _utterance_payload()
+    new_mention["paragraphs"][0]["mentions"] = ["c1", "c2"]
+    corrected = _utterance_payload(manual="c2")
+
+    for changed in (edited_text, new_mention, corrected):
+        assert _hash_of(changed, "p1") != _hash_of(baseline, "p1")
+
+
+def test_a_paragraphs_hash_ignores_a_later_paragraphs_text() -> None:
+    edited = _payload()
+    edited["paragraphs"][1]["text"] = "John stayed."
+
+    assert _hash_of(edited, "p1") == _hash_of(_payload(), "p1")
+
+
+def test_inserting_a_paragraph_changes_the_hash_of_the_one_after_it() -> None:
+    inserted = _payload()
+    inserted["paragraphs"].insert(1, {"id": "p-new", "text": "Rain fell.", "mentions": [], "utterances": []})
+
+    assert _hash_of(inserted, "p2") != _hash_of(_payload(), "p2")
+
+
+def test_a_character_the_model_or_the_prompt_change_every_hash(monkeypatch) -> None:
     from dockb.services import structured_attribution
 
-    first = _fingerprint_of_a_run()
+    renamed = _payload()
+    renamed["characters"]["c2"] = dict(renamed["characters"]["c2"], nicknames=["Johnny"])
+    baseline = _hash_of(_payload(), "p1")
+
+    assert _hash_of(renamed, "p1") != baseline
+    assert _hash_of(_payload(), "p1", model="gpt-4.1-mini") != baseline
     monkeypatch.setattr(structured_attribution, "ATTRIBUTION_PROMPT", structured_attribution.ATTRIBUTION_PROMPT + "\nBe brief.")
+    assert _hash_of(_payload(), "p1") != baseline
 
-    assert _fingerprint_of_a_run() != first
 
+def test_the_models_own_verdicts_do_not_change_the_hashes() -> None:
+    first = _hashes_after_a_first_pass()
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_hashes({})
+    mentions_repo.paragraph_verdicts.return_value = {"p1": [], "p2": [{"character_id": "c2", "method": "model", "confidence": 0.7}]}
 
-def test_a_quotes_speaker_or_a_characters_names_change_the_fingerprint() -> None:
-    corrected = [_utterance("u-1", "p1", 1, _edge("c2", "name"), _edge("c1", "manual"))]
-    renamed = _characters()
-    renamed[1].nicknames = ["Johnny"]
+    _run(mentions_repo, chapter_repo, sentence_repo)
 
-    baseline = _fingerprint_of_a_run()
-
-    assert _fingerprint_of_a_run(utterances=corrected) != baseline
-    assert _fingerprint_of_a_run(characters=renamed) != baseline
+    assert _stored_hashes(mentions_repo) == first

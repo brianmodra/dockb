@@ -153,18 +153,18 @@ def test_a_reset_forgets_the_name_links(tokened_repo, neo4j_session):
     assert not _named(neo4j_session)
 
 
-def test_an_attribution_fingerprint_reads_back_after_it_is_stamped(repo):
-    assert repo.attribution_fingerprint(CHAPTER_ID, owner=OWNER) is None
+def test_attribution_hashes_read_back_after_they_are_stamped(repo):
+    assert not repo.attribution_hashes(CHAPTER_ID, owner=OWNER)
 
-    repo.stamp_attribution_fingerprint(CHAPTER_ID, "abc", owner=OWNER)
+    repo.stamp_attribution_hashes({PARAGRAPH_ID: "abc"}, owner=OWNER)
 
-    assert repo.attribution_fingerprint(CHAPTER_ID, owner=OWNER) == "abc"
+    assert repo.attribution_hashes(CHAPTER_ID, owner=OWNER) == {PARAGRAPH_ID: "abc"}
 
 
-def test_another_owner_neither_reads_nor_stamps_the_attribution_fingerprint(repo):
-    repo.stamp_attribution_fingerprint(CHAPTER_ID, "abc", owner=OWNER)
+def test_another_owner_neither_reads_nor_stamps_attribution_hashes(repo):
+    repo.stamp_attribution_hashes({PARAGRAPH_ID: "abc"}, owner=OWNER)
 
-    repo.stamp_attribution_fingerprint(CHAPTER_ID, "intruder", owner="acct-someone-else")
+    repo.stamp_attribution_hashes({PARAGRAPH_ID: "intruder"}, owner="acct-someone-else")
 
-    assert repo.attribution_fingerprint(CHAPTER_ID, owner="acct-someone-else") is None
-    assert repo.attribution_fingerprint(CHAPTER_ID, owner=OWNER) == "abc"
+    assert not repo.attribution_hashes(CHAPTER_ID, owner="acct-someone-else")
+    assert repo.attribution_hashes(CHAPTER_ID, owner=OWNER) == {PARAGRAPH_ID: "abc"}

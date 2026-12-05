@@ -276,25 +276,25 @@ def test_token_names_maps_a_chapters_name_tokens_to_character_titles(repo, neo4j
     assert params == {"chapter_id": "c1", "owner": _OWNER}
 
 
-class TestAttributionFingerprint:
-    """The chapter's record of its last complete structured attribution answer."""
+class TestAttributionHashes:
+    """Each paragraph's record of what the structured attribution pass last judged."""
 
-    def test_reads_the_owned_chapters_fingerprint(self, repo, neo4j_session):
-        neo4j_session.run.return_value.single.return_value = {"fingerprint": "abc"}
+    def test_reads_the_owned_chapters_paragraph_hashes(self, repo, neo4j_session):
+        neo4j_session.run.return_value = [{"id": "p1", "hash": "abc"}, {"id": "p2", "hash": None}]
 
-        assert repo.attribution_fingerprint("c1", owner=_OWNER) == "abc"
+        assert repo.attribution_hashes("c1", owner=_OWNER) == {"p1": "abc"}
         cypher, params = extract_call(neo4j_session)
         assert "owner: $owner" in cypher
         assert params == {"chapter_id": "c1", "owner": _OWNER}
 
-    def test_a_chapter_without_one_answers_none(self, repo, neo4j_session):
-        neo4j_session.run.return_value.single.return_value = None
-
-        assert repo.attribution_fingerprint("c1", owner=_OWNER) is None
-
-    def test_stamps_the_owned_chapters_fingerprint(self, repo, neo4j_session):
-        repo.stamp_attribution_fingerprint("c1", "abc", owner=_OWNER)
+    def test_stamps_the_owned_paragraphs_hashes_in_one_query(self, repo, neo4j_session):
+        repo.stamp_attribution_hashes({"p1": "abc", "p2": "def"}, owner=_OWNER)
 
         cypher, params = extract_call(neo4j_session)
-        assert "owner: $owner" in cypher and "attribution_fingerprint" in cypher
-        assert params == {"chapter_id": "c1", "fingerprint": "abc", "owner": _OWNER}
+        assert "owner: $owner" in cypher and "attribution_hash" in cypher
+        assert params == {"hashes": [{"paragraph_id": "p1", "hash": "abc"}, {"paragraph_id": "p2", "hash": "def"}], "owner": _OWNER}
+
+    def test_stamping_no_hashes_writes_nothing(self, repo, neo4j_session):
+        repo.stamp_attribution_hashes({}, owner=_OWNER)
+
+        neo4j_session.run.assert_not_called()

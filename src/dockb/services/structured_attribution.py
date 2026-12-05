@@ -61,8 +61,11 @@ You will receive one JSON object with three members:
      - `manual_speaker`: The character ID the author chose for this quote, or null.
      - `changed_since_manual`: true when the quote's words have changed since the author chose `manual_speaker`.
 
-Your task is to analyse the entire chapter, using the surrounding paragraphs as context,
-and return the character associations for every paragraph.
+4. `judge`: The paragraph IDs to answer for, in reading order. The other paragraphs are
+   context only.
+
+Your task is to analyse the entire chapter, using every paragraph as context, and return
+the character associations for each paragraph listed in `judge`.
 
 ## 1. Character identification
 
@@ -121,7 +124,7 @@ Do not assume that speakers alternate automatically.
 
 Where the speaker cannot be established reliably, leave the dialogue unattributed.
 
-Give a speaker for each utterance whose speaker can be established, in the top-level
+Give a speaker for each utterance in a paragraph listed in `judge` whose speaker can be established, in the top-level
 `utterances` object, keyed by utterance ID. Judge each quote on its own: two quotes in the
 same paragraph may have different speakers.
 
@@ -167,7 +170,8 @@ score is below 0.5, make it 0.5. If it was below 0.75, make it 0.75.
 
 Return valid JSON only.
 
-Return every supplied paragraph ID, including paragraphs with no identified characters.
+Return every paragraph ID listed in `judge`, including paragraphs with no identified characters,
+and no other paragraph ID.
 
 Use this exact structure:
 
@@ -187,7 +191,7 @@ Use this exact structure:
 
 Requirements:
 
-- Include every paragraph ID exactly once.
+- Include every paragraph ID listed in `judge` exactly once, and no other paragraph ID.
 - Map each listed character ID to its confidence.
 - Return an empty object when no characters can be reliably associated with a paragraph.
 - Include an utterance only when its speaker can be established; leave out the others.
@@ -200,6 +204,8 @@ Requirements:
 _DETERMINISTIC_METHODS = frozenset({"name", "pronoun", "gender", "unresolved"})
 _UTTERANCE_ANSWER_KEYS = frozenset({"speaker_id", "confidence", "overrides_manual", "reason"})
 _OVERRIDE_CONFIDENCE = 0.9
+_CONTEXT_BEFORE = 1
+_CONTEXT_AFTER = 3
 
 
 @dataclass
@@ -361,16 +367,50 @@ def _aliased_input(payload: dict[str, Any], aliases: dict[str, str]) -> dict[str
     }
 
 
-def attribution_fingerprint(payload: dict[str, Any], model: str) -> str:
-    """The SHA-256 of the prompt template, *model* and *payload*: equal only when the answer would be."""
-    canonical = json.dumps([ATTRIBUTION_PROMPT, model, payload], ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+def paragraph_hashes(payload: dict[str, Any], model: str) -> dict[str, str]:
+    """Each paragraph's SHA-256 over what the pass sends that can change its answer.
+
+    The previous paragraph's id is included so that inserting or deleting a
+    paragraph changes the hash of the one after it.
+    """
+    hashes: dict[str, str] = {}
+    previous_id: str | None = None
+    for paragraph in payload["paragraphs"]:
+        canonical = json.dumps(
+            [ATTRIBUTION_PROMPT, model, payload["characters"], previous_id, paragraph],
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        hashes[str(paragraph["id"])] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        previous_id = str(paragraph["id"])
+    return hashes
 
 
-def make_prompt(payload: dict[str, Any]) -> str:
-    """The user message: the aliased input as JSON without indentation; the task goes in the system message."""
-    aliased = _aliased_input(payload, prompt_aliases(payload))
+def paragraphs_to_judge(paragraph_ids: Sequence[str], hashes: dict[str, str], stored: dict[str, str]) -> list[str]:
+    """The paragraphs whose hash changed, with the one before and the three after each, in reading order."""
+    judged: set[int] = set()
+    for index, paragraph_id in enumerate(paragraph_ids):
+        if stored.get(paragraph_id) != hashes[paragraph_id]:
+            judged.update(range(max(0, index - _CONTEXT_BEFORE), min(len(paragraph_ids), index + _CONTEXT_AFTER + 1)))
+    return [paragraph_ids[index] for index in sorted(judged)]
+
+
+def make_prompt(payload: dict[str, Any], judged: Sequence[str] | None = None) -> str:
+    """The user message: the aliased input as JSON without indentation, ending with the paragraphs to judge.
+
+    *judged* defaults to every paragraph. The task goes in the system message.
+    """
+    aliases = prompt_aliases(payload)
+    aliased = _aliased_input(payload, aliases)
+    aliased["judge"] = [aliases[paragraph_id] for paragraph_id in _judged_ids(payload, judged)]
     return json.dumps(aliased, ensure_ascii=False, separators=(",", ":"))
+
+
+def _judged_ids(payload: dict[str, Any], judged: Sequence[str] | None) -> list[str]:
+    if judged is None:
+        return [str(paragraph["id"]) for paragraph in payload["paragraphs"]]
+    return list(judged)
 
 
 def _answer_in_real_ids(data: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
@@ -404,13 +444,14 @@ def _answer_in_real_ids(data: dict[str, Any], payload: dict[str, Any]) -> dict[s
     return {"paragraphs": paragraphs, "utterances": utterances}
 
 
-def parse_response(text: str, payload: dict[str, Any]) -> ParsedAttribution | None:
+def parse_response(text: str, payload: dict[str, Any], judged: Sequence[str] | None = None) -> ParsedAttribution | None:
     """Validate the model's answer paragraph by paragraph against the submitted payload.
 
     Only an answer that is not a JSON object with a ``paragraphs`` object is
-    rejected whole. Within it, each supplied paragraph is accepted or rejected
-    on its own, so one malformed entry costs that paragraph and not the chapter.
-    Paragraph ids the payload did not supply are ignored.
+    rejected whole. Within it, each *judged* paragraph (every paragraph when
+    None) is accepted or rejected on its own, so one malformed entry costs that
+    paragraph and not the chapter. An answer for any other paragraph, or for a
+    quote outside the judged paragraphs, is ignored.
     """
     try:
         data = parse_json_reply(text)
@@ -422,9 +463,15 @@ def parse_response(text: str, payload: dict[str, Any]) -> ParsedAttribution | No
     raw = data["paragraphs"]
     character_ids = set(payload["characters"])
 
-    parsed = ParsedAttribution(accepted={}, utterances=_valid_utterance_answers(data.get("utterances"), payload, character_ids))
-    for item in payload["paragraphs"]:
-        paragraph_id = str(item["id"])
+    judged_ids = _judged_ids(payload, judged)
+    judged_utterances = {
+        str(utterance["id"])
+        for paragraph in payload["paragraphs"]
+        if str(paragraph["id"]) in judged_ids
+        for utterance in paragraph.get("utterances", [])
+    }
+    parsed = ParsedAttribution(accepted={}, utterances=_valid_utterance_answers(data.get("utterances"), judged_utterances, character_ids))
+    for paragraph_id in judged_ids:
         if paragraph_id not in raw:
             parsed.missing.append(paragraph_id)
             continue
@@ -436,11 +483,10 @@ def parse_response(text: str, payload: dict[str, Any]) -> ParsedAttribution | No
     return parsed
 
 
-def _valid_utterance_answers(answers: object, payload: dict[str, Any], character_ids: set[str]) -> dict[str, dict[str, Any]]:
-    """The answers for supplied utterances that have a known speaker and well-typed fields; the rest are dropped one by one."""
+def _valid_utterance_answers(answers: object, supplied: set[str], character_ids: set[str]) -> dict[str, dict[str, Any]]:
+    """The answers for *supplied* utterances that have a known speaker and well-typed fields; the rest are dropped one by one."""
     if not isinstance(answers, dict):
         return {}
-    supplied = {str(item["id"]) for paragraph in payload["paragraphs"] for item in paragraph.get("utterances", [])}
     return {
         utterance_id: dict(answer)
         for utterance_id, answer in answers.items()
@@ -566,17 +612,21 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
         paragraph_id: [str(verdict["character_id"]) for verdict in verdicts] for paragraph_id, verdicts in existing_verdicts.items()
     }
     payload = build_payload(chapter, characters, mentions_by_paragraph, sentence_repo.list_utterances(chapter_id, owner=owner))
-    fingerprint = attribution_fingerprint(payload, mentions_model())
-    if not force and mentions_repo.attribution_fingerprint(chapter_id, owner=owner) == fingerprint:
-        logger.info("Structured attribution skipped for chapter '%s': nothing changed since its last complete answer", chapter.title)
+    hashes = paragraph_hashes(payload, mentions_model())
+    paragraph_ids = [paragraph.id for paragraph in chapter.paragraphs]
+    judged = paragraph_ids
+    if not force:
+        judged = paragraphs_to_judge(paragraph_ids, hashes, mentions_repo.attribution_hashes(chapter_id, owner=owner))
+    if not judged:
+        logger.info("Structured attribution skipped for chapter '%s': no paragraph changed since its last answer", chapter.title)
         return
 
     try:
-        answer = complete(make_prompt(payload))
+        answer = complete(make_prompt(payload, judged))
     except Exception:  # pylint: disable=broad-except; a failed model call leaves the chapter untouched
         logger.warning("The structured attribution model call failed", exc_info=True)
         return
-    parsed = parse_response(answer, payload)
+    parsed = parse_response(answer, payload, judged)
     if parsed is None:
         logger.warning(
             "The structured attribution model answer was not valid JSON in the required shape; raw answer: %s",
@@ -611,7 +661,6 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
         chapter_repo=chapter_repo,
         chapter_title=chapter.title,
     )
-    if not parsed.rejected and not parsed.missing:
-        mentions_repo.stamp_attribution_fingerprint(chapter_id, fingerprint, owner=owner)
+    mentions_repo.stamp_attribution_hashes({paragraph_id: hashes[paragraph_id] for paragraph_id in parsed.accepted}, owner=owner)
     if refresh_markup is not None:
         refresh_markup(chapter_id)

@@ -117,14 +117,15 @@ MATCH (c:Chapter {id: character_id, category: 'Character'})
 CREATE (ch)-[:MENTIONS {method: "rollup", confidence: 1.0}]->(c)
 """
 
-_ATTRIBUTION_FINGERPRINT_CYPHER = """
-MATCH (ch:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
-RETURN ch.attribution_fingerprint AS fingerprint
+_ATTRIBUTION_HASHES_CYPHER = """
+MATCH (p:Paragraph)-[:PART_OF]->(:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
+RETURN p.id AS id, p.attribution_hash AS hash
 """
 
-_STAMP_ATTRIBUTION_FINGERPRINT_CYPHER = """
-MATCH (ch:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
-SET ch.attribution_fingerprint = $fingerprint
+_STAMP_ATTRIBUTION_HASHES_CYPHER = """
+UNWIND $hashes AS row
+MATCH (p:Paragraph {id: row.paragraph_id})-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: $owner})
+SET p.attribution_hash = row.hash
 """
 
 _STAMP_CYPHER = """
@@ -307,19 +308,17 @@ class MentionsRepository:
         if named:
             self._session.run(_STAMP_NAMES_CYPHER, {"owner": owner, "stamps": named})
 
-    def attribution_fingerprint(self, chapter_id: str, *, owner: str) -> str | None:
-        """The fingerprint of the chapter's last complete structured attribution answer, if any."""
-        record = self._session.run(_ATTRIBUTION_FINGERPRINT_CYPHER, {"chapter_id": chapter_id, "owner": owner}).single()
-        if record is None or record["fingerprint"] is None:
-            return None
-        return str(record["fingerprint"])
+    def attribution_hashes(self, chapter_id: str, *, owner: str) -> dict[str, str]:
+        """Each paragraph's hash from the last structured attribution answer accepted for it."""
+        records = self._session.run(_ATTRIBUTION_HASHES_CYPHER, {"chapter_id": chapter_id, "owner": owner})
+        return {str(record["id"]): str(record["hash"]) for record in records if record["hash"] is not None}
 
-    def stamp_attribution_fingerprint(self, chapter_id: str, fingerprint: str, *, owner: str) -> None:
-        """Record *fingerprint* as the chapter's last complete structured attribution answer."""
-        self._session.run(
-            _STAMP_ATTRIBUTION_FINGERPRINT_CYPHER,
-            {"chapter_id": chapter_id, "fingerprint": fingerprint, "owner": owner},
-        )
+    def stamp_attribution_hashes(self, hashes: dict[str, str], *, owner: str) -> None:
+        """Record each paragraph's hash of the structured attribution answer just accepted for it."""
+        if not hashes:
+            return
+        rows = [{"paragraph_id": paragraph_id, "hash": value} for paragraph_id, value in hashes.items()]
+        self._session.run(_STAMP_ATTRIBUTION_HASHES_CYPHER, {"hashes": rows, "owner": owner})
 
     def reset(self, owner: str, *, chapter_id: str | None = None, document_id: str | None = None) -> None:
         """Forget every verdict in the scope: no stamp, no MENTIONS (all state 1).
