@@ -87,11 +87,16 @@ def _digest(text: str) -> str:
 
 
 def _utterance_text(sentences: list[list[Sentence]], group_spans: list[DialogueSpan]) -> str:
-    """The quote's words: each paragraph's part trimmed, and the parts joined by a space."""
-    parts: dict[int, str] = {}
+    """The quote's words: each sentence's part trimmed, and the parts joined by a space.
+
+    A sentence's last token may store no whitespace after it, so the space
+    between sentences comes from this join.
+    """
+    parts: dict[tuple[int, int], str] = {}
     for span in group_spans:
         fragment = sentences[span.paragraph][span.sentence].get_text()[span.start : span.end]
-        parts[span.paragraph] = parts.get(span.paragraph, "") + fragment
+        key = (span.paragraph, span.sentence)
+        parts[key] = parts.get(key, "") + fragment
     return " ".join(part.strip() for part in parts.values() if part.strip())
 
 

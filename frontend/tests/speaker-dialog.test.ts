@@ -105,8 +105,9 @@ describe("speaker dialog text", () => {
     expect(speakerDialogLines(record({ speaker: null, superseded_manual: null, other_verdicts: [] }))).toEqual(["No speaker found"]);
   });
 
-  it("compares the editor's quote with the record's, whitespace runs as single spaces", () => {
+  it("compares the editor's quote with the record's, ignoring whitespace", () => {
     expect(quoteUnchanged(record({ text: "Wait. Not yet," }), " Wait.  Not\nyet, ")).toBe(true);
+    expect(quoteUnchanged(record({ text: "Wait.Not yet," }), "Wait. Not yet,")).toBe(true);
     expect(quoteUnchanged(record({ text: "Wait. Not yet," }), "Wait. Not now,")).toBe(false);
   });
 

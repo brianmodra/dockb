@@ -106,6 +106,16 @@ def test_a_quote_spanning_sentences_is_one_utterance_with_a_span_in_each() -> No
     assert utterances[0].spans == (UtteranceSpan("s1", 1, 2), UtteranceSpan("s2", 0, 2))
 
 
+def test_a_quote_spanning_sentences_stored_without_whitespace_between_them_reads_with_a_space() -> None:
+    first = _sentence("s1", '"It is a plane.')
+    second = _sentence("s2", "You would not fit.")
+    third = _sentence("s3", 'Do you have a bag packed?"')
+
+    utterances = _utterances([_paragraph("p1", first, second, third)])
+
+    assert [utterance.text for utterance in utterances] == ["It is a plane. You would not fit. Do you have a bag packed?"]
+
+
 def test_a_continued_quote_belongs_to_the_paragraph_where_it_starts() -> None:
     opening = _paragraph("p1", _sentence("s1", '"It was late. '))
     continuation = _paragraph("p2", _sentence("s2", '"We left at dawn." '), _sentence("s3", '"Good," he said.'))

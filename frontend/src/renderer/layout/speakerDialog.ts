@@ -71,7 +71,7 @@ function howDecided(verdict: UtteranceVerdict): string {
 
 /** Whether the editor's text of the quote is still the text the record was made from. */
 export function quoteUnchanged(record: UtteranceRecordResponse, editorText: string): boolean {
-  return collapseWhitespace(editorText) === collapseWhitespace(record.text);
+  return withoutWhitespace(editorText) === withoutWhitespace(record.text);
 }
 
 /** The `data-speakers` entry for a correction of *record* to *title*. */
@@ -151,8 +151,8 @@ export async function runChangeSpeaker(args: unknown, deps: ChangeSpeakerDeps): 
   return written ? choice : null;
 }
 
-function collapseWhitespace(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
+function withoutWhitespace(text: string): string {
+  return text.replace(/\s+/g, "");
 }
 
 /** Whether the quote holds a writer's correction, current or superseded, which **Use automatic** removes. */

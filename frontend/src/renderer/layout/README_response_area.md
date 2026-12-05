@@ -225,8 +225,9 @@ Character: [John            ]
   and after **Use automatic** `Automatic speaker after the chapter is saved`, each with the
   **Change speaker** button, until the caret leaves the quote.
 - The editor's text of the quote is the text of every span carrying its `utterance`, in document
-  order, joined by spaces. When it differs from the record's `text`, with runs of whitespace
-  compared as single spaces, the quote has unsaved edits. The dialog then shows its information,
+  order, joined by spaces. When it differs from the record's `text` in anything but whitespace,
+  the quote has unsaved edits. Whitespace is ignored because the editor and the server place the
+  space between a quote's sentences differently. The dialog then shows its information,
   says `Save the chapter before changing this speaker`, and offers only **Close**, because a
   correction must carry the hash of the words it was made on.
 - A failed request reports to the message log and opens no dialog.
