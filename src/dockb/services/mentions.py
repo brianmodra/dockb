@@ -26,6 +26,7 @@ import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from functools import partial
 from typing import Any
 
 import httpx2
@@ -35,6 +36,7 @@ from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.models.token import POS
 from dockb.services.dialogue_pipeline import evaluate_chapter_dialogue
+from dockb.services.openai_usage import log_usage
 from dockb.services.speakers import resolve_pronoun
 
 logger = logging.getLogger(__name__)
@@ -463,7 +465,7 @@ def evaluate_chapter_tier2(  # pylint: disable=too-many-arguments,too-many-posit
         return
 
     if complete is None:
-        complete = _openai_complete
+        complete = partial(_openai_complete, purpose="mention-judge")
 
     paragraph_indexes = {paragraph.id: index for index, paragraph in enumerate(chapter.paragraphs)}
     paragraph_sentences = [list(paragraph.sentences) for paragraph in chapter.paragraphs]
@@ -600,14 +602,15 @@ def _normalised(name: str) -> str:
     return " ".join(word for word in name.lower().replace("'", "").replace("-", " ").split())
 
 
-def _openai_complete(prompt: str) -> str:
-    """The model call behind tier 2: one chat-completion, temperature 0, JSON out."""
+def _openai_complete(prompt: str, *, purpose: str) -> str:
+    """One chat-completion, temperature 0, JSON out; its usage is logged under *purpose*."""
     key = os.environ.get(_KEY_ENV_VAR, "")
+    model = os.environ.get(_MENTIONS_MODEL_ENV_VAR, _DEFAULT_MODEL)
     response = httpx2.post(
         "https://api.openai.com/v1/chat/completions",
         headers={"Authorization": f"Bearer {key}"},
         json={
-            "model": os.environ.get(_MENTIONS_MODEL_ENV_VAR, _DEFAULT_MODEL),
+            "model": model,
             "messages": [{"role": "user", "content": prompt}],
             "temperature": 0,
         },
@@ -615,12 +618,13 @@ def _openai_complete(prompt: str) -> str:
     )
     response.raise_for_status()
     payload = response.json()
+    log_usage(purpose, model, payload)
     return str(payload["choices"][0]["message"]["content"])
 
 
-def openai_complete(prompt: str) -> str:
+def openai_complete(prompt: str, *, purpose: str) -> str:
     """The shared chat-completion call used by the model-backed passes."""
-    return _openai_complete(prompt)
+    return _openai_complete(prompt, purpose=purpose)
 
 
 def _stop_requested(cancel: threading.Event | None) -> bool:

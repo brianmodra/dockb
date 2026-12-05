@@ -589,3 +589,27 @@ def test_an_override_at_exactly_0_9_confidence_stands() -> None:
     rows = model_speaker_rows(_utterance_payload(manual="c1", changed=True), {"u-1": answer})
 
     assert rows[0]["overrides_manual"]
+
+
+def test_the_default_model_call_logs_its_usage_as_attribution_of_the_chapter(monkeypatch) -> None:
+    from dockb.services import structured_attribution
+
+    mentions_repo, chapter_repo, sentence_repo = _fixture()
+    monkeypatch.setenv("OPENAI_API_KEY", "key-test")
+    purposes: list[str] = []
+
+    def fake_complete(_prompt: str, *, purpose: str) -> str:
+        purposes.append(purpose)
+        return "not json"
+
+    monkeypatch.setattr(structured_attribution, "openai_complete", fake_complete)
+
+    evaluate_chapter_structured_attribution(
+        "c1",
+        owner=_OWNER,
+        mentions_repo=mentions_repo,
+        chapter_repo=chapter_repo,
+        sentence_repo=sentence_repo,
+    )
+
+    assert purposes == ["attribution chapter c1"]

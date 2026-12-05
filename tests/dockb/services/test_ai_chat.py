@@ -166,6 +166,15 @@ class TestResponsesCall:
         reply = AiChatService()._default_complete("hi", None, None)
         assert reply == "reply text"
 
+    def test_each_call_logs_its_usage_as_chat(self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+        monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+        monkeypatch.setenv(_MODEL_ENV_VAR, "gpt-5.4")
+        self._post_capture(monkeypatch)
+        with caplog.at_level("INFO", logger="dockb.services.openai_usage"):
+            AiChatService()._default_complete("hi", None, None)
+        usage_lines = [record.getMessage() for record in caplog.records if record.name == "dockb.services.openai_usage"]
+        assert usage_lines == ["OpenAI usage purpose=chat model=gpt-5.4 prompt_tokens=40 cached_tokens=8 completion_tokens=6"]
+
     def test_the_reply_is_logged_to_the_backend_console(self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         self._post_capture(monkeypatch)
@@ -462,7 +471,8 @@ def _fake_response() -> Any:
                         "type": "message",
                         "content": [{"type": "output_text", "text": "reply text"}],
                     }
-                ]
+                ],
+                "usage": {"input_tokens": 40, "output_tokens": 6, "input_tokens_details": {"cached_tokens": 8}},
             }
 
     return FakeResponse()

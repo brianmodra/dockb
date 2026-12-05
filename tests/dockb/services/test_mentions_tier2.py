@@ -364,3 +364,20 @@ def test_a_cancel_after_the_model_answers_stamps_nothing(monkeypatch) -> None:
     )
 
     mentions_repo.stamp_many.assert_not_called()
+
+
+def test_the_default_judge_logs_its_usage_as_the_mention_judge(monkeypatch) -> None:
+    from dockb.services import mentions
+
+    mentions_repo, chapter_repo = _ambiguity_fixture(monkeypatch)
+    purposes: list[str] = []
+
+    def fake_complete(_prompt: str, *, purpose: str) -> str:
+        purposes.append(purpose)
+        return '{"1": true, "2": false}'
+
+    monkeypatch.setattr(mentions, "_openai_complete", fake_complete)
+
+    mentions.evaluate_chapter_tier2("c1", owner="acct-1", mentions_repo=mentions_repo, chapter_repo=chapter_repo)
+
+    assert purposes == ["mention-judge"]

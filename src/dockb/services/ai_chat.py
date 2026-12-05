@@ -17,6 +17,8 @@ from typing import Any
 
 import httpx2
 
+from dockb.services.openai_usage import log_usage
+
 logger = logging.getLogger(__name__)
 
 _MODEL_ENV_VAR = "DOCKB_CHAT_MODEL"
@@ -172,7 +174,8 @@ class AiChatService:  # pylint: disable=too-few-public-methods
         key = os.environ.get(_KEY_ENV_VAR)
         if not key or not key.strip():
             raise MissingApiKeyError("OPENAI_API_KEY is not set")
-        payload: dict[str, Any] = {"model": os.environ.get(_MODEL_ENV_VAR, _DEFAULT_MODEL)}
+        model = os.environ.get(_MODEL_ENV_VAR, _DEFAULT_MODEL)
+        payload: dict[str, Any] = {"model": model}
         if server_url and token:
             instructions = _INSTRUCTIONS.format(label=_MCP_SERVER_LABEL, server_url=server_url)
             instructions += _RESPONSE_SYNTAX_INSTRUCTIONS
@@ -206,6 +209,7 @@ class AiChatService:  # pylint: disable=too-few-public-methods
         )
         _raise_for_status(response)
         body = response.json()
+        log_usage("chat", model, body)
         reply = _reply_from(body)
         if not reply.strip():
             detail = _incomplete_detail(body)

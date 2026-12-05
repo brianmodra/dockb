@@ -8,6 +8,7 @@ import os
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from functools import partial
 from typing import Any
 
 from dockb.models.chapter import Chapter
@@ -477,7 +478,7 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
         if not key.strip():
             logger.warning("OPENAI_API_KEY is not set: structured attribution stays un-evaluated")
             return
-        complete = openai_complete
+        complete = partial(openai_complete, purpose=f"attribution chapter {chapter_id}")
 
     document_id = chapter_repo.find_document_id(chapter_id, owner)
     chapter = chapter_repo.load(chapter_id, owner)

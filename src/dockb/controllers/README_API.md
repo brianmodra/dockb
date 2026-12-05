@@ -1072,7 +1072,8 @@ payload rather than the status envelope: `{ "reply": "..." }`. The body is
 `{ "prompt": "..." }`, sent to the model as-is (the signed-in account is bound
 to the call's MCP access, not sent by the client). The
 `OPENAI_API_KEY` lives only on the server; the model is `DOCKB_CHAT_MODEL`
-(default `gpt-5.4`). When `DOCKB_MCP_PUBLIC_URL` is set and the per-prompt
+(default `gpt-5.4`). Each call logs its token usage with purpose `chat`, in the line
+`src/dockb/services/README_mentions.md` §4 describes. When `DOCKB_MCP_PUBLIC_URL` is set and the per-prompt
 issuer is wired, the call carries DockB's MCP server as a Responses-API tool
 with a per-prompt bearer token in the tool's `authorization` field, minted for
 this prompt and scoped to the signed-in account (`README_mcp_auth.md` §2–§4),
