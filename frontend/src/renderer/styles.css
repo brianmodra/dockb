@@ -797,6 +797,12 @@ body {
   align-items: baseline;
 }
 
+/* `display: flex` above would beat the user agent's `[hidden] { display: none }`, and the hidden
+   header would push the raw editor's horizontal scrollbar below the panel. */
+.edit-panel .chapter-header[hidden] {
+  display: none;
+}
+
 .chapter-header__title {
   color: var(--color-chapter-title);
 }
