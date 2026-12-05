@@ -193,9 +193,8 @@ quote however the document has shifted since.
 ```
 Speaker of "Why?"
 
-Spoken by John — chosen by model
+Spoken by John — chosen by model and pronoun "he"
 Replaces your correction: Mary — John answers Mary's order
-Other verdicts: John — pronoun "he"
 
 Character: [John            ]
                          [Use automatic] [Cancel] [Apply]
@@ -204,7 +203,9 @@ Character: [John            ]
 - The dialog lists the chosen speaker with the method that chose it, or `Unknown speaker` when
   the chosen verdict is `unresolved`, and, when present, the
   dispute and its reason, the correction the model superseded and its reason, and the other
-  verdicts, each with its method only; no confidence is shown. An `unresolved` verdict names
+  verdicts, each with its method only; no confidence is shown. A `manual` verdict is shown as
+  `author`. Other verdicts naming the chosen speaker join its line instead of the other verdicts
+  (`Spoken by Tobi — chosen by author and model`). An `unresolved` verdict names
   nobody, so it is left out of the other verdicts, and a quote with no other verdicts left shows
   no **Other verdicts** line.
 - The **Character** box starts with the chosen speaker's title. Enter, or **Apply**, matches the

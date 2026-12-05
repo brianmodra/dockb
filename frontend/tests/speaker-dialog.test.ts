@@ -63,9 +63,8 @@ describe("speaker dialog text", () => {
 
   it("lists the speaker, the correction it replaced, and the other verdicts", () => {
     expect(speakerDialogLines(record())).toEqual([
-      "Spoken by John — chosen by model",
+      'Spoken by John — chosen by model and pronoun "he"',
       "Replaces your correction: Mary — John answers Mary's order",
-      'Other verdicts: John — pronoun "he"',
     ]);
   });
 
@@ -83,6 +82,22 @@ describe("speaker dialog text", () => {
     ]);
   });
 
+  it("joins the other verdicts naming the chosen speaker to its line, calling a manual verdict the author's", () => {
+    const manual = { character_id: "c-tobi", title: "Tobi", method: "manual", confidence: 1 };
+    const model = { character_id: "c-tobi", title: "Tobi", method: "model", confidence: 0.9 };
+    const pronoun = { character_id: "c-tobi", title: "Tobi", method: "pronoun", confidence: 0.8, reference: "he" };
+    const other = { character_id: "c-ian", title: "Ian", method: "name", confidence: 1 };
+
+    expect(speakerDialogLines(record({ speaker: manual, superseded_manual: null, other_verdicts: [model] }))).toEqual([
+      "Spoken by Tobi — chosen by author and model",
+    ]);
+    expect(speakerDialogLines(record({ speaker: manual, superseded_manual: null, other_verdicts: [model, other, pronoun] }))).toEqual([
+      'Spoken by Tobi — chosen by author, model and pronoun "he"',
+      "Other verdicts: Ian — name",
+    ]);
+    expect(verdictLine(manual)).toBe("Tobi — author");
+  });
+
   it("lists a dispute with its reason", () => {
     const disputed = record({
       speaker: { character_id: "c-mary", title: "Mary", method: "manual", confidence: 1 },
@@ -92,7 +107,7 @@ describe("speaker dialog text", () => {
       dispute_reason: "John answers",
     });
 
-    expect(speakerDialogLines(disputed)).toEqual(["Spoken by Mary — chosen by manual", "Disputed: John answers"]);
+    expect(speakerDialogLines(disputed)).toEqual(["Spoken by Mary — chosen by author", "Disputed: John answers"]);
   });
 
   it("calls an unresolved chosen speaker an unknown speaker", () => {

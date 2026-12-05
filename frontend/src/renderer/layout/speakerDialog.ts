@@ -35,7 +35,9 @@ const COMMA_TITLE_WARNING = "A title containing a comma cannot be a speaker corr
 
 /** The lines the dialog shows above the name box: the chosen speaker and the evidence beside it. */
 export function speakerDialogLines(record: UtteranceRecordResponse): string[] {
-  const lines = [chosenSpeakerLine(record.speaker)];
+  const speaker = record.speaker;
+  const agreeing = record.other_verdicts.filter((verdict) => speaker !== null && verdict.character_id === speaker.character_id);
+  const lines = [chosenSpeakerLine(speaker, agreeing)];
   if (record.superseded_manual) {
     const reason = record.speaker?.reason ? ` — ${record.speaker.reason}` : "";
     lines.push(`Replaces your correction: ${record.superseded_manual.title ?? "Unknown"}${reason}`);
@@ -43,7 +45,9 @@ export function speakerDialogLines(record: UtteranceRecordResponse): string[] {
   if (record.disputed) {
     lines.push(record.dispute_reason ? `Disputed: ${record.dispute_reason}` : "Disputed");
   }
-  const otherVerdicts = record.other_verdicts.filter((verdict) => verdict.character_id !== UNRESOLVED_CHARACTER_ID);
+  const otherVerdicts = record.other_verdicts.filter(
+    (verdict) => verdict.character_id !== UNRESOLVED_CHARACTER_ID && !agreeing.includes(verdict),
+  );
   if (otherVerdicts.length > 0) {
     lines.push(`Other verdicts: ${otherVerdicts.map(verdictLine).join("; ")}`);
   }
@@ -55,18 +59,28 @@ export function verdictLine(verdict: UtteranceVerdict): string {
   return `${verdict.title ?? "Unknown"} — ${howDecided(verdict)}`;
 }
 
-function chosenSpeakerLine(speaker: UtteranceVerdict | null): string {
+function chosenSpeakerLine(speaker: UtteranceVerdict | null, agreeing: UtteranceVerdict[]): string {
   if (speaker === null) {
     return "No speaker found";
   }
   if (speaker.character_id === UNRESOLVED_CHARACTER_ID) {
     return "Unknown speaker";
   }
-  return `Spoken by ${speaker.title ?? "Unknown"} — chosen by ${howDecided(speaker)}`;
+  return `Spoken by ${speaker.title ?? "Unknown"} — chosen by ${listInWords([speaker, ...agreeing].map(howDecided))}`;
+}
+
+function listInWords(items: string[]): string {
+  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+/** The writer's own correction is stored as the `manual` method but shown as the author's. */
+function methodName(method: string): string {
+  return method === "manual" ? "author" : method;
 }
 
 function howDecided(verdict: UtteranceVerdict): string {
-  return verdict.reference ? `${verdict.method} "${verdict.reference}"` : verdict.method;
+  const method = methodName(verdict.method);
+  return verdict.reference ? `${method} "${verdict.reference}"` : method;
 }
 
 /** Whether the editor's text of the quote is still the text the record was made from. */
