@@ -476,3 +476,14 @@ def _fake_response() -> Any:
             }
 
     return FakeResponse()
+
+
+def test_a_blank_chat_model_setting_uses_the_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(_MODEL_ENV_VAR, " ")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    calls: list[dict[str, Any]] = []
+    monkeypatch.setattr("dockb.services.ai_chat.httpx2.post", lambda url, **kwargs: calls.append(kwargs) or _fake_response())
+
+    AiChatService()._default_complete("hi", None, None)
+
+    assert calls[0]["json"]["model"] == _DEFAULT_MODEL

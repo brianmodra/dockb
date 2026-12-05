@@ -370,14 +370,15 @@ def test_the_default_judge_logs_its_usage_as_the_mention_judge(monkeypatch) -> N
     from dockb.services import mentions
 
     mentions_repo, chapter_repo = _ambiguity_fixture(monkeypatch)
-    purposes: list[str] = []
+    monkeypatch.setenv("DOCKB_MENTION_JUDGE_MODEL", "gpt-judge")
+    calls: list[dict[str, str]] = []
 
-    def fake_complete(_prompt: str, *, purpose: str) -> str:
-        purposes.append(purpose)
+    def fake_complete(_prompt: str, **options: str) -> str:
+        calls.append(options)
         return '{"1": true, "2": false}'
 
     monkeypatch.setattr(mentions, "_openai_complete", fake_complete)
 
     mentions.evaluate_chapter_tier2("c1", owner="acct-1", mentions_repo=mentions_repo, chapter_repo=chapter_repo)
 
-    assert purposes == ["mention-judge"]
+    assert calls == [{"purpose": "mention-judge", "model": "gpt-judge"}]

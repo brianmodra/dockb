@@ -17,7 +17,7 @@ from dockb.models.paragraph import Paragraph
 from dockb.models.utterance import UtteranceRecord
 from dockb.services.mentions import (
     MarkupRefresh,
-    mentions_model,
+    attribution_model,
     openai_complete,
     paragraph_names,
     parse_json_reply,
@@ -602,6 +602,7 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
         complete = partial(
             openai_complete,
             purpose=f"attribution chapter {chapter_id}",
+            model=attribution_model(),
             instructions=ATTRIBUTION_PROMPT,
             cache_key=f"dockb-attribution-{document_id}",
         )
@@ -612,7 +613,7 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
         paragraph_id: [str(verdict["character_id"]) for verdict in verdicts] for paragraph_id, verdicts in existing_verdicts.items()
     }
     payload = build_payload(chapter, characters, mentions_by_paragraph, sentence_repo.list_utterances(chapter_id, owner=owner))
-    hashes = paragraph_hashes(payload, mentions_model())
+    hashes = paragraph_hashes(payload, attribution_model())
     paragraph_ids = [paragraph.id for paragraph in chapter.paragraphs]
     judged = paragraph_ids
     if not force:

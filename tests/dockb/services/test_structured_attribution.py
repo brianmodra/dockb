@@ -672,6 +672,7 @@ def test_the_default_model_call_logs_its_usage_as_attribution_of_the_chapter(mon
 
     mentions_repo, chapter_repo, sentence_repo = _fixture()
     monkeypatch.setenv("OPENAI_API_KEY", "key-test")
+    monkeypatch.setenv("DOCKB_ATTRIBUTION_MODEL", "gpt-attribution")
     calls: list[dict[str, str]] = []
 
     def fake_complete(prompt: str, **options: str) -> str:
@@ -690,6 +691,7 @@ def test_the_default_model_call_logs_its_usage_as_attribution_of_the_chapter(mon
 
     assert [call["purpose"] for call in calls] == ["attribution chapter c1"]
     assert calls[0]["instructions"] == ATTRIBUTION_PROMPT
+    assert calls[0]["model"] == "gpt-attribution"
     assert calls[0]["cache_key"] == "dockb-attribution-d1"
     assert "# Task" not in calls[0]["prompt"]
 
@@ -940,3 +942,14 @@ def test_the_models_own_verdicts_do_not_change_the_hashes() -> None:
     _run(mentions_repo, chapter_repo, sentence_repo)
 
     assert _stored_hashes(mentions_repo) == first
+
+
+def test_the_attribution_model_setting_changes_the_hashes_and_the_judge_model_does_not(monkeypatch) -> None:
+    monkeypatch.delenv("DOCKB_ATTRIBUTION_MODEL", raising=False)
+    monkeypatch.delenv("DOCKB_MENTION_JUDGE_MODEL", raising=False)
+    baseline = _hashes_after_a_first_pass()
+
+    monkeypatch.setenv("DOCKB_MENTION_JUDGE_MODEL", "gpt-judge")
+    assert _hashes_after_a_first_pass() == baseline
+    monkeypatch.setenv("DOCKB_ATTRIBUTION_MODEL", "gpt-attribution")
+    assert _hashes_after_a_first_pass() != baseline

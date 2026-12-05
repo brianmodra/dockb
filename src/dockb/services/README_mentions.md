@@ -160,7 +160,7 @@ answer for any other paragraph or its quotes is ignored, and the others keep
 their verdicts and speakers. A hash is stored only for an accepted paragraph, so
 a rejected or missing one is judged again by the next save. A pass with no
 paragraph to judge calls no model, which is why an unchanged save costs
-nothing. A change of model, prompt or any character changes every hash, so the
+nothing. A change of attribution model, prompt or any character changes every hash, so the
 next save judges the whole chapter. The sweep's `--full` judges every
 paragraph.
 
@@ -198,7 +198,7 @@ A search never evaluates. The deterministic/dialogue triggers are chapter saves 
 
 Every scheduled evaluation first runs one **dialogue pass** for the chapter: it pairs double quotes across paragraphs, writes the normalized marks and dialogue spans to the graph, resolves the speaker of each quote, and writes the chapter's utterances with their deterministic SPOKEN_BY verdicts. Paragraph mentions are then evaluated against the same chapter, so both kinds of cached verdict come from one background job and one cancel signal.
 
-The **structured attribution pass** is scheduled by every manuscript chapter save, after the MentionsJob, and run by the sweep CLI (below). **`attribution_scheduler.py`** holds one in-memory deadline per chapter: a new trigger replaces the old one, so the pass runs 60 seconds after the last save and an editing burst produces one model call. A chapter never runs two passes at once: a deadline that falls while its chapter's pass is still waiting on the model is held, and the freshest held pass runs as soon as the running one ends, so the delay does not have to outlast a model call. The deadline is not persisted, so a restart drops pending passes. A character chapter save schedules no attribution pass. Both the tier-2 judge and this pass call `DOCKB_MENTIONS_MODEL`, default `gpt-4.1`, because `gpt-4o-mini` skipped paragraphs and missed speakers and addressees that the chapter context makes clear.
+The **structured attribution pass** is scheduled by every manuscript chapter save, after the MentionsJob, and run by the sweep CLI (below). **`attribution_scheduler.py`** holds one in-memory deadline per chapter: a new trigger replaces the old one, so the pass runs 60 seconds after the last save and an editing burst produces one model call. A chapter never runs two passes at once: a deadline that falls while its chapter's pass is still waiting on the model is held, and the freshest held pass runs as soon as the running one ends, so the delay does not have to outlast a model call. The deadline is not persisted, so a restart drops pending passes. A character chapter save schedules no attribution pass. Each pass has its own model setting, because their tasks differ in difficulty. The tier-2 judge calls `DOCKB_MENTION_JUDGE_MODEL`, default `gpt-4.1-mini`, since it answers short yes-or-no questions about one sentence each. This pass calls `DOCKB_ATTRIBUTION_MODEL`, default `gpt-4.1`, because `gpt-4o-mini` skipped paragraphs and missed speakers and addressees that the chapter context makes clear.
 
 Each OpenAI call writes one INFO line, `OpenAI usage purpose=… model=… prompt_tokens=… cached_tokens=… completion_tokens=…`, so the cost of each pass and how much of its prompt the cache served can be read from the log. The tier-2 judge's purpose is `mention-judge` and the structured pass's is `attribution chapter <id>`. A reply without a `usage` object writes no line.
 

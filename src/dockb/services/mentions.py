@@ -36,6 +36,7 @@ from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.models.token import POS
 from dockb.services.dialogue_pipeline import evaluate_chapter_dialogue
+from dockb.services.model_settings import model_setting
 from dockb.services.openai_usage import log_usage
 from dockb.services.speakers import resolve_pronoun
 
@@ -43,8 +44,10 @@ logger = logging.getLogger(__name__)
 
 MarkupRefresh = Callable[[str], None]
 
-_MENTIONS_MODEL_ENV_VAR = "DOCKB_MENTIONS_MODEL"
-_DEFAULT_MODEL = "gpt-4.1"
+_JUDGE_MODEL_ENV_VAR = "DOCKB_MENTION_JUDGE_MODEL"
+_DEFAULT_JUDGE_MODEL = "gpt-4.1-mini"
+_ATTRIBUTION_MODEL_ENV_VAR = "DOCKB_ATTRIBUTION_MODEL"
+_DEFAULT_ATTRIBUTION_MODEL = "gpt-4.1"
 _KEY_ENV_VAR = "OPENAI_API_KEY"
 _NAME_HYPHENS = frozenset({"-", "–", "—"})
 _NAME_PARTS = frozenset({"compound", "nsubj"})
@@ -465,7 +468,7 @@ def evaluate_chapter_tier2(  # pylint: disable=too-many-arguments,too-many-posit
         return
 
     if complete is None:
-        complete = partial(_openai_complete, purpose="mention-judge")
+        complete = partial(_openai_complete, purpose="mention-judge", model=mention_judge_model())
 
     paragraph_indexes = {paragraph.id: index for index, paragraph in enumerate(chapter.paragraphs)}
     paragraph_sentences = [list(paragraph.sentences) for paragraph in chapter.paragraphs]
@@ -602,14 +605,20 @@ def _normalised(name: str) -> str:
     return " ".join(word for word in name.lower().replace("'", "").replace("-", " ").split())
 
 
-def _openai_complete(prompt: str, *, purpose: str, instructions: str | None = None, cache_key: str | None = None) -> str:
+def _openai_complete(  # pylint: disable=too-many-arguments
+    prompt: str,
+    *,
+    purpose: str,
+    model: str,
+    instructions: str | None = None,
+    cache_key: str | None = None,
+) -> str:
     """One chat-completion, temperature 0, JSON out; its usage is logged under *purpose*.
 
     *instructions* go in a system message ahead of *prompt*, and *cache_key* is
     sent as ``prompt_cache_key`` so calls that share a prefix reach the same cache.
     """
     key = os.environ.get(_KEY_ENV_VAR, "")
-    model = mentions_model()
     messages = [{"role": "user", "content": prompt}]
     if instructions is not None:
         messages.insert(0, {"role": "system", "content": instructions})
@@ -628,14 +637,26 @@ def _openai_complete(prompt: str, *, purpose: str, instructions: str | None = No
     return str(payload["choices"][0]["message"]["content"])
 
 
-def mentions_model() -> str:
-    """The model the tier-2 judge and the structured attribution pass call."""
-    return os.environ.get(_MENTIONS_MODEL_ENV_VAR, _DEFAULT_MODEL)
+def mention_judge_model() -> str:
+    """The model the tier-2 judge calls."""
+    return model_setting(_JUDGE_MODEL_ENV_VAR, _DEFAULT_JUDGE_MODEL)
 
 
-def openai_complete(prompt: str, *, purpose: str, instructions: str | None = None, cache_key: str | None = None) -> str:
+def attribution_model() -> str:
+    """The model the structured attribution pass calls."""
+    return model_setting(_ATTRIBUTION_MODEL_ENV_VAR, _DEFAULT_ATTRIBUTION_MODEL)
+
+
+def openai_complete(  # pylint: disable=too-many-arguments
+    prompt: str,
+    *,
+    purpose: str,
+    model: str,
+    instructions: str | None = None,
+    cache_key: str | None = None,
+) -> str:
     """The shared chat-completion call used by the model-backed passes."""
-    return _openai_complete(prompt, purpose=purpose, instructions=instructions, cache_key=cache_key)
+    return _openai_complete(prompt, purpose=purpose, model=model, instructions=instructions, cache_key=cache_key)
 
 
 def _stop_requested(cancel: threading.Event | None) -> bool:
