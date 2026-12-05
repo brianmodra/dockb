@@ -622,7 +622,7 @@ def _openai_complete(  # pylint: disable=too-many-arguments
     messages = [{"role": "user", "content": prompt}]
     if instructions is not None:
         messages.insert(0, {"role": "system", "content": instructions})
-    body: dict[str, Any] = {"model": model, "messages": messages, "temperature": 0}
+    body: dict[str, Any] = {"model": model, "messages": messages, "temperature": 0, "response_format": {"type": "json_object"}}
     if cache_key is not None:
         body["prompt_cache_key"] = cache_key
     response = httpx2.post(
@@ -634,7 +634,23 @@ def _openai_complete(  # pylint: disable=too-many-arguments
     response.raise_for_status()
     payload = response.json()
     log_usage(purpose, model, payload)
-    return str(payload["choices"][0]["message"]["content"])
+    return _answer_text(payload["choices"][0])
+
+
+def _answer_text(choice: dict[str, Any]) -> str:
+    """The answer of one completion choice, or an error naming why there is none to use.
+
+    JSON mode makes a complete answer parseable, so a refusal and a cut-off
+    answer are the remaining ways to get no usable JSON, and each is named here
+    rather than surfacing later as unparseable text.
+    """
+    message = choice.get("message") or {}
+    content = message.get("content")
+    if content is None:
+        raise RuntimeError(f"The model refused: {message.get('refusal') or 'no reason given'}")
+    if choice.get("finish_reason") == "length":
+        raise RuntimeError("The model's answer was cut off at the token limit")
+    return str(content)
 
 
 def mention_judge_model() -> str:

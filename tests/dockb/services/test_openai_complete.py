@@ -110,3 +110,47 @@ def test_a_cache_key_is_sent_as_the_prompt_cache_key(monkeypatch) -> None:
 
     assert calls[0]["json"]["prompt_cache_key"] == "dockb-attribution-d1"
     assert "prompt_cache_retention" not in calls[0]["json"]
+
+
+class _Reply:
+    def __init__(self, body: dict[str, Any]) -> None:
+        self._body = body
+
+    def raise_for_status(self) -> None:
+        """Accept the response."""
+
+    def json(self) -> dict[str, Any]:
+        return self._body
+
+
+def _answer_with(monkeypatch, message: dict[str, Any], finish_reason: str = "stop") -> None:
+    body = {"choices": [{"message": message, "finish_reason": finish_reason}]}
+    monkeypatch.setattr(mentions.httpx2, "post", lambda url, **kwargs: _Reply(body))
+
+
+def test_every_call_asks_for_json_mode(monkeypatch) -> None:
+    calls = _capture_posts(monkeypatch)
+
+    mentions.openai_complete("prompt", purpose="test", model="gpt-4.1")
+
+    assert calls[0]["json"]["response_format"] == {"type": "json_object"}
+
+
+def test_a_refused_answer_fails_the_call_with_the_refusal(monkeypatch) -> None:
+    _answer_with(monkeypatch, {"content": None, "refusal": "I can't help with that."})
+
+    with pytest.raises(RuntimeError, match="The model refused: I can't help with that."):
+        mentions.openai_complete("prompt", purpose="test", model="gpt-4.1")
+
+
+def test_an_answer_cut_off_at_the_token_limit_fails_the_call(monkeypatch) -> None:
+    _answer_with(monkeypatch, {"content": '{"paragraphs": {"P1": {'}, finish_reason="length")
+
+    with pytest.raises(RuntimeError, match="The model's answer was cut off at the token limit"):
+        mentions.openai_complete("prompt", purpose="test", model="gpt-4.1")
+
+
+def test_a_complete_answer_is_returned_as_its_text(monkeypatch) -> None:
+    _answer_with(monkeypatch, {"content": '{"1": true}'})
+
+    assert mentions.openai_complete("prompt", purpose="test", model="gpt-4.1") == '{"1": true}'

@@ -202,6 +202,14 @@ The **structured attribution pass** is scheduled by every manuscript chapter sav
 
 Each OpenAI call writes one INFO line, `OpenAI usage purpose=… model=… prompt_tokens=… cached_tokens=… completion_tokens=…`, so the cost of each pass and how much of its prompt the cache served can be read from the log. The tier-2 judge's purpose is `mention-judge` and the structured pass's is `attribution chapter <id>`. A reply without a `usage` object writes no line.
 
+Both passes ask OpenAI for JSON mode (`response_format` `json_object`), so an
+answer is always parseable JSON. They do not use strict schemas: a strict schema
+cannot describe objects keyed by alias, and the arrays it would need cost about
+40% more output tokens, so the shape and ids are still checked by the code. A
+reply the model refused, which has no content, and one cut off at the token
+limit (`finish_reason` `length`) each fail the call with that cause in the
+logged error, and the paragraphs stay as they were, for the next trigger to retry.
+
 - **A manuscript chapter save** schedules one **MentionsJob** for that chapter: it runs the dialogue pass, then evaluates the chapter's state 1 and state 4 paragraphs.
 - **A character chapter save that changed the identity properties** schedules one **document-wide MentionsJob** — it evaluates every manuscript chapter of the document (the ambiguity set is document-wide, so the scope is too). It is coalesced by the *character* chapter, so saving that same character again while its document-wide evaluation is still running cancels the superseded run and queues the fresh state.
 - **The sweep CLI** — `dockb mentions sweep <document-title-or-id>` — is the operator's manual, once-per-book backfill (and the retry after an outage).
