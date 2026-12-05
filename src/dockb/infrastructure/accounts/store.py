@@ -629,10 +629,10 @@ class AccountStore(TwoFactorStoreMixin):  # pylint: disable=too-many-public-meth
             connection.close()
 
 
-_SCHEMA_VERSION = 6
+_SCHEMA_VERSION = 7
 
 # The app-state columns the editor writes through ``set_app_state``.
-APP_STATE_FIELDS = ("last_document_id", "panel_widths", "edit_mode", "chapter_list_fields")
+APP_STATE_FIELDS = ("last_document_id", "panel_widths", "edit_mode", "chapter_list_fields", "raw_markdown_enabled")
 
 # Created by name rather than as an inline UNIQUE on the column, so a fresh database and
 # a migrated one hold it under the same name. SQLite cannot add a constraint with ALTER
@@ -741,6 +741,20 @@ def _add_chapter_list_fields(connection: sqlite3.Connection) -> None:
         connection.executescript(_CHAPTER_LIST_FIELDS_MIGRATION)
 
 
+_RAW_MARKDOWN_ENABLED_MIGRATION = "ALTER TABLE app_state ADD COLUMN raw_markdown_enabled TEXT;"
+
+
+def _add_raw_markdown_enabled(connection: sqlite3.Connection) -> None:
+    """Add whether the writer has enabled raw markdown mode to app state.
+
+    ``_SCHEMA`` creates ``app_state`` with the column already in place when the
+    table was missing entirely, so the ``ALTER`` is skipped there.
+    """
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(app_state)")}
+    if "raw_markdown_enabled" not in columns:
+        connection.executescript(_RAW_MARKDOWN_ENABLED_MIGRATION)
+
+
 def _add_password_credentials(connection: sqlite3.Connection) -> None:
     """Add the credential, blocking and deletion columns, and the unique email index.
 
@@ -763,6 +777,7 @@ _MIGRATIONS: tuple[tuple[int, Callable[[sqlite3.Connection], None]], ...] = (
     (4, _add_proofreading_language),
     (5, add_two_factor),
     (6, _add_chapter_list_fields),
+    (7, _add_raw_markdown_enabled),
 )
 
 _BASE_SCHEMA = """
@@ -800,6 +815,7 @@ CREATE TABLE IF NOT EXISTS app_state (
     edit_mode              TEXT,
     proofreading_language  TEXT,
     chapter_list_fields    TEXT,
+    raw_markdown_enabled   TEXT,
     updated_at             TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (username) REFERENCES users (username) ON DELETE CASCADE
 );

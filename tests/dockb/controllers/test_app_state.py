@@ -69,6 +69,7 @@ class TestAppState:
             "panel_widths": None,
             "edit_mode": None,
             "chapter_list_fields": None,
+            "raw_markdown_enabled": None,
         }
 
     def test_put_then_get_round_trips(self, tmp_path) -> None:
@@ -105,6 +106,15 @@ class TestAppState:
         assert put.json()["chapter_list_fields"] == ["pov", "word_count"]
         self.client.put("/api/app/state", json={"edit_mode": "raw"})
         assert self.client.get("/api/app/state").json()["chapter_list_fields"] == ["pov", "word_count"]
+
+    def test_put_then_get_round_trips_raw_markdown_enabled(self, tmp_path) -> None:
+        self._sign_in(tmp_path)
+        put = self.client.put("/api/app/state", json={"raw_markdown_enabled": True})
+        assert put.json()["raw_markdown_enabled"] is True
+        self.client.put("/api/app/state", json={"edit_mode": "raw"})
+        assert self.client.get("/api/app/state").json()["raw_markdown_enabled"] is True
+        self.client.put("/api/app/state", json={"raw_markdown_enabled": False})
+        assert self.client.get("/api/app/state").json()["raw_markdown_enabled"] is False
 
     def test_an_empty_chapter_list_field_list_is_kept_as_empty(self, tmp_path) -> None:
         self._sign_in(tmp_path)

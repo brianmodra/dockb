@@ -20,7 +20,7 @@ from dockb.controllers.schemas.app_state import AppStateRequest, AppStateRespons
 
 router = APIRouter(prefix="/api/app", tags=["app-state"])
 
-_JSON_FIELDS = {"panel_widths", "chapter_list_fields"}
+_JSON_FIELDS = {"panel_widths", "chapter_list_fields", "raw_markdown_enabled"}
 
 
 def _to_response(row: dict[str, object] | None) -> AppStateResponse:
@@ -31,6 +31,7 @@ def _to_response(row: dict[str, object] | None) -> AppStateResponse:
         panel_widths=_decoded(row.get("panel_widths")),
         edit_mode=cast(str | None, row.get("edit_mode")),
         chapter_list_fields=_decoded(row.get("chapter_list_fields")),
+        raw_markdown_enabled=_decoded(row.get("raw_markdown_enabled")),
     )
 
 

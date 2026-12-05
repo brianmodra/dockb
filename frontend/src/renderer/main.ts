@@ -774,6 +774,9 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       }).then((value) => {
         if (value !== null) {
           layout.setRawMarkdownEnabled(value);
+          if (connectivity.isOnline()) {
+            void stateController?.saveRawMarkdownEnabled(value);
+          }
         }
       });
     };
@@ -1011,6 +1014,8 @@ async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
     }
     const savedState = await controller.load();
     restoreChapterListFields(savedState.chapter_list_fields ?? DEFAULT_CHAPTER_LIST_FIELDS);
+    // Raw markdown must be enabled before the view is restored, or a stored raw edit mode falls back to WYSIWYG.
+    layout.setRawMarkdownEnabled(savedState.raw_markdown_enabled === true);
     const language = await defaultProofreadingLanguage(api);
     if (language !== null) {
       editPanel.setLanguage(language);

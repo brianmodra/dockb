@@ -17,7 +17,7 @@ export class AppStateController {
       return await this.api.getAppState();
     } catch (error) {
       reportError("Load app state", error, this.options.onMessage);
-      return { last_document_id: null, panel_widths: null, edit_mode: null, chapter_list_fields: null };
+      return { last_document_id: null, panel_widths: null, edit_mode: null, chapter_list_fields: null, raw_markdown_enabled: null };
     }
   }
 
@@ -27,6 +27,10 @@ export class AppStateController {
 
   async saveEditMode(editMode: string): Promise<void> {
     await this.persist({ edit_mode: editMode });
+  }
+
+  async saveRawMarkdownEnabled(enabled: boolean): Promise<void> {
+    await this.persist({ raw_markdown_enabled: enabled });
   }
 
   async savePanelWidths(panelWidths: Record<string, number>): Promise<void> {

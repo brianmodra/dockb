@@ -132,7 +132,7 @@ there; Escape closes the menu and returns focus to the editor, matching the othe
 menus. **Sign out** is the old File → Sign out: offer to save an unsaved buffer, end the session
 with `POST /api/auth/logout`, clear what the session owned, and show the gate again. **Settings**
 opens a modal with one checkbox, **"Enable raw markdown mode"**, off by default; once ticked it
-stays on for the session and turns the mode toggle on.
+turns the mode toggle on, and the choice is stored per user, so it holds in later sessions too.
 
 ## 4. Left panel: document and chapter selector (decided)
 
@@ -334,8 +334,9 @@ response-area function that opens a chapter scrolled to a paragraph, is in
 - **User settings** (username menu → Settings) — a modal with one checkbox, **"Enable raw markdown
   mode"**, off by default. Ticking it and choosing **Done** turns the raw-markdown view on for the
   session (and re-enables the mode toggle); unticking it drops the editor back to WYSIWYG and
-  disables the toggle. The choice lasts only for the session — every new session starts with it
-  off.
+  disables the toggle. The choice is stored per user as `raw_markdown_enabled` in app state (when
+  online), and restored at start-up before the stored edit mode, so a writer who left the editor in
+  Raw MD returns to Raw MD.
 - **Sign in** — always: `GET /api/auth/config` always reports `login_required: true`, so there
   is no mode in which the gate is skipped. The gate carries a **username / password form**, which
   posts to `POST /api/auth/login/password`, and a **Forgot password?** button. It is password-only:

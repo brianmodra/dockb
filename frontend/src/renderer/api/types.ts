@@ -306,6 +306,8 @@ export interface AppState {
   edit_mode: string | null;
   /** The fields the chapter list shows; null until the user first chooses. */
   chapter_list_fields: ChapterListField[] | null;
+  /** Whether the writer has enabled raw markdown mode in Settings; null until the first choice. */
+  raw_markdown_enabled?: boolean | null;
 }
 
 export interface AppStatePatch {
@@ -313,6 +315,7 @@ export interface AppStatePatch {
   panel_widths?: Record<string, number> | null;
   edit_mode?: string | null;
   chapter_list_fields?: ChapterListField[] | null;
+  raw_markdown_enabled?: boolean | null;
 }
 /** One speaker verdict on a quote, as the speaker dialog shows it. */
 export interface UtteranceVerdict {

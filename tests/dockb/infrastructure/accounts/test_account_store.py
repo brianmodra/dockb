@@ -252,6 +252,41 @@ def test_migration_from_v5_adds_the_chapter_list_fields(tmp_path) -> None:
     assert state["chapter_list_fields"] is None
 
 
+def test_app_state_keeps_whether_raw_markdown_is_enabled(tmp_path) -> None:
+    store = _store(tmp_path)
+    store.create_user(_USERNAME, email=_EMAIL, display_name="Abby")
+
+    store.set_app_state(_USERNAME, {"raw_markdown_enabled": "true"})
+    store.set_app_state(_USERNAME, {"edit_mode": "raw"})
+
+    state = store.get_app_state(_USERNAME)
+    assert state is not None
+    assert state["raw_markdown_enabled"] == "true"
+
+
+def test_migration_from_v6_adds_raw_markdown_enabled(tmp_path) -> None:
+    store = _store(tmp_path)
+    store.create_user(_USERNAME, email=_EMAIL, display_name="Abby")
+    store.set_app_state(_USERNAME, {"edit_mode": "raw"})
+    connection = sqlite3.connect(tmp_path / "dockb_app.db")
+    try:
+        connection.execute("ALTER TABLE app_state DROP COLUMN raw_markdown_enabled")
+        connection.execute("PRAGMA user_version = 6")
+        connection.commit()
+    finally:
+        connection.close()
+
+    migrated = _store(tmp_path)
+    migrated.get_user(_USERNAME)
+
+    assert "raw_markdown_enabled" in _app_state_columns(tmp_path)
+    assert _user_version(tmp_path) == _SCHEMA_VERSION
+    state = migrated.get_app_state(_USERNAME)
+    assert state is not None
+    assert state["edit_mode"] == "raw"
+    assert state["raw_markdown_enabled"] is None
+
+
 def _app_state_columns(tmp_path) -> set[str]:
     connection = sqlite3.connect(tmp_path / "dockb_app.db")
     try:

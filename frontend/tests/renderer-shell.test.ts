@@ -974,6 +974,33 @@ async function enableRawMarkdown(): Promise<void> {
 }
 
 describe("user settings", () => {
+  it("stores the raw markdown choice made in the settings dialog", async () => {
+    const { api, bridge } = localModeApi();
+    mountShell(document.body, { api: api as never, bridge: bridge as never });
+    await tick();
+
+    await enableRawMarkdown();
+
+    expect(api.putAppState).toHaveBeenCalledWith({ raw_markdown_enabled: true });
+  });
+
+  it("restores raw markdown mode at start-up when the stored choice enables it", async () => {
+    const { api, bridge } = localModeApi({
+      getAppState: vi.fn(async () => ({
+        last_document_id: null,
+        panel_widths: null,
+        edit_mode: "raw",
+        chapter_list_fields: null,
+        raw_markdown_enabled: true,
+      })),
+    });
+    mountShell(document.body, { api: api as never, bridge: bridge as never });
+    await tick();
+    await tick();
+
+    expect(document.querySelector("[data-testid='panel-edit']")?.getAttribute("data-mode")).toBe("raw");
+  });
+
   it("removes two-factor from the settings dialog with a current code", async () => {
     const disableTwoFactor = vi.fn(async () => undefined);
     const { api, bridge } = localModeApi({ disableTwoFactor });

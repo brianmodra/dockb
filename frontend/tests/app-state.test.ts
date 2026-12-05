@@ -3,7 +3,7 @@ import { AppStateController } from "../src/renderer/state/appState";
 import type { AppState, AppStatePatch } from "../src/renderer/api/types";
 
 function state(overrides: Partial<AppState> = {}): AppState {
-  return { last_document_id: null, panel_widths: null, edit_mode: null, chapter_list_fields: null, ...overrides };
+  return { last_document_id: null, panel_widths: null, edit_mode: null, chapter_list_fields: null, raw_markdown_enabled: null, ...overrides };
 }
 
 function fakeApi(overrides: Partial<Record<"getAppState" | "putAppState", ReturnType<typeof vi.fn>>> = {}) {
@@ -55,6 +55,13 @@ describe("AppStateController", () => {
     const controller = new AppStateController(api);
     await controller.saveChapterListFields(["word_count"]);
     expect(api.putAppState).toHaveBeenCalledWith({ chapter_list_fields: ["word_count"] });
+  });
+
+  it("persists whether raw markdown mode is enabled", async () => {
+    const api = fakeApi();
+    const controller = new AppStateController(api as never);
+    await controller.saveRawMarkdownEnabled(true);
+    expect(api.putAppState).toHaveBeenCalledWith({ raw_markdown_enabled: true });
   });
 
   it("persists panel widths", async () => {

@@ -138,7 +138,8 @@ Version 5 added the 2FA columns to `users` and the `password_reset_tokens`, `log
 and `email_otps` tables. It follows the same `PRAGMA table_info` check as version 4 so a fresh
 database does not try to add columns that `_SCHEMA` already declared.
 
-Version 6 added `app_state.chapter_list_fields`, with the same `PRAGMA table_info` check.
+Version 6 added `app_state.chapter_list_fields`, and version 7 `app_state.raw_markdown_enabled`,
+each with the same `PRAGMA table_info` check.
 
 ### `app_state`
 
@@ -150,6 +151,7 @@ Version 6 added `app_state.chapter_list_fields`, with the same `PRAGMA table_inf
 | `edit_mode` | TEXT | Open string. |
 | `proofreading_language` | TEXT | The LanguageTool code the writer last chose, or `NULL`. |
 | `chapter_list_fields` | TEXT | JSON list of what the chapter list shows after a title (`"pov"`, `"word_count"`), or `NULL` before the writer first chooses. |
+| `raw_markdown_enabled` | TEXT | JSON boolean: whether the writer has enabled raw markdown mode in Settings, or `NULL` before the first choice. |
 | `updated_at` | TEXT | `CURRENT_TIMESTAMP` default. |
 
 `set_app_state` writes only the fields it is given — the ones in `APP_STATE_FIELDS` — and
