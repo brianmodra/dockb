@@ -115,22 +115,26 @@ prompt did not use, or a real id, counts as an unknown id. A mention or a
 speaker naming a character outside the character map is left out of the prompt,
 since the answer could not name that character anyway. The model
 answers with a JSON object whose `paragraphs` object maps each supplied
-paragraph id to an array of `{character_id, roles, confidence}` entries; one
-surrounding JSON code fence is accepted. Only an answer that is not such an
-object is rejected whole. Otherwise each paragraph is validated on its own, so
-one malformed entry costs that paragraph and not the chapter: a paragraph whose
-entries include an unknown character, a duplicate character, a key other than
-the three, an unknown or empty role list, or a confidence outside 0–1 is
-rejected, and a supplied paragraph the answer leaves out is missing. Rejected
-and missing paragraphs keep their verdicts and stamps; the
-accepted ones are written. Paragraph ids the payload did not supply, and extra
-top-level keys, are ignored. Whenever a paragraph is skipped, or the whole
-answer is rejected, the warning names the skipped ids and logs the raw answer.
-`mentioned`, `inferred`, `addressed`, `referenced`, and `speaking` roles become
-MENTIONS, so a character spoken to ("Pleased to meet you Mr Mordecai") is
-mentioned; `present` alone is not. The speaker of each quote comes from the
-answer's separate `utterances` object, one per quote, as README_utterances.md
-specifies. A character
+paragraph alias to an object from character alias to confidence, `{"C3": 0.95}`,
+and `{}` for a paragraph that names nobody. The prompt asks for every paragraph,
+even an empty one, so a paragraph the model skipped is told apart from one it
+judged empty; with aliases an empty paragraph costs a few tokens. The answer
+lists the characters a paragraph names, refers to through a pronoun or
+description, addresses, refers to in passing, or gives a quote to — so a
+character spoken to ("Pleased to meet you Mr Mordecai") is mentioned — and
+leaves out a character who is only present. It gives no roles, because only
+whether a character is mentioned is written. One surrounding JSON code fence
+is accepted. Only an answer that is not such an object is rejected whole.
+Otherwise each paragraph is validated on its own, so one malformed entry costs
+that paragraph and not the chapter: a paragraph whose value is not an object,
+or names an unknown character, or gives a confidence that is not a number from
+0 to 1, is rejected, and a supplied paragraph the answer leaves out is missing.
+Rejected and missing paragraphs keep their verdicts and stamps; the accepted
+ones are written. Paragraph ids the payload did not supply, and extra top-level
+keys, are ignored. Whenever a paragraph is skipped, or the whole answer is
+rejected, the warning names the skipped ids and logs the raw answer. The speaker
+of each quote comes from the answer's separate `utterances` object, one per
+quote, as README_utterances.md specifies. A character
 already in the paragraph's MENTIONS gets confidence `0.5` when the model
 returned below `0.5`, `0.75` when it returned between `0.5` and `0.75`, and is
 otherwise left as returned. Below `0.5` with no incoming mention is omitted.

@@ -166,7 +166,7 @@ def test_the_prompt_never_shows_a_real_id() -> None:
 def test_an_answer_in_real_ids_counts_as_unknown_ids() -> None:
     text = json.dumps(
         {
-            "paragraphs": {"p1": [], "P2": [{"character_id": "c2", "roles": ["mentioned"], "confidence": 0.9}]},
+            "paragraphs": {"p1": {}, "P2": {"c2": 0.9}},
             "utterances": {"u-1": {"speaker_id": "C1", "confidence": 0.9}, "U1": {"speaker_id": "c1", "confidence": 0.9}},
         }
     )
@@ -177,19 +177,19 @@ def test_an_answer_in_real_ids_counts_as_unknown_ids() -> None:
 
 
 def test_an_alias_the_prompt_did_not_use_counts_as_an_unknown_id() -> None:
-    text = json.dumps({"paragraphs": {"P1": [{"character_id": "C3", "roles": ["mentioned"], "confidence": 0.9}], "P2": []}})
+    text = json.dumps({"paragraphs": {"P1": {"C3": 0.9}, "P2": {}}})
 
     parsed = parse_response(text, _payload())
 
-    assert parsed == ParsedAttribution(accepted={"p2": []}, rejected=["p1"], missing=[])
+    assert parsed == ParsedAttribution(accepted={"p2": {}}, rejected=["p1"], missing=[])
 
 
 def test_parse_response_accepts_the_exact_shape() -> None:
     text = _as_answer(
         {
             "paragraphs": {
-                "p1": [{"character_id": "c1", "roles": ["mentioned", "speaking"], "confidence": 1.0}],
-                "p2": [],
+                "p1": {"c1": 1.0},
+                "p2": {},
             }
         }
     )
@@ -198,8 +198,8 @@ def test_parse_response_accepts_the_exact_shape() -> None:
 
     assert parsed == ParsedAttribution(
         accepted={
-            "p1": [{"character_id": "c1", "roles": ["mentioned", "speaking"], "confidence": 1.0}],
-            "p2": [],
+            "p1": {"c1": 1.0},
+            "p2": {},
         },
         rejected=[],
         missing=[],
@@ -208,13 +208,13 @@ def test_parse_response_accepts_the_exact_shape() -> None:
 
 @pytest.mark.parametrize("language", ["json", ""])
 def test_parse_response_accepts_a_json_code_fence(language: str) -> None:
-    body = _as_answer({"paragraphs": {"p1": [], "p2": []}})
+    body = _as_answer({"paragraphs": {"p1": {}, "p2": {}}})
     text = f"```{language}\n{body}\n```"
 
     parsed = parse_response(text, _payload())
 
     assert parsed is not None
-    assert parsed.accepted == {"p1": [], "p2": []}
+    assert parsed.accepted == {"p1": {}, "p2": {}}
 
 
 @pytest.mark.parametrize(
@@ -234,20 +234,18 @@ def test_parse_response_rejects_an_answer_without_a_paragraphs_object(text: str)
     "bad_p1",
     [
         "not a list",
-        [{"character_id": "missing", "roles": ["mentioned"], "confidence": 1.0}],
-        [{"character_id": "c1", "roles": ["invented"], "confidence": 1.0}],
-        [{"character_id": "c1", "roles": [], "confidence": 1.0}],
-        [{"character_id": "c1", "roles": ["mentioned"], "confidence": 1.0, "why": "x"}],
-        [{"character_id": "c1", "roles": ["mentioned"], "confidence": 2.0}],
-        [{"character_id": "c1", "roles": ["mentioned"], "confidence": True}],
-        [
-            {"character_id": "c1", "roles": ["mentioned"], "confidence": 1.0},
-            {"character_id": "c1", "roles": ["inferred"], "confidence": 0.8},
-        ],
+        ["c1"],
+        [{"character_id": "c1", "confidence": 1.0}],
+        {"missing": 1.0},
+        {"c1": 2.0},
+        {"c1": -0.1},
+        {"c1": True},
+        {"c1": "high"},
+        {"c1": {"confidence": 0.9}},
     ],
 )
 def test_parse_response_rejects_only_the_paragraph_with_an_invalid_entry(bad_p1: object) -> None:
-    good_p2 = [{"character_id": "c2", "roles": ["mentioned"], "confidence": 0.9}]
+    good_p2 = {"c2": 0.9}
     text = _as_answer({"paragraphs": {"p1": bad_p1, "p2": good_p2}})
 
     parsed = parse_response(text, _payload())
@@ -256,39 +254,33 @@ def test_parse_response_rejects_only_the_paragraph_with_an_invalid_entry(bad_p1:
 
 
 def test_parse_response_reports_a_paragraph_the_answer_left_out() -> None:
-    parsed = parse_response(_as_answer({"paragraphs": {"p1": []}}), _payload())
+    parsed = parse_response(_as_answer({"paragraphs": {"p1": {}}}), _payload())
 
-    assert parsed == ParsedAttribution(accepted={"p1": []}, rejected=[], missing=["p2"])
+    assert parsed == ParsedAttribution(accepted={"p1": {}}, rejected=[], missing=["p2"])
 
 
 def test_parse_response_ignores_invented_paragraph_ids_and_extra_top_level_keys() -> None:
-    text = _as_answer({"paragraphs": {"p1": [], "p2": [], "p9": []}, "notes": "none"})
+    text = _as_answer({"paragraphs": {"p1": {}, "p2": {}, "p9": {}}, "notes": "none"})
 
     parsed = parse_response(text, _payload())
 
-    assert parsed == ParsedAttribution(accepted={"p1": [], "p2": []}, rejected=[], missing=[])
+    assert parsed == ParsedAttribution(accepted={"p1": {}, "p2": {}}, rejected=[], missing=[])
 
 
 def test_apply_response_leaves_a_paragraph_without_an_accepted_answer_unstamped() -> None:
-    response = {"p2": [{"character_id": "c2", "roles": ["mentioned"], "confidence": 0.9}]}
+    response = {"p2": {"c2": 0.9}}
 
     stamps = apply_response(_payload(), response, {"p1": [], "p2": []}, _chapter().paragraphs)
 
     assert [stamp["paragraph_id"] for stamp in stamps] == ["p2"]
 
 
-def test_apply_response_floors_confidence_and_folds_roles() -> None:
+def test_apply_response_floors_the_confidence_of_an_existing_mention() -> None:
     payload = _payload()
     payload["paragraphs"][1]["mentions"] = ["c1"]
     response = {
-        "p1": [
-            {"character_id": "c1", "roles": ["inferred", "present"], "confidence": 0.6},
-            {"character_id": "c2", "roles": ["speaking", "addressed"], "confidence": 0.9},
-        ],
-        "p2": [
-            {"character_id": "c2", "roles": ["mentioned"], "confidence": 0.4},
-            {"character_id": "c1", "roles": ["mentioned"], "confidence": 0.3},
-        ],
+        "p1": {"c1": 0.6, "c2": 0.9},
+        "p2": {"c2": 0.4, "c1": 0.3},
     }
     existing = {
         "p1": [{"character_id": "c1", "method": "name", "confidence": 1.0}],
@@ -306,33 +298,21 @@ def test_apply_response_floors_confidence_and_folds_roles() -> None:
     assert stamps[1]["verdicts"] == [{"character_id": "c1", "method": "model", "confidence": 0.5}]
 
 
-def test_speaking_only_role_also_stamps_a_mention() -> None:
-    payload = _payload()
-    response = {
-        "p1": [{"character_id": "c2", "roles": ["speaking"], "confidence": 0.8}],
-        "p2": [],
-    }
-
-    stamps = apply_response(payload, response, {"p1": [], "p2": []}, _chapter().paragraphs)
-
-    assert stamps[0]["verdicts"] == [{"character_id": "c2", "method": "model", "confidence": 0.8}]
-
-
-@pytest.mark.parametrize("role", ["addressed", "referenced"])
-def test_an_addressed_or_referenced_character_is_a_mention(role: str) -> None:
-    response = {"p1": [], "p2": [{"character_id": "c2", "roles": [role], "confidence": 0.8}]}
+def test_every_character_the_answer_lists_becomes_a_model_mention() -> None:
+    response = {"p1": {}, "p2": {"c2": 0.8}}
 
     stamps = apply_response(_payload(), response, {"p1": [], "p2": []}, _chapter().paragraphs)
 
     assert stamps[1]["verdicts"] == [{"character_id": "c2", "method": "model", "confidence": 0.8}]
 
 
-def test_a_character_only_present_is_not_a_mention() -> None:
-    response = {"p1": [], "p2": [{"character_id": "c2", "roles": ["present"], "confidence": 0.8}]}
+def test_the_prompt_asks_for_no_roles_and_for_every_paragraph() -> None:
+    prompt = make_prompt(_payload())
 
-    stamps = apply_response(_payload(), response, {"p1": [], "p2": []}, _chapter().paragraphs)
-
-    assert stamps[1]["verdicts"] == []
+    assert "roles" not in prompt
+    assert '"PARAGRAPH_ID": {"CHARACTER_ID": 0.95}' in prompt
+    assert "Include every paragraph ID exactly once" in prompt
+    assert "only physically present" in prompt
 
 
 def _fixture():
@@ -353,7 +333,7 @@ def _fixture():
 
 def test_evaluate_writes_attribution_and_refreshes_the_rollup() -> None:
     mentions_repo, chapter_repo, sentence_repo = _fixture()
-    answer = _as_answer({"paragraphs": {"p1": [{"character_id": "c1", "roles": ["mentioned", "speaking"], "confidence": 0.9}], "p2": []}})
+    answer = _as_answer({"paragraphs": {"p1": {"c1": 0.9}, "p2": {}}})
 
     evaluate_chapter_structured_attribution(
         "c1",
@@ -371,7 +351,7 @@ def test_evaluate_writes_attribution_and_refreshes_the_rollup() -> None:
 
 def test_evaluate_refreshes_markup_after_writing() -> None:
     mentions_repo, chapter_repo, sentence_repo = _fixture()
-    answer = _as_answer({"paragraphs": {"p1": [{"character_id": "c1", "roles": ["mentioned", "speaking"], "confidence": 0.9}], "p2": []}})
+    answer = _as_answer({"paragraphs": {"p1": {"c1": 0.9}, "p2": {}}})
     refresh = MagicMock()
 
     evaluate_chapter_structured_attribution(
@@ -411,8 +391,8 @@ def test_a_partly_invalid_answer_writes_only_the_accepted_paragraphs() -> None:
     answer = _as_answer(
         {
             "paragraphs": {
-                "p1": [{"character_id": "c1", "roles": ["invented"], "confidence": 0.9}],
-                "p2": [{"character_id": "c2", "roles": ["mentioned"], "confidence": 0.9}],
+                "p1": {"c1": 2.0},
+                "p2": {"c2": 0.9},
             }
         }
     )
@@ -435,7 +415,7 @@ def test_a_partly_invalid_answer_writes_only_the_accepted_paragraphs() -> None:
 
 def test_a_partly_invalid_answer_logs_the_skipped_paragraphs_and_the_raw_answer(caplog: pytest.LogCaptureFixture) -> None:
     mentions_repo, chapter_repo, sentence_repo = _fixture()
-    raw_answer = _as_answer({"paragraphs": {"p1": [{"character_id": "nobody", "roles": ["mentioned"], "confidence": 1.0}]}})
+    raw_answer = _as_answer({"paragraphs": {"p1": {"nobody": 1.0}}})
 
     with caplog.at_level(logging.WARNING, logger="dockb.services.structured_attribution"):
         evaluate_chapter_structured_attribution(
@@ -477,7 +457,7 @@ def test_a_model_verdict_the_new_answer_omits_is_dropped_while_a_name_match_is_k
         "p1": [{"character_id": "c1", "method": "name", "confidence": 1.0}],
         "p2": [{"character_id": "c1", "method": "model", "confidence": 1.0}],
     }
-    answer = _as_answer({"paragraphs": {"p1": [], "p2": [{"character_id": "c2", "roles": ["mentioned"], "confidence": 0.9}]}})
+    answer = _as_answer({"paragraphs": {"p1": {}, "p2": {"c2": 0.9}}})
 
     evaluate_chapter_structured_attribution(
         "c1",
@@ -506,7 +486,7 @@ def test_the_model_is_told_only_the_name_and_pronoun_matches_as_existing_mention
 
     def complete(prompt: str) -> str:
         prompts.append(prompt)
-        return _as_answer({"paragraphs": {"p1": [], "p2": []}})
+        return _as_answer({"paragraphs": {"p1": {}, "p2": {}}})
 
     evaluate_chapter_structured_attribution(
         "c1",
@@ -559,7 +539,7 @@ def test_parse_response_accepts_each_valid_utterance_answer_on_its_own() -> None
     ]
     text = _as_answer(
         {
-            "paragraphs": {"p1": [], "p2": []},
+            "paragraphs": {"p1": {}, "p2": {}},
             "utterances": {
                 "u-1": {"speaker_id": "c2", "confidence": 0.95, "overrides_manual": False, "reason": "John answers"},
                 "u-2": {"speaker_id": "c-unknown", "confidence": 0.9},
@@ -586,18 +566,18 @@ def test_parse_response_accepts_each_valid_utterance_answer_on_its_own() -> None
     ],
 )
 def test_parse_response_refuses_a_malformed_utterance_answer(answer: dict) -> None:
-    text = _as_answer({"paragraphs": {"p1": [], "p2": []}, "utterances": {"u-1": answer}})
+    text = _as_answer({"paragraphs": {"p1": {}, "p2": {}}, "utterances": {"u-1": answer}})
 
     parsed = parse_response(text, _utterance_payload())
 
     assert parsed is not None and not parsed.utterances
-    assert parsed.accepted == {"p1": [], "p2": []}
+    assert parsed.accepted == {"p1": {}, "p2": {}}
 
 
 def test_parse_response_without_utterances_accepts_the_paragraphs() -> None:
-    parsed = parse_response(_as_answer({"paragraphs": {"p1": [], "p2": []}, "utterances": []}), _utterance_payload())
+    parsed = parse_response(_as_answer({"paragraphs": {"p1": {}, "p2": {}}, "utterances": []}), _utterance_payload())
 
-    assert parsed is not None and not parsed.utterances and parsed.accepted == {"p1": [], "p2": []}
+    assert parsed is not None and not parsed.utterances and parsed.accepted == {"p1": {}, "p2": {}}
 
 
 def _rows(payload: dict, **answer) -> list[dict]:
@@ -649,7 +629,7 @@ def test_evaluate_writes_each_answered_utterances_model_speaker() -> None:
     mentions_repo, chapter_repo, sentence_repo = _fixture()
     answer = _as_answer(
         {
-            "paragraphs": {"p1": [{"character_id": "c1", "roles": ["speaking"], "confidence": 0.9}], "p2": []},
+            "paragraphs": {"p1": {"c1": 0.9}, "p2": {}},
             "utterances": {"u-1": {"speaker_id": "c1", "confidence": 0.9, "reason": "Mary gives the order"}},
         }
     )

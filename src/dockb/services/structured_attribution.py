@@ -119,23 +119,17 @@ only when `changed_since_manual` is true, you are at least 0.9 confident, and yo
 `reason`; otherwise leave it out. When you disagree with `deterministic_speaker`, give a
 short `reason` as well.
 
-## 4. Character roles
+## 4. Which characters to list
 
-For each character associated with a paragraph, assign one or more of the following roles:
+For each paragraph, list every character who is:
 
-- `mentioned`: The character is explicitly identified by name, nickname, or descriptive reference.
-- `inferred`: The character is identified through a pronoun or indirect reference.
-- `speaking`: The character is the speaker of dialogue.
-- `present`: The character is physically present in the described scene.
-- `addressed`: The character is being spoken to.
-- `referenced`: The character is referred to but is not necessarily present.
+- named, by name, nickname, or descriptive reference;
+- identified through a pronoun or indirect reference;
+- the speaker of dialogue in the paragraph;
+- spoken to;
+- referred to, even when not present.
 
-A character may have multiple roles.
-
-Do not infer physical presence merely because a character is mentioned or addressed.
-
-A character who is speaking should normally also be considered present, unless the text
-indicates otherwise (for example, telephone or radio communication).
+Do not list a character who is only physically present in the scene.
 
 ## 5. Confidence
 
@@ -167,13 +161,7 @@ Use this exact structure:
 
 {
   "paragraphs": {
-    "PARAGRAPH_ID": [
-      {
-        "character_id": "CHARACTER_ID",
-        "roles": ["mentioned"],
-        "confidence": 1.0
-      }
-    ]
+    "PARAGRAPH_ID": {"CHARACTER_ID": 0.95}
   },
   "utterances": {
     "UTTERANCE_ID": {
@@ -188,12 +176,11 @@ Use this exact structure:
 Requirements:
 
 - Include every paragraph ID exactly once.
+- Map each listed character ID to its confidence.
+- Return an empty object when no characters can be reliably associated with a paragraph.
 - Include an utterance only when its speaker can be established; leave out the others.
 - In an utterance, `overrides_manual` and `reason` are optional; `speaker_id` and `confidence` are required.
-- Include each character only once per paragraph.
-- Combine all applicable roles into the character's roles array.
 - Use only character IDs supplied in the input.
-- Return an empty array when no characters can be reliably associated with a paragraph.
 - Do not include explanations, commentary, markdown fences, or additional properties.
 - Ensure the JSON is syntactically valid.
 """
@@ -202,21 +189,17 @@ _DETERMINISTIC_METHODS = frozenset({"name", "pronoun", "gender", "unresolved"})
 _UTTERANCE_ANSWER_KEYS = frozenset({"speaker_id", "confidence", "overrides_manual", "reason"})
 _OVERRIDE_CONFIDENCE = 0.9
 
-MENTION_ROLES = frozenset({"mentioned", "inferred", "addressed", "referenced"})
-SPEAKING_ROLE = "speaking"
-KNOWN_ROLES = frozenset({"mentioned", "inferred", "speaking", "present", "addressed", "referenced"})
-
 
 @dataclass
 class ParsedAttribution:
     """The paragraphs of a model answer that passed validation, and those that did not.
 
-    ``accepted`` maps paragraph ids to their validated entries. ``rejected``
+    ``accepted`` maps paragraph ids to their validated characters, each with its confidence. ``rejected``
     names the supplied paragraphs whose answer held an invalid entry, and
     ``missing`` the supplied paragraphs the answer left out; neither is written.
     """
 
-    accepted: dict[str, list[dict[str, Any]]]
+    accepted: dict[str, dict[str, float]]
     rejected: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
     utterances: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -374,16 +357,12 @@ def _answer_in_real_ids(data: dict[str, Any], payload: dict[str, Any]) -> dict[s
     def real(value: object) -> str | None:
         return real_ids.get(value) if isinstance(value, str) else None
 
-    def entry_in_real_ids(entry: object) -> object:
-        if isinstance(entry, dict) and "character_id" in entry:
-            return {**entry, "character_id": real(entry["character_id"])}
-        return entry
+    def characters_in_real_ids(characters: object) -> object:
+        if isinstance(characters, dict):
+            return {real(alias): confidence for alias, confidence in characters.items()}
+        return characters
 
-    paragraphs = {
-        real_ids[key]: [entry_in_real_ids(entry) for entry in entries] if isinstance(entries, list) else entries
-        for key, entries in data["paragraphs"].items()
-        if key in real_ids
-    }
+    paragraphs = {real_ids[key]: characters_in_real_ids(characters) for key, characters in data["paragraphs"].items() if key in real_ids}
 
     def answer_in_real_ids(answer: object) -> object:
         if isinstance(answer, dict) and "speaker_id" in answer:
@@ -421,11 +400,11 @@ def parse_response(text: str, payload: dict[str, Any]) -> ParsedAttribution | No
         if paragraph_id not in raw:
             parsed.missing.append(paragraph_id)
             continue
-        entries = _valid_entries(raw[paragraph_id], character_ids)
-        if entries is None:
+        characters = _valid_characters(raw[paragraph_id], character_ids)
+        if characters is None:
             parsed.rejected.append(paragraph_id)
         else:
-            parsed.accepted[paragraph_id] = entries
+            parsed.accepted[paragraph_id] = characters
     return parsed
 
 
@@ -455,45 +434,29 @@ def _is_valid_utterance_answer(answer: object, character_ids: set[str]) -> bool:
     )
 
 
-def _valid_entries(entries: object, character_ids: set[str]) -> list[dict[str, Any]] | None:
-    """One paragraph's entries normalised, or None when any entry is invalid."""
-    if not isinstance(entries, list):
+def _valid_characters(characters: object, character_ids: set[str]) -> dict[str, float] | None:
+    """One paragraph's characters with their confidences, or None when any of them is invalid."""
+    if not isinstance(characters, dict):
         return None
-    clean: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    for entry in entries:
-        if not _is_valid_entry(entry, character_ids - seen):
+    clean: dict[str, float] = {}
+    for character_id, confidence in characters.items():
+        if character_id not in character_ids or not _is_confidence(confidence):
             return None
-        seen.add(entry["character_id"])
-        clean.append({"character_id": entry["character_id"], "roles": list(entry["roles"]), "confidence": float(entry["confidence"])})
+        clean[character_id] = float(confidence)
     return clean
 
 
-def _is_valid_entry(entry: object, allowed_character_ids: set[str]) -> bool:
-    """Whether *entry* has exactly the three fields, a known character, known roles, and a 0-1 confidence."""
-    if not isinstance(entry, dict) or set(entry) != {"character_id", "roles", "confidence"}:
-        return False
-    roles = entry["roles"]
-    confidence = entry["confidence"]
-    return (
-        isinstance(entry["character_id"], str)
-        and entry["character_id"] in allowed_character_ids
-        and isinstance(roles, list)
-        and bool(roles)
-        and all(isinstance(role, str) and role in KNOWN_ROLES for role in roles)
-        and not isinstance(confidence, bool)
-        and isinstance(confidence, (int, float))
-        and 0.0 <= float(confidence) <= 1.0
-    )
+def _is_confidence(value: object) -> bool:
+    return not isinstance(value, bool) and isinstance(value, (int, float)) and 0.0 <= float(value) <= 1.0
 
 
 def apply_response(  # pylint: disable=too-many-locals
     payload: dict[str, Any],
-    response: dict[str, list[dict[str, Any]]],
+    response: dict[str, dict[str, float]],
     existing_verdicts: dict[str, list[dict[str, Any]]],
     paragraphs: Sequence[Paragraph],
 ) -> list[dict[str, Any]]:
-    """Fold the model's roles into MENTIONS stamps; a ``speaking`` role counts as a mention."""
+    """Fold the model's characters into MENTIONS stamps, flooring the confidence of an existing mention."""
     now = datetime.now(timezone.utc).isoformat()
     mentions_by_id = {str(item["id"]): set(item["mentions"]) for item in payload["paragraphs"]}
     stamps: list[dict[str, Any]] = []
@@ -504,9 +467,7 @@ def apply_response(  # pylint: disable=too-many-locals
             continue
         verdicts = {str(verdict["character_id"]): dict(verdict) for verdict in existing_verdicts.get(paragraph_id, [])}
         already_mentioned = mentions_by_id.get(paragraph_id, set())
-        for entry in response.get(paragraph_id, []):
-            character_id = entry["character_id"]
-            confidence = float(entry["confidence"])
+        for character_id, confidence in response[paragraph_id].items():
             if character_id in already_mentioned:
                 if confidence < 0.5:
                     confidence = 0.5
@@ -515,13 +476,11 @@ def apply_response(  # pylint: disable=too-many-locals
             elif confidence < 0.5:
                 continue
 
-            roles = set(entry["roles"])
-            if roles & MENTION_ROLES or SPEAKING_ROLE in roles:
-                verdicts[character_id] = {
-                    "character_id": character_id,
-                    "method": "model",
-                    "confidence": confidence,
-                }
+            verdicts[character_id] = {
+                "character_id": character_id,
+                "method": "model",
+                "confidence": confidence,
+            }
         stamps.append(
             {
                 "paragraph_id": paragraph_id,

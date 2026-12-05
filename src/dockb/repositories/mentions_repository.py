@@ -221,7 +221,7 @@ class MentionsRepository:
     def paragraph_verdicts(self, owner: str, *, chapter_id: str) -> dict[str, list[dict[str, Any]]]:
         """Every paragraph's valid MENTIONS verdicts, keyed by paragraph id.
 
-        The structured attribution pass merges model roles into these verdicts
+        The structured attribution pass merges the model's mentions into these verdicts
         without losing the method and confidence of the deterministic matches.
         """
         result: dict[str, list[dict[str, Any]]] = {}
