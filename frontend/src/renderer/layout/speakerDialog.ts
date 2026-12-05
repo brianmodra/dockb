@@ -35,7 +35,7 @@ const COMMA_TITLE_WARNING = "A title containing a comma cannot be a speaker corr
 
 /** The lines the dialog shows above the name box: the chosen speaker and the evidence beside it. */
 export function speakerDialogLines(record: UtteranceRecordResponse): string[] {
-  const lines = [record.speaker ? `Spoken by ${chosenSpeakerLine(record.speaker)}` : "No speaker found"];
+  const lines = [chosenSpeakerLine(record.speaker)];
   if (record.superseded_manual) {
     const reason = record.speaker?.reason ? ` — ${record.speaker.reason}` : "";
     lines.push(`Replaces your correction: ${record.superseded_manual.title ?? "Unknown"}${reason}`);
@@ -55,8 +55,14 @@ export function verdictLine(verdict: UtteranceVerdict): string {
   return `${verdict.title ?? "Unknown"} — ${howDecided(verdict)}`;
 }
 
-function chosenSpeakerLine(speaker: UtteranceVerdict): string {
-  return `${speaker.title ?? "Unknown"} — chosen by ${howDecided(speaker)}`;
+function chosenSpeakerLine(speaker: UtteranceVerdict | null): string {
+  if (speaker === null) {
+    return "No speaker found";
+  }
+  if (speaker.character_id === UNRESOLVED_CHARACTER_ID) {
+    return "Unknown speaker";
+  }
+  return `Spoken by ${speaker.title ?? "Unknown"} — chosen by ${howDecided(speaker)}`;
 }
 
 function howDecided(verdict: UtteranceVerdict): string {

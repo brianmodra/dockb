@@ -201,7 +201,8 @@ Character: [John            ]
                          [Use automatic] [Cancel] [Apply]
 ```
 
-- The dialog lists the chosen speaker with the method that chose it, and, when present, the
+- The dialog lists the chosen speaker with the method that chose it, or `Unknown speaker` when
+  the chosen verdict is `unresolved`, and, when present, the
   dispute and its reason, the correction the model superseded and its reason, and the other
   verdicts, each with its method only; no confidence is shown. An `unresolved` verdict names
   nobody, so it is left out of the other verdicts, and a quote with no other verdicts left shows

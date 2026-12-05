@@ -95,6 +95,12 @@ describe("speaker dialog text", () => {
     expect(speakerDialogLines(disputed)).toEqual(["Spoken by Mary — chosen by manual", "Disputed: John answers"]);
   });
 
+  it("calls an unresolved chosen speaker an unknown speaker", () => {
+    const unresolved = { character_id: "unresolved", title: null, method: "unresolved", confidence: 0 };
+
+    expect(speakerDialogLines(record({ speaker: unresolved, superseded_manual: null, other_verdicts: [] }))).toEqual(["Unknown speaker"]);
+  });
+
   it("says when no speaker was found", () => {
     expect(speakerDialogLines(record({ speaker: null, superseded_manual: null, other_verdicts: [] }))).toEqual(["No speaker found"]);
   });
