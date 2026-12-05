@@ -341,13 +341,14 @@ DOM as HTML.
   secret, provisioning URI, and a QR code rendered with `qrcode`; email enrollment can resend a
   fresh five-minute code. **Not now** skips enrollment without gating the editor.
 - `chapterFilterBar.ts` — the filter bar across the top of the chapter column, which stays
-  in view as the list scrolls: a method pulldown (blank, POV, Mentions), a character name box
+  in view as the list scrolls: a method pulldown (blank, POV, Mentions, Spoken), a character name box
   and a Lucide `list-filter` icon button with the tooltip "Filter chapters" (Enter in the box
   does the same). `LeftPanel` resolves the name with
   `GET /api/documents/{id}/characters/match`, so it matches exactly as the POV dialog does,
   ignoring case and accents ("jon" finds "Jón"). A
   match puts the character's title in the box and lists only the manuscript chapters whose POV
-  is that character (POV) or whose mentions rollup names it (Mentions); acts left empty and the
+  is that character (POV), whose mentions rollup names it (Mentions), or whose `spoken` list
+  names it as the chosen speaker of a quote (Spoken); acts left empty and the
   Characters section are hidden. No method, or a name that matches nobody, blanks the bar and
   lists every chapter. The filter survives a reload of the same document, and is cleared by
   opening another document and by starting a Move, whose drop slots need every chapter shown.

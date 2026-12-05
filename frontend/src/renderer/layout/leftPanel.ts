@@ -49,7 +49,7 @@ export class LeftPanel {
   private chapterList: ChapterList;
   private moveMode: MoveMode | null = null;
   private filterBar: ChapterFilterBar;
-  private filter: { method: Exclude<ChapterFilterMethod, "">; characterId: string } | null = null;
+  private filter: ChapterFilter | null = null;
 
   constructor(options: LeftPanelOptions) {
     this.api = options.api;
@@ -135,8 +135,8 @@ export class LeftPanel {
   }
 
   /**
-   * Filter the list to the manuscript chapters whose POV is, or which mention, the
-   * character *name* matches. No method, or a name that matches nobody, clears the
+   * Filter the list to the manuscript chapters whose POV is, which mention, or in
+   * which speaks the character *name* matches. No method, or a name that matches nobody, clears the
    * filter and blanks the bar. The chapters are fetched again first, because the
    * mention passes update each chapter's mentions in the background after a save.
    */
@@ -187,11 +187,7 @@ export class LeftPanel {
       filter === null
         ? this.chapters
         : this.chapters.filter(
-            (chapter) =>
-              (chapter.category ?? "Chapter") === "Chapter" &&
-              (filter.method === "pov"
-                ? chapter.pov_id === filter.characterId
-                : (chapter.mentions ?? []).includes(filter.characterId)),
+            (chapter) => (chapter.category ?? "Chapter") === "Chapter" && matchesFilter(chapter, filter),
           ),
     );
     this.chapterList.select(selectedId);
@@ -442,5 +438,20 @@ export class LeftPanel {
     } catch (error) {
       reportError("Move chapter", error, this.onMessage);
     }
+  }
+}
+interface ChapterFilter {
+  method: Exclude<ChapterFilterMethod, "">;
+  characterId: string;
+}
+
+function matchesFilter(chapter: ChapterListRow, filter: ChapterFilter): boolean {
+  switch (filter.method) {
+    case "pov":
+      return chapter.pov_id === filter.characterId;
+    case "mentions":
+      return (chapter.mentions ?? []).includes(filter.characterId);
+    case "spoken":
+      return (chapter.spoken ?? []).includes(filter.characterId);
   }
 }

@@ -153,6 +153,8 @@ export interface ChapterListRow {
   word_count?: number;
   /** The ids of the character chapters this chapter's mentions rollup names. */
   mentions?: string[];
+  /** The ids of the characters chosen as the speaker of at least one of this chapter's quotes. */
+  spoken?: string[];
 }
 
 export interface ChapterRelations {

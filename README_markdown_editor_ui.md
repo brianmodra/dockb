@@ -174,18 +174,20 @@ stays on for the session and turns the mode toggle on.
   letter (`O’Donnell`), but not a contraction piece split off the word before it (`n’t`, `’s`).
   The selected row draws its title and number in green on a pastel-blue background.
 - A **filter bar** spans the top of the column and stays in view as the list scrolls: a pulldown
-  (blank, **POV**, **Mentions**), a character name box, and a list-filter icon button with the
+  (blank, **POV**, **Mentions**, **Spoken**), a character name box, and a list-filter icon button with the
   tooltip "Filter chapters" (Enter does the same). The name is matched exactly as the POV modal
   matches, accents ignored ("jon" finds "Jón"), but a near miss suggests nothing.
   A match shows the character's title in the box and lists only the manuscript chapters whose POV
-  is that character, or whose mentions name it; acts left empty and the Characters section are
+  is that character, whose mentions name it, or where it is the chosen speaker of at least one
+  quote; acts left empty and the Characters section are
   hidden. A blank pulldown, or a name that matches nobody, blanks both fields and lists every
   chapter. The filter survives a reload of the same document; opening another document clears it,
   and so does starting a **Move**, whose drop bar needs every chapter in view. Filtering needs the
   server, so offline it reports "Unavailable offline." Mentions come from each chapter's mentions
-  rollup, so a chapter whose mentions have not been evaluated yet matches nothing. Applying the
-  filter fetches the chapter list again, because the mention passes update the rollups in the
-  background after a save; a filter left in place shows the rollups as of when it was applied.
+  rollup, so a chapter whose mentions have not been evaluated yet matches nothing; speakers come
+  from the attribution passes, so a quote they have not attributed yet speaks for nobody. Applying
+  the filter fetches the chapter list again, because those passes update both in the background
+  after a save; a filter left in place shows the rollups as of when it was applied.
   While a Mentions filter is set, the editor gives every paragraph that mentions the character a
   `--accent-light-bright-bronze` background, in whichever chapter it shows; the paragraphs come
   from the chapter's `data-mentions` spans as last loaded. Hovering a character still highlights

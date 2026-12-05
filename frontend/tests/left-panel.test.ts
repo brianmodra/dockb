@@ -895,10 +895,10 @@ describe("LeftPanel", () => {
 
 describe("LeftPanel filter bar", () => {
   const rows: ChapterListRow[] = [
-    { id: "a", title: "Opening 1", act: "Act I", index: 0, category: "Chapter", pov: "Jael", pov_id: "k1", mentions: ["k2"] },
-    { id: "b", title: "Opening 2", act: "Act I", index: 1, category: "Chapter", pov: "Tobi", pov_id: "k2", mentions: ["k1"] },
-    { id: "c", title: "Turn 3", act: "Act II", index: 2, category: "Chapter", pov: "Tobi", pov_id: "k2", mentions: [] },
-    { id: "k1", title: "Jael", act: "", index: 3, category: "Character", mentions: ["k2"] },
+    { id: "a", title: "Opening 1", act: "Act I", index: 0, category: "Chapter", pov: "Jael", pov_id: "k1", mentions: ["k2"], spoken: [] },
+    { id: "b", title: "Opening 2", act: "Act I", index: 1, category: "Chapter", pov: "Tobi", pov_id: "k2", mentions: ["k1"], spoken: ["k2"] },
+    { id: "c", title: "Turn 3", act: "Act II", index: 2, category: "Chapter", pov: "Tobi", pov_id: "k2", mentions: [], spoken: ["k1", "k2"] },
+    { id: "k1", title: "Jael", act: "", index: 3, category: "Character", mentions: ["k2"], spoken: ["k1"] },
     { id: "k2", title: "Tobi", act: "", index: 4, category: "Character", mentions: [] },
   ];
 
@@ -963,6 +963,26 @@ describe("LeftPanel filter bar", () => {
     expect(shownIds()).toEqual(["b"]);
     expect(actHeaders()).toEqual(["Act I"]);
     expect([bar().method.value, bar().name.value]).toEqual(["mentions", "Jael"]);
+  });
+
+  it("shows only the manuscript chapters where the matched character speaks, hiding empty acts and the characters", async () => {
+    await mounted({ matchCharacter: vi.fn(async () => ({ id: "k1", title: "Jael" })) });
+
+    await filter("spoken", "jael");
+
+    expect(shownIds()).toEqual(["c"]);
+    expect(actHeaders()).toEqual(["Act II"]);
+    expect([bar().method.value, bar().name.value]).toEqual(["spoken", "Jael"]);
+  });
+
+  it("filters on the chapters' current speakers, not the ones loaded with the document", async () => {
+    const listChapters = vi.fn(async () => rows);
+    await mounted({ listChapters, matchCharacter: vi.fn(async () => ({ id: "k2", title: "Tobi" })) });
+    listChapters.mockResolvedValue(rows.map((row) => (row.id === "b" ? { ...row, spoken: [] } : row)));
+
+    await filter("spoken", "Tobi");
+
+    expect(shownIds()).toEqual(["c"]);
   });
 
   it("filters on the chapters' current mentions, not the ones loaded with the document", async () => {
