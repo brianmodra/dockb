@@ -772,6 +772,19 @@ body {
   height: 100%;
 }
 
+/*
+ * In raw mode the header is hidden, so CodeMirror's scroller fills the panel and scrolls both
+ * ways. The panel's own scroller would grow to the chapter's full height and put the horizontal
+ * scrollbar under the last line instead of at the bottom of the window.
+ */
+.edit-panel[data-mode="raw"] .edit-scroll {
+  overflow: hidden;
+}
+
+.edit-panel[data-mode="raw"] [data-testid="edit-raw"] {
+  height: 100%;
+}
+
 .edit-panel .chapter-header {
   padding: 8px 12px 6px;
   color: var(--neutral-dark);

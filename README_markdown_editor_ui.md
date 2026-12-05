@@ -218,7 +218,8 @@ it restructures the document or the knowledge graph.
 
 ### Editor implementation (decided)
 
-The Raw MD view is CodeMirror 6 (`@codemirror/lang-markdown`). The WYSIWYG view is ProseMirror
+The Raw MD view is CodeMirror 6 (`@codemirror/lang-markdown`). Its lines do not wrap, so it fills
+the panel and scrolls both ways, with its horizontal scrollbar along the bottom of the panel. The WYSIWYG view is ProseMirror
 holding the canonical text as a paragraph-per-line document, with markdown-it heading detection
 fed to node decorations — so Mode toggling never serializes text back out and the round trip is
 byte-stable by construction. Spelling and grammar are checked by the backend (LanguageTool over
