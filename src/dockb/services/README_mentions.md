@@ -4,7 +4,7 @@
 
 This note describes how DockB decides which paragraphs mention which characters, and keeps the answer in the graph so that a search reads stored verdicts instead of judging text each time. Each paragraph is in one of four states, from never checked to checked with a verdict that a later edit has made stale. Simple name and pronoun rules settle the clear cases at once. Named-entity recognition and the model settle the ambiguous rest in the background after a save, or in an operator's sweep. The verdicts are mirrored into the chapter's markdown as `data-mentions` and name spans, which readers ignore.
 
-The need comes from questions like "which paragraphs involve Karakas?", where one name can belong to two people and one person can go by several names. The same background work runs the dialogue pass, which records each quote as an utterance with its speaker, as README_utterances.md specifies. A separate whole-chapter model pass, run a minute after the last save, confirms mentions and names each quote's speaker. Because that pass is the main model cost, it sends short aliases instead of ids, asks only for each paragraph's characters and their confidence, and is skipped when nothing it reads has changed since its last complete answer; every model call logs the tokens it was billed.
+The need comes from questions like "which paragraphs involve Karakas?", where one name can belong to two people and one person can go by several names. The same background work runs the dialogue pass, which records each quote as an utterance with its speaker, as README_utterances.md specifies. A separate whole-chapter model pass, run a minute after the last save, confirms mentions and names each quote's speaker. Because that pass is the main model cost, it orders its prompt so the model's cache can reuse everything before the first edit, sends short aliases instead of ids, and asks only about the paragraphs an edit may have changed, and only which characters each mentions; a save that changed nothing calls no model, and every model call logs the tokens it was billed.
 
 ## 1. The graph: a MENTIONS relationship, and four paragraph states
 
@@ -149,15 +149,12 @@ The pass refreshes the chapter rollup after writing.
 The model answers only for the paragraphs that may have changed, and sees the
 whole chapter as context, because output costs four times as much as input and
 the cache serves most of the context. Each Paragraph node keeps an
-`attribution_hash` of what the pass sent for it: the prompt template, the model
-name (`DOCKB_MENTIONS_MODEL`), the character map, the previous paragraph's id,
-and the paragraph's own text, mentions and quotes with their speakers. The
+`attribution_hash` of what the pass sent for it (`paragraph_hashes`). The
 model's own verdicts are not in it, so it changes only when what the model reads
-changes. The previous paragraph's id makes an inserted or deleted paragraph
-change the hash of the one after it. A paragraph is judged when its hash differs
-from the stored one, or none is stored, and so is the paragraph before it and
-the three after it, because an edit can move a pronoun's referent or the turns
-of a conversation around it, mostly forwards. The input ends with a `judge`
+changes. A paragraph is judged when its hash differs from the stored one, or
+none is stored, and so are its neighbours (`paragraphs_to_judge`), because an
+edit can move a pronoun's referent or the turns of a conversation around it,
+mostly forwards. The input ends with a `judge`
 list of those paragraphs. The answer is required, and read, only for them; an
 answer for any other paragraph or its quotes is ignored, and the others keep
 their verdicts and speakers. A hash is stored only for an accepted paragraph, so
