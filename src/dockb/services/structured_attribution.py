@@ -310,9 +310,91 @@ def _utterance_payload(utterance: UtteranceRecord) -> dict[str, Any]:
     }
 
 
+def prompt_aliases(payload: dict[str, Any]) -> dict[str, str]:
+    """Each real id of *payload* mapped to the short alias the prompt shows instead.
+
+    A UUID costs about twenty tokens and the answer repeats one per character
+    per paragraph, so paragraphs become ``P1``… in chapter order, characters
+    ``C1``… in list order, and quotes ``U1``… in reading order. The aliases
+    depend on the payload alone, so the answer can be mapped back without
+    remembering the prompt.
+    """
+    aliases: dict[str, str] = {}
+    for number, paragraph in enumerate(payload["paragraphs"], start=1):
+        aliases[str(paragraph["id"])] = f"P{number}"
+    for number, character_id in enumerate(payload["characters"], start=1):
+        aliases[str(character_id)] = f"C{number}"
+    utterances = [utterance for paragraph in payload["paragraphs"] for utterance in paragraph.get("utterances", [])]
+    for number, utterance in enumerate(utterances, start=1):
+        aliases[str(utterance["id"])] = f"U{number}"
+    return aliases
+
+
+def _aliased_payload(payload: dict[str, Any], aliases: dict[str, str]) -> dict[str, Any]:
+    def alias(real_id: str | None) -> str | None:
+        return None if real_id is None else aliases.get(real_id)
+
+    return {
+        "paragraphs": [
+            {
+                "id": alias(paragraph["id"]),
+                "text": paragraph["text"],
+                "mentions": [aliases[character_id] for character_id in paragraph["mentions"] if character_id in aliases],
+                "utterances": [
+                    {
+                        **utterance,
+                        "id": alias(utterance["id"]),
+                        "deterministic_speaker": alias(utterance["deterministic_speaker"]),
+                        "manual_speaker": alias(utterance["manual_speaker"]),
+                    }
+                    for utterance in paragraph.get("utterances", [])
+                ],
+            }
+            for paragraph in payload["paragraphs"]
+        ],
+        "characters": {alias(character_id): details for character_id, details in payload["characters"].items()},
+    }
+
+
 def make_prompt(payload: dict[str, Any]) -> str:
-    """The supplied task prompt with its two JSON input objects appended."""
-    return f"{ATTRIBUTION_PROMPT}\n\n# Input\n\n{json.dumps(payload, ensure_ascii=False, indent=2)}"
+    """The task prompt with the two input objects appended, aliased and without indentation."""
+    aliased = _aliased_payload(payload, prompt_aliases(payload))
+    return f"{ATTRIBUTION_PROMPT}\n\n# Input\n\n{json.dumps(aliased, ensure_ascii=False, separators=(',', ':'))}"
+
+
+def _answer_in_real_ids(data: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+    """*data* with each alias replaced by its real id.
+
+    A key that is not an alias is dropped, and a value that is not one becomes
+    None, so a real id or an invented alias in the answer is never taken for a
+    supplied id.
+    """
+    real_ids = {alias: real_id for real_id, alias in prompt_aliases(payload).items()}
+
+    def real(value: object) -> str | None:
+        return real_ids.get(value) if isinstance(value, str) else None
+
+    def entry_in_real_ids(entry: object) -> object:
+        if isinstance(entry, dict) and "character_id" in entry:
+            return {**entry, "character_id": real(entry["character_id"])}
+        return entry
+
+    paragraphs = {
+        real_ids[key]: [entry_in_real_ids(entry) for entry in entries] if isinstance(entries, list) else entries
+        for key, entries in data["paragraphs"].items()
+        if key in real_ids
+    }
+
+    def answer_in_real_ids(answer: object) -> object:
+        if isinstance(answer, dict) and "speaker_id" in answer:
+            return {**answer, "speaker_id": real(answer["speaker_id"])}
+        return answer
+
+    answers = data.get("utterances")
+    utterances: object = answers
+    if isinstance(answers, dict):
+        utterances = {real_ids[key]: answer_in_real_ids(answer) for key, answer in answers.items() if key in real_ids}
+    return {"paragraphs": paragraphs, "utterances": utterances}
 
 
 def parse_response(text: str, payload: dict[str, Any]) -> ParsedAttribution | None:
@@ -329,6 +411,7 @@ def parse_response(text: str, payload: dict[str, Any]) -> ParsedAttribution | No
         return None
     if not isinstance(data, dict) or not isinstance(data.get("paragraphs"), dict):
         return None
+    data = _answer_in_real_ids(data, payload)
     raw = data["paragraphs"]
     character_ids = set(payload["characters"])
 

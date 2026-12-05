@@ -177,7 +177,7 @@ def test_attribution_links_a_shared_name_to_the_character_the_model_chose() -> N
     chapter = _chapter(_paragraph("p1", [("t1", "Pleased", POS.ADJ), ("t2", "Mr", POS.PROPN), ("t3", "Mordecai", POS.PROPN)]))
     mentions_repo, chapter_repo = _repos(chapter, [_IAN, _TOBI], [])
     mentions_repo.paragraph_verdicts.return_value = {"p1": []}
-    answer = json.dumps({"paragraphs": {"p1": [{"character_id": "k2", "roles": ["addressed"], "confidence": 0.8}]}})
+    answer = json.dumps({"paragraphs": {"P1": [{"character_id": "C1", "roles": ["addressed"], "confidence": 0.8}]}})
 
     evaluate_chapter_structured_attribution(
         "c1",

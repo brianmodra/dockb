@@ -104,7 +104,16 @@ resolved this way stays for the dialogue pass's gender fallback or the model.
 **Structured attribution — whole chapter.** A separate pass sends the entire
 chapter as JSON: paragraphs in order with `id`, `text`, and the character ids
 of their valid `name` and `pronoun` MENTIONS, plus a character map keyed by id with
-`first_name`, `middle_names`, `surname`, `nicknames`, and `gender`. The model
+`first_name`, `middle_names`, `surname`, `nicknames`, and `gender`. The prompt
+replaces every id with a short alias, because a UUID costs about twenty tokens
+and the answer repeats one for every character of every paragraph: paragraphs
+become `P1`, `P2`, … in chapter order, characters `C1`, `C2`, … in the order the
+character list gives them, and quotes `U1`, `U2`, … in reading order. The JSON
+is written without indentation. The aliases are derived from the payload alone,
+so the answer is mapped back to real ids before it is validated; an alias the
+prompt did not use, or a real id, counts as an unknown id. A mention or a
+speaker naming a character outside the character map is left out of the prompt,
+since the answer could not name that character anyway. The model
 answers with a JSON object whose `paragraphs` object maps each supplied
 paragraph id to an array of `{character_id, roles, confidence}` entries; one
 surrounding JSON code fence is accepted. Only an answer that is not such an

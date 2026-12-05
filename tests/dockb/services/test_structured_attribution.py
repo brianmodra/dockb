@@ -23,6 +23,34 @@ from dockb.services.structured_attribution import (
 
 _OWNER = "acct-1"
 
+_FIXTURE_ALIASES = {
+    "p1": "P1",
+    "p2": "P2",
+    "p9": "P9",
+    "c1": "C1",
+    "c2": "C2",
+    "c-unknown": "C9",
+    "u-1": "U1",
+    "u-2": "U2",
+    "u-invented": "U9",
+}
+
+
+def _aliased(value: object) -> object:
+    """*value* with every fixture id, as a key or a string, replaced by the alias the prompt gives it."""
+    if isinstance(value, dict):
+        return {_FIXTURE_ALIASES.get(key, key): _aliased(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_aliased(item) for item in value]
+    if isinstance(value, str):
+        return _FIXTURE_ALIASES.get(value, value)
+    return value
+
+
+def _as_answer(value: object) -> str:
+    """A model answer written, as the model writes it, in the prompt's aliases."""
+    return json.dumps(_aliased(value))
+
 
 def _paragraph(par_id: str, text: str, *, dialogue: bool = False) -> Paragraph:
     paragraph = Paragraph(id=par_id, state=DataState.SYNC)
@@ -89,17 +117,75 @@ def test_build_payload_uses_paragraph_order_text_and_existing_mentions() -> None
     assert build_payload(_chapter(), _characters(), {"p1": ["c1"]}) == _payload()
 
 
-def test_prompt_appends_the_two_json_inputs() -> None:
-    payload = _payload()
-
-    prompt = make_prompt(payload)
+def test_prompt_appends_the_aliased_inputs_as_compact_json() -> None:
+    prompt = make_prompt(_payload())
 
     assert "# Task: Character Identification and Attribution" in prompt
-    assert json.dumps(payload, ensure_ascii=False, indent=2) in prompt
+    expected = {
+        "paragraphs": [
+            {"id": "P1", "text": "Mary spoke.", "mentions": ["C1"], "utterances": []},
+            {"id": "P2", "text": "John left.", "mentions": [], "utterances": []},
+        ],
+        "characters": {
+            "C1": {"first_name": "Mary", "middle_names": [], "surname": "", "nicknames": [], "gender": "female"},
+            "C2": {"first_name": "John", "middle_names": [], "surname": "Smith", "nicknames": ["Jack"], "gender": "male"},
+        },
+    }
+    assert prompt.endswith(json.dumps(expected, ensure_ascii=False, separators=(",", ":")))
+
+
+def test_prompt_numbers_characters_in_list_order_and_quotes_in_reading_order() -> None:
+    payload = _utterance_payload(manual="c2")
+    payload["characters"] = {"c2": payload["characters"]["c2"], "c1": payload["characters"]["c1"]}
+    payload["paragraphs"][1]["utterances"] = [
+        {"id": "u-2", "text": "Bye.", "deterministic_speaker": None, "manual_speaker": None, "changed_since_manual": False}
+    ]
+
+    sent = json.loads(make_prompt(payload).split("# Input\n\n", 1)[1])
+
+    assert list(sent["characters"]) == ["C1", "C2"]
+    assert sent["characters"]["C1"]["first_name"] == "John"
+    assert sent["paragraphs"][0]["mentions"] == ["C2"]
+    assert sent["paragraphs"][0]["utterances"][0] == {
+        "id": "U1",
+        "text": "Hi.",
+        "deterministic_speaker": "C2",
+        "manual_speaker": "C1",
+        "changed_since_manual": False,
+    }
+    assert sent["paragraphs"][1]["utterances"][0]["id"] == "U2"
+
+
+def test_the_prompt_never_shows_a_real_id() -> None:
+    prompt = make_prompt(_utterance_payload(manual="c2"))
+
+    for real_id in ('"p1"', '"p2"', '"c1"', '"c2"', '"u-1"'):
+        assert real_id not in prompt
+
+
+def test_an_answer_in_real_ids_counts_as_unknown_ids() -> None:
+    text = json.dumps(
+        {
+            "paragraphs": {"p1": [], "P2": [{"character_id": "c2", "roles": ["mentioned"], "confidence": 0.9}]},
+            "utterances": {"u-1": {"speaker_id": "C1", "confidence": 0.9}, "U1": {"speaker_id": "c1", "confidence": 0.9}},
+        }
+    )
+
+    parsed = parse_response(text, _utterance_payload())
+
+    assert parsed == ParsedAttribution(accepted={}, rejected=["p2"], missing=["p1"], utterances={})
+
+
+def test_an_alias_the_prompt_did_not_use_counts_as_an_unknown_id() -> None:
+    text = json.dumps({"paragraphs": {"P1": [{"character_id": "C3", "roles": ["mentioned"], "confidence": 0.9}], "P2": []}})
+
+    parsed = parse_response(text, _payload())
+
+    assert parsed == ParsedAttribution(accepted={"p2": []}, rejected=["p1"], missing=[])
 
 
 def test_parse_response_accepts_the_exact_shape() -> None:
-    text = json.dumps(
+    text = _as_answer(
         {
             "paragraphs": {
                 "p1": [{"character_id": "c1", "roles": ["mentioned", "speaking"], "confidence": 1.0}],
@@ -122,7 +208,7 @@ def test_parse_response_accepts_the_exact_shape() -> None:
 
 @pytest.mark.parametrize("language", ["json", ""])
 def test_parse_response_accepts_a_json_code_fence(language: str) -> None:
-    body = json.dumps({"paragraphs": {"p1": [], "p2": []}})
+    body = _as_answer({"paragraphs": {"p1": [], "p2": []}})
     text = f"```{language}\n{body}\n```"
 
     parsed = parse_response(text, _payload())
@@ -135,9 +221,9 @@ def test_parse_response_accepts_a_json_code_fence(language: str) -> None:
     "text",
     [
         "not json",
-        json.dumps(["p1", "p2"]),
-        json.dumps({"notes": "none"}),
-        json.dumps({"paragraphs": [[], []]}),
+        _as_answer(["p1", "p2"]),
+        _as_answer({"notes": "none"}),
+        _as_answer({"paragraphs": [[], []]}),
     ],
 )
 def test_parse_response_rejects_an_answer_without_a_paragraphs_object(text: str) -> None:
@@ -162,7 +248,7 @@ def test_parse_response_rejects_an_answer_without_a_paragraphs_object(text: str)
 )
 def test_parse_response_rejects_only_the_paragraph_with_an_invalid_entry(bad_p1: object) -> None:
     good_p2 = [{"character_id": "c2", "roles": ["mentioned"], "confidence": 0.9}]
-    text = json.dumps({"paragraphs": {"p1": bad_p1, "p2": good_p2}})
+    text = _as_answer({"paragraphs": {"p1": bad_p1, "p2": good_p2}})
 
     parsed = parse_response(text, _payload())
 
@@ -170,13 +256,13 @@ def test_parse_response_rejects_only_the_paragraph_with_an_invalid_entry(bad_p1:
 
 
 def test_parse_response_reports_a_paragraph_the_answer_left_out() -> None:
-    parsed = parse_response(json.dumps({"paragraphs": {"p1": []}}), _payload())
+    parsed = parse_response(_as_answer({"paragraphs": {"p1": []}}), _payload())
 
     assert parsed == ParsedAttribution(accepted={"p1": []}, rejected=[], missing=["p2"])
 
 
 def test_parse_response_ignores_invented_paragraph_ids_and_extra_top_level_keys() -> None:
-    text = json.dumps({"paragraphs": {"p1": [], "p2": [], "p9": []}, "notes": "none"})
+    text = _as_answer({"paragraphs": {"p1": [], "p2": [], "p9": []}, "notes": "none"})
 
     parsed = parse_response(text, _payload())
 
@@ -267,7 +353,7 @@ def _fixture():
 
 def test_evaluate_writes_attribution_and_refreshes_the_rollup() -> None:
     mentions_repo, chapter_repo, sentence_repo = _fixture()
-    answer = json.dumps({"paragraphs": {"p1": [{"character_id": "c1", "roles": ["mentioned", "speaking"], "confidence": 0.9}], "p2": []}})
+    answer = _as_answer({"paragraphs": {"p1": [{"character_id": "c1", "roles": ["mentioned", "speaking"], "confidence": 0.9}], "p2": []}})
 
     evaluate_chapter_structured_attribution(
         "c1",
@@ -285,7 +371,7 @@ def test_evaluate_writes_attribution_and_refreshes_the_rollup() -> None:
 
 def test_evaluate_refreshes_markup_after_writing() -> None:
     mentions_repo, chapter_repo, sentence_repo = _fixture()
-    answer = json.dumps({"paragraphs": {"p1": [{"character_id": "c1", "roles": ["mentioned", "speaking"], "confidence": 0.9}], "p2": []}})
+    answer = _as_answer({"paragraphs": {"p1": [{"character_id": "c1", "roles": ["mentioned", "speaking"], "confidence": 0.9}], "p2": []}})
     refresh = MagicMock()
 
     evaluate_chapter_structured_attribution(
@@ -322,7 +408,7 @@ def test_invalid_model_output_leaves_state_untouched() -> None:
 
 def test_a_partly_invalid_answer_writes_only_the_accepted_paragraphs() -> None:
     mentions_repo, chapter_repo, sentence_repo = _fixture()
-    answer = json.dumps(
+    answer = _as_answer(
         {
             "paragraphs": {
                 "p1": [{"character_id": "c1", "roles": ["invented"], "confidence": 0.9}],
@@ -349,7 +435,7 @@ def test_a_partly_invalid_answer_writes_only_the_accepted_paragraphs() -> None:
 
 def test_a_partly_invalid_answer_logs_the_skipped_paragraphs_and_the_raw_answer(caplog: pytest.LogCaptureFixture) -> None:
     mentions_repo, chapter_repo, sentence_repo = _fixture()
-    raw_answer = json.dumps({"paragraphs": {"p1": [{"character_id": "nobody", "roles": ["mentioned"], "confidence": 1.0}]}})
+    raw_answer = _as_answer({"paragraphs": {"p1": [{"character_id": "nobody", "roles": ["mentioned"], "confidence": 1.0}]}})
 
     with caplog.at_level(logging.WARNING, logger="dockb.services.structured_attribution"):
         evaluate_chapter_structured_attribution(
@@ -391,7 +477,7 @@ def test_a_model_verdict_the_new_answer_omits_is_dropped_while_a_name_match_is_k
         "p1": [{"character_id": "c1", "method": "name", "confidence": 1.0}],
         "p2": [{"character_id": "c1", "method": "model", "confidence": 1.0}],
     }
-    answer = json.dumps({"paragraphs": {"p1": [], "p2": [{"character_id": "c2", "roles": ["mentioned"], "confidence": 0.9}]}})
+    answer = _as_answer({"paragraphs": {"p1": [], "p2": [{"character_id": "c2", "roles": ["mentioned"], "confidence": 0.9}]}})
 
     evaluate_chapter_structured_attribution(
         "c1",
@@ -420,7 +506,7 @@ def test_the_model_is_told_only_the_name_and_pronoun_matches_as_existing_mention
 
     def complete(prompt: str) -> str:
         prompts.append(prompt)
-        return json.dumps({"paragraphs": {"p1": [], "p2": []}})
+        return _as_answer({"paragraphs": {"p1": [], "p2": []}})
 
     evaluate_chapter_structured_attribution(
         "c1",
@@ -432,7 +518,7 @@ def test_the_model_is_told_only_the_name_and_pronoun_matches_as_existing_mention
     )
 
     sent = json.loads(prompts[0].split("# Input\n\n", 1)[1])
-    assert [item["mentions"] for item in sent["paragraphs"]] == [["c1"], ["c2"]]
+    assert [item["mentions"] for item in sent["paragraphs"]] == [["C1"], ["C2"]]
 
 
 def test_build_payload_lists_each_paragraphs_utterances_with_their_speakers() -> None:
@@ -471,7 +557,7 @@ def test_parse_response_accepts_each_valid_utterance_answer_on_its_own() -> None
     payload["paragraphs"][1]["utterances"] = [
         {"id": "u-2", "text": "Bye.", "deterministic_speaker": None, "manual_speaker": None, "changed_since_manual": False}
     ]
-    text = json.dumps(
+    text = _as_answer(
         {
             "paragraphs": {"p1": [], "p2": []},
             "utterances": {
@@ -500,7 +586,7 @@ def test_parse_response_accepts_each_valid_utterance_answer_on_its_own() -> None
     ],
 )
 def test_parse_response_refuses_a_malformed_utterance_answer(answer: dict) -> None:
-    text = json.dumps({"paragraphs": {"p1": [], "p2": []}, "utterances": {"u-1": answer}})
+    text = _as_answer({"paragraphs": {"p1": [], "p2": []}, "utterances": {"u-1": answer}})
 
     parsed = parse_response(text, _utterance_payload())
 
@@ -509,7 +595,7 @@ def test_parse_response_refuses_a_malformed_utterance_answer(answer: dict) -> No
 
 
 def test_parse_response_without_utterances_accepts_the_paragraphs() -> None:
-    parsed = parse_response(json.dumps({"paragraphs": {"p1": [], "p2": []}, "utterances": []}), _utterance_payload())
+    parsed = parse_response(_as_answer({"paragraphs": {"p1": [], "p2": []}, "utterances": []}), _utterance_payload())
 
     assert parsed is not None and not parsed.utterances and parsed.accepted == {"p1": [], "p2": []}
 
@@ -561,7 +647,7 @@ def test_agreeing_with_a_correction_overrides_nothing() -> None:
 
 def test_evaluate_writes_each_answered_utterances_model_speaker() -> None:
     mentions_repo, chapter_repo, sentence_repo = _fixture()
-    answer = json.dumps(
+    answer = _as_answer(
         {
             "paragraphs": {"p1": [{"character_id": "c1", "roles": ["speaking"], "confidence": 0.9}], "p2": []},
             "utterances": {"u-1": {"speaker_id": "c1", "confidence": 0.9, "reason": "Mary gives the order"}},
@@ -613,3 +699,13 @@ def test_the_default_model_call_logs_its_usage_as_attribution_of_the_chapter(mon
     )
 
     assert purposes == ["attribution chapter c1"]
+
+
+def test_an_id_outside_the_character_map_is_left_out_of_the_prompt() -> None:
+    payload = _utterance_payload(manual="c-gone")
+    payload["paragraphs"][0]["mentions"] = ["c1", "c-gone"]
+
+    sent = json.loads(make_prompt(payload).split("# Input\n\n", 1)[1])
+
+    assert sent["paragraphs"][0]["mentions"] == ["C1"]
+    assert sent["paragraphs"][0]["utterances"][0]["manual_speaker"] is None
