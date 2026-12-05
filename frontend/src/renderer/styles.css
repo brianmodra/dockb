@@ -1079,3 +1079,17 @@ body {
 .connectivity-icon--offline {
   color: var(--accent-bright-red);
 }
+
+/* ---- two-factor enrollment offer ---- */
+
+.modal-button.two-factor-choice-totp {
+  --button-face: var(--accent-light-bright-azure);
+}
+
+.modal-button.two-factor-choice-email {
+  --button-face: var(--accent-light-bright-stone);
+}
+
+.modal-button.two-factor-choice-skip {
+  --button-face: var(--accent-light-bright-red);
+}

@@ -110,7 +110,7 @@ export function offerTwoFactorEnrollment(api: ApiClient): Promise<boolean> {
   return new Promise((resolve) => {
     const { overlay, dialog } = makeDialog(
       "Set up two-factor authentication",
-      "Add a second factor to protect your account, or skip this and set it up later.",
+      "It is advisable to add a second factor to protect your account.",
     );
     const details = document.createElement("div");
     details.dataset.testid = "two-factor-details";
@@ -120,24 +120,23 @@ export function offerTwoFactorEnrollment(api: ApiClient): Promise<boolean> {
     choices.className = "modal-buttons";
     const totp = document.createElement("button");
     totp.type = "button";
-    totp.className = "modal-button";
+    totp.className = "modal-button two-factor-choice-totp";
     totp.dataset.testid = "two-factor-method-totp";
     totp.textContent = "Authenticator app";
     const email = document.createElement("button");
     email.type = "button";
-    email.className = "modal-button";
+    email.className = "modal-button two-factor-choice-email";
     email.dataset.testid = "two-factor-method-email";
     email.textContent = "Email code";
-    choices.append(totp, email);
+    const skip = document.createElement("button");
+    skip.type = "button";
+    skip.className = "modal-button two-factor-choice-skip";
+    skip.dataset.testid = "two-factor-skip";
+    skip.textContent = "Not now";
+    choices.append(totp, email, skip);
 
     const buttons = document.createElement("div");
     buttons.className = "modal-buttons";
-    const skip = document.createElement("button");
-    skip.type = "button";
-    skip.className = "modal-button";
-    skip.dataset.testid = "two-factor-skip";
-    skip.textContent = "Not now";
-    buttons.append(skip);
 
     dialog.append(choices, details, error, buttons);
     totp.addEventListener("click", () => void choose("totp"));

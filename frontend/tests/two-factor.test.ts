@@ -133,6 +133,15 @@ describe("openTwoFactorChallenge", () => {
 });
 
 describe("offerTwoFactorEnrollment", () => {
+  it("advises a second factor and offers the two methods and Not now in one row", async () => {
+    void offerTwoFactorEnrollment(fakeApi());
+    await flush();
+
+    expect(document.body.textContent).toContain("It is advisable to add a second factor to protect your account.");
+    const row = testid("two-factor-method-totp").parentElement!;
+    expect(Array.from(row.children).map((button) => button.textContent)).toEqual(["Authenticator app", "Email code", "Not now"]);
+  });
+
   it("can be skipped without changing anything", async () => {
     const api = fakeApi();
     const promise = offerTwoFactorEnrollment(api);
