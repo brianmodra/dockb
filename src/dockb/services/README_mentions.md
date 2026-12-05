@@ -4,7 +4,7 @@
 
 This note describes how DockB decides which paragraphs mention which characters, and keeps the answer in the graph so that a search reads stored verdicts instead of judging text each time. Each paragraph is in one of four states, from never checked to checked with a verdict that a later edit has made stale. Simple name and pronoun rules settle the clear cases at once. Named-entity recognition and the model settle the ambiguous rest in the background after a save, or in an operator's sweep. The verdicts are mirrored into the chapter's markdown as `data-mentions` and name spans, which readers ignore.
 
-The need comes from questions like "which paragraphs involve Karakas?", where one name can belong to two people and one person can go by several names. The same background work runs the dialogue pass, which records each quote as an utterance with its speaker, as README_utterances.md specifies. A separate whole-chapter model pass, run a minute after the last save, confirms mentions and names each quote's speaker.
+The need comes from questions like "which paragraphs involve Karakas?", where one name can belong to two people and one person can go by several names. The same background work runs the dialogue pass, which records each quote as an utterance with its speaker, as README_utterances.md specifies. A separate whole-chapter model pass, run a minute after the last save, confirms mentions and names each quote's speaker. Because that pass is the main model cost, it sends short aliases instead of ids, asks only for each paragraph's characters and their confidence, and is skipped when nothing it reads has changed since its last complete answer; every model call logs the tokens it was billed.
 
 ## 1. The graph: a MENTIONS relationship, and four paragraph states
 
@@ -105,15 +105,11 @@ resolved this way stays for the dialogue pass's gender fallback or the model.
 chapter as JSON: paragraphs in order with `id`, `text`, and the character ids
 of their valid `name` and `pronoun` MENTIONS, plus a character map keyed by id with
 `first_name`, `middle_names`, `surname`, `nicknames`, and `gender`. The prompt
-replaces every id with a short alias, because a UUID costs about twenty tokens
-and the answer repeats one for every character of every paragraph: paragraphs
-become `P1`, `P2`, … in chapter order, characters `C1`, `C2`, … in the order the
-character list gives them, and quotes `U1`, `U2`, … in reading order. The JSON
-is written without indentation. The aliases are derived from the payload alone,
-so the answer is mapped back to real ids before it is validated; an alias the
-prompt did not use, or a real id, counts as an unknown id. A mention or a
-speaker naming a character outside the character map is left out of the prompt,
-since the answer could not name that character anyway. The model
+replaces every id with a short alias (`P1`, `C1`, `U1`; `prompt_aliases`),
+because a UUID costs about twenty tokens and the answer repeats one for every
+character of every paragraph. The answer is mapped back to real ids before it
+is validated, and an alias the prompt did not use, or a real id, counts as an
+unknown id. The model
 answers with a JSON object whose `paragraphs` object maps each supplied
 paragraph alias to an object from character alias to confidence, `{"C3": 0.95}`,
 and `{}` for a paragraph that names nobody. The prompt asks for every paragraph,
@@ -123,15 +119,10 @@ lists the characters a paragraph names, refers to through a pronoun or
 description, addresses, refers to in passing, or gives a quote to — so a
 character spoken to ("Pleased to meet you Mr Mordecai") is mentioned — and
 leaves out a character who is only present. It gives no roles, because only
-whether a character is mentioned is written. One surrounding JSON code fence
-is accepted. Only an answer that is not such an object is rejected whole.
-Otherwise each paragraph is validated on its own, so one malformed entry costs
-that paragraph and not the chapter: a paragraph whose value is not an object,
-or names an unknown character, or gives a confidence that is not a number from
-0 to 1, is rejected, and a supplied paragraph the answer leaves out is missing.
-Rejected and missing paragraphs keep their verdicts and stamps; the accepted
-ones are written. Paragraph ids the payload did not supply, and extra top-level
-keys, are ignored. Whenever a paragraph is skipped, or the whole answer is
+whether a character is mentioned is written. Only an answer that is not such an object is rejected whole; otherwise
+each paragraph is validated on its own (`parse_response`), so one malformed
+entry costs that paragraph and not the chapter. Rejected and missing paragraphs
+keep their verdicts and stamps; the accepted ones are written. Whenever a paragraph is skipped, or the whole answer is
 rejected, the warning names the skipped ids and logs the raw answer. The speaker
 of each quote comes from the answer's separate `utterances` object, one per
 quote, as README_utterances.md specifies. A character
@@ -146,11 +137,11 @@ explicit and the guess would confirm itself on every later pass.
 The pass refreshes the chapter rollup after writing.
 A pass whose payload has not changed since the last complete answer calls no
 model, because saving a chapter, even unchanged, schedules a pass, and the answer
-would be the one already written. Its fingerprint is the SHA-256 of the prompt
-template, the model name (`DOCKB_MENTIONS_MODEL`) and the payload with real ids,
-stored as `attribution_fingerprint` on the Chapter node. The payload leaves out
-the model's own verdicts, so a fingerprint changes only when the text, the name
-and pronoun matches, the quotes and their speakers, or the characters change. It
+would be the one already written. Its fingerprint (`attribution_fingerprint`, stored
+under that name on the Chapter node) covers the prompt template, the model name
+and the payload. The payload leaves out the model's own verdicts, so a
+fingerprint changes only when the text, the name and pronoun matches, the quotes
+and their speakers, or the characters change. It
 is stored only after an answer in which no paragraph was rejected or missing, so
 an incomplete answer is retried by the next save. A change of model or prompt
 changes every fingerprint, so each chapter is judged again on its next save. The
