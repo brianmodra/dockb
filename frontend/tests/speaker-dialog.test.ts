@@ -69,6 +69,20 @@ describe("speaker dialog text", () => {
     ]);
   });
 
+  it("leaves an unresolved verdict out of the other verdicts, and drops the line when nothing else is left", () => {
+    const unresolved = { character_id: "unresolved", title: null, method: "unresolved", confidence: 0 };
+    const pronoun = { character_id: "c-john", title: "John", method: "pronoun", confidence: 0.8, reference: "he" };
+    const chosen = { character_id: "c-ian", title: "Ian", method: "model", confidence: 0.95 };
+
+    expect(speakerDialogLines(record({ speaker: chosen, superseded_manual: null, other_verdicts: [unresolved] }))).toEqual([
+      "Spoken by Ian — chosen by model",
+    ]);
+    expect(speakerDialogLines(record({ speaker: chosen, superseded_manual: null, other_verdicts: [unresolved, pronoun] }))).toEqual([
+      "Spoken by Ian — chosen by model",
+      'Other verdicts: John — pronoun "he"',
+    ]);
+  });
+
   it("lists a dispute with its reason", () => {
     const disputed = record({
       speaker: { character_id: "c-mary", title: "Mary", method: "manual", confidence: 1 },

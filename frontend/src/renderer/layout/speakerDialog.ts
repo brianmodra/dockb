@@ -28,6 +28,9 @@ export interface ChangeSpeakerDeps {
   onMessage: (text: string) => void;
 }
 
+/** The character id the server gives a verdict that found no speaker; it names nobody. */
+const UNRESOLVED_CHARACTER_ID = "unresolved";
+
 const COMMA_TITLE_WARNING = "A title containing a comma cannot be a speaker correction";
 
 /** The lines the dialog shows above the name box: the chosen speaker and the evidence beside it. */
@@ -40,8 +43,9 @@ export function speakerDialogLines(record: UtteranceRecordResponse): string[] {
   if (record.disputed) {
     lines.push(record.dispute_reason ? `Disputed: ${record.dispute_reason}` : "Disputed");
   }
-  if (record.other_verdicts.length > 0) {
-    lines.push(`Other verdicts: ${record.other_verdicts.map(verdictLine).join("; ")}`);
+  const otherVerdicts = record.other_verdicts.filter((verdict) => verdict.character_id !== UNRESOLVED_CHARACTER_ID);
+  if (otherVerdicts.length > 0) {
+    lines.push(`Other verdicts: ${otherVerdicts.map(verdictLine).join("; ")}`);
   }
   return lines;
 }

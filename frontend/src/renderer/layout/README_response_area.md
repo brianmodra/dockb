@@ -203,8 +203,9 @@ Character: [John            ]
 
 - The dialog lists the chosen speaker with the method that chose it, and, when present, the
   dispute and its reason, the correction the model superseded and its reason, and the other
-  verdicts, each with its method only; no confidence is shown. A quote with no other verdicts
-  shows no **Other verdicts** line.
+  verdicts, each with its method only; no confidence is shown. An `unresolved` verdict names
+  nobody, so it is left out of the other verdicts, and a quote with no other verdicts left shows
+  no **Other verdicts** line.
 - The **Character** box starts with the chosen speaker's title. Enter, or **Apply**, matches the
   typed name through `GET /api/documents/{id}/characters/match` (`ApiClient.matchCharacter`),
   which matches a name the way a POV name matches, against every character's name parts. A match
