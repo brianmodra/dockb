@@ -55,3 +55,32 @@ def test_each_call_logs_its_usage_under_the_callers_purpose(monkeypatch, caplog:
     assert [r.getMessage() for r in caplog.records if r.name == "dockb.services.openai_usage"] == [
         "OpenAI usage purpose=attribution chapter c9 model=gpt-4.1-mini prompt_tokens=12 cached_tokens=0 completion_tokens=3"
     ]
+
+
+def test_a_call_without_instructions_or_cache_key_sends_one_user_message(monkeypatch) -> None:
+    calls = _capture_posts(monkeypatch)
+
+    mentions.openai_complete("prompt", purpose="test")
+
+    assert calls[0]["json"]["messages"] == [{"role": "user", "content": "prompt"}]
+    assert "prompt_cache_key" not in calls[0]["json"]
+
+
+def test_instructions_go_in_a_system_message_before_the_prompt(monkeypatch) -> None:
+    calls = _capture_posts(monkeypatch)
+
+    mentions.openai_complete("prompt", purpose="test", instructions="the task")
+
+    assert calls[0]["json"]["messages"] == [
+        {"role": "system", "content": "the task"},
+        {"role": "user", "content": "prompt"},
+    ]
+
+
+def test_a_cache_key_is_sent_as_the_prompt_cache_key(monkeypatch) -> None:
+    calls = _capture_posts(monkeypatch)
+
+    mentions.openai_complete("prompt", purpose="test", cache_key="dockb-attribution-d1")
+
+    assert calls[0]["json"]["prompt_cache_key"] == "dockb-attribution-d1"
+    assert "prompt_cache_retention" not in calls[0]["json"]

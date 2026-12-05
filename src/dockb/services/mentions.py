@@ -602,18 +602,24 @@ def _normalised(name: str) -> str:
     return " ".join(word for word in name.lower().replace("'", "").replace("-", " ").split())
 
 
-def _openai_complete(prompt: str, *, purpose: str) -> str:
-    """One chat-completion, temperature 0, JSON out; its usage is logged under *purpose*."""
+def _openai_complete(prompt: str, *, purpose: str, instructions: str | None = None, cache_key: str | None = None) -> str:
+    """One chat-completion, temperature 0, JSON out; its usage is logged under *purpose*.
+
+    *instructions* go in a system message ahead of *prompt*, and *cache_key* is
+    sent as ``prompt_cache_key`` so calls that share a prefix reach the same cache.
+    """
     key = os.environ.get(_KEY_ENV_VAR, "")
     model = mentions_model()
+    messages = [{"role": "user", "content": prompt}]
+    if instructions is not None:
+        messages.insert(0, {"role": "system", "content": instructions})
+    body: dict[str, Any] = {"model": model, "messages": messages, "temperature": 0}
+    if cache_key is not None:
+        body["prompt_cache_key"] = cache_key
     response = httpx2.post(
         "https://api.openai.com/v1/chat/completions",
         headers={"Authorization": f"Bearer {key}"},
-        json={
-            "model": model,
-            "messages": [{"role": "user", "content": prompt}],
-            "temperature": 0,
-        },
+        json=body,
         timeout=120.0,
     )
     response.raise_for_status()
@@ -627,9 +633,9 @@ def mentions_model() -> str:
     return os.environ.get(_MENTIONS_MODEL_ENV_VAR, _DEFAULT_MODEL)
 
 
-def openai_complete(prompt: str, *, purpose: str) -> str:
+def openai_complete(prompt: str, *, purpose: str, instructions: str | None = None, cache_key: str | None = None) -> str:
     """The shared chat-completion call used by the model-backed passes."""
-    return _openai_complete(prompt, purpose=purpose)
+    return _openai_complete(prompt, purpose=purpose, instructions=instructions, cache_key=cache_key)
 
 
 def _stop_requested(cancel: threading.Event | None) -> bool:

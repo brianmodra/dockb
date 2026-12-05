@@ -104,7 +104,18 @@ resolved this way stays for the dialogue pass's gender fallback or the model.
 **Structured attribution — whole chapter.** A separate pass sends the entire
 chapter as JSON: paragraphs in order with `id`, `text`, and the character ids
 of their valid `name` and `pronoun` MENTIONS, plus a character map keyed by id with
-`first_name`, `middle_names`, `surname`, `nicknames`, and `gender`. The prompt
+`first_name`, `middle_names`, `surname`, `nicknames`, and `gender`. The instructions go in the system message and the
+input in the user message, ordered from what changes least to what changes
+most: the character map, then each paragraph's id, text and quotes (id and
+words), then one `hints` block with each paragraph's existing mentions and each
+quote's speakers. OpenAI caches a prompt by its exact prefix, so this order lets
+a pass reuse the cached instructions, characters and every paragraph before the
+first edit, while the hints, which a save changes most often, sit after them.
+The call carries `prompt_cache_key` `dockb-attribution-<document id>`, so the
+passes of one book are routed to the same cache. It sends no cache-retention
+setting, because the accepted parameter differs between models and a refused one
+fails the call; the `cached_tokens` of the usage log shows how much the cache
+serves. The prompt
 replaces every id with a short alias (`P1`, `C1`, `U1`; `prompt_aliases`),
 because a UUID costs about twenty tokens and the answer repeats one for every
 character of every paragraph. The answer is mapped back to real ids before it

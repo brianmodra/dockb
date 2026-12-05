@@ -33,29 +33,33 @@ ATTRIBUTION_PROMPT = """# Task: Character Identification and Attribution
 You are an expert literary text analysis system. Your task is to identify characters
 mentioned, referred to, inferred, or speaking within each paragraph of a novel.
 
-You will receive two JSON objects:
+You will receive one JSON object with three members:
 
-1. `paragraphs`: An ordered array of paragraph objects, each containing:
-   - `id`: Unique paragraph identifier.
-   - `text`: The complete text of the paragraph.
-   - `mentions`: An array of character IDs previously identified as explicitly mentioned in the paragraph. This array may be empty.
-   - `utterances`: An ordered array of the quotes that start in the paragraph. A quote
-     continued from an earlier paragraph appears only in the paragraph where it starts.
-     Each contains:
-     - `id`: Unique utterance identifier.
-     - `text`: The words between the quotation marks.
-     - `deterministic_speaker`: The character ID a simple rule found from the speech tag
-       nearest the quote, or null. It can be wrong, for example when a name in the tag is
-       the person spoken to.
-     - `manual_speaker`: The character ID the author chose for this quote, or null.
-     - `changed_since_manual`: true when the quote's words have changed since the author chose `manual_speaker`.
-
-2. `characters`: An object indexed by character ID. Each value contains:
+1. `characters`: An object indexed by character ID. Each value contains:
    - `first_name`
    - `middle_names`
    - `surname`
    - `nicknames`
    - `gender`
+
+2. `paragraphs`: An ordered array of paragraph objects, each containing:
+   - `id`: Unique paragraph identifier.
+   - `text`: The complete text of the paragraph.
+   - `utterances`: An ordered array of the quotes that start in the paragraph. A quote
+     continued from an earlier paragraph appears only in the paragraph where it starts.
+     Each contains:
+     - `id`: Unique utterance identifier.
+     - `text`: The words between the quotation marks.
+
+3. `hints`: What simpler methods already found, containing:
+   - `mentions`: An object from paragraph ID to the character IDs previously identified as
+     explicitly mentioned in that paragraph. A paragraph with none is left out.
+   - `utterances`: An object from utterance ID to:
+     - `deterministic_speaker`: The character ID a simple rule found from the speech tag
+       nearest the quote, or null. It can be wrong, for example when a name in the tag is
+       the person spoken to.
+     - `manual_speaker`: The character ID the author chose for this quote, or null.
+     - `changed_since_manual`: true when the quote's words have changed since the author chose `manual_speaker`.
 
 Your task is to analyse the entire chapter, using the surrounding paragraphs as context,
 and return the character associations for every paragraph.
@@ -156,7 +160,7 @@ paragraph, not merely certainty that a name or pronoun was detected.
 
 Do not assign high confidence simply because a character was mentioned in the immediately preceding paragraph.
 
-If the same character was in the mentions array passed in, and the assigned confidence
+If the same character was in the paragraph's `hints.mentions`, and the assigned confidence
 score is below 0.5, make it 0.5. If it was below 0.75, make it 0.75.
 
 ## 6. Output requirements
@@ -321,29 +325,39 @@ def prompt_aliases(payload: dict[str, Any]) -> dict[str, str]:
     return aliases
 
 
-def _aliased_payload(payload: dict[str, Any], aliases: dict[str, str]) -> dict[str, Any]:
+def _aliased_input(payload: dict[str, Any], aliases: dict[str, str]) -> dict[str, Any]:
+    """The prompt's input: characters, then paragraph texts, then the hints a save changes most often."""
+
     def alias(real_id: str | None) -> str | None:
         return None if real_id is None else aliases.get(real_id)
 
+    paragraphs = payload["paragraphs"]
+    utterances = [utterance for paragraph in paragraphs for utterance in paragraph.get("utterances", [])]
+    mentions = {
+        aliases[paragraph["id"]]: [aliases[character_id] for character_id in paragraph["mentions"] if character_id in aliases]
+        for paragraph in paragraphs
+    }
     return {
+        "characters": {alias(character_id): details for character_id, details in payload["characters"].items()},
         "paragraphs": [
             {
                 "id": alias(paragraph["id"]),
                 "text": paragraph["text"],
-                "mentions": [aliases[character_id] for character_id in paragraph["mentions"] if character_id in aliases],
-                "utterances": [
-                    {
-                        **utterance,
-                        "id": alias(utterance["id"]),
-                        "deterministic_speaker": alias(utterance["deterministic_speaker"]),
-                        "manual_speaker": alias(utterance["manual_speaker"]),
-                    }
-                    for utterance in paragraph.get("utterances", [])
-                ],
+                "utterances": [{"id": alias(utterance["id"]), "text": utterance["text"]} for utterance in paragraph.get("utterances", [])],
             }
-            for paragraph in payload["paragraphs"]
+            for paragraph in paragraphs
         ],
-        "characters": {alias(character_id): details for character_id, details in payload["characters"].items()},
+        "hints": {
+            "mentions": {paragraph_alias: named for paragraph_alias, named in mentions.items() if named},
+            "utterances": {
+                alias(utterance["id"]): {
+                    "deterministic_speaker": alias(utterance["deterministic_speaker"]),
+                    "manual_speaker": alias(utterance["manual_speaker"]),
+                    "changed_since_manual": utterance["changed_since_manual"],
+                }
+                for utterance in utterances
+            },
+        },
     }
 
 
@@ -354,9 +368,9 @@ def attribution_fingerprint(payload: dict[str, Any], model: str) -> str:
 
 
 def make_prompt(payload: dict[str, Any]) -> str:
-    """The task prompt with the two input objects appended, aliased and without indentation."""
-    aliased = _aliased_payload(payload, prompt_aliases(payload))
-    return f"{ATTRIBUTION_PROMPT}\n\n# Input\n\n{json.dumps(aliased, ensure_ascii=False, separators=(',', ':'))}"
+    """The user message: the aliased input as JSON without indentation; the task goes in the system message."""
+    aliased = _aliased_input(payload, prompt_aliases(payload))
+    return json.dumps(aliased, ensure_ascii=False, separators=(",", ":"))
 
 
 def _answer_in_real_ids(data: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
@@ -530,17 +544,21 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
     force: bool = False,
 ) -> None:
     """Run one structured attribution pass over a whole chapter."""
-    if complete is None:
-        key = os.environ.get(_KEY_ENV_VAR, "")
-        if not key.strip():
-            logger.warning("OPENAI_API_KEY is not set: structured attribution stays un-evaluated")
-            return
-        complete = partial(openai_complete, purpose=f"attribution chapter {chapter_id}")
+    if complete is None and not os.environ.get(_KEY_ENV_VAR, "").strip():
+        logger.warning("OPENAI_API_KEY is not set: structured attribution stays un-evaluated")
+        return
 
     document_id = chapter_repo.find_document_id(chapter_id, owner)
     chapter = chapter_repo.load(chapter_id, owner)
     if document_id is None or chapter is None:
         return
+    if complete is None:
+        complete = partial(
+            openai_complete,
+            purpose=f"attribution chapter {chapter_id}",
+            instructions=ATTRIBUTION_PROMPT,
+            cache_key=f"dockb-attribution-{document_id}",
+        )
 
     characters = chapter_repo.list_characters(document_id, owner)
     existing_verdicts = _name_and_pronoun_verdicts(mentions_repo.paragraph_verdicts(owner, chapter_id=chapter_id))

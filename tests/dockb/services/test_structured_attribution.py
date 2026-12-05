@@ -12,6 +12,7 @@ from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.models.utterance import SpeakerEdge, UtteranceRecord
 from dockb.services.structured_attribution import (
+    ATTRIBUTION_PROMPT,
     ParsedAttribution,
     apply_response,
     build_payload,
@@ -117,21 +118,28 @@ def test_build_payload_uses_paragraph_order_text_and_existing_mentions() -> None
     assert build_payload(_chapter(), _characters(), {"p1": ["c1"]}) == _payload()
 
 
-def test_prompt_appends_the_aliased_inputs_as_compact_json() -> None:
-    prompt = make_prompt(_payload())
+def test_the_prompt_is_compact_aliased_json_from_least_to_most_changing() -> None:
+    prompt = make_prompt(_utterance_payload(manual="c2", changed=True))
 
-    assert "# Task: Character Identification and Attribution" in prompt
     expected = {
-        "paragraphs": [
-            {"id": "P1", "text": "Mary spoke.", "mentions": ["C1"], "utterances": []},
-            {"id": "P2", "text": "John left.", "mentions": [], "utterances": []},
-        ],
         "characters": {
             "C1": {"first_name": "Mary", "middle_names": [], "surname": "", "nicknames": [], "gender": "female"},
             "C2": {"first_name": "John", "middle_names": [], "surname": "Smith", "nicknames": ["Jack"], "gender": "male"},
         },
+        "paragraphs": [
+            {"id": "P1", "text": "Mary spoke.", "utterances": [{"id": "U1", "text": "Hi."}]},
+            {"id": "P2", "text": "John left.", "utterances": []},
+        ],
+        "hints": {
+            "mentions": {"P1": ["C1"]},
+            "utterances": {"U1": {"deterministic_speaker": "C1", "manual_speaker": "C2", "changed_since_manual": True}},
+        },
     }
-    assert prompt.endswith(json.dumps(expected, ensure_ascii=False, separators=(",", ":")))
+    assert prompt == json.dumps(expected, ensure_ascii=False, separators=(",", ":"))
+
+
+def test_the_instructions_are_not_part_of_the_input() -> None:
+    assert "# Task" not in make_prompt(_payload())
 
 
 def test_prompt_numbers_characters_in_list_order_and_quotes_in_reading_order() -> None:
@@ -141,19 +149,17 @@ def test_prompt_numbers_characters_in_list_order_and_quotes_in_reading_order() -
         {"id": "u-2", "text": "Bye.", "deterministic_speaker": None, "manual_speaker": None, "changed_since_manual": False}
     ]
 
-    sent = json.loads(make_prompt(payload).split("# Input\n\n", 1)[1])
+    sent = json.loads(make_prompt(payload))
 
     assert list(sent["characters"]) == ["C1", "C2"]
     assert sent["characters"]["C1"]["first_name"] == "John"
-    assert sent["paragraphs"][0]["mentions"] == ["C2"]
-    assert sent["paragraphs"][0]["utterances"][0] == {
-        "id": "U1",
-        "text": "Hi.",
-        "deterministic_speaker": "C2",
-        "manual_speaker": "C1",
-        "changed_since_manual": False,
+    assert sent["hints"]["mentions"] == {"P1": ["C2"]}
+    assert sent["paragraphs"][0]["utterances"] == [{"id": "U1", "text": "Hi."}]
+    assert sent["paragraphs"][1]["utterances"] == [{"id": "U2", "text": "Bye."}]
+    assert sent["hints"]["utterances"] == {
+        "U1": {"deterministic_speaker": "C2", "manual_speaker": "C1", "changed_since_manual": False},
+        "U2": {"deterministic_speaker": None, "manual_speaker": None, "changed_since_manual": False},
     }
-    assert sent["paragraphs"][1]["utterances"][0]["id"] == "U2"
 
 
 def test_the_prompt_never_shows_a_real_id() -> None:
@@ -307,7 +313,7 @@ def test_every_character_the_answer_lists_becomes_a_model_mention() -> None:
 
 
 def test_the_prompt_asks_for_no_roles_and_for_every_paragraph() -> None:
-    prompt = make_prompt(_payload())
+    prompt = ATTRIBUTION_PROMPT
 
     assert "roles" not in prompt
     assert '"PARAGRAPH_ID": {"CHARACTER_ID": 0.95}' in prompt
@@ -497,8 +503,8 @@ def test_the_model_is_told_only_the_name_and_pronoun_matches_as_existing_mention
         complete=complete,
     )
 
-    sent = json.loads(prompts[0].split("# Input\n\n", 1)[1])
-    assert [item["mentions"] for item in sent["paragraphs"]] == [["C1"], ["C2"]]
+    sent = json.loads(prompts[0])
+    assert sent["hints"]["mentions"] == {"P1": ["C1"], "P2": ["C2"]}
 
 
 def test_build_payload_lists_each_paragraphs_utterances_with_their_speakers() -> None:
@@ -517,7 +523,7 @@ def test_build_payload_lists_each_paragraphs_utterances_with_their_speakers() ->
 
 
 def test_prompt_explains_the_utterances_and_the_override_rule() -> None:
-    prompt = make_prompt(_payload())
+    prompt = ATTRIBUTION_PROMPT
 
     assert '"utterances"' in prompt
     assert "overrides_manual" in prompt
@@ -662,10 +668,10 @@ def test_the_default_model_call_logs_its_usage_as_attribution_of_the_chapter(mon
 
     mentions_repo, chapter_repo, sentence_repo = _fixture()
     monkeypatch.setenv("OPENAI_API_KEY", "key-test")
-    purposes: list[str] = []
+    calls: list[dict[str, str]] = []
 
-    def fake_complete(_prompt: str, *, purpose: str) -> str:
-        purposes.append(purpose)
+    def fake_complete(prompt: str, **options: str) -> str:
+        calls.append({"prompt": prompt, **options})
         return "not json"
 
     monkeypatch.setattr(structured_attribution, "openai_complete", fake_complete)
@@ -678,17 +684,20 @@ def test_the_default_model_call_logs_its_usage_as_attribution_of_the_chapter(mon
         sentence_repo=sentence_repo,
     )
 
-    assert purposes == ["attribution chapter c1"]
+    assert [call["purpose"] for call in calls] == ["attribution chapter c1"]
+    assert calls[0]["instructions"] == ATTRIBUTION_PROMPT
+    assert calls[0]["cache_key"] == "dockb-attribution-d1"
+    assert "# Task" not in calls[0]["prompt"]
 
 
 def test_an_id_outside_the_character_map_is_left_out_of_the_prompt() -> None:
     payload = _utterance_payload(manual="c-gone")
     payload["paragraphs"][0]["mentions"] = ["c1", "c-gone"]
 
-    sent = json.loads(make_prompt(payload).split("# Input\n\n", 1)[1])
+    sent = json.loads(make_prompt(payload))
 
-    assert sent["paragraphs"][0]["mentions"] == ["C1"]
-    assert sent["paragraphs"][0]["utterances"][0]["manual_speaker"] is None
+    assert sent["hints"]["mentions"] == {"P1": ["C1"]}
+    assert sent["hints"]["utterances"]["U1"]["manual_speaker"] is None
 
 
 def _complete_answer(_prompt: str) -> str:
