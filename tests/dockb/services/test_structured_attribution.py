@@ -1,5 +1,7 @@
 """Structured whole-chapter character attribution tests."""
 
+# pylint: disable=too-many-lines
+
 import json
 import logging
 from unittest.mock import MagicMock, patch
@@ -653,7 +655,7 @@ def test_evaluate_writes_each_answered_utterances_model_speaker() -> None:
         complete=lambda _prompt: answer,
     )
 
-    sentence_repo.list_utterances.assert_called_once_with("c1", owner=_OWNER)
+    sentence_repo.list_utterances.assert_called_with("c1", owner=_OWNER)
     sentence_repo.stamp_model_speakers.assert_called_once_with(
         [{"utterance_id": "u-1", "character_id": "c1", "confidence": 0.9, "overrides_manual": False, "reason": "Mary gives the order"}],
         owner=_OWNER,
@@ -972,3 +974,77 @@ def test_the_attribution_model_setting_changes_the_hashes_and_the_judge_model_do
     assert _hashes_after_a_first_pass() == baseline
     monkeypatch.setenv("DOCKB_ATTRIBUTION_MODEL", "gpt-attribution")
     assert _hashes_after_a_first_pass() != baseline
+
+
+def _fixture_with_a_quote_in_each_paragraph():
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_hashes({})
+    sentence_repo.list_utterances.return_value = [_utterance("u-1", "p1", 1), _utterance("u-2", "p2", 2)]
+    return mentions_repo, chapter_repo, sentence_repo
+
+
+def _answer_after(change):
+    """A model call during which *change* happens to the chapter."""
+
+    def complete(_prompt: str) -> str:
+        change()
+        return json.dumps(
+            {
+                "paragraphs": {"P1": {"C1": 0.9}, "P2": {"C2": 0.9}},
+                "utterances": {"U1": {"speaker_id": "C1", "confidence": 0.9}, "U2": {"speaker_id": "C2", "confidence": 0.9}},
+            }
+        )
+
+    return complete
+
+
+def _assert_only_the_second_paragraph_was_written(mentions_repo, sentence_repo) -> None:
+    assert [stamp["paragraph_id"] for stamp in mentions_repo.stamp_many.call_args.args[0]] == ["p2"]
+    assert list(_stored_hashes(mentions_repo)) == ["p2"]
+    assert [row["utterance_id"] for row in sentence_repo.stamp_model_speakers.call_args.args[0]] == ["u-2"]
+
+
+def test_the_answer_for_a_paragraph_edited_during_the_call_is_discarded() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_a_quote_in_each_paragraph()
+    edited = Chapter(id="c1", title="Opening", category="Chapter", state=DataState.SYNC)
+    edited.paragraphs.append(_paragraph("p1", "Anne spoke.", dialogue=True))
+    edited.paragraphs.append(_paragraph("p2", "John left."))
+
+    _run(
+        mentions_repo,
+        chapter_repo,
+        sentence_repo,
+        complete=_answer_after(lambda: setattr(chapter_repo.load, "return_value", edited)),
+    )
+
+    _assert_only_the_second_paragraph_was_written(mentions_repo, sentence_repo)
+
+
+def test_the_answer_for_a_paragraph_whose_name_matches_changed_during_the_call_is_discarded() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_a_quote_in_each_paragraph()
+    rematched = {"p1": [{"character_id": "c2", "method": "name", "confidence": 1.0}], "p2": []}
+
+    _run(
+        mentions_repo,
+        chapter_repo,
+        sentence_repo,
+        complete=_answer_after(lambda: setattr(mentions_repo.paragraph_verdicts, "return_value", rematched)),
+    )
+
+    _assert_only_the_second_paragraph_was_written(mentions_repo, sentence_repo)
+
+
+def test_a_chapter_deleted_during_the_call_is_not_written() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_a_quote_in_each_paragraph()
+    refresh = MagicMock()
+
+    _run(
+        mentions_repo,
+        chapter_repo,
+        sentence_repo,
+        complete=_answer_after(lambda: setattr(chapter_repo.load, "return_value", None)),
+        refresh_markup=refresh,
+    )
+
+    mentions_repo.stamp_many.assert_not_called()
+    sentence_repo.stamp_model_speakers.assert_not_called()
+    refresh.assert_not_called()

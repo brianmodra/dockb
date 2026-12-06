@@ -452,3 +452,51 @@ def test_one_chapter_that_fails_does_not_stop_the_documents_judging(monkeypatch)
     mentions_module.judge_document_mentions("d1", owner="acct-1", mentions_repo=mentions_repo, chapter_repo=chapter_repo)
 
     assert judged == ["c1"]
+
+
+def _judge_while(change, mentions_repo, chapter_repo) -> None:
+    """Judge chapter c1 with a model call during which *change* happens."""
+
+    def complete(_prompt: str) -> str:
+        change()
+        return '{"1": true, "2": false, "3": true, "4": false}'
+
+    mentions_module.evaluate_chapter_tier2("c1", owner="acct-1", mentions_repo=mentions_repo, chapter_repo=chapter_repo, complete=complete)
+
+
+def _two_ambiguous_paragraphs(monkeypatch):
+    mentions_repo, chapter_repo = _ambiguity_fixture(monkeypatch)
+    chapter_repo.load.return_value.paragraphs.append(_paragraph("p2", [("Adams", POS.PROPN), ("left", POS.VERB)]))
+    mentions_repo.paragraph_states.return_value = [{"id": "p1", "state": 1, "mentions": []}, {"id": "p2", "state": 1, "mentions": []}]
+    return mentions_repo, chapter_repo
+
+
+def test_the_verdict_for_a_paragraph_edited_during_the_call_is_discarded(monkeypatch) -> None:
+    mentions_repo, chapter_repo = _two_ambiguous_paragraphs(monkeypatch)
+    edited = Chapter(id="c1", title="Opening 1", state=DataState.SYNC)
+    edited.paragraphs.append(_paragraph("p1", [("Nobody", POS.PRON), ("waited", POS.VERB)]))
+    edited.paragraphs.append(_paragraph("p2", [("Adams", POS.PROPN), ("left", POS.VERB)]))
+
+    _judge_while(lambda: setattr(chapter_repo.load, "return_value", edited), mentions_repo, chapter_repo)
+
+    assert [stamp["paragraph_id"] for stamp in mentions_repo.stamp_many.call_args.args[0]] == ["p2"]
+
+
+def test_the_verdict_for_a_paragraph_settled_during_the_call_is_discarded(monkeypatch) -> None:
+    mentions_repo, chapter_repo = _two_ambiguous_paragraphs(monkeypatch)
+    settled = [{"id": "p1", "state": 2, "mentions": []}, {"id": "p2", "state": 1, "mentions": []}]
+
+    _judge_while(lambda: setattr(mentions_repo.paragraph_states, "return_value", settled), mentions_repo, chapter_repo)
+
+    assert [stamp["paragraph_id"] for stamp in mentions_repo.stamp_many.call_args.args[0]] == ["p2"]
+
+
+def test_every_verdict_is_discarded_when_a_character_is_renamed_during_the_call(monkeypatch) -> None:
+    mentions_repo, chapter_repo = _two_ambiguous_paragraphs(monkeypatch)
+    jeremiah, jael = chapter_repo.list_characters.return_value
+    renamed = jael.model_copy(deep=True)
+    renamed.nicknames = []
+
+    _judge_while(lambda: setattr(chapter_repo.list_characters, "return_value", [jeremiah, renamed]), mentions_repo, chapter_repo)
+
+    mentions_repo.stamp_many.assert_not_called()

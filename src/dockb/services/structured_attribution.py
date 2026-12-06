@@ -7,7 +7,7 @@ import json
 import logging
 import os
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from functools import partial
 from typing import Any
@@ -579,6 +579,49 @@ def _name_and_pronoun_verdicts(verdicts_by_paragraph: dict[str, list[dict[str, A
     }
 
 
+@dataclass
+class _ChapterInput:
+    """What a pass reads about a chapter, and the payload it sends for it."""
+
+    document_id: str
+    chapter: Chapter
+    characters: Sequence[Chapter]
+    existing_verdicts: dict[str, list[dict[str, Any]]]
+    payload: dict[str, Any]
+
+
+def _read_input(chapter_id: str, *, owner: str, mentions_repo: Any, chapter_repo: Any, sentence_repo: Any) -> _ChapterInput | None:
+    document_id = chapter_repo.find_document_id(chapter_id, owner)
+    chapter = chapter_repo.load(chapter_id, owner)
+    if document_id is None or chapter is None:
+        return None
+    characters = chapter_repo.list_characters(document_id, owner)
+    existing_verdicts = _name_and_pronoun_verdicts(mentions_repo.paragraph_verdicts(owner, chapter_id=chapter_id))
+    mentions_by_paragraph = {
+        paragraph_id: [str(verdict["character_id"]) for verdict in verdicts] for paragraph_id, verdicts in existing_verdicts.items()
+    }
+    payload = build_payload(chapter, characters, mentions_by_paragraph, sentence_repo.list_utterances(chapter_id, owner=owner))
+    return _ChapterInput(document_id, chapter, characters, existing_verdicts, payload)
+
+
+def _discard_changed_paragraphs(
+    parsed: ParsedAttribution, payload: dict[str, Any], sent: dict[str, str], current: dict[str, str]
+) -> ParsedAttribution:
+    """Keep the answers, and the quotes' speakers, only for paragraphs whose hash is still the one sent."""
+    unchanged = {paragraph_id for paragraph_id, sent_hash in sent.items() if current.get(paragraph_id) == sent_hash}
+    unchanged_utterances = {
+        str(utterance["id"])
+        for paragraph in payload["paragraphs"]
+        if str(paragraph["id"]) in unchanged
+        for utterance in paragraph["utterances"]
+    }
+    return replace(
+        parsed,
+        accepted={paragraph_id: answer for paragraph_id, answer in parsed.accepted.items() if paragraph_id in unchanged},
+        utterances={utterance_id: answer for utterance_id, answer in parsed.utterances.items() if utterance_id in unchanged_utterances},
+    )
+
+
 def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-locals
     chapter_id: str,
     *,
@@ -595,25 +638,27 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
         logger.warning("OPENAI_API_KEY is not set: structured attribution stays un-evaluated")
         return
 
-    document_id = chapter_repo.find_document_id(chapter_id, owner)
-    chapter = chapter_repo.load(chapter_id, owner)
-    if document_id is None or chapter is None:
+    read_input = partial(
+        _read_input,
+        chapter_id,
+        owner=owner,
+        mentions_repo=mentions_repo,
+        chapter_repo=chapter_repo,
+        sentence_repo=sentence_repo,
+    )
+    sent = read_input()
+    if sent is None:
         return
+    chapter, payload = sent.chapter, sent.payload
     if complete is None:
         complete = partial(
             openai_complete,
             purpose=f"attribution chapter {chapter_id}",
             model=attribution_model(),
             instructions=ATTRIBUTION_PROMPT,
-            cache_key=f"dockb-attribution-{document_id}",
+            cache_key=f"dockb-attribution-{sent.document_id}",
         )
 
-    characters = chapter_repo.list_characters(document_id, owner)
-    existing_verdicts = _name_and_pronoun_verdicts(mentions_repo.paragraph_verdicts(owner, chapter_id=chapter_id))
-    mentions_by_paragraph = {
-        paragraph_id: [str(verdict["character_id"]) for verdict in verdicts] for paragraph_id, verdicts in existing_verdicts.items()
-    }
-    payload = build_payload(chapter, characters, mentions_by_paragraph, sentence_repo.list_utterances(chapter_id, owner=owner))
     hashes = paragraph_hashes(payload, attribution_model())
     paragraph_ids = [paragraph.id for paragraph in chapter.paragraphs]
     judged = paragraph_ids
@@ -646,14 +691,17 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
             ", ".join(parsed.missing) or "none",
             answer,
         )
+    current = read_input()
+    current_hashes = {} if current is None else paragraph_hashes(current.payload, attribution_model())
+    parsed = _discard_changed_paragraphs(parsed, payload, hashes, current_hashes)
     if not parsed.accepted and not parsed.utterances:
         return
 
-    stamps = apply_response(payload, parsed.accepted, existing_verdicts, chapter.paragraphs)
+    stamps = apply_response(payload, parsed.accepted, sent.existing_verdicts, list(chapter.paragraphs))
     paragraphs_by_id = {paragraph.id: paragraph for paragraph in chapter.paragraphs}
     for stamp in stamps:
         verdict_ids = {str(verdict["character_id"]) for verdict in stamp["verdicts"]}
-        stamp["names"] = paragraph_names(paragraphs_by_id[stamp["paragraph_id"]], list(characters), verdict_ids)
+        stamp["names"] = paragraph_names(paragraphs_by_id[stamp["paragraph_id"]], list(sent.characters), verdict_ids)
     mentions_repo.stamp_many(stamps, owner=owner)
     model_speakers = model_speaker_rows(payload, parsed.utterances)
     if model_speakers:

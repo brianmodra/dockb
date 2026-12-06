@@ -520,9 +520,26 @@ def evaluate_chapter_tier2(  # pylint: disable=too-many-arguments,too-many-posit
         )
         return
     verdicts = judge_ambiguous(candidates, complete=complete)
+    current_texts = _pending_texts_under_names(chapter_id, characters, owner=owner, mentions_repo=mentions_repo, chapter_repo=chapter_repo)
+    per_paragraph = {
+        paragraph_id: judged
+        for paragraph_id, judged in per_paragraph.items()
+        if current_texts.get(paragraph_id) == _paragraph_text(judged[0])
+    }
     if _stamps_tier2_verdicts(per_paragraph, verdicts, characters, mentions_repo=mentions_repo, owner=owner, cancel=cancel):
         return
     _refresh_rollup(chapter_id, owner=owner, mentions_repo=mentions_repo, chapter_repo=chapter_repo, chapter_title=chapter.title)
+
+
+def _pending_texts_under_names(
+    chapter_id: str, judged_characters: list[Chapter], *, owner: str, mentions_repo: Any, chapter_repo: Any
+) -> dict[str, str]:
+    """The chapter's pending paragraphs' text as it is now, or nothing when the characters' names are not the judged ones."""
+    pending, chapter, characters, _ = _gather(chapter_id, owner, mentions_repo, chapter_repo)
+    judged_names = {character.id: name_set(character) for character in judged_characters}
+    if pending is None or chapter is None or {character.id: name_set(character) for character in characters} != judged_names:
+        return {}
+    return {paragraph.id: _paragraph_text(paragraph) for paragraph in chapter.paragraphs if paragraph.id in pending}
 
 
 def _stamps_tier2_verdicts(  # pylint: disable=too-many-arguments

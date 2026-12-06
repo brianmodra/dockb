@@ -133,7 +133,12 @@ leaves out a character who is only present. It gives no roles, because only
 whether a character is mentioned is written. Only an answer that is not such an object is rejected whole; otherwise
 each paragraph is validated on its own (`parse_response`), so one malformed
 entry costs that paragraph and not the chapter. Rejected and missing paragraphs
-keep their verdicts and stamps; the accepted ones are written. Whenever a paragraph is skipped, or the whole answer is
+keep their verdicts and stamps; the accepted ones are written. The writer can save while
+the model is answering, so the pass reads the chapter again before it writes, and
+discards the answer for each paragraph, and its quotes, whose hash is no longer the one it sent. Writing it would put
+the old text's name matches back and mark the paragraph checked, and no later
+pass removes a name match from a checked paragraph. The save that changed the
+paragraph has put the chapter back on the dirty list, so it is judged again. Whenever a paragraph is skipped, or the whole answer is
 rejected, the warning names the skipped ids and logs the raw answer. The speaker
 of each quote comes from the answer's separate `utterances` object, one per
 quote, as README_utterances.md specifies. A character
@@ -184,7 +189,9 @@ and each verdict is written as `method: "model"`. The key is
 `OPENAI_API_KEY` from the environment; a missing key, a network failure, or an
 unparseable answer is **benign**: the paragraph
 simply stays un-evaluated and is retried by the next trigger. A rejected answer
-is logged verbatim at warning level.
+is logged verbatim at warning level. An answer is discarded for a paragraph that
+was edited or settled while the model was answering, and for every paragraph
+when a character's names changed.
 
 ## 3. What invalidates a verdict
 
