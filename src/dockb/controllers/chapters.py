@@ -70,6 +70,11 @@ def create_chapter(
             after_chapter_id=body.relations.after_chapter_id,
             category=body.attrs.category,
             owner=owner,
+            first_name=body.attrs.first_name,
+            surname=body.attrs.surname,
+            age=body.attrs.age,
+            location=body.attrs.location,
+            gender=body.attrs.gender,
         )
     except ChapterAfterNotFoundError as exc:
         raise HTTPException(status_code=404, detail=f"after_chapter_not_found: {exc}") from exc

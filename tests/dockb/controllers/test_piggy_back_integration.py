@@ -113,6 +113,7 @@ class _MockChService:
         after_chapter_id: str | None = None,
         category: str = "Chapter",
         owner: str = "",
+        **_character: object,
     ) -> Chapter:
         ch = Chapter(id=chapter_id, title=title, state=DataState.SYNC)
         self._chapters[chapter_id] = ch

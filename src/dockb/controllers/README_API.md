@@ -510,8 +510,15 @@ it creates an empty chapter with the supplied attributes.
 The body of a POST method to the /api/chapter endpoint will conform to the following schema:
 
 ```
-chapter: { attrs: { id: string, title: string, act?: string, category?: "Chapter" | "Character" }, relations: { document_id: string, after_chapter_id?: string } }
+chapter: { attrs: { id: string, title: string, category?: "Chapter" | "Character",
+                    first_name?: string, surname?: string, age?: int >= 0, location?: string, gender?: "male" | "female" },
+           relations: { document_id: string, after_chapter_id?: string } }
 ```
+
+The server owns the new chapter's act: it takes the act of the chapter it follows, or, when
+placed first, of the chapter it precedes, so a chapter added inside an act stays in that act.
+A neighbour of the other category lends no act. The character fields are kept on the chapter
+(they drive POV and speaker matching at once) and written to its front matter.
 
 E.g.
 ``` json

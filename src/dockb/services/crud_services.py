@@ -37,7 +37,7 @@ from dockb.infrastructure.markdown import front_matter
 from dockb.infrastructure.markdown import writer as markdown_writer
 from dockb.infrastructure.markdown.writer import SpeakerMark
 from dockb.models.base import DataState
-from dockb.models.chapter import Chapter, name_words
+from dockb.models.chapter import Chapter, Gender, name_words
 from dockb.models.document import Document
 from dockb.models.formatting import FormatRun, LayoutKind, LayoutVariant, validate_layout
 from dockb.models.paragraph import Paragraph
@@ -905,7 +905,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         store.write_chapter(document.title, ch.act, ch.title, content, ch.category)
         store.git_commit(document.title, f"materialize: chapter {ch.id[:8]}")
 
-    def create(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    def create(  # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-locals
         self,
         chapter_id: str,
         title: str,
@@ -914,10 +914,19 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         category: Literal["Chapter", "Character"] = "Chapter",
         *,
         owner: str,
+        first_name: str = "",
+        surname: str = "",
+        age: int | None = None,
+        location: str = "",
+        gender: Gender | None = None,
     ) -> Chapter:
         """Create a new empty chapter, placed after *after_chapter_id*, and commit it.
 
-        ``after_chapter_id=None`` places the chapter first (index 0). The empty
+        ``after_chapter_id=None`` places the chapter first (index 0). The new
+        chapter takes the act of the chapter it follows, or when first, of the
+        chapter it precedes, so that it lands in the act the writer added it to;
+        a neighbour of the other category lends no act. The character details
+        are kept on the chapter and written to its front matter. The empty
         ``chapter-{id}.md`` (front matter only) is written when a document store
         is configured. *owner* must own *document_id*: a create against a document
         belonging to someone else raises ``DocumentNotFoundError`` rather than
@@ -932,7 +941,18 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         document_repo = self._document_repo
         if document_repo is None or document_repo.load_shell(document_id, owner) is None:
             raise DocumentNotFoundError(document_id)
-        ch = Chapter(id=chapter_id, title=title, category=category, state=DataState.NEW)
+        ch = Chapter(
+            id=chapter_id,
+            title=title,
+            act=self._neighbour_act(document_id, index, category, owner),
+            category=category,
+            first_name=first_name,
+            surname=surname,
+            age=age,
+            location=location,
+            gender=gender,
+            state=DataState.NEW,
+        )
         uow = self._uow_factory.get_unit_of_work()
         uow.register(ch, document_id=document_id, index=str(index), owner=owner)
         uow.commit()
@@ -942,6 +962,15 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
             if document is not None:
                 self._materialize_new_chapter(store, document, ch)
         return ch
+
+    def _neighbour_act(self, document_id: str, index: int, category: str, owner: str) -> str:
+        """The act of the chapter a new chapter at *index* follows, or of the one it precedes when first."""
+        rows = self._chapter_repo.list_by_document(document_id, owner)
+        wanted = index - 1 if index > 0 else 0
+        neighbour = next((row for row in rows if int(row["index"]) == wanted), None)
+        if neighbour is None or str(neighbour.get("category") or "Chapter") != category:
+            return ""
+        return str(neighbour.get("act") or "")
 
     def _resolve_index(self, document_id: str, after_chapter_id: str | None, owner: str) -> int:
         """Return the index of a new chapter placed after *after_chapter_id*."""

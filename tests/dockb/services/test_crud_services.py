@@ -1300,6 +1300,49 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
 
         assert self.uow.registered[0][1] == {"document_id": "d1", "index": "2", "owner": self._OWNER}
 
+    def test_create_adopts_the_act_of_the_chapter_it_follows(self) -> None:
+        self._own_document()
+        self.repo._store["c1"] = Chapter(id="c1", title="Ch1", act="Act II", state=DataState.SYNC)
+        self.repo.set_index("c1", 0)
+
+        ch = self.svc.create("c2", title="Ch2", document_id="d1", after_chapter_id="c1", owner=self._OWNER)
+
+        assert ch.act == "Act II"
+
+    def test_create_first_adopts_the_act_of_the_chapter_it_precedes(self) -> None:
+        self._own_document()
+        self.repo._store["c1"] = Chapter(id="c1", title="Ch1", act="Act I", state=DataState.SYNC)
+        self.repo.set_index("c1", 0)
+
+        ch = self.svc.create("c2", title="Ch2", document_id="d1", owner=self._OWNER)
+
+        assert ch.act == "Act I"
+
+    def test_create_does_not_adopt_the_act_of_another_category(self) -> None:
+        self._own_document()
+        self.repo._store["c1"] = Chapter(id="c1", title="Ch1", act="Act I", state=DataState.SYNC)
+        self.repo.set_index("c1", 0)
+
+        ch = self.svc.create("c2", title="Tobi", document_id="d1", after_chapter_id="c1", category="Character", owner=self._OWNER)
+
+        assert ch.act == ""
+
+    def test_create_character_stores_its_details(self) -> None:
+        self._own_document()
+        ch = self.svc.create(
+            "c1",
+            title="Tobi Smith",
+            document_id="d1",
+            category="Character",
+            owner=self._OWNER,
+            first_name="Tobi",
+            surname="Smith",
+            age=32,
+            location="Leeds",
+            gender="male",
+        )
+        assert (ch.first_name, ch.surname, ch.age, ch.location, ch.gender) == ("Tobi", "Smith", 32, "Leeds", "male")
+
     def test_create_after_unknown_chapter_raises(self) -> None:
         self._own_document()
         with pytest.raises(ChapterAfterNotFoundError):
@@ -1355,6 +1398,29 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
         content = store.read_chapter("Faith", "", "Dramatis", category="Character")
         assert content is not None
         assert "category: Character" in content
+
+    def test_create_writes_character_details_to_front_matter(self, tmp_path, doc_repo) -> None:
+        doc_repo._store["d1"] = Document(id="d1", title="Faith", author="Paul", owner=self._OWNER, state=DataState.SYNC)
+        store = DocumentStore(base_dir=tmp_path, account_id=self._OWNER)
+        svc = self._service_with_store(tmp_path, doc_repo=doc_repo)
+
+        svc.create(
+            "c1",
+            title="Tobi Smith",
+            document_id="d1",
+            category="Character",
+            owner=self._OWNER,
+            first_name="Tobi",
+            surname="Smith",
+            age=32,
+            location="Leeds",
+            gender="male",
+        )
+
+        content = store.read_chapter("Faith", "", "Tobi Smith", category="Character")
+        assert content is not None
+        for line in ("first_name: Tobi", "surname: Smith", "age: 32", "location: Leeds", "gender: male"):
+            assert line in content
 
     def test_update_modifies_title(self) -> None:
         ch = Chapter(id="c1", title="Old", state=DataState.SYNC)

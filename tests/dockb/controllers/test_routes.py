@@ -154,6 +154,7 @@ class MockChapterService:
         after_chapter_id: str | None = None,
         category: str = "Chapter",
         owner: str = "",
+        **_character: object,
     ) -> Chapter:
         for ch_id, ch in self._chapters.items():
             if self._owners.get(ch_id) == document_id and ch.title.lower() == title.lower():
@@ -646,7 +647,47 @@ class TestChapterRoutes:  # pylint: disable=too-many-public-methods
             after_chapter_id="c1",
             category="Chapter",
             owner="acct-1",
+            first_name="",
+            surname="",
+            age=None,
+            location="",
+            gender=None,
         )
+
+    def test_create_character_chapter_passes_its_details(self) -> None:
+        with patch.object(self.ch_svc, "create", wraps=self.ch_svc.create) as create_mock:
+            resp = self.client.post(
+                "/api/chapters",
+                json={
+                    "attrs": {
+                        "id": "c2",
+                        "title": "Tobi Smith",
+                        "category": "Character",
+                        "first_name": "Tobi",
+                        "surname": "Smith",
+                        "age": 32,
+                        "location": "Leeds",
+                        "gender": "male",
+                    },
+                    "relations": {"document_id": "d1"},
+                },
+            )
+        assert resp.status_code == 200
+        assert create_mock.call_args.kwargs["first_name"] == "Tobi"
+        assert create_mock.call_args.kwargs["surname"] == "Smith"
+        assert create_mock.call_args.kwargs["age"] == 32
+        assert create_mock.call_args.kwargs["location"] == "Leeds"
+        assert create_mock.call_args.kwargs["gender"] == "male"
+
+    def test_create_chapter_rejects_an_unknown_gender(self) -> None:
+        resp = self.client.post(
+            "/api/chapters",
+            json={
+                "attrs": {"id": "c2", "title": "Tobi", "category": "Character", "gender": "other"},
+                "relations": {"document_id": "d1"},
+            },
+        )
+        assert resp.status_code == 422
 
     def test_create_chapter_after_not_found(self) -> None:
         with patch.object(self.ch_svc, "create", side_effect=ChapterAfterNotFoundError("ghost")):

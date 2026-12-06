@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from dockb.controllers.schemas.nodes import ChapterAttrs
@@ -14,10 +16,20 @@ class ChapterRelations(BaseModel):
     after_chapter_id: str | None = None
 
 
+class NewChapterAttrs(ChapterAttrs):
+    """A new chapter's attributes; a Character chapter may also carry who the character is."""
+
+    first_name: str = ""
+    surname: str = ""
+    age: int | None = Field(default=None, ge=0)
+    location: str = ""
+    gender: Literal["male", "female"] | None = None
+
+
 class CreateChapterRequest(BaseModel):
     """POST /api/chapters request body."""
 
-    attrs: ChapterAttrs
+    attrs: NewChapterAttrs
     relations: ChapterRelations
 
 

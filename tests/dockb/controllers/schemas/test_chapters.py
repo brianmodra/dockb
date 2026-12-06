@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from dockb.controllers.schemas.chapters import ChapterRelations, CreateChapterRequest, UpdateChapterRequest
+from dockb.controllers.schemas.chapters import ChapterRelations, CreateChapterRequest, NewChapterAttrs, UpdateChapterRequest
 from dockb.controllers.schemas.nodes import ChapterAttrs
 
 
@@ -20,7 +20,7 @@ def test_chapter_relations_with_after():
 
 def test_create_chapter_request():
     req = CreateChapterRequest(
-        attrs=ChapterAttrs(id="ch-1", title="Chapter 1"),
+        attrs=NewChapterAttrs(id="ch-1", title="Chapter 1"),
         relations=ChapterRelations(document_id="d-1"),
     )
     assert req.attrs.id == "ch-1"
@@ -29,7 +29,7 @@ def test_create_chapter_request():
 
 def test_create_chapter_request_with_after():
     req = CreateChapterRequest(
-        attrs=ChapterAttrs(id="ch-2", title="Chapter 2"),
+        attrs=NewChapterAttrs(id="ch-2", title="Chapter 2"),
         relations=ChapterRelations(document_id="d-1", after_chapter_id="ch-1"),
     )
     assert req.relations.after_chapter_id == "ch-1"
