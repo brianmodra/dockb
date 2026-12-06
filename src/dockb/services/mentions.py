@@ -153,9 +153,13 @@ def _gather(
     if not characters:
         return None, None, [], {}
     ambiguity = _ambiguity(characters)
-    states = {state["id"]: state["state"] for state in mentions_repo.paragraph_states(owner, chapter_id=chapter_id)}
-    pending = [state_id for state_id, state in states.items() if state in (1, 4)]
+    pending = pending_paragraph_ids(chapter_id, owner=owner, mentions_repo=mentions_repo)
     return pending, chapter, characters, ambiguity
+
+
+def pending_paragraph_ids(chapter_id: str, *, owner: str, mentions_repo: Any) -> list[str]:
+    """The chapter's paragraphs without a current verdict: state 1 or state 4."""
+    return [state["id"] for state in mentions_repo.paragraph_states(owner, chapter_id=chapter_id) if state["state"] in (1, 4)]
 
 
 def _judge_paragraph(  # pylint: disable=too-many-locals,too-many-branches
@@ -446,6 +450,7 @@ def evaluate_chapter_tier2(  # pylint: disable=too-many-arguments,too-many-posit
     complete: Any = None,
     nlp: Any = None,
     no_ai: bool = False,
+    ask_model: bool = True,
     cancel: threading.Event | None = None,
 ) -> None:
     """Evaluate a chapter's pending paragraphs (tier 2): the model judges the
@@ -456,7 +461,8 @@ def evaluate_chapter_tier2(  # pylint: disable=too-many-arguments,too-many-posit
     in one batch, and stamps each paragraph whose candidates are all settled —
     mentions as `method: "model"`, rejections as a no-mentions verdict. A
     candidate the model could not answer leaves its paragraph un-stamped for
-    the next trigger to retry.
+    the next trigger to retry. With *ask_model* false the pass stops after NER
+    and writes what that settled.
 
     *cancel* marks the pass superseded: checked before the batch is sent (an
     unanswered document costs nothing), and again before each paragraph's
@@ -494,7 +500,7 @@ def evaluate_chapter_tier2(  # pylint: disable=too-many-arguments,too-many-posit
                 }
             )
 
-    if not candidates:
+    if not candidates or not ask_model:
         if not _stamps_tier2_verdicts(per_paragraph, {}, characters, mentions_repo=mentions_repo, owner=owner, cancel=cancel):
             _refresh_rollup(chapter_id, owner=owner, mentions_repo=mentions_repo, chapter_repo=chapter_repo, chapter_title=chapter.title)
         return
@@ -809,6 +815,28 @@ def _evaluate_document(  # pylint: disable=too-many-arguments,too-many-positiona
             refresh_markup(row["id"])
 
 
+def judge_document_mentions(  # pylint: disable=too-many-arguments
+    document_id: str,
+    *,
+    owner: str,
+    mentions_repo: Any,
+    chapter_repo: Any,
+    refresh_markup: MarkupRefresh | None = None,
+    nlp: Any = None,
+) -> None:
+    """Ask the model about the ambiguous names left in each manuscript chapter of *document_id*."""
+    for row in chapter_repo.list_by_document(document_id, owner):
+        chapter_id = row["id"]
+        if row.get("category") != "Chapter" or not pending_paragraph_ids(chapter_id, owner=owner, mentions_repo=mentions_repo):
+            continue
+        try:
+            evaluate_chapter_tier2(chapter_id, owner=owner, mentions_repo=mentions_repo, chapter_repo=chapter_repo, nlp=nlp)
+            if refresh_markup is not None:
+                refresh_markup(chapter_id)
+        except Exception:  # pylint: disable=broad-exception-caught
+            logger.exception("Judging the ambiguous mentions failed for chapter %s", chapter_id)
+
+
 def _evaluate_chapter(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     chapter_id: str,
     *,
@@ -821,10 +849,11 @@ def _evaluate_chapter(  # pylint: disable=too-many-arguments,too-many-positional
 ) -> None:
     """Both tiers for one chapter's pending paragraphs, then the chapter rollup.
 
-    *cancel* is checked at the pipeline's own checkpoints — a superseded
-    evaluation stops stamping and leaves the rest to its successor run. *nlp*
-    is the spaCy model tier 2's NER step runs on; without it every ambiguous
-    candidate goes to the model.
+    It runs on every save, so it never calls the model: an ambiguous candidate
+    that NER cannot settle stays pending. *cancel* is checked at the pipeline's
+    own checkpoints — a superseded evaluation stops stamping and leaves the
+    rest to its successor run. *nlp* is the spaCy model tier 2's NER step runs
+    on; without it every ambiguous candidate stays pending.
     """
     if _stop_requested(cancel):
         return
@@ -853,6 +882,7 @@ def _evaluate_chapter(  # pylint: disable=too-many-arguments,too-many-positional
         mentions_repo=mentions_repo,
         chapter_repo=chapter_repo,
         nlp=nlp,
+        ask_model=False,
         cancel=cancel,
     )
     if _stop_requested(cancel):

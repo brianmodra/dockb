@@ -21,6 +21,7 @@ from dockb.services.mentions import (
     openai_complete,
     paragraph_names,
     parse_json_reply,
+    pending_paragraph_ids,
     refresh_chapter_rollup,
 )
 
@@ -617,9 +618,11 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
     paragraph_ids = [paragraph.id for paragraph in chapter.paragraphs]
     judged = paragraph_ids
     if not force:
-        judged = paragraphs_to_judge(paragraph_ids, hashes, mentions_repo.attribution_hashes(chapter_id, owner=owner))
+        changed = paragraphs_to_judge(paragraph_ids, hashes, mentions_repo.attribution_hashes(chapter_id, owner=owner))
+        to_judge = {*changed, *pending_paragraph_ids(chapter_id, owner=owner, mentions_repo=mentions_repo)}
+        judged = [paragraph_id for paragraph_id in paragraph_ids if paragraph_id in to_judge]
     if not judged:
-        logger.info("Structured attribution skipped for chapter '%s': no paragraph changed since its last answer", chapter.title)
+        logger.info("Structured attribution skipped for chapter '%s': every paragraph is unchanged and judged", chapter.title)
         return
 
     try:

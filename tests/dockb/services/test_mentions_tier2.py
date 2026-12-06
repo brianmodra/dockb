@@ -10,6 +10,7 @@ from dockb.models.chapter import Chapter
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.models.token import POS, Token
+from dockb.services import mentions as mentions_module
 from dockb.services.mentions import judge_ambiguous
 
 
@@ -367,7 +368,6 @@ def test_a_cancel_after_the_model_answers_stamps_nothing(monkeypatch) -> None:
 
 
 def test_the_default_judge_logs_its_usage_as_the_mention_judge(monkeypatch) -> None:
-    from dockb.services import mentions
 
     mentions_repo, chapter_repo = _ambiguity_fixture(monkeypatch)
     monkeypatch.setenv("DOCKB_MENTION_JUDGE_MODEL", "gpt-judge")
@@ -377,8 +377,78 @@ def test_the_default_judge_logs_its_usage_as_the_mention_judge(monkeypatch) -> N
         calls.append(options)
         return '{"1": true, "2": false}'
 
-    monkeypatch.setattr(mentions, "_openai_complete", fake_complete)
+    monkeypatch.setattr(mentions_module, "_openai_complete", fake_complete)
 
-    mentions.evaluate_chapter_tier2("c1", owner="acct-1", mentions_repo=mentions_repo, chapter_repo=chapter_repo)
+    mentions_module.evaluate_chapter_tier2("c1", owner="acct-1", mentions_repo=mentions_repo, chapter_repo=chapter_repo)
 
     assert calls == [{"purpose": "mention-judge", "model": "gpt-judge"}]
+
+
+def _forbid_the_model(monkeypatch) -> MagicMock:
+    complete = MagicMock(side_effect=AssertionError("a save must not call the model"))
+    monkeypatch.setattr(mentions_module, "_openai_complete", complete)
+    return complete
+
+
+def test_a_saved_chapters_job_keeps_what_ner_settled_and_calls_no_model(monkeypatch) -> None:
+    mentions_repo, chapter_repo, nlp = _ner_fixture(monkeypatch)
+    complete = _forbid_the_model(monkeypatch)
+
+    mentions_module.MentionsJob(chapter_id="c1", mentions_repo=mentions_repo, chapter_repo=chapter_repo, owner="acct-1", nlp=nlp).run()
+
+    complete.assert_not_called()
+    (stamp,) = mentions_repo.stamp_many.call_args.args[0]
+    assert [verdict["character_id"] for verdict in stamp["verdicts"]] == ["k1"]
+    assert stamp["checked_at"] is None  # Jael is still undecided, so the paragraph stays pending
+
+
+def test_a_renamed_characters_document_job_calls_no_model(monkeypatch) -> None:
+    mentions_repo, chapter_repo = _ambiguity_fixture(monkeypatch)
+    chapter_repo.list_by_document.return_value = [{"id": "c1", "category": "Chapter"}]
+    complete = _forbid_the_model(monkeypatch)
+
+    mentions_module.DocumentMentionsJob(document_id="d1", mentions_repo=mentions_repo, chapter_repo=chapter_repo, owner="acct-1").run()
+
+    complete.assert_not_called()
+
+
+def test_judging_a_document_asks_the_model_only_about_manuscript_chapters_with_pending_paragraphs(monkeypatch) -> None:
+    mentions_repo, chapter_repo = _ambiguity_fixture(monkeypatch)
+    chapter_repo.list_by_document.return_value = [
+        {"id": "settled", "category": "Chapter"},
+        {"id": "k1", "category": "Character"},
+        {"id": "c1", "category": "Chapter"},
+    ]
+    mentions_repo.paragraph_states.side_effect = lambda owner, *, chapter_id: [
+        {"id": "p1", "state": 2 if chapter_id == "settled" else 4, "mentions": []}
+    ]
+    complete = MagicMock(return_value='{"1": true, "2": false}')
+    monkeypatch.setattr(mentions_module, "_openai_complete", complete)
+    refreshed: list[str] = []
+
+    mentions_module.judge_document_mentions(
+        "d1", owner="acct-1", mentions_repo=mentions_repo, chapter_repo=chapter_repo, refresh_markup=refreshed.append
+    )
+
+    assert complete.call_count == 1
+    (stamp,) = mentions_repo.stamp_many.call_args.args[0]
+    assert stamp["checked_at"]
+    assert [verdict["method"] for verdict in stamp["verdicts"]] == ["model"]
+    assert refreshed == ["c1"]
+
+
+def test_one_chapter_that_fails_does_not_stop_the_documents_judging(monkeypatch) -> None:
+    mentions_repo, chapter_repo = _ambiguity_fixture(monkeypatch)
+    chapter_repo.list_by_document.return_value = [{"id": "broken", "category": "Chapter"}, {"id": "c1", "category": "Chapter"}]
+    judged: list[str] = []
+
+    def evaluate(chapter_id: str, **_kwargs: object) -> None:
+        if chapter_id == "broken":
+            raise ValueError("boom")
+        judged.append(chapter_id)
+
+    monkeypatch.setattr(mentions_module, "evaluate_chapter_tier2", evaluate)
+
+    mentions_module.judge_document_mentions("d1", owner="acct-1", mentions_repo=mentions_repo, chapter_repo=chapter_repo)
+
+    assert judged == ["c1"]

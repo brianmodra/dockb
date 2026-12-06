@@ -49,7 +49,7 @@ from dockb.services.chapter_front_matter import write_mentions_markup
 from dockb.services.chapter_renumber import plan_renumber
 from dockb.services.document_locks import DocumentLocks
 from dockb.services.markdown_import import ChapterImportSummary, apply_chapter_file
-from dockb.services.mentions import DocumentMentionsJob, MentionsJob, mentions_titles_by_paragraph
+from dockb.services.mentions import DocumentMentionsJob, MentionsJob, judge_document_mentions, mentions_titles_by_paragraph
 from dockb.services.mentions_scheduler import MentionsScheduler
 from dockb.services.semantics.async_reconstructor import AsyncReconstructor
 from dockb.services.semantics.commit_job import CommitJob
@@ -783,7 +783,8 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         A manuscript save schedules its own chapter, and a delayed structured
         attribution pass for it; a character save whose
         identity changed schedules one job for the whole document (the
-        ambiguity of a shared name is decided by every character's name set);
+        ambiguity of a shared name is decided by every character's name set),
+        and a delayed model pass over the names that job leaves ambiguous;
         anything else schedules nothing. The scheduler coalesces jobs by the
         chapter that triggered them, so re-saving the same chapter cancels its
         superseded evaluation and queues the fresh state.
@@ -804,6 +805,18 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
                     chapter_repo=self._mentions_chapter_repo,
                     sentence_repo=self._mentions_sentence_repo,
                     owner=owner,
+                    refresh_markup=partial(self._refresh_mentions_markup, owner=owner),
+                    nlp=self._nlp,
+                ),
+            )
+            self._attribution_scheduler.schedule(
+                ch.id,
+                partial(
+                    judge_document_mentions,
+                    document_id,
+                    owner=owner,
+                    mentions_repo=self._mentions_repo,
+                    chapter_repo=self._mentions_chapter_repo,
                     refresh_markup=partial(self._refresh_mentions_markup, owner=owner),
                     nlp=self._nlp,
                 ),

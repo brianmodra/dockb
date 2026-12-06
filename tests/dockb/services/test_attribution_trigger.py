@@ -46,11 +46,29 @@ def test_a_manuscript_chapter_save_schedules_attribution_for_that_chapter() -> N
     assert callable(evaluate.call_args.kwargs["refresh_markup"])
 
 
-def test_a_character_chapter_save_schedules_no_attribution() -> None:
+def test_a_character_identity_change_schedules_the_judge_for_the_document_under_that_character() -> None:
+    service, chapter_repo, mentions_repo, scheduler = _service(sentence_repo=MagicMock())
+    character = Chapter(id="k1", title="Mary", category="Character", first_name="Mary")
+
+    with patch("dockb.services.crud_services.judge_document_mentions") as judge:
+        service._trigger_mentions(character, "d1", _NO_IDENTITY, _OWNER)  # pylint: disable=protected-access
+        scheduler.schedule.assert_called_once()
+        assert scheduler.schedule.call_args.args[0] == "k1"
+        scheduler.schedule.call_args.args[1]()
+
+    judge.assert_called_once()
+    assert judge.call_args.args == ("d1",)
+    assert judge.call_args.kwargs["owner"] == _OWNER
+    assert judge.call_args.kwargs["mentions_repo"] is mentions_repo
+    assert judge.call_args.kwargs["chapter_repo"] is chapter_repo
+    assert callable(judge.call_args.kwargs["refresh_markup"])
+
+
+def test_a_character_save_that_keeps_its_identity_schedules_no_model_work() -> None:
     service, _chapter_repo, _mentions_repo, scheduler = _service(sentence_repo=MagicMock())
     character = Chapter(id="k1", title="Mary", category="Character", first_name="Mary")
 
-    service._trigger_mentions(character, "d1", _NO_IDENTITY, _OWNER)  # pylint: disable=protected-access
+    service._trigger_mentions(character, "d1", ("Mary", "", (), ()), _OWNER)  # pylint: disable=protected-access
 
     scheduler.schedule.assert_not_called()
 

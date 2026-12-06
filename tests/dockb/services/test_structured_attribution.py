@@ -770,6 +770,25 @@ def test_an_unchanged_chapter_calls_no_model_and_writes_nothing() -> None:
     refresh.assert_not_called()
 
 
+@pytest.mark.parametrize("pending_state", [1, 4])
+def test_a_paragraph_without_a_verdict_is_judged_though_its_hash_is_unchanged(pending_state: int) -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_hashes(_hashes_after_a_first_pass())
+    mentions_repo.paragraph_states.return_value = [
+        {"id": "p1", "state": 3, "mentions": ["c1"], "index": 0},
+        {"id": "p2", "state": pending_state, "mentions": [], "index": 1},
+    ]
+    prompts: list[str] = []
+
+    def complete(prompt: str) -> str:
+        prompts.append(prompt)
+        return _complete_answer(prompt)
+
+    _run(mentions_repo, chapter_repo, sentence_repo, complete=complete)
+
+    assert json.loads(prompts[0])["judge"] == ["P2"]
+    mentions_repo.paragraph_states.assert_any_call(_OWNER, chapter_id="c1")
+
+
 def test_force_judges_every_paragraph_of_an_unchanged_chapter() -> None:
     hashes = _hashes_after_a_first_pass()
     mentions_repo, chapter_repo, sentence_repo = _fixture_with_hashes(hashes)
