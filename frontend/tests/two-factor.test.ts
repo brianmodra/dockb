@@ -139,7 +139,7 @@ describe("offerTwoFactorEnrollment", () => {
 
     expect(document.body.textContent).toContain("It is advisable to add a second factor to protect your account.");
     const row = testid("two-factor-method-totp").parentElement!;
-    expect(Array.from(row.children).map((button) => button.textContent)).toEqual(["Authenticator app", "Email code", "Not now"]);
+    expect(Array.from(row.children).map((button) => button.textContent)).toEqual(["Not now", "Email code", "Authenticator app"]);
   });
 
   it("can be skipped without changing anything", async () => {

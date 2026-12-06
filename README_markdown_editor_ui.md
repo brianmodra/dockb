@@ -398,8 +398,8 @@ response-area function that opens a chapter scrolled to a paragraph, is in
   opens the editor only once the code verifies; an error leaves the dialog open with a cleared code.
 - **Set up two-factor authentication** — offered after interactive logins on accounts with no
   second factor. It says "It is advisable to add a second factor to protect your account." above
-  one row of three buttons: **Authenticator app** (`--accent-light-bright-azure`), **Email code**
-  (`--accent-light-bright-stone`) and **Not now** (`--accent-light-bright-red`). TOTP enrollment shows the secret, provisioning URI, and QR code; email enrollment
+  one row of three buttons: from left to right **Not now** (`--accent-light-bright-red`), **Email code**
+  (`--accent-light-bright-stone`) and **Authenticator app** (`--accent-light-bright-azure`). TOTP enrollment shows the secret, provisioning URI, and QR code; email enrollment
   shows a code field and **Resend code**. **Confirm** enables the chosen method only after a valid
   code, while **Not now** skips the offer without blocking the manuscript.
 - **File cache** (Settings → File Cache, Electron only) — explains that the cache is not the record:

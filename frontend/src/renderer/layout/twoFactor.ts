@@ -133,7 +133,7 @@ export function offerTwoFactorEnrollment(api: ApiClient): Promise<boolean> {
     skip.className = "modal-button two-factor-choice-skip";
     skip.dataset.testid = "two-factor-skip";
     skip.textContent = "Not now";
-    choices.append(totp, email, skip);
+    choices.append(skip, email, totp);
 
     const buttons = document.createElement("div");
     buttons.className = "modal-buttons";
