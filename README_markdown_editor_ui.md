@@ -95,7 +95,8 @@ message console at 24px minimum height), and the right panel starts at its 10px 
 ## 3. Menus (decided)
 
 - **File ▾** — **Open** (the select-document modal, §8), **Import…** (pick a document directory
-  and send it to `POST /api/import`), and **Delete ▸ Document** (delete a whole document:
+  and send it to `POST /api/import`), **New chapter** and **New character** (add one at the end
+  of its own list; see "New chapter and New character" in §4), and **Delete ▸ Document** (delete a whole document:
   pick it, confirm, then `DELETE /api/documents/{id}`; if it was the open document the
   editor and chapter list clear). Sign out and the user's settings live in the username's own
   menu (§3.1); there is no in-app quit button.
@@ -144,8 +145,9 @@ turns the mode toggle on, and the choice is stored per user, so it holds in late
   Beyond the current document, other documents appear here too — place descriptions, world
   building, supporting research — to be defined later.
 - Width is user-resizable via the vertical seam.
-- Right-clicking a chapter opens the context menu: **Edit, Rename, Move, Renumber, POV, Delete**
-  for a manuscript chapter; a character chapter drops **Move**, **Renumber**, and **POV** (they
+- Right-clicking a chapter opens the context menu: **Edit, Rename, New chapter, Move, Renumber,
+  POV, Delete** for a manuscript chapter; a character chapter offers **New character** in place of
+  **New chapter** and drops **Move**, **Renumber**, and **POV** (they
   are not a manuscript's to move or number, and a character has no point of view). **POV** opens
   a name modal: the typed name is matched case-insensitively against the document's characters —
   each nickname, then the first name, then the surname, then the full first-plus-middle-plus-surname
@@ -197,6 +199,22 @@ turns the mode toggle on, and the choice is stored per user, so it holds in late
   paragraph a save changed, or a switch to raw and back with unsaved edits, shows no mark until the
   chapter is loaded again after the attribution passes. The name box fills the space the pulldown
   and button leave, but never narrower than 40px.
+
+### New chapter and New character (decided)
+
+- From the context menu the new chapter goes after the right-clicked row; from the File menu it
+  goes after the last manuscript chapter (first, when there is none), and a new character after
+  the last character (after the last manuscript chapter, when there is none). Both are disabled
+  offline.
+- **New chapter** asks for a title. **New character** asks for first name, surname, age (a whole
+  number), location, and gender (blank, male, or female); its title is the first name and
+  surname joined by a space, so at least one of them is required. The id is a fresh UUID and the
+  category follows from the entry chosen; the server sets the act (`README_API.md`, POST Chapter
+  Data).
+- Once created, the list reloads with the new row selected and the chapter opens in the editor.
+  A new character's buffer gains six paragraphs — Role in Story:, Physical Description:,
+  Personality:, Occupation:, Habits/Mannerisms:, Background: — which stay unsaved until the
+  writer saves; its names, age, location and gender are saved at creation.
 
 ## 5. Edit panel (decided)
 

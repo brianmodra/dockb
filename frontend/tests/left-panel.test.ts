@@ -345,7 +345,7 @@ describe("LeftPanel", () => {
     const labels = Array.from(document.querySelectorAll<HTMLElement>("[data-testid='context-menu'] .context-item")).map(
       (n) => n.textContent,
     );
-    expect(labels).toEqual(["Edit", "Read-only view", "Rename", "Move", "Renumber", "POV", "Delete"]);
+    expect(labels).toEqual(["Edit", "Read-only view", "Rename", "New chapter", "Move", "Renumber", "POV", "Delete"]);
   });
 
   it("drops Move, Renumber, and POV on a character chapter", async () => {
@@ -362,7 +362,7 @@ describe("LeftPanel", () => {
     const labels = Array.from(document.querySelectorAll<HTMLElement>("[data-testid='context-menu'] .context-item")).map(
       (n) => n.textContent,
     );
-    expect(labels).toEqual(["Edit", "Read-only view", "Rename", "Delete"]);
+    expect(labels).toEqual(["Edit", "Read-only view", "Rename", "New character", "Delete"]);
   });
 
   it("sets the POV from the modal and closes it", async () => {

@@ -43,7 +43,7 @@ describe("menubar", () => {
     const itemLabels = Array.from(dropdown(bar, "File").querySelectorAll(".menu-item")).map(
       (n) => n.textContent,
     );
-    expect(itemLabels).toEqual(["Open", "Import…", "Info", "Delete"]);
+    expect(itemLabels).toEqual(["Open", "Import…", "New chapter", "New character", "Info", "Delete"]);
   });
 
   it("has no Save, Edit, Sign out or Quit item in the File menu", () => {
@@ -66,6 +66,19 @@ describe("menubar", () => {
           ?.dispatchEvent(new MouseEvent("click", { bubbles: true })),
       ).not.toThrow();
     }
+  });
+
+  it("reports File → New chapter and New character", () => {
+    const onNewChapter = vi.fn();
+    const onNewCharacter = vi.fn();
+    const bar = buildMenubar({ onNewChapter, onNewCharacter });
+    document.body.append(bar.element);
+    openMenu(bar, "File");
+    bar.element.querySelector('[data-testid="menu-item-new-chapter"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    openMenu(bar, "File");
+    bar.element.querySelector('[data-testid="menu-item-new-character"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(onNewChapter).toHaveBeenCalledTimes(1);
+    expect(onNewCharacter).toHaveBeenCalledTimes(1);
   });
 
   it("reports File → Open to onOpen", () => {

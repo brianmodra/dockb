@@ -361,6 +361,12 @@ export class EditPanel {
     this.replaceDoc(text);
   }
 
+  /** Add markdown paragraphs after the open chapter's text, leaving them for the writer to save. */
+  appendParagraphs(markdown: string): void {
+    this.replaceDoc(`${this.content().trimEnd()}\n\n${markdown}\n`);
+    this.notifyDirty();
+  }
+
   content(): string {
     return this.mode === "raw" ? this.view.state.doc.toString() : this.wysiwyg.content();
   }

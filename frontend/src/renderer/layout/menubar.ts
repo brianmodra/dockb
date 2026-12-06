@@ -11,6 +11,8 @@ export interface MenubarOptions {
   onMode?: (mode: Mode) => void;
   onOpen?: () => void;
   onImport?: () => void;
+  onNewChapter?: () => void;
+  onNewCharacter?: () => void;
   onInfo?: () => void;
   onOpenDocumentSettings?: () => void;
   onOpenLanguageSettings?: () => void;
@@ -46,6 +48,8 @@ const MENUS: MenuSpec[] = [
     items: [
       { key: "open", label: "Open" },
       { key: "import", label: "Import…", disabledWhenOffline: true },
+      { key: "new-chapter", label: "New chapter", disabledWhenOffline: true },
+      { key: "new-character", label: "New character", disabledWhenOffline: true },
       { key: "info", label: "Info" },
       {
         key: "delete",
@@ -349,6 +353,10 @@ function buildMenu(
 function dispatchItem(menu: MenuSpec, item: MenuItemSpec, options: MenubarOptions): void {
   if (menu.key === "File" && item.key === "open") {
     options.onOpen?.();
+  } else if (menu.key === "File" && item.key === "new-chapter") {
+    options.onNewChapter?.();
+  } else if (menu.key === "File" && item.key === "new-character") {
+    options.onNewCharacter?.();
   } else if (menu.key === "File" && item.key === "import") {
     options.onImport?.();
   } else if (menu.key === "File" && item.key === "info") {

@@ -87,6 +87,11 @@ export interface ChapterAttrs {
   title: string;
   act?: string;
   category?: "Chapter" | "Character";
+  first_name?: string;
+  surname?: string;
+  age?: number | null;
+  location?: string;
+  gender?: "male" | "female" | null;
 }
 
 export interface ChapterNodeAttrs {

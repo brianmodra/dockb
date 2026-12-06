@@ -19,6 +19,7 @@ import { runChangeSpeaker } from "./layout/speakerDialog";
 import { EditPanel } from "./layout/editPanel";
 import { ProofreadingController } from "./layout/proofreading";
 import { LeftPanel } from "./layout/leftPanel";
+import { CHARACTER_TEMPLATE } from "./layout/newChapterDialog";
 import { RightPanel, type ShelfChapter } from "./layout/rightPanel";
 import { openDocumentPicker, openDocumentPickerConfirm, openDeleteDocumentPicker } from "./layout/documentPicker";
 import { confirmModal, editDocumentModal, openModal, userSettingsModal } from "./layout/modals";
@@ -86,6 +87,8 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
   let stateController: AppStateController | null = null;
   let openDocument: () => void = () => {};
   let runImport: () => void = () => {};
+  let runNewChapter: () => void = () => {};
+  let runNewCharacter: () => void = () => {};
   let runDeleteDocument: () => void = () => {};
   let runDocumentSettings: () => void = () => {};
   let runDocumentInfo: () => void = () => {};
@@ -119,6 +122,8 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       }
       runImport();
     },
+    onNewChapter: () => runNewChapter(),
+    onNewCharacter: () => runNewCharacter(),
     onDeleteDocument: () => runDeleteDocument(),
     onOpenDocumentSettings: () => runDocumentSettings(),
     onInfo: () => runDocumentInfo(),
@@ -437,6 +442,13 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       onReadonly: (chapterId, title) => {
         rightPanel.addWriterChapter(chapterId, title);
       },
+      onCreated: (chapterId, category) => {
+        void editPanel.open(chapterId).then(() => {
+          if (category === "Character" && editPanel.currentChapter() === chapterId) {
+            editPanel.appendParagraphs(CHARACTER_TEMPLATE);
+          }
+        });
+      },
       onPovChanged: (chapterId, povTitle) => {
         // The file's pov line changed under the open buffer: a clean buffer
         // re-reads it; a dirty one learns the line in place, so its next save
@@ -749,6 +761,9 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         reportError("Edit document", error, (text) => layout.pushMessage(text));
       }
     };
+
+    runNewChapter = () => void panel.newChapter();
+    runNewCharacter = () => void panel.newCharacter();
 
     runChapterListSettings = () => {
       void openChapterListSettings(chapterListFields).then((fields) => {

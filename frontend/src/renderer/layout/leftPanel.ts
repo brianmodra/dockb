@@ -1,9 +1,10 @@
-import type { ChapterListField, ChapterListRow } from "../api/types";
+import type { ChapterAttrs, ChapterListField, ChapterListRow } from "../api/types";
 import { ChapterFilterBar, type ChapterFilterMethod } from "./chapterFilterBar";
 import { ChapterList, orderedForDisplay } from "./chapterList";
 import { openContextMenu, type ContextMenuItem } from "./contextMenu";
 import { confirmCheckboxModal, confirmModal, povModal, promptModal } from "./modals";
 import { MoveMode } from "./moveMode";
+import { openNewChapterDialog, openNewCharacterDialog } from "./newChapterDialog";
 import { reportError } from "../log";
 import type { ApiClient } from "../api/client";
 import type { CacheChapter, ChapterCacheMove, FileCache } from "../state/fileCache";
@@ -11,6 +12,7 @@ import type { CacheChapter, ChapterCacheMove, FileCache } from "../state/fileCac
 export type LeftPanelApi = Pick<
   ApiClient,
   | "listChapters"
+  | "createChapter"
   | "updateChapter"
   | "deleteChapter"
   | "reorderChapter"
@@ -32,6 +34,8 @@ export interface LeftPanelOptions {
   onMentionsFilter?: (title: string | null) => void;
   /** Hears the title of the character a Spoken filter matched, or null when no Spoken filter is set. */
   onSpokenFilter?: (title: string | null) => void;
+  /** Hears a chapter just created by New chapter or New character, to open it. */
+  onCreated?: (chapterId: string, category: "Chapter" | "Character") => void;
 }
 
 export class LeftPanel {
@@ -47,6 +51,7 @@ export class LeftPanel {
   private onReadonly?: (chapterId: string, title: string) => void;
   private onMentionsFilter?: (title: string | null) => void;
   private onSpokenFilter?: (title: string | null) => void;
+  private onCreated?: (chapterId: string, category: "Chapter" | "Character") => void;
   private documentId: string | null = null;
   private chapters: ChapterListRow[] = [];
   private chapterList: ChapterList;
@@ -65,6 +70,7 @@ export class LeftPanel {
     this.onReadonly = options.onReadonly;
     this.onMentionsFilter = options.onMentionsFilter;
     this.onSpokenFilter = options.onSpokenFilter;
+    this.onCreated = options.onCreated;
     this.element = document.createElement("div");
     this.element.className = "left-panel";
 
@@ -244,13 +250,17 @@ export class LeftPanel {
     ];
     if (chapter.category === "Character") {
       // A character is neither moved within the manuscript nor numbered.
-      items.push({
-        label: "Delete",
-        disabled: offline,
-        onSelect: () => void this.delete(chapterId, chapter.title),
-      });
+      items.push(
+        { label: "New character", disabled: offline, onSelect: () => void this.newCharacter(chapterId) },
+        {
+          label: "Delete",
+          disabled: offline,
+          onSelect: () => void this.delete(chapterId, chapter.title),
+        },
+      );
     } else {
       items.push(
+        { label: "New chapter", disabled: offline, onSelect: () => void this.newChapter(chapterId) },
         { label: "Move", disabled: offline, onSelect: () => this.startMove(chapterId) },
         { label: "Renumber", disabled: offline, onSelect: () => void this.renumberAll() },
         { label: "POV", disabled: offline, onSelect: () => void this.pov(chapterId) },
@@ -262,6 +272,71 @@ export class LeftPanel {
       );
     }
     openContextMenu(event.clientX, event.clientY, items);
+  }
+
+  /**
+   * Ask for a new chapter's title and add it after *afterChapterId*, or at the
+   * end of the manuscript chapters when none is given.
+   */
+  async newChapter(afterChapterId?: string): Promise<void> {
+    if (!this.canCreate()) {
+      return;
+    }
+    const title = await openNewChapterDialog();
+    if (title === null) {
+      return;
+    }
+    await this.create({ title, category: "Chapter" }, afterChapterId ?? this.lastOf("Chapter"));
+  }
+
+  /**
+   * Ask for a new character's details and add it after *afterChapterId*, or at
+   * the end of the characters when none is given.
+   */
+  async newCharacter(afterChapterId?: string): Promise<void> {
+    if (!this.canCreate()) {
+      return;
+    }
+    const details = await openNewCharacterDialog();
+    if (details === null) {
+      return;
+    }
+    const after = afterChapterId ?? this.lastOf("Character") ?? this.lastOf("Chapter");
+    await this.create({ ...details, category: "Character" }, after);
+  }
+
+  private canCreate(): boolean {
+    if (this.isOffline()) {
+      this.onMessage?.("Unavailable offline.");
+      return false;
+    }
+    return this.documentId !== null;
+  }
+
+  /** The id of the last chapter of *category*, in list order; null when there is none. */
+  private lastOf(category: "Chapter" | "Character"): string | null {
+    const ofCategory = this.chapters.filter((chapter) => (chapter.category ?? "Chapter") === category);
+    return ofCategory.at(-1)?.id ?? null;
+  }
+
+  private async create(
+    attrs: Omit<ChapterAttrs, "id"> & { category: "Chapter" | "Character" },
+    afterChapterId: string | null,
+  ): Promise<void> {
+    const documentId = this.documentId;
+    if (documentId === null) {
+      return;
+    }
+    const chapterId = crypto.randomUUID();
+    try {
+      await this.api.createChapter({ id: chapterId, ...attrs }, { document_id: documentId, after_chapter_id: afterChapterId });
+    } catch (error) {
+      reportError(attrs.category === "Character" ? "New character" : "New chapter", error, this.onMessage);
+      return;
+    }
+    await this.load(documentId);
+    this.select(chapterId);
+    this.onCreated?.(chapterId, attrs.category);
   }
 
   /** Ask for a POV character by name until one applies, is cleared, or is cancelled. */

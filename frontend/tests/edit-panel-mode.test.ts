@@ -235,3 +235,23 @@ describe("EditPanel filtered speech", () => {
     expect(marked(panel)).toEqual(["Go now."]);
   });
 });
+
+describe("EditPanel.appendParagraphs", () => {
+  it("adds paragraphs after the loaded text, unsaved", async () => {
+    const api = fakeApi();
+    api.getChapterDocument = vi.fn(async () => doc("---\nid: c1\ntitle: Tobi\ncategory: Character\n---\n"));
+    const onDirtyChange = vi.fn();
+    const panel = new EditPanel({ api, onDirtyChange });
+    document.body.append(panel.element);
+    await panel.load("c1");
+
+    panel.appendParagraphs("Role in Story:\n\nBackground:");
+
+    expect(panel.content()).toContain("Role in Story:");
+    expect(panel.content()).toContain("Background:");
+    expect(panel.content().indexOf("title: Tobi")).toBeLessThan(panel.content().indexOf("Role in Story:"));
+    expect(panel.isDirty()).toBe(true);
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    expect(api.saveChapterDocument).not.toHaveBeenCalled();
+  });
+});

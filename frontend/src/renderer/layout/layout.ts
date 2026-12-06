@@ -10,6 +10,8 @@ export interface AppLayoutOptions {
   onSave?: () => void;
   onOpen?: () => void;
   onImport?: () => void;
+  onNewChapter?: () => void;
+  onNewCharacter?: () => void;
   onInfo?: () => void;
   onOpenDocumentSettings?: () => void;
   onOpenLanguageSettings?: () => void;
@@ -91,6 +93,8 @@ export class AppLayout {
       },
       onOpen: options.onOpen,
       onImport: options.onImport,
+      onNewChapter: options.onNewChapter,
+      onNewCharacter: options.onNewCharacter,
       onInfo: options.onInfo,
       onOpenDocumentSettings: options.onOpenDocumentSettings,
       onOpenLanguageSettings: options.onOpenLanguageSettings,
