@@ -195,6 +195,19 @@ describe("New chapter and New character", () => {
     expect(onMessage).toHaveBeenCalled();
   });
 
+  it("tells its listener which chapter was deleted", async () => {
+    vi.spyOn(await import("../src/renderer/layout/modals"), "confirmModal").mockResolvedValue(true);
+    const api = fakeApi();
+    const onDeleted = vi.fn();
+    const panel = new LeftPanel({ api, onDeleted });
+    document.body.append(panel.element);
+    await panel.load("d1");
+    row("a").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    clickContextItem("Delete");
+    await settle();
+    expect(onDeleted).toHaveBeenCalledWith("a");
+  });
+
   it("is unavailable offline", async () => {
     const api = fakeApi();
     const panel = await loadedPanel(api, vi.fn(), true);

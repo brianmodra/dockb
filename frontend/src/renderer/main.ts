@@ -20,6 +20,7 @@ import { EditPanel } from "./layout/editPanel";
 import { ProofreadingController } from "./layout/proofreading";
 import { LeftPanel } from "./layout/leftPanel";
 import { CHARACTER_TEMPLATE } from "./layout/newChapterDialog";
+import { ChapterViewStore } from "./state/chapterViewStore";
 import { RightPanel, type ShelfChapter } from "./layout/rightPanel";
 import { openDocumentPicker, openDocumentPickerConfirm, openDeleteDocumentPicker } from "./layout/documentPicker";
 import { confirmModal, editDocumentModal, openModal, userSettingsModal } from "./layout/modals";
@@ -442,6 +443,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       onReadonly: (chapterId, title) => {
         rightPanel.addWriterChapter(chapterId, title);
       },
+      onDeleted: (chapterId) => editPanel.viewStore?.remove(chapterId),
       onCreated: (chapterId, category) => {
         void editPanel.open(chapterId).then(() => {
           if (category === "Character" && editPanel.currentChapter() === chapterId) {
@@ -886,6 +888,11 @@ async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
     restoreChapterListFields,
   } = ctx;
   const onMessage = (text: string): void => layout.pushMessage(text);
+  const showSignedIn = (username: string): void => {
+    layout.setUser(username);
+    editPanel.viewStore = new ChapterViewStore({ user: username });
+  };
+  window.addEventListener("beforeunload", () => editPanel.rememberView());
 
   const url = new URL(window.location.href);
   const resetToken = url.searchParams.get("reset-password");
@@ -921,7 +928,7 @@ async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
       reportError("Check session", error, onMessage);
     }
     if (user) {
-      layout.setUser(user.username);
+      showSignedIn(user.username);
     }
     await startUp();
     return;
@@ -945,7 +952,7 @@ async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
       signOutFlow.request = () => {};
       return;
     }
-    layout.setUser(session.user.username);
+    showSignedIn(session.user.username);
     const keeper = new SessionKeeper({ refresh: () => api.refreshSession() });
     if (session.sessionExpiresIn !== undefined) {
       keeper.start(session.sessionExpiresIn);
@@ -1012,6 +1019,8 @@ async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
       keeper.stop();
       setUnauthorizedHandler(null);
       panel.clear();
+      editPanel.rememberView();
+      editPanel.viewStore = null;
       editPanel.clear();
       layout.setUser("");
       signOutFlow.request = () => {};

@@ -6,6 +6,7 @@ import { keymap } from "prosemirror-keymap";
 import { history, redo, undo } from "prosemirror-history";
 import MarkdownIt from "markdown-it";
 import type { ProofreadingDiagnostic } from "../api/types";
+import type { TextPoint } from "../state/chapterViewStore";
 
 const insertHardBreak: Command = (state, dispatch) => {
   const br = state.schema.nodes.hardBreak;
@@ -1561,9 +1562,105 @@ export class WysiwygView {
     return true;
   }
 
+  /** The selection's ends, each named by its paragraph's id and offset into the paragraph. */
+  selectionPoints(): { anchor: TextPoint; head: TextPoint } {
+    if (!this.innerView) {
+      return { anchor: { paragraph_id: null, offset: 0 }, head: { paragraph_id: null, offset: 0 } };
+    }
+    const { doc, selection } = this.innerView.state;
+    return { anchor: pointAt(doc, selection.anchor), head: pointAt(doc, selection.head) };
+  }
+
+  /** Put the selection back at *anchor*..*head*; false, changing nothing, when a named paragraph is gone. */
+  restoreSelection(anchor: TextPoint, head: TextPoint): boolean {
+    if (!this.innerView) {
+      return false;
+    }
+    const doc = this.innerView.state.doc;
+    const anchorPos = posOf(doc, anchor);
+    const headPos = posOf(doc, head);
+    if (anchorPos === null || headPos === null) {
+      return false;
+    }
+    this.innerView.dispatch(this.innerView.state.tr.setSelection(TextSelection.create(doc, anchorPos, headPos)));
+    return true;
+  }
+
+  /** The paragraph at the top of *scroller*'s view, and how many pixels of it are scrolled past. */
+  topParagraph(scroller: HTMLElement): { paragraph_id: string | null; pixels: number } {
+    const top = scroller.getBoundingClientRect().top;
+    let found: { paragraph_id: string | null; pixels: number } = { paragraph_id: null, pixels: 0 };
+    this.forEachParagraphDom((id, dom) => {
+      const box = dom.getBoundingClientRect();
+      if (box.bottom > top) {
+        found = { paragraph_id: id, pixels: Math.max(0, top - box.top) };
+        return true;
+      }
+      return false;
+    });
+    return found;
+  }
+
+  /** Scroll *scroller* so *pixels* of paragraph *paragraphId* sit above its top; false when the paragraph is gone. */
+  scrollToParagraph(scroller: HTMLElement, paragraphId: string, pixels: number): boolean {
+    let scrolled = false;
+    this.forEachParagraphDom((id, dom) => {
+      if (id !== paragraphId) {
+        return false;
+      }
+      const offset = dom.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+      scroller.scrollTop += offset + pixels;
+      scrolled = true;
+      return true;
+    });
+    return scrolled;
+  }
+
+  private forEachParagraphDom(visit: (id: string | null, dom: HTMLElement) => boolean): void {
+    if (!this.innerView) {
+      return;
+    }
+    const view = this.innerView;
+    let stopped = false;
+    view.state.doc.forEach((node, offset) => {
+      if (stopped) {
+        return;
+      }
+      const dom = view.nodeDOM(offset);
+      if (dom instanceof HTMLElement) {
+        stopped = visit((node.attrs.id as string | null) ?? null, dom);
+      }
+    });
+  }
+
   destroy(): void {
     this.innerView?.destroy();
     this.innerView = null;
     this.element.replaceChildren();
   }
+}
+/** A document position as its paragraph's id and offset, or as the whole-document position when the paragraph has no id. */
+function pointAt(doc: Node, pos: number): TextPoint {
+  let point: TextPoint = { paragraph_id: null, offset: pos };
+  doc.forEach((node, offset) => {
+    const contentStart = offset + 1;
+    if (node.attrs.id && pos >= contentStart && pos <= contentStart + node.content.size) {
+      point = { paragraph_id: node.attrs.id as string, offset: pos - contentStart };
+    }
+  });
+  return point;
+}
+
+/** The document position of *point*, kept inside its paragraph; null when the paragraph is gone. */
+function posOf(doc: Node, point: TextPoint): number | null {
+  if (point.paragraph_id === null) {
+    return Math.min(Math.max(point.offset, 1), doc.content.size - 1);
+  }
+  let pos: number | null = null;
+  doc.forEach((node, offset) => {
+    if (pos === null && node.attrs.id === point.paragraph_id) {
+      pos = offset + 1 + Math.min(Math.max(point.offset, 0), node.content.size);
+    }
+  });
+  return pos;
 }

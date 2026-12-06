@@ -234,6 +234,23 @@ rendering, not the document behind the editor. The WYSIWYG is an editing surface
 editor — the user types and edits prose in it (editing is allowed in either view), but nothing in
 it restructures the document or the knowledge graph.
 
+### Remembered position (decided)
+
+- Each chapter reopens where it was left: the same selection (or cursor) and the same part of the
+  chapter scrolled into view, in either editor mode. The read-only right panel keeps no position.
+- Positions are kept in this browser's `localStorage`, per user, for at most 500 chapters (the
+  least recently left go first); deleting a chapter forgets its position.
+- A place is named by its paragraph's `data-par-id` and an offset into the paragraph, and the
+  scroll by the paragraph at the top of the view and how far it is scrolled past, so text added
+  or removed elsewhere in the chapter does not move them. A paragraph with no id yet is named by
+  its offset into the whole chapter; a paragraph that is gone falls back to the same fraction of
+  the way through the chapter.
+- The position is recorded when another chapter is opened, when the chapter is saved, two
+  seconds after the cursor or scroll stops moving, when the window closes, and at sign-out.
+  Recording it never marks the chapter unsaved.
+- On opening, the selection is put back at once and the scroll a frame later, once the text is
+  laid out; a jump to a chosen place (a speaker's quote) made meanwhile wins over the scroll.
+
 ### Editor implementation (decided)
 
 The Raw MD view is CodeMirror 6 (`@codemirror/lang-markdown`). Its lines do not wrap, so it fills

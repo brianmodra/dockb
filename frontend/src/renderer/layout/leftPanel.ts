@@ -36,6 +36,8 @@ export interface LeftPanelOptions {
   onSpokenFilter?: (title: string | null) => void;
   /** Hears a chapter just created by New chapter or New character, to open it. */
   onCreated?: (chapterId: string, category: "Chapter" | "Character") => void;
+  /** Hears a chapter the writer has just deleted. */
+  onDeleted?: (chapterId: string) => void;
 }
 
 export class LeftPanel {
@@ -52,6 +54,7 @@ export class LeftPanel {
   private onMentionsFilter?: (title: string | null) => void;
   private onSpokenFilter?: (title: string | null) => void;
   private onCreated?: (chapterId: string, category: "Chapter" | "Character") => void;
+  private onDeleted?: (chapterId: string) => void;
   private documentId: string | null = null;
   private chapters: ChapterListRow[] = [];
   private chapterList: ChapterList;
@@ -71,6 +74,7 @@ export class LeftPanel {
     this.onMentionsFilter = options.onMentionsFilter;
     this.onSpokenFilter = options.onSpokenFilter;
     this.onCreated = options.onCreated;
+    this.onDeleted = options.onDeleted;
     this.element = document.createElement("div");
     this.element.className = "left-panel";
 
@@ -420,6 +424,7 @@ export class LeftPanel {
     try {
       await this.fileCache?.flush();
       await this.api.deleteChapter(chapterId);
+      this.onDeleted?.(chapterId);
       await this.load(this.documentId);
       if (before !== null) {
         await this.mirrorDeletes([before]);

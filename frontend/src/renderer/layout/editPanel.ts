@@ -36,6 +36,8 @@ import {
   type WysiwygDiagnostic,
 } from "./wysiwyg";
 import type { Mode } from "./menubar";
+import type { ChapterView, ChapterViewStore } from "../state/chapterViewStore";
+import { rawPointAt, rawPosOf } from "./chapterViewPoints";
 import { openModal } from "./modals";
 
 export type EditPanelApi = Pick<ApiClient, "getChapterDocument" | "saveChapterDocument">;
@@ -74,7 +76,13 @@ export class EditPanel {
   onSelectionChange?: () => void;
   onDiagnostic?: (diagnostic: WysiwygDiagnostic) => void;
   onEditActivity?: () => void;
+  /** Where each chapter's position is remembered; null keeps nothing. */
+  viewStore: ChapterViewStore | null = null;
   private view: EditorView;
+  private readonly scroller: HTMLElement;
+  private viewTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Counts jumps to a chosen place, so a scroll restore that is still waiting gives way to one. */
+  private jumpCount = 0;
   private readonly wysiwyg: WysiwygView;
   private readonly rawHost: HTMLElement;
   private readonly wysiwygHost: HTMLElement;
@@ -124,6 +132,8 @@ export class EditPanel {
     // grow a second, far-right scrollbar
     scroll.append(this.header, this.rawHost, this.wysiwygHost);
     this.element.append(scroll);
+    this.scroller = scroll;
+    scroll.addEventListener("scroll", () => this.scheduleRememberView());
 
     const state = EditorState.create({
       doc: "",
@@ -145,6 +155,9 @@ export class EditPanel {
           if (update.docChanged || update.selectionSet) {
             this.onEditActivity?.();
           }
+          if (update.selectionSet && !this.replacing) {
+            this.scheduleRememberView();
+          }
         }),
       ],
     });
@@ -160,6 +173,7 @@ export class EditPanel {
       onSelectionChange: () => {
         this.onSelectionChange?.();
         this.onEditActivity?.();
+        this.scheduleRememberView();
       },
       onEnterSelection: (context) => {
         this.onSelectionActions?.(context);
@@ -354,7 +368,95 @@ export class EditPanel {
         return;
       }
     }
+    this.rememberView();
     await this.load(chapterId);
+    this.restoreView();
+  }
+
+  /** Record where the open chapter is: its selection and scroll position. */
+  rememberView(): void {
+    if (this.viewTimer !== null) {
+      clearTimeout(this.viewTimer);
+      this.viewTimer = null;
+    }
+    if (this.chapterId === null || this.viewStore === null) {
+      return;
+    }
+    this.viewStore.set(this.chapterId, this.captureView());
+  }
+
+  private scheduleRememberView(): void {
+    if (this.viewStore === null || this.chapterId === null) {
+      return;
+    }
+    if (this.viewTimer !== null) {
+      clearTimeout(this.viewTimer);
+    }
+    this.viewTimer = setTimeout(() => this.rememberView(), REMEMBER_VIEW_DELAY_MS);
+  }
+
+  private captureView(): ChapterView {
+    if (this.mode === "raw") {
+      const text = this.view.state.doc.toString();
+      const { anchor, head } = this.view.state.selection.main;
+      const scrollDom = this.view.scrollDOM;
+      const block = this.view.lineBlockAtHeight(scrollDom.scrollTop);
+      return {
+        anchor: rawPointAt(text, anchor),
+        head: rawPointAt(text, head),
+        scroll: { ...withoutOffset(rawPointAt(text, block.from)), pixels: scrollDom.scrollTop - block.top },
+        fraction: scrolledFraction(scrollDom),
+      };
+    }
+    const { anchor, head } = this.wysiwyg.selectionPoints();
+    return { anchor, head, scroll: this.wysiwyg.topParagraph(this.scroller), fraction: scrolledFraction(this.scroller) };
+  }
+
+  /**
+   * Put the open chapter back where it was left. The selection goes back at
+   * once; the scroll waits a frame, because the new text has no layout yet.
+   */
+  private restoreView(): void {
+    const chapterId = this.chapterId;
+    const view = chapterId === null ? null : this.viewStore?.get(chapterId) ?? null;
+    if (view === null) {
+      return;
+    }
+    if (this.mode === "raw") {
+      const text = this.view.state.doc.toString();
+      const anchor = rawPosOf(text, view.anchor);
+      const head = rawPosOf(text, view.head);
+      if (anchor !== null && head !== null) {
+        this.view.dispatch({ selection: { anchor, head } });
+      }
+    } else {
+      this.wysiwyg.restoreSelection(view.anchor, view.head);
+    }
+    const jumpsBefore = this.jumpCount;
+    requestAnimationFrame(() => {
+      if (this.chapterId !== chapterId || this.jumpCount !== jumpsBefore) {
+        return;
+      }
+      this.restoreScroll(view);
+      this.focus();
+    });
+  }
+
+  private restoreScroll(view: ChapterView): void {
+    if (this.mode === "raw") {
+      const scrollDom = this.view.scrollDOM;
+      const pos = view.scroll.paragraph_id === null ? null : rawPosOf(this.view.state.doc.toString(), { ...view.scroll, offset: 0 });
+      scrollDom.scrollTop =
+        pos === null ? fractionTop(scrollDom, view.fraction) : this.view.lineBlockAt(pos).top + view.scroll.pixels;
+      return;
+    }
+    this.scroller.scrollTop = 0;
+    const found =
+      view.scroll.paragraph_id !== null &&
+      this.wysiwyg.scrollToParagraph(this.scroller, view.scroll.paragraph_id, view.scroll.pixels);
+    if (!found) {
+      this.scroller.scrollTop = fractionTop(this.scroller, view.fraction);
+    }
   }
 
   setContent(text: string): void {
@@ -513,6 +615,7 @@ export class EditPanel {
    * canonical file is its content), so there it answers false.
    */
   selectSentences(paragraphId: string, sentenceIndexes: number[] | null): boolean {
+    this.jumpCount += 1;
     return this.mode === "wysiwyg" && this.wysiwyg.selectSentences(paragraphId, sentenceIndexes);
   }
 
@@ -726,6 +829,7 @@ export class EditPanel {
       }
       const response = await this.api.saveChapterDocument(this.chapterId, this.content());
       await this.writeCache(response.content);
+      this.rememberView();
       this.lastCanonicalText = response.content;
       this.replaceDoc(response.content);
       this.notifyDirty();
@@ -891,4 +995,18 @@ function saveMessage(response: DocumentContentResponse): string {
   }
   const detail = parts.length > 0 ? parts.join(", ") : "no changes";
   return `Saved. ${detail}.`;
+}
+const REMEMBER_VIEW_DELAY_MS = 2000;
+
+function scrolledFraction(scroller: HTMLElement): number {
+  const range = scroller.scrollHeight - scroller.clientHeight;
+  return range > 0 ? scroller.scrollTop / range : 0;
+}
+
+function fractionTop(scroller: HTMLElement, fraction: number): number {
+  return Math.max(0, fraction * (scroller.scrollHeight - scroller.clientHeight));
+}
+
+function withoutOffset(point: { paragraph_id: string | null }): { paragraph_id: string | null } {
+  return { paragraph_id: point.paragraph_id };
 }
