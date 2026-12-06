@@ -38,10 +38,19 @@ const input = (): HTMLInputElement => byId("editor-search-input");
 const up = (): HTMLButtonElement => byId("editor-search-previous");
 const down = (): HTMLButtonElement => byId("editor-search-next");
 
-function search(words: string): void {
+function type(words: string): void {
   input().focus();
   input().value = words;
+  input().dispatchEvent(new Event("input"));
+}
+
+function search(words: string): void {
+  type(words);
   byId("editor-search-apply").click();
+}
+
+function pressEnter(): void {
+  input().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
 }
 
 function marked(): string[] {
@@ -82,7 +91,7 @@ afterEach(() => {
 });
 
 describe("editor search", () => {
-  it("sits under the text with a label, a box, and the search, up and down buttons in that order", async () => {
+  it("sits under the text with a label, a box, and the search, up, down and clear buttons in that order", async () => {
     const panel = await openPanel();
 
     const bar = panel.element.lastElementChild as HTMLElement;
@@ -94,8 +103,10 @@ describe("editor search", () => {
       "editor-search-apply",
       "editor-search-previous",
       "editor-search-next",
+      "editor-search-clear",
     ]);
-    expect(bar.querySelectorAll("button > svg")).toHaveLength(3);
+    expect(bar.querySelectorAll("button > svg")).toHaveLength(4);
+    expect(bar.querySelector("[data-testid='editor-search-clear'] > svg.x-icon")).not.toBeNull();
     expect(steps()).toEqual([false, false]);
   });
 
@@ -123,9 +134,9 @@ describe("editor search", () => {
 
   it("searches when Enter is pressed in the box", async () => {
     await openPanel();
-    input().value = "cat";
+    type("cat");
 
-    input().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    pressEnter();
 
     expect(marked()).toHaveLength(3);
   });
@@ -145,11 +156,46 @@ describe("editor search", () => {
     expect(byId("editor-search-message").textContent).toBe("");
   });
 
-  it("clears the search when the box is blank, without saying Not found", async () => {
+  it("clears the text, the marks and the other buttons when X is pressed", async () => {
+    await openPanel();
+    search("cat");
+    down().click();
+
+    byId("editor-search-clear").click();
+
+    expect(input().value).toBe("");
+    expect(marked()).toEqual([]);
+    expect(byId<HTMLButtonElement>("editor-search-apply").disabled).toBe(true);
+    expect(steps()).toEqual([false, false]);
+    expect(document.activeElement).toBe(input());
+  });
+
+  it("clears Not found when X is pressed", async () => {
+    await openPanel();
+    search("zebra");
+
+    byId("editor-search-clear").click();
+
+    expect(byId("editor-search-message").textContent).toBe("");
+  });
+
+  it("enables the search button only while there are words to search for", async () => {
+    await openPanel();
+    const apply = byId<HTMLButtonElement>("editor-search-apply");
+    expect(apply.disabled).toBe(true);
+
+    type("cat");
+    expect(apply.disabled).toBe(false);
+    type("  ");
+    expect(apply.disabled).toBe(true);
+  });
+
+  it("clears the search when Enter is pressed in a blank box, without saying Not found", async () => {
     await openPanel();
     search("cat");
 
-    search("  ");
+    type("  ");
+    pressEnter();
 
     expect(marked()).toEqual([]);
     expect(byId("editor-search-message").textContent).toBe("");
@@ -252,7 +298,7 @@ describe("editor search", () => {
     panel.highlightFilteredWords("sat");
 
     search("cat");
-    search("");
+    byId("editor-search-clear").click();
 
     expect(document.querySelector(".filtered-words")?.textContent).toBe("sat");
   });
@@ -283,6 +329,7 @@ describe("editor search", () => {
     panel.clear();
 
     expect(input().disabled).toBe(true);
+    expect(byId<HTMLButtonElement>("editor-search-clear").disabled).toBe(true);
     expect(byId<HTMLButtonElement>("editor-search-apply").disabled).toBe(true);
     expect(panel.focusSearch()).toBe(false);
   });

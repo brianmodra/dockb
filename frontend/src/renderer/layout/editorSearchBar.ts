@@ -1,4 +1,4 @@
-import { createChevronDownIcon, createChevronUpIcon, createSearchIcon } from "./searchIcons";
+import { createChevronDownIcon, createChevronUpIcon, createSearchIcon, createXIcon } from "./searchIcons";
 
 export interface EditorSearchBarOptions {
   /** Search the open chapter for the typed words; blank words clear the search. Answers whether anything matched. */
@@ -7,7 +7,7 @@ export interface EditorSearchBarOptions {
   onNext: () => void;
 }
 
-/** The bar under the editor's text: the search box, its button, the two step buttons, and "Not found.". */
+/** The bar under the editor's text: the search box, its button, the two step buttons, the clear button, and "Not found.". */
 export class EditorSearchBar {
   readonly element: HTMLElement;
 
@@ -15,6 +15,7 @@ export class EditorSearchBar {
   private readonly apply: HTMLButtonElement;
   private readonly previous: HTMLButtonElement;
   private readonly next: HTMLButtonElement;
+  private readonly clear: HTMLButtonElement;
   private readonly message: HTMLElement;
 
   constructor(private readonly options: EditorSearchBarOptions) {
@@ -35,13 +36,21 @@ export class EditorSearchBar {
     this.apply = searchButton("editor-search-apply", "Search the chapter", createSearchIcon(), () => this.search());
     this.previous = searchButton("editor-search-previous", "Previous match", createChevronUpIcon(), options.onPrevious);
     this.next = searchButton("editor-search-next", "Next match", createChevronDownIcon(), options.onNext);
+    this.clear = searchButton("editor-search-clear", "Clear the search", createXIcon(), () => {
+      this.input.value = "";
+      this.refreshApply();
+      this.search();
+    });
 
     this.message = document.createElement("span");
     this.message.className = "editor-search-message";
     this.message.dataset.testid = "editor-search-message";
     this.message.setAttribute("role", "status");
 
-    this.input.addEventListener("input", () => this.clearMessage());
+    this.input.addEventListener("input", () => {
+      this.clearMessage();
+      this.refreshApply();
+    });
     this.input.addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
         event.preventDefault();
@@ -49,7 +58,7 @@ export class EditorSearchBar {
       }
     });
 
-    this.element.append(label, this.input, this.apply, this.previous, this.next, this.message);
+    this.element.append(label, this.input, this.apply, this.previous, this.next, this.clear, this.message);
     this.setEnabled(false);
     this.setSteps(false, false);
   }
@@ -62,7 +71,12 @@ export class EditorSearchBar {
 
   setEnabled(enabled: boolean): void {
     this.input.disabled = !enabled;
-    this.apply.disabled = !enabled;
+    this.clear.disabled = !enabled;
+    this.refreshApply();
+  }
+
+  private refreshApply(): void {
+    this.apply.disabled = this.input.disabled || this.input.value.trim() === "";
   }
 
   setSteps(hasPrevious: boolean, hasNext: boolean): void {

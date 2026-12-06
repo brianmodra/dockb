@@ -42,3 +42,7 @@ export function createChevronUpIcon(): SVGSVGElement {
 export function createChevronDownIcon(): SVGSVGElement {
   return createIcon("chevron-down", ["m6 9 6 6 6-6"]);
 }
+
+export function createXIcon(): SVGSVGElement {
+  return createIcon("x", ["M18 6 6 18", "m6 6 12 12"]);
+}

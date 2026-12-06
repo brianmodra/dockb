@@ -204,19 +204,23 @@ turns the mode toggle on, and the choice is stored per user, so it holds in late
   whitespace between); the box keeps the words as typed, and blank words list every chapter. While
   a Word filter is set, the editor gives the same background to each match in the open chapter,
   run on to the end of its last word, recomputed as the writer types. The name box fills the space the pulldown
-  and button leave, but never narrower than 40px.
+  and buttons leave, but never narrower than 40px. An X button at the right end of the bar blanks
+  it, lists every chapter and removes the filter's marks from the editor; an answer still on its
+  way from the server is then ignored.
 
 ### Search in the open chapter (decided)
 
 - A bar under the editor's text, as wide as the editor, holds the label **Search**, a box that shows
-  20 characters, and three icon buttons: search, previous match (up) and next match (down).
+  20 characters, and four icon buttons: search, previous match (up), next match (down) and clear (X).
 - Ctrl+F puts the focus in the box while a chapter is open and the focus is in the editor, in the
   chapter column, or nowhere, which is where a click on a chapter row leaves it. Anywhere else, and
   while a dialog is open, the browser keeps the key.
 - The search button, or Enter in the box, searches the open chapter by the Word filter's rule. Every
   match gets the filter's amber background, the caret goes to the start of the first match, which is
   scrolled into view, and the focus returns to the editor. With no match the focus stays in the box and a red "Not found."
-  follows the buttons. A blank box clears the search.
+  follows the buttons. The search button is disabled while the box is blank.
+- X empties the box, removes the search's marks and disables the other three buttons, leaving the
+  focus in the box. Enter in a blank box clears the marks too.
 - Up and down go to the nearest match before and after the caret, and each is disabled when there is
   none. A caret inside a match counts as on it; a caret just after its last letter has passed it. A
   first or last match that the caret is in, but that has been scrolled out of sight, can be returned

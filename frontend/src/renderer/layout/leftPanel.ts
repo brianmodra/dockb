@@ -64,6 +64,8 @@ export class LeftPanel {
   private chapterList: ChapterList;
   private moveMode: MoveMode | null = null;
   private filterBar: ChapterFilterBar;
+  /** Counts filter requests, so an answer that arrives after a newer request, or after a clear, is dropped. */
+  private filterRequest = 0;
   private filter: ChapterFilter | null = null;
 
   constructor(options: LeftPanelOptions) {
@@ -160,6 +162,7 @@ export class LeftPanel {
    * mention passes update each chapter's mentions in the background after a save.
    */
   private async applyFilter(method: ChapterFilterMethod, name: string): Promise<void> {
+    const request = ++this.filterRequest;
     if (method === "" || this.documentId === null) {
       this.clearFilter();
       this.showChapters();
@@ -179,7 +182,7 @@ export class LeftPanel {
         this.api.matchCharacter(documentId, name),
         this.api.listChapters(documentId),
       ]);
-      if (documentId !== this.documentId) {
+      if (documentId !== this.documentId || request !== this.filterRequest) {
         return;
       }
       this.chapters = chapters;
@@ -204,6 +207,7 @@ export class LeftPanel {
     if (documentId === null) {
       return;
     }
+    const request = this.filterRequest;
     if (!words.trim()) {
       this.clearFilter();
       this.showChapters();
@@ -214,7 +218,7 @@ export class LeftPanel {
         this.api.matchWords(documentId, words),
         this.api.listChapters(documentId),
       ]);
-      if (documentId !== this.documentId) {
+      if (documentId !== this.documentId || request !== this.filterRequest) {
         return;
       }
       this.chapters = chapters;

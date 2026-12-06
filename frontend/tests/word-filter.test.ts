@@ -111,6 +111,43 @@ describe("Word filter", () => {
     expect(onWordFilter).toHaveBeenLastCalledWith(null);
   });
 
+  it("is cancelled by X, which blanks the bar, lists every chapter and drops the highlights", async () => {
+    const callbacks = { onWordFilter: vi.fn(), onMentionsFilter: vi.fn(), onSpokenFilter: vi.fn() };
+    const panel = new LeftPanel({ api: fakeApi(vi.fn(async () => ["a"])), ...callbacks });
+    document.body.append(panel.element);
+    await panel.load("d1");
+    await filter("word", "cat");
+
+    document.querySelector<HTMLButtonElement>('[data-testid="chapter-filter-clear"]')!.click();
+
+    expect(shownIds()).toEqual(["a", "b", "c", "k"]);
+    expect(document.querySelector<HTMLInputElement>('[data-testid="chapter-filter-name"]')!.value).toBe("");
+    expect(document.querySelector<HTMLSelectElement>('[data-testid="chapter-filter-method"]')!.value).toBe("");
+    for (const callback of Object.values(callbacks)) {
+      expect(callback).toHaveBeenLastCalledWith(null);
+    }
+  });
+
+  it.each(["word", "pov"])("stays cancelled when the server answers a %s filter after X was pressed", async (method) => {
+    let answer: () => void = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const api = fakeApi(vi.fn(async () => answered.then(() => ["a"])));
+    api.matchCharacter = vi.fn(async () => answered.then(() => ({ id: "k", title: "Tobi" })));
+    const panel = new LeftPanel({ api });
+    document.body.append(panel.element);
+    await panel.load("d1");
+    await filter(method, "cat");
+
+    document.querySelector<HTMLButtonElement>('[data-testid="chapter-filter-clear"]')!.click();
+    answer();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(shownIds()).toEqual(["a", "b", "c", "k"]);
+    expect(document.querySelector<HTMLInputElement>('[data-testid="chapter-filter-name"]')!.value).toBe("");
+  });
+
   it("drops the word highlight when another filter is chosen", async () => {
     const onWordFilter = vi.fn();
     const api = fakeApi(vi.fn(async () => ["a"]));

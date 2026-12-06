@@ -1,4 +1,5 @@
 import { createListFilterIcon } from "./listFilterIcon";
+import { createXIcon } from "./searchIcons";
 
 /** How the chapter list is filtered: by POV character, by mentioned character, by speaking character, by words in the text, or not at all. */
 export type ChapterFilterMethod = "" | "pov" | "mentions" | "spoken" | "word";
@@ -15,7 +16,7 @@ const METHODS: Array<[ChapterFilterMethod, string]> = [
   ["word", "Word"],
 ];
 
-/** The bar across the top of the chapter column: a method pulldown, a character name box, and the Filter chapters icon button. */
+/** The bar across the top of the chapter column: a method pulldown, a character name box, and the Filter chapters and clear icon buttons. */
 export class ChapterFilterBar {
   readonly element: HTMLElement;
 
@@ -52,6 +53,15 @@ export class ChapterFilterBar {
     apply.setAttribute("aria-label", "Filter chapters");
     apply.append(createListFilterIcon());
 
+    const clear = document.createElement("button");
+    clear.type = "button";
+    clear.className = "chapter-filter-apply";
+    clear.dataset.testid = "chapter-filter-clear";
+    clear.title = "Clear the filter";
+    clear.setAttribute("aria-label", "Clear the filter");
+    clear.append(createXIcon());
+    clear.addEventListener("click", () => options.onFilter("", ""));
+
     const report = (): void => options.onFilter(this.method.value as ChapterFilterMethod, this.name.value);
     apply.addEventListener("click", report);
     this.name.addEventListener("keydown", (event) => {
@@ -61,7 +71,7 @@ export class ChapterFilterBar {
       }
     });
 
-    this.element.append(this.method, this.name, apply);
+    this.element.append(this.method, this.name, apply, clear);
   }
 
   /** Show *method* and *name* in the bar. */

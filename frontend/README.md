@@ -349,7 +349,7 @@ DOM as HTML.
 - `chapterFilterBar.ts` — the filter bar across the top of the chapter column, which stays
   in view as the list scrolls: a method pulldown (blank, POV, Mentions, Spoken), a character name box
   and a Lucide `list-filter` icon button with the tooltip "Filter chapters" (Enter in the box
-  does the same). `LeftPanel` resolves the name with
+  does the same), then an X button that clears the filter. `LeftPanel` resolves the name with
   `GET /api/documents/{id}/characters/match`, so it matches exactly as the POV dialog does,
   ignoring case and accents ("jon" finds "Jón"). A
   match puts the character's title in the box and lists only the manuscript chapters whose POV

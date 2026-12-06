@@ -45,6 +45,19 @@ describe("ChapterFilterBar", () => {
     expect(onFilter).toHaveBeenCalledWith("pov", "Jael");
   });
 
+  it("ends with an X button that reports no filter", () => {
+    const onFilter = vi.fn();
+    const bar = new ChapterFilterBar({ onFilter });
+    const clear = bar.element.lastElementChild as HTMLButtonElement;
+    expect(clear.title).toBe("Clear the filter");
+    expect(clear.querySelector("svg.x-icon")).not.toBeNull();
+    bar.set("pov", "Jael");
+
+    clear.click();
+
+    expect(onFilter).toHaveBeenCalledWith("", "");
+  });
+
   it("treats Enter in the name box as Filter", () => {
     const onFilter = vi.fn();
     const bar = new ChapterFilterBar({ onFilter });
