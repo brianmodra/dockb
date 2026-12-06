@@ -13,7 +13,7 @@ def test_one_word_is_a_case_insensitive_word_start_anywhere_in_the_text() -> Non
 
 
 def test_words_are_joined_by_any_run_of_whitespace_however_they_were_typed() -> None:
-    assert word_pattern("  the   cat ") == r"(?is).*(?<![\p{L}\p{N}])the\s+cat.*"
+    assert word_pattern("  the   cat ") == r"(?is).*(?<![\p{L}\p{N}])the[\p{L}\p{N}]*\s+cat.*"
 
 
 def test_regex_characters_in_a_word_are_matched_literally() -> None:

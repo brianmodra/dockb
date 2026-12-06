@@ -544,7 +544,8 @@ Or, to add after an existing chapter:
 #### Word Match
 
 The chapter list's Word filter. Each typed word must start a word of the paragraph's text (the
-character before it is not a letter or digit) and may run on into a longer word; the typed words
+character before it is not a letter or digit) and may run on into a longer word, whichever word of
+the phrase it is; the typed words
 must follow one another in order, separated in the text by any run of whitespace, however many
 spaces were typed between them. Case is ignored and regex characters are literal. A paragraph's
 text joins its sentences with a newline, so a phrase may cross sentences but not paragraphs.

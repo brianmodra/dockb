@@ -14,6 +14,9 @@ from __future__ import annotations
 import re
 
 _WORD_START = r"(?<![\p{L}\p{N}])"
+# A typed word may be the start of a longer word, so the rest of that word is
+# skipped before the whitespace that leads to the next typed word.
+_REST_OF_WORD_THEN_SPACE = r"[\p{L}\p{N}]*\s+"
 
 
 def word_pattern(words: str) -> str | None:
@@ -21,4 +24,4 @@ def word_pattern(words: str) -> str | None:
     typed = words.split()
     if not typed:
         return None
-    return rf"(?is).*{_WORD_START}" + r"\s+".join(re.escape(word) for word in typed) + ".*"
+    return rf"(?is).*{_WORD_START}" + _REST_OF_WORD_THEN_SPACE.join(re.escape(word) for word in typed) + ".*"

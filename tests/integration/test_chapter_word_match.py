@@ -62,6 +62,7 @@ def repo(neo4j_session):
     _add(neo4j_session, "split", [[_sentence("We", "saw", "the"), _sentence("Cat", "ran")]], index=1)
     _add(neo4j_session, "inside", [[_sentence("Bathe", "cat", "now", ".")]], index=2)
     _add(neo4j_session, "apart", [[_sentence("Only", "the")], [_sentence("cat")]], index=3)
+    _add(neo4j_session, "longer", [[_sentence("Then", "catalogues", "came")]], index=5)
     _add(neo4j_session, "person", [[_sentence("The", "cat", "lover", ".")]], index=4, category="Character")
     yield ChapterRepository(neo4j_session)
     neo4j_session.run(_CLEANUP_CYPHER, document_id=DOCUMENT_ID)
@@ -74,7 +75,7 @@ def _ids(repo: ChapterRepository, words: str, owner: str = OWNER) -> list[str]:
 
 
 def test_matches_words_that_start_with_the_typed_words_ignoring_case(repo) -> None:
-    assert _ids(repo, "THE cat") == ["plain", "split"]
+    assert _ids(repo, "THE cat") == ["plain", "split", "longer"]
 
 
 def test_a_typed_word_must_start_a_word(repo) -> None:
