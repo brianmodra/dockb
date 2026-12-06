@@ -19,6 +19,7 @@ export type LeftPanelApi = Pick<
   | "renumberChapters"
   | "setPov"
   | "matchCharacter"
+  | "matchWords"
 >;
 
 export interface LeftPanelOptions {
@@ -34,6 +35,8 @@ export interface LeftPanelOptions {
   onMentionsFilter?: (title: string | null) => void;
   /** Hears the title of the character a Spoken filter matched, or null when no Spoken filter is set. */
   onSpokenFilter?: (title: string | null) => void;
+  /** Hears the words a Word filter searched for, or null when no Word filter is set. */
+  onWordFilter?: (words: string | null) => void;
   /** Hears a chapter just created by New chapter or New character, to open it. */
   onCreated?: (chapterId: string, category: "Chapter" | "Character") => void;
   /** Hears a chapter the writer has just deleted. */
@@ -53,6 +56,7 @@ export class LeftPanel {
   private onReadonly?: (chapterId: string, title: string) => void;
   private onMentionsFilter?: (title: string | null) => void;
   private onSpokenFilter?: (title: string | null) => void;
+  private onWordFilter?: (words: string | null) => void;
   private onCreated?: (chapterId: string, category: "Chapter" | "Character") => void;
   private onDeleted?: (chapterId: string) => void;
   private documentId: string | null = null;
@@ -73,6 +77,7 @@ export class LeftPanel {
     this.onReadonly = options.onReadonly;
     this.onMentionsFilter = options.onMentionsFilter;
     this.onSpokenFilter = options.onSpokenFilter;
+    this.onWordFilter = options.onWordFilter;
     this.onCreated = options.onCreated;
     this.onDeleted = options.onDeleted;
     this.element = document.createElement("div");
@@ -164,6 +169,10 @@ export class LeftPanel {
       this.onMessage?.("Unavailable offline.");
       return;
     }
+    if (method === "word") {
+      await this.applyWordFilter(name);
+      return;
+    }
     try {
       const documentId = this.documentId;
       const [character, chapters] = await Promise.all([
@@ -181,7 +190,39 @@ export class LeftPanel {
         this.filterBar.set(method, character.title);
         this.onMentionsFilter?.(method === "mentions" ? character.title : null);
         this.onSpokenFilter?.(method === "spoken" ? character.title : null);
+        this.onWordFilter?.(null);
       }
+      this.showChapters();
+    } catch (error) {
+      reportError("Filter chapters", error, this.onMessage);
+    }
+  }
+
+  /** Show only the manuscript chapters the server finds *words* in; blank words clear the filter. */
+  private async applyWordFilter(words: string): Promise<void> {
+    const documentId = this.documentId;
+    if (documentId === null) {
+      return;
+    }
+    if (!words.trim()) {
+      this.clearFilter();
+      this.showChapters();
+      return;
+    }
+    try {
+      const [chapterIds, chapters] = await Promise.all([
+        this.api.matchWords(documentId, words),
+        this.api.listChapters(documentId),
+      ]);
+      if (documentId !== this.documentId) {
+        return;
+      }
+      this.chapters = chapters;
+      this.filter = { method: "word", chapterIds: new Set(chapterIds) };
+      this.filterBar.set("word", words);
+      this.onMentionsFilter?.(null);
+      this.onSpokenFilter?.(null);
+      this.onWordFilter?.(words);
       this.showChapters();
     } catch (error) {
       reportError("Filter chapters", error, this.onMessage);
@@ -193,6 +234,7 @@ export class LeftPanel {
     this.filterBar.clear();
     this.onMentionsFilter?.(null);
     this.onSpokenFilter?.(null);
+    this.onWordFilter?.(null);
   }
 
   /** Render the loaded chapters, narrowed by the filter when one is set. */
@@ -526,10 +568,9 @@ export class LeftPanel {
     }
   }
 }
-interface ChapterFilter {
-  method: Exclude<ChapterFilterMethod, "">;
-  characterId: string;
-}
+type ChapterFilter =
+  | { method: Exclude<ChapterFilterMethod, "" | "word">; characterId: string }
+  | { method: "word"; chapterIds: Set<string> };
 
 function matchesFilter(chapter: ChapterListRow, filter: ChapterFilter): boolean {
   switch (filter.method) {
@@ -539,5 +580,7 @@ function matchesFilter(chapter: ChapterListRow, filter: ChapterFilter): boolean 
       return (chapter.mentions ?? []).includes(filter.characterId);
     case "spoken":
       return (chapter.spoken ?? []).includes(filter.characterId);
+    case "word":
+      return filter.chapterIds.has(chapter.id);
   }
 }

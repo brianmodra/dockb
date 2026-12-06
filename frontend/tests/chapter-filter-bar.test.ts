@@ -14,7 +14,7 @@ function parts(bar: ChapterFilterBar) {
 }
 
 describe("ChapterFilterBar", () => {
-  it("offers a blank method, POV, Mentions and Spoken, a name box and a Filter chapters icon button", () => {
+  it("offers a blank method, POV, Mentions, Spoken and Word, a name box and a Filter chapters icon button", () => {
     const bar = new ChapterFilterBar({ onFilter: vi.fn() });
     const { method, name, button } = parts(bar);
 
@@ -23,6 +23,7 @@ describe("ChapterFilterBar", () => {
       ["pov", "POV"],
       ["mentions", "Mentions"],
       ["spoken", "Spoken"],
+      ["word", "Word"],
     ]);
     expect(method.value).toBe("");
     expect(name.value).toBe("");

@@ -176,7 +176,8 @@ turns the mode toggle on, and the choice is stored per user, so it holds in late
   letter (`O’Donnell`), but not a contraction piece split off the word before it (`n’t`, `’s`).
   The selected row draws its title and number in green on a pastel-blue background.
 - A **filter bar** spans the top of the column and stays in view as the list scrolls: a pulldown
-  (blank, **POV**, **Mentions**, **Spoken**), a character name box, and a list-filter icon button with the
+  (blank, **POV**, **Mentions**, **Spoken**, **Word**), a character name box (the words to find, for
+  **Word**), and a list-filter icon button with the
   tooltip "Filter chapters" (Enter does the same). The name is matched exactly as the POV modal
   matches, accents ignored ("jon" finds "Jón"), but a near miss suggests nothing.
   A match shows the character's title in the box and lists only the manuscript chapters whose POV
@@ -197,7 +198,12 @@ turns the mode toggle on, and the choice is stored per user, so it holds in late
   background to the words of each quote whose speaker span names the character, not to the
   paragraph around them; the quotes come from the chapter's speaker spans as last loaded, so a
   paragraph a save changed, or a switch to raw and back with unsaved edits, shows no mark until the
-  chapter is loaded again after the attribution passes. The name box fills the space the pulldown
+  chapter is loaded again after the attribution passes.
+  **Word** lists the manuscript chapters with a paragraph containing the typed words, by the rule
+  in `README_API.md` under **Word Match** (each word a case-insensitive word start, in order, any
+  whitespace between); the box keeps the words as typed, and blank words list every chapter. While
+  a Word filter is set, the editor gives the same background to each match in the open chapter,
+  run on to the end of its last word, recomputed as the writer types. The name box fills the space the pulldown
   and button leave, but never narrower than 40px.
 
 ### New chapter and New character (decided)

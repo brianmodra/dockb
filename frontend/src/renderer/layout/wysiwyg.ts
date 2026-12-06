@@ -7,6 +7,7 @@ import { history, redo, undo } from "prosemirror-history";
 import MarkdownIt from "markdown-it";
 import type { ProofreadingDiagnostic } from "../api/types";
 import type { TextPoint } from "../state/chapterViewStore";
+import { wordRanges } from "./wordMatch";
 
 const insertHardBreak: Command = (state, dispatch) => {
   const br = state.schema.nodes.hardBreak;
@@ -779,6 +780,61 @@ function filteredSpeechPlugin(): Plugin<FilteredSpeech> {
   });
 }
 
+const filteredWordsKey = new PluginKey<FilteredWords>("filtered-words");
+
+interface FilteredWords {
+  words: string | null;
+  decorations: DecorationSet;
+}
+
+/** Give the words of each paragraph that match the chapter list's Word filter the class `filtered-words`. */
+function filteredWordsPlugin(): Plugin<FilteredWords> {
+  const decorate = (doc: Node, words: string | null): DecorationSet => {
+    if (words === null) {
+      return DecorationSet.empty;
+    }
+    const decorations: Decoration[] = [];
+    doc.forEach((paragraph, paragraphPos) => {
+      // Each character of the paragraph's text, with the document position it sits at; a hard
+      // break reads as a newline, so words either side of it are still separated.
+      let text = "";
+      const positions: number[] = [];
+      paragraph.descendants((node, offset) => {
+        const pos = paragraphPos + 1 + offset;
+        if (node.isText) {
+          text += node.text ?? "";
+          for (let index = 0; index < (node.text ?? "").length; index += 1) {
+            positions.push(pos + index);
+          }
+        } else if (node.isLeaf) {
+          text += "\n";
+          positions.push(pos);
+        }
+      });
+      for (const { from, to } of wordRanges(text, words)) {
+        decorations.push(Decoration.inline(positions[from], positions[to - 1] + 1, { class: "filtered-words" }));
+      }
+    });
+    return DecorationSet.create(doc, decorations);
+  };
+  return new Plugin({
+    key: filteredWordsKey,
+    state: {
+      init: (): FilteredWords => ({ words: null, decorations: DecorationSet.empty }),
+      apply: (tr, filtered, _oldState, newState) => {
+        const words = tr.getMeta(filteredWordsKey) as string | null | undefined;
+        if (words !== undefined) {
+          return { words, decorations: decorate(newState.doc, words) };
+        }
+        return tr.docChanged ? { words: filtered.words, decorations: decorate(newState.doc, filtered.words) } : filtered;
+      },
+    },
+    props: {
+      decorations: (state) => filteredWordsKey.getState(state)?.decorations ?? DecorationSet.empty,
+    },
+  });
+}
+
 export interface WysiwygViewOptions {
   onChange?: (content: string) => void;
   onSelectionChange?: () => void;
@@ -1298,7 +1354,7 @@ export class WysiwygView {
       const state = EditorState.create({
         schema,
         doc: bufferToDocWithIds(display, ids, layouts, speakers),
-        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), paragraphClassPlugin(mentionHighlightKey, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), filteredSpeechPlugin()],
+        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), paragraphClassPlugin(mentionHighlightKey, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), filteredSpeechPlugin(), filteredWordsPlugin()],
       });
       this.innerView = new EditorView(this.element, {
         state,
@@ -1318,17 +1374,19 @@ export class WysiwygView {
       this.innerView.dom.setAttribute("lang", this.language);
       this.applyFilteredMentions();
       this.applyFilteredSpeech();
+      this.applyFilteredWords();
       return;
     }
     this.innerView.updateState(
       EditorState.create({
         schema,
         doc: bufferToDocWithIds(display, ids, layouts, speakers),
-        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), paragraphClassPlugin(mentionHighlightKey, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), filteredSpeechPlugin()],
+        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), paragraphClassPlugin(mentionHighlightKey, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), filteredSpeechPlugin(), filteredWordsPlugin()],
       }),
     );
     this.applyFilteredMentions();
     this.applyFilteredSpeech();
+    this.applyFilteredWords();
   }
 
   content(): string {
@@ -1486,6 +1544,21 @@ export class WysiwygView {
   }
 
   private filteredSpeaker: string | null = null;
+
+  /**
+   * Mark the words matching the chapter list's Word filter, in this chapter
+   * and every chapter loaded after it; null clears it.
+   */
+  highlightFilteredWords(words: string | null): void {
+    this.filteredWords = words;
+    this.applyFilteredWords();
+  }
+
+  private filteredWords: string | null = null;
+
+  private applyFilteredWords(): void {
+    this.innerView?.dispatch(this.innerView.state.tr.setMeta(filteredWordsKey, this.filteredWords));
+  }
 
   private applyFilteredSpeech(): void {
     this.innerView?.dispatch(this.innerView.state.tr.setMeta(filteredSpeechKey, this.filteredSpeaker));

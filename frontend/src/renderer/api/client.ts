@@ -254,6 +254,16 @@ export class ApiClient {
   }
 
   /** Return the character *name* matches in the document, the way a POV name matches; null when none does. */
+  /** The ids of the document's manuscript chapters containing *words*, for the chapter list's Word filter. */
+  async matchWords(documentId: string, words: string): Promise<string[]> {
+    const response = await request<{ chapter_ids: string[] }>(
+      this.url(
+        `/chapters/word-match?document=${encodeURIComponent(documentId)}&words=${encodeURIComponent(words)}`,
+      ),
+    );
+    return response.chapter_ids;
+  }
+
   async matchCharacter(documentId: string, name: string): Promise<{ id: string; title: string } | null> {
     const response = await request<{ character: { id: string; title: string } | null }>(
       this.url(

@@ -604,6 +604,10 @@ export class EditPanel {
   }
 
   /** Mark the words the character titled *title* speaks in every chapter the panel shows, or stop when it is null. */
+  highlightFilteredWords(words: string | null): void {
+    this.wysiwyg.highlightFilteredWords(words);
+  }
+
   highlightFilteredSpeechOf(title: string | null): void {
     this.wysiwyg.highlightFilteredSpeechOf(title);
   }

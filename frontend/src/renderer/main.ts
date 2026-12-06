@@ -440,6 +440,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       onMessage: (text) => layout.pushMessage(text),
       onMentionsFilter: (title) => editPanel.highlightFilteredMentionsOf(title),
       onSpokenFilter: (title) => editPanel.highlightFilteredSpeechOf(title),
+      onWordFilter: (words) => editPanel.highlightFilteredWords(words),
       onReadonly: (chapterId, title) => {
         rightPanel.addWriterChapter(chapterId, title);
       },

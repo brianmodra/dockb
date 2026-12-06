@@ -751,7 +751,8 @@ body {
 }
 
 .edit-panel .filtered-mention,
-.edit-panel .filtered-speech {
+.edit-panel .filtered-speech,
+.edit-panel .filtered-words {
   background: var(--accent-light-bright-bronze);
 }
 
