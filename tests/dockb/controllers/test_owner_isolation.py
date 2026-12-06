@@ -107,6 +107,11 @@ class StubChapterService(_Recording):
         # Another account's document holds no character, so the stub matches nothing.
         self._record("match_character", owner=owner, document_id=document_id)
 
+    def chapters_with_words(self, document_id: str, words: str, owner: str = "") -> list[str]:
+        # Another account's document holds no chapters, so no words are found in it.
+        self._record("chapters_with_words", owner=owner, document_id=document_id)
+        return []
+
     def create(self, chapter_id: str, title: str, document_id: str, owner: str = "", **kwargs: Any) -> None:
         self._record("create", owner=owner, chapter_id=chapter_id, document_id=document_id)
         raise DocumentNotFoundError(document_id)
@@ -265,6 +270,7 @@ ROUTES = [
     # Another account's document holds no character to match: the same answer as no match.
     Route("GET", "/api/documents/d1/characters/match", params={"name": "Jael"}, expect=200, expect_json={"character": None}),
     Route("GET", "/api/chapters", params={"document": "d1"}, expect=200, expect_json=[]),
+    Route("GET", "/api/chapters/word-match", params={"document": "d1", "words": "cat"}, expect=200, expect_json={"chapter_ids": []}),
     Route("POST", "/api/chapters", json=_CHAPTER, expect=404),
     Route("GET", "/api/chapters/c1"),
     Route("GET", "/api/chapters/c1/document"),

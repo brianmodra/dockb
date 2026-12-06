@@ -106,6 +106,20 @@ def renumber_chapters(
     return response
 
 
+@router.get("/word-match")
+def match_words(
+    document: str,
+    words: str,
+    svc: Any = Depends(get_ch_service),
+    owner: str = Depends(get_owner),
+) -> dict[str, list[str]]:
+    """The manuscript chapters of *document* containing *words*, for the chapter list's Word filter."""
+    chapter_ids = svc.chapters_with_words(document, words, owner=owner)
+    if chapter_ids is None:
+        raise HTTPException(status_code=422, detail="words must not be blank")
+    return {"chapter_ids": chapter_ids}
+
+
 @router.get("/{chapter_id}")
 def get_chapter(
     chapter_id: str,

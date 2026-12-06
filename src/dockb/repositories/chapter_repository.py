@@ -147,6 +147,26 @@ ORDER BY r.index
 # A word is a word or number token, or an untyped token holding a letter (such as
 # "O’Donnell"), except the contraction pieces spaCy splits off ("n’t", "’s", "’ll"),
 # which belong to the word before them.
+# A paragraph's text is rebuilt the way the paragraph search rebuilds it:
+# tokens joined by the whitespace each carries, sentences right-trimmed and
+# joined by a newline, so a phrase may run across sentences but not paragraphs.
+_WORD_MATCH_CYPHER = """
+MATCH (c:Chapter)-[rc:PART_OF]->(:Document {id: $document_id, owner: $owner})
+WHERE coalesce(c.category, 'Chapter') <> 'Character'
+MATCH (p:Paragraph)-[:PART_OF]->(c)
+MATCH (s:Sentence)-[rs:PART_OF]->(p)
+OPTIONAL MATCH (t:Token)-[rt:PART_OF]->(s)
+WITH c, rc, p, s, rs, t ORDER BY rs.index, rt.index
+WITH c, rc, p, rs, rTrim(reduce(txt = "", t IN collect(t) | txt + coalesce(t.text, "") + coalesce(t.trailing_ws, ""))) AS sentence
+ORDER BY rs.index
+WITH c, rc, p, collect(sentence) AS sentences
+WITH c, rc, reduce(txt = "", i IN range(0, size(sentences) - 1) |
+  CASE WHEN i = 0 THEN sentences[i] ELSE txt + "\n" + sentences[i] END) AS text
+WHERE text =~ $pattern
+RETURN DISTINCT c.id AS id, rc.index AS index
+ORDER BY index
+"""
+
 _LIST_FOR_DISPLAY_CYPHER = """
 MATCH (c:Chapter)-[r:PART_OF]->(d:Document {id: $document_id, owner: $owner})
 OPTIONAL MATCH (pov:Chapter {id: c.pov})
@@ -251,6 +271,11 @@ class ChapterRepository(BaseRepository[Chapter]):
             }
             for r in records
         ]
+
+    def find_chapters_matching(self, document_id: str, pattern: str, owner: str) -> list[str]:
+        """The ids of *owner*'s manuscript chapters with a paragraph whose text matches *pattern*, in order."""
+        records = self._session.run(_WORD_MATCH_CYPHER, {"document_id": document_id, "owner": owner, "pattern": pattern})
+        return [str(record["id"]) for record in records]
 
     def list_for_display(self, document_id: str, owner: str) -> list[dict[str, object]]:
         """Return the editor's chapter list rows: the summary plus ``pov_id``, ``word_count`` and ``mentions``.

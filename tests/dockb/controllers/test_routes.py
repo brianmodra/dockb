@@ -143,6 +143,11 @@ class MockChapterService:
     def get(self, chapter_id: str, owner: str = "") -> Chapter | None:
         return self._chapters.get(chapter_id)
 
+    def chapters_with_words(self, document_id: str, words: str, owner: str = "") -> list[str] | None:
+        if not words.strip():
+            return None
+        return [ch.id for ch in self._chapters.values() if words.lower() in ch.title.lower()]
+
     def open(self, chapter_id: str, owner: str = "") -> Chapter | None:
         return self._chapters.get(chapter_id)
 
@@ -580,6 +585,19 @@ class TestChapterRoutes:  # pylint: disable=too-many-public-methods
         assert resp.status_code == 200
         data = resp.json()
         assert data == [{"id": "c1", "title": "Intro", "act": "Act I"}]
+
+    def test_word_match_answers_the_matching_chapter_ids(self) -> None:
+        self.ch_svc._chapters["c1"] = Chapter(id="c1", title="The cat")
+        self.ch_svc._chapters["c2"] = Chapter(id="c2", title="A dog")
+        with patch.object(self.ch_svc, "chapters_with_words", wraps=self.ch_svc.chapters_with_words) as match:
+            resp = self.client.get("/api/chapters/word-match", params={"document": "d1", "words": "cat"})
+        assert resp.status_code == 200
+        assert resp.json() == {"chapter_ids": ["c1"]}
+        match.assert_called_once_with("d1", "cat", owner="acct-1")
+
+    def test_word_match_refuses_blank_words(self) -> None:
+        resp = self.client.get("/api/chapters/word-match", params={"document": "d1", "words": "  "})
+        assert resp.status_code == 422
 
     def test_get_chapter_not_found(self) -> None:
         resp = self.client.get("/api/chapters/nonexistent")

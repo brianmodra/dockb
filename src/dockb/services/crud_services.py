@@ -55,6 +55,7 @@ from dockb.services.semantics.async_reconstructor import AsyncReconstructor
 from dockb.services.semantics.commit_job import CommitJob
 from dockb.services.structured_attribution import evaluate_chapter_structured_attribution
 from dockb.services.utterances import speaker_markup, spoken_by_chapter
+from dockb.services.word_match import word_pattern
 from dockb.timing import measure
 
 if TYPE_CHECKING:
@@ -662,6 +663,13 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         if self._mentions_sentence_repo is not None:
             spoken = spoken_by_chapter(self._mentions_sentence_repo.list_document_utterances(document_id, owner=owner))
         return [{**row, "spoken": spoken.get(str(row["id"]), [])} for row in rows]
+
+    def chapters_with_words(self, document_id: str, words: str, *, owner: str) -> list[str] | None:
+        """The ids of the manuscript chapters containing *words* (see ``word_match``); None when *words* is blank."""
+        pattern = word_pattern(words)
+        if pattern is None:
+            return None
+        return self._chapter_repo.find_chapters_matching(document_id, pattern, owner)
 
     def get(self, chapter_id: str, *, owner: str) -> Chapter | None:
         """Load a full chapter hierarchy, or None.

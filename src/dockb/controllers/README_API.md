@@ -489,6 +489,7 @@ spaCy splits off (`n’t`, `’s`, `’ll`).
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/api/chapters?document={id}` | List summaries |
+| `GET` | `/api/chapters/word-match?document={id}&words={text}` | `{chapter_ids}` of the manuscript chapters with a paragraph containing *words* (see **Word Match**); blank words → 422 |
 | `POST` | `/api/chapters` | Create an empty chapter from the supplied data (See **POST Chapter Data**) |
 | `GET` | `/api/chapters/{id}` | Returns the full chapter as a ProseMirror JSON tree (paragraphs → sentences → text) |
 | `PUT` | `/api/chapters/{id}` | Replace the attributes of a chapter with the supplied data (See **PUT Chapter Data**) |
@@ -539,6 +540,15 @@ Or, to add after an existing chapter:
   }
 }
 ```
+
+#### Word Match
+
+The chapter list's Word filter. Each typed word must start a word of the paragraph's text (the
+character before it is not a letter or digit) and may run on into a longer word; the typed words
+must follow one another in order, separated in the text by any run of whitespace, however many
+spaces were typed between them. Case is ignored and regex characters are literal. A paragraph's
+text joins its sentences with a newline, so a phrase may cross sentences but not paragraphs.
+Character chapters are not searched; another account's document matches nothing.
 
 #### PUT Chapter Data
 
