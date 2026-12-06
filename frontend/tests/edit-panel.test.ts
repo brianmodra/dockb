@@ -14,6 +14,7 @@ function fakeApi(overrides: Partial<EditPanelApi> = {}): EditPanelApi {
     saveChapterDocument: vi.fn(
       async (_id: string, content: string): Promise<DocumentContentResponse> => doc(content),
     ),
+    markChapterLeft: vi.fn(async (): Promise<void> => {}),
     ...overrides,
   };
 }
@@ -572,6 +573,84 @@ describe("EditPanel", () => {
     expect(api.getChapterDocument).toHaveBeenCalledTimes(1);
     expect(panel.isDirty()).toBe(true);
     expect(panel.content()).toContain("# Edited");
+  });
+
+  it("tells the server a chapter was left once its save and the next load are done", async () => {
+    const api = fakeApi({ getChapterDocument: vi.fn(async () => doc("Text")) });
+    const panel = new EditPanel({ api });
+    await panel.load("c1");
+    panel.setContent("# Edited\n");
+
+    await panel.open("c2");
+
+    expect(vi.mocked(api.markChapterLeft).mock.calls).toEqual([["c1"]]);
+    const leftOrder = vi.mocked(api.markChapterLeft).mock.invocationCallOrder[0];
+    expect(vi.mocked(api.saveChapterDocument).mock.invocationCallOrder[0]).toBeLessThan(leftOrder);
+    expect(vi.mocked(api.getChapterDocument).mock.invocationCallOrder[1]).toBeLessThan(leftOrder);
+  });
+
+  it("tells the server a clean chapter was left, because an earlier save may be waiting", async () => {
+    const api = fakeApi();
+    const panel = new EditPanel({ api });
+    await panel.load("c1");
+
+    await panel.open("c2");
+
+    expect(vi.mocked(api.markChapterLeft).mock.calls).toEqual([["c1"]]);
+  });
+
+  it("leaves no chapter when the open one is reloaded or saved", async () => {
+    const api = fakeApi();
+    const panel = new EditPanel({ api });
+    await panel.load("c1");
+
+    await panel.load("c1");
+    await panel.open("c1");
+    await panel.save();
+
+    expect(api.markChapterLeft).not.toHaveBeenCalled();
+  });
+
+  it("leaves no chapter when the next one fails to load", async () => {
+    const api = fakeApi();
+    const panel = new EditPanel({ api });
+    await panel.load("c1");
+    vi.mocked(api.getChapterDocument).mockRejectedValueOnce(new Error("backend down"));
+
+    await panel.open("c2");
+
+    expect(api.markChapterLeft).not.toHaveBeenCalled();
+  });
+
+  it("opens the next chapter without a message when the server cannot be told", async () => {
+    const onMessage = vi.fn();
+    const api = fakeApi({
+      getChapterDocument: vi.fn(async () => doc("Text")),
+      markChapterLeft: vi.fn(async () => {
+        throw new Error("backend down");
+      }),
+    });
+    const panel = new EditPanel({ api });
+    panel.onMessage = onMessage;
+    await panel.load("c1");
+
+    await panel.open("c2");
+    await panel.reportChapterLeft();
+
+    expect(api.getChapterDocument).toHaveBeenLastCalledWith("c2");
+    expect(onMessage).not.toHaveBeenCalled();
+  });
+
+  it("does not tell the server about a chapter left offline", async () => {
+    let offline = false;
+    const api = fakeApi();
+    const panel = new EditPanel({ api, offline: () => offline });
+    await panel.load("c1");
+    offline = true;
+
+    await panel.reportChapterLeft();
+
+    expect(api.markChapterLeft).not.toHaveBeenCalled();
   });
 
   it("delegates setLanguage and getLanguage to the WYSIWYG editable", async () => {

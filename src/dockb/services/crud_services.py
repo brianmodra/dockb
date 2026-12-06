@@ -857,6 +857,13 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         )
         self._attribution_scheduler.schedule(chapter_id, make_job)
 
+    def mark_left(self, chapter_id: str, *, owner: str) -> bool:
+        """Make the model work waiting for a chapter due now; False when *owner* has no such chapter."""
+        if self._chapter_repo.find_document_id(chapter_id, owner) is None:
+            return False
+        self._attribution_scheduler.mark_ready(chapter_id)
+        return True
+
     def open_document(self, chapter_id: str, *, owner: str, readonly: bool = False) -> str | None:
         """Read a chapter's owned file as canonical text, reconciling it first.
 

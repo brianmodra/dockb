@@ -1215,6 +1215,23 @@ describe("sign out", () => {
     expect(titles).toEqual(["Sign in"]);
   });
 
+  it("tells the server the open chapter was left before the session ends", async () => {
+    const markChapterLeft = vi.fn(async () => {});
+    const { api, bridge } = signedInApi({ markChapterLeft });
+    mountShell(document.body, { api: api as never, bridge: bridge as never });
+    await tick();
+    (document.querySelector<HTMLElement>("[data-testid='chapter-row']")!).click();
+    await tick();
+
+    chooseUserAction("Sign out");
+    await tick();
+
+    expect(markChapterLeft.mock.calls).toEqual([["c1"]]);
+    expect(markChapterLeft.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(api.logout as () => Promise<void>).mock.invocationCallOrder[0],
+    );
+  });
+
   it("signs back in and starts up again after signing out", async () => {
     const { api, bridge } = signedInApi();
     mountShell(document.body, { api: api as never, bridge: bridge as never });

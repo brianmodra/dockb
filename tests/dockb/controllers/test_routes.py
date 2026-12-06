@@ -797,6 +797,14 @@ class TestChapterRoutes:  # pylint: disable=too-many-public-methods
             )
         assert resp.status_code == 409
 
+    def test_leaving_a_chapter_tells_the_service(self) -> None:
+        with patch.object(self.ch_svc, "mark_left", create=True, return_value=True) as mark_left:
+            resp = self.client.post("/api/chapters/c1/left")
+
+        assert resp.status_code == 200
+        assert resp.json() == {"ok": True}
+        assert mark_left.call_args.args == ("c1",)
+
     def test_set_pov_applies(self) -> None:
         self.ch_svc.create("c1", "Ch1", "d1")
         with patch.object(

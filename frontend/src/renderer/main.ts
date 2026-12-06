@@ -1007,6 +1007,7 @@ async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
     signOutFlow.request = requestSignOut;
 
     const finishSignOut = async (): Promise<void> => {
+      await editPanel.reportChapterLeft();
       try {
         await signOut(api);
       } catch (error) {

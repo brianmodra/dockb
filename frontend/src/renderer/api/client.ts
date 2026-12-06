@@ -238,6 +238,11 @@ export class ApiClient {
     );
   }
 
+  /** Say that the editor has stopped showing a chapter, so the model work its saves scheduled can run now. */
+  async markChapterLeft(chapterId: string): Promise<void> {
+    await request<{ ok: boolean }>(this.url(`/chapters/${encodeURIComponent(chapterId)}/left`), { method: "POST" });
+  }
+
   async reorderChapter(chapterId: string, afterChapterId: string | null): Promise<MutationResponse> {
     return request<MutationResponse>(
       this.url(`/chapters/${encodeURIComponent(chapterId)}/reorder`),

@@ -5,7 +5,7 @@
 This is the implementation guide to DockB's editor: how to build and run it, which module owns each
 part of the window, and why the window is built that way. The browser build talks to the server
 through a typed API client for sign-in, two-factor verification, password reset, document and
-chapter editing, delayed attribution scheduling, import, and proofreading. The desktop build, in
+chapter editing, telling the server which chapter the writer has left, import, and proofreading. The desktop build, in
 Electron, adds a local Markdown file cache and an offline mode. The server owns the manuscript, its
 git history and the import, and it serves the editor from the same origin as the API so that the
 session cookie reaches the routes that need a session.
@@ -29,7 +29,7 @@ routes and removes the need for both `credentials: "include"` and any CORS grant
 
 The renderer talks to the backend through a typed client in
 `src/renderer/api/`: `client.ts` (documents, chapters, chapter-document
-lifecycle, reorder, delayed attribution scheduling, app state, auth), `http.ts` (`ApiError` on non-2xx), and `session.ts`
+lifecycle, reorder, leaving a chapter, app state, auth), `http.ts` (`ApiError` on non-2xx), and `session.ts`
 (`checkSession`, `signInWithPassword`, `changePassword`, `signOut`, password-reset requests and
 confirmation, 2FA verification, and enrollment). Auth types include `two_factor_enabled` and
 `two_factor_method` on sessions and a `two_factor_required` sign-in result carrying the challenge.
@@ -290,11 +290,13 @@ DOM as HTML.
   chapter selects it **and** loads its text into the editor (via `onEdit` →
   `editPanel.open` → the `.../document` GET); a dirty buffer is saved first, and
   a failed save keeps the editor on the open chapter rather than losing the
-     text. A successful online save of a different chapter also posts
-  `scheduleChapterAttribution` for the chapter just saved, so the server can
-  run a delayed whole-chapter attribution pass. No trigger is sent for a clean
-  chapter, a failed save, a cache-only offline save, or a same-chapter open;
-  a failed trigger is reported and the switch continues. Re-clicking the
+  text. Once another chapter has replaced the open one, and just before signing
+  out, the editor posts `markChapterLeft` for the chapter it was showing, so the
+  server runs that chapter's model work without waiting out its delay. It is sent
+  for a clean chapter too, because an earlier save may still be waiting. It is not
+  sent offline, when the new chapter fails to load, or when another document is
+  opened, which leaves the chapter in the editor. A failed post is ignored,
+  because the server's delay covers it. Re-clicking the
   chapter already shown saves and reads nothing. Above the text (in the same scroll) sits the chapter's identity line
   (`characterHeader.ts`, read-only): a character's name parts as one prose
   line, or the title in green and its point of view in pastel amber, with the

@@ -40,7 +40,7 @@ import type { ChapterView, ChapterViewStore } from "../state/chapterViewStore";
 import { rawPointAt, rawPosOf } from "./chapterViewPoints";
 import { openModal } from "./modals";
 
-export type EditPanelApi = Pick<ApiClient, "getChapterDocument" | "saveChapterDocument">;
+export type EditPanelApi = Pick<ApiClient, "getChapterDocument" | "saveChapterDocument" | "markChapterLeft">;
 
 export interface CacheContext {
   documentTitle: string;
@@ -802,6 +802,9 @@ export class EditPanel {
         content = await this.syncCacheOnLoad(chapterId, response.content);
         warnings.push(...(response.warnings ?? []));
       }
+      if (this.chapterId !== chapterId) {
+        void this.reportChapterLeft();
+      }
       this.chapterId = chapterId;
       this.lastCanonicalText = content;
       this.replaceDoc(content);
@@ -816,6 +819,21 @@ export class EditPanel {
       reportError("Load chapter", error, this.onMessage);
     } finally {
       this.setBusy(false);
+    }
+  }
+
+  /**
+   * Tell the server the writer is leaving the open chapter. A failure is
+   * ignored: the server runs the chapter's model work after a delay anyway.
+   */
+  async reportChapterLeft(): Promise<void> {
+    if (this.chapterId === null || this.isOffline()) {
+      return;
+    }
+    try {
+      await this.api.markChapterLeft(this.chapterId);
+    } catch {
+      return;
     }
   }
 
