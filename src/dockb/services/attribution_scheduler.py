@@ -1,4 +1,4 @@
-"""Delayed whole-chapter structured attribution scheduling."""
+"""The dirty list of chapters waiting for the model, and the one worker that runs them."""
 
 from __future__ import annotations
 
@@ -6,117 +6,134 @@ import logging
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from functools import partial
 from time import monotonic
-from typing import Protocol
 
 logger = logging.getLogger(__name__)
 
-AttributionJobFactory = Callable[[], None]
+AttributionJob = Callable[[], None]
 
 
-class _Timer(Protocol):  # pylint: disable=too-few-public-methods
-    def start(self) -> None:
-        """Start the countdown."""
-
-    def cancel(self) -> None:
-        """Stop the countdown."""
-
-
-TimerFactory = Callable[[float, Callable[[], None]], _Timer]
-
-
-def _make_timer(delay: float, callback: Callable[[], None]) -> _Timer:
-    timer = threading.Timer(delay, callback)
-    timer.daemon = True
-    return timer
+def start_thread(target: Callable[[], None]) -> None:
+    """Run the worker *target* on a daemon thread."""
+    threading.Thread(target=target, name="attribution-worker", daemon=True).start()
 
 
 @dataclass
-class _Pending:
-    deadline: float
-    make_job: AttributionJobFactory
-    timer: _Timer
-    token: int
+class _DirtyChapter:
+    saved_at: float
+    run_job: AttributionJob
+    ready_to_process: bool = False
 
 
-class DelayedAttributionScheduler:  # pylint: disable=too-few-public-methods
-    """Coalesce chapter attribution deadlines in process memory.
+class DelayedAttributionScheduler:
+    """Run each saved chapter's model work once the writer has finished with it.
 
-    Each chapter has at most one pending timer. A new trigger cancels its
-    predecessor and starts a fresh countdown, so an editing burst evaluates
-    the chapter once, a delay after its last trigger. A chapter never runs two
-    passes at once: a timer that fires while its chapter's pass is still
-    waiting on the model is held, and the freshest held job runs as soon as
-    that pass ends, so the delay need not outlast a model call. Nothing is
-    written to disk; a restart clears every pending deadline.
+    A chapter on the dirty list is due when it is ready to process, or *delay*
+    seconds after its last save. One worker runs the due chapters one at a
+    time, and only while *may_run* allows it. Whatever makes *may_run* turn
+    true must call :meth:`wake`. Nothing is written to disk; a restart clears
+    the list.
     """
 
     def __init__(
         self,
         *,
-        delay: float = 60.0,
+        delay: float = 300.0,
         clock: Callable[[], float] = monotonic,
-        start_timer: TimerFactory = _make_timer,
+        may_run: Callable[[], bool] = lambda: True,
     ) -> None:
         self._delay = delay
         self._clock = clock
-        self._start_timer = start_timer
-        self._pending: dict[str, _Pending] = {}
-        self._running: set[str] = set()
-        self._held: dict[str, AttributionJobFactory] = {}
-        self._guard = threading.Lock()
-        self._token = 0
+        self._may_run = may_run
+        self._dirty: dict[str, _DirtyChapter] = {}
+        self._changed = threading.Condition()
+        self._woken = False
+        self._worker_started = False
+        self._stopped = False
 
-    def schedule(self, chapter_id: str, make_job: AttributionJobFactory) -> None:
-        """Set or refresh the deadline for *chapter_id*."""
-        deadline = self._clock() + self._delay
-        with self._guard:
-            self._token += 1
-            token = self._token
-            previous = self._pending.get(chapter_id)
-            if previous is not None:
-                previous.timer.cancel()
-            timer = self._start_timer(self._delay, partial(self._fire, chapter_id, token))
-            self._pending[chapter_id] = _Pending(deadline, make_job, timer, token)
-        timer.start()
+    def schedule(self, chapter_id: str, run_job: AttributionJob) -> None:
+        """Put *chapter_id* on the dirty list as saved now, replacing its entry."""
+        with self._changed:
+            if self._stopped:
+                return
+            self._dirty[chapter_id] = _DirtyChapter(saved_at=self._clock(), run_job=run_job)
+            start_worker = not self._worker_started
+            self._worker_started = True
+        if start_worker:
+            start_thread(self._worker_loop)
+        self.wake()
 
-    def deadline(self, chapter_id: str) -> float | None:
-        """Return the pending deadline for *chapter_id*, if any."""
-        with self._guard:
-            pending = self._pending.get(chapter_id)
-            return None if pending is None else pending.deadline
+    def mark_ready(self, chapter_id: str) -> None:
+        """Make *chapter_id* due now; a chapter that is not on the list is ignored."""
+        with self._changed:
+            chapter = self._dirty.get(chapter_id)
+            if chapter is None:
+                return
+            chapter.ready_to_process = True
+        self.wake()
+
+    def wake(self) -> None:
+        """Make the worker look at the list again."""
+        with self._changed:
+            self._woken = True
+            self._changed.notify_all()
+
+    def run_due_chapters(self) -> bool:
+        """Make one pass over the list, running each due chapter; say whether any ran."""
+        with self._changed:
+            chapter_ids = list(self._dirty)
+        any_ran = False
+        for chapter_id in chapter_ids:
+            if not self._may_run():
+                break
+            chapter = self._take_if_due(chapter_id)
+            if chapter is not None:
+                self._run(chapter_id, chapter.run_job)
+                any_ran = True
+        return any_ran
+
+    def seconds_to_sleep(self) -> float:
+        """How long the worker may sleep when nothing wakes it."""
+        if not self._may_run():
+            return self._delay
+        with self._changed:
+            return min((self._seconds_until_due(chapter) for chapter in self._dirty.values()), default=self._delay)
 
     def shutdown(self) -> None:
-        """Cancel every scheduled deadline and drop every held job."""
-        with self._guard:
-            pending = list(self._pending.values())
-            self._pending.clear()
-            self._held.clear()
-        for entry in pending:
-            entry.timer.cancel()
+        """Drop every entry and stop the worker, without waiting for a job that is running."""
+        with self._changed:
+            self._stopped = True
+            self._dirty.clear()
+        self.wake()
 
-    def _fire(self, chapter_id: str, token: int) -> None:
-        with self._guard:
-            pending = self._pending.get(chapter_id)
-            if pending is None or pending.token != token:
-                return
-            del self._pending[chapter_id]
-            if chapter_id in self._running:
-                self._held[chapter_id] = pending.make_job
-                return
-            self._running.add(chapter_id)
-        make_job: AttributionJobFactory | None = pending.make_job
-        while make_job is not None:
-            self._run(chapter_id, make_job)
-            with self._guard:
-                make_job = self._held.pop(chapter_id, None)
-                if make_job is None:
-                    self._running.discard(chapter_id)
+    def _seconds_until_due(self, chapter: _DirtyChapter) -> float:
+        if chapter.ready_to_process:
+            return 0.0
+        return max(0.0, chapter.saved_at + self._delay - self._clock())
+
+    def _take_if_due(self, chapter_id: str) -> _DirtyChapter | None:
+        with self._changed:
+            chapter = self._dirty.get(chapter_id)
+            if chapter is None or self._seconds_until_due(chapter) > 0:
+                return None
+            return self._dirty.pop(chapter_id)
+
+    def _worker_loop(self) -> None:
+        while True:
+            with self._changed:
+                if self._stopped:
+                    return
+                # Cleared before the pass, so a wake that arrives during it is not slept through.
+                self._woken = False
+            if self.run_due_chapters():
+                continue
+            timeout = self.seconds_to_sleep()
+            with self._changed:
+                self._changed.wait_for(lambda: self._woken, timeout)
 
     @staticmethod
-    def _run(chapter_id: str, make_job: AttributionJobFactory) -> None:
+    def _run(chapter_id: str, run_job: AttributionJob) -> None:
         try:
-            make_job()
+            run_job()
         except Exception:  # pylint: disable=broad-exception-caught
             logger.exception("Structured attribution failed for chapter %s", chapter_id)

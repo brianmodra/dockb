@@ -44,8 +44,11 @@ def start_thread(target: Callable[[], None]) -> None:
     threading.Thread(target=target, name=tagged, daemon=True).start()
 
 
-class MentionsScheduler:  # pylint: disable=too-few-public-methods
-    """At most one running evaluation per trigger, one worker in all."""
+class MentionsScheduler:
+    """At most one running evaluation per trigger, one worker in all.
+
+    *on_idle* is called each time the worker runs out of evaluations.
+    """
 
     def __init__(self) -> None:
         self._pending: dict[str, JobFactory] = {}
@@ -53,6 +56,12 @@ class MentionsScheduler:  # pylint: disable=too-few-public-methods
         self._queue: queue.Queue[str] = queue.Queue()
         self._guard = threading.Lock()
         self._worker_alive = False
+        self.on_idle: Callable[[], None] | None = None
+
+    def is_idle(self) -> bool:
+        """Say whether no evaluation is queued or running."""
+        with self._guard:
+            return not self._worker_alive
 
     def schedule(self, chapter_id: str, make_job: JobFactory) -> None:
         """Evaluate for *chapter_id* in turn, cancel-and-queue when one is running.
@@ -90,9 +99,11 @@ class MentionsScheduler:  # pylint: disable=too-few-public-methods
             with self._guard:
                 if self._queue.empty():
                     self._worker_alive = False
-                    return
+                    break
                 chapter_id = self._queue.get()
             self._run(chapter_id)
+        if self.on_idle is not None:
+            self.on_idle()
 
     def _run(self, chapter_id: str) -> None:
         with self._guard:

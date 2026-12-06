@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import contextlib
+import threading
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -238,6 +239,41 @@ class TestWireServices:
         assert get_utterance_repo() is not None  # the speaker dialog's record route is wired
         assert get_para_service() is not None
         assert get_sent_service() is not None
+
+    @patch("dockb.composition.DocumentRepository")
+    @patch("dockb.composition.ChapterRepository")
+    @patch("dockb.composition.ParagraphRepository")
+    @patch("dockb.composition.SentenceRepository")
+    @patch("dockb.composition.UnitOfWorkFactory")
+    def test_wire_holds_attribution_until_the_mentions_work_ends(
+        self,
+        mock_uow_factory: MagicMock,
+        mock_sent_repo: MagicMock,
+        mock_para_repo: MagicMock,
+        mock_ch_repo: MagicMock,
+        mock_doc_repo: MagicMock,
+    ) -> None:
+        from dockb.composition import unwire, wire
+        from dockb.controllers.chapters import get_ch_service
+
+        mock_sf = MagicMock()
+        mock_sf.session.return_value.__enter__ = MagicMock(return_value=MagicMock())
+        wire(mock_sf)
+        service = get_ch_service()
+        release, attributed = threading.Event(), threading.Event()
+        mentions_job = MagicMock()
+        mentions_job.run.side_effect = lambda: release.wait(5)
+
+        try:
+            service._mentions_scheduler.schedule("c1", lambda: mentions_job)
+            service._attribution_scheduler.schedule("c1", attributed.set)
+            service._attribution_scheduler.mark_ready("c1")
+            assert not attributed.wait(0.2)
+            release.set()
+            assert attributed.wait(5)
+        finally:
+            release.set()
+            unwire()
 
     @patch("dockb.composition.MentionsRepository")
     @patch("dockb.composition.DocumentRepository")

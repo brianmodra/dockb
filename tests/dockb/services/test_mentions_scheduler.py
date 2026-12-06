@@ -234,3 +234,23 @@ def test_distinct_chapters_are_serialized_on_one_worker():
     while "c2" not in runs and time.time() < deadline:
         time.sleep(0.01)
     assert runs == ["c1-start", "c1-end", "c2"]
+
+
+def test_the_scheduler_is_idle_only_when_nothing_is_queued_or_running(monkeypatch):
+    workers = []
+    monkeypatch.setattr(scheduler_module, "start_thread", workers.append)
+    scheduler = MentionsScheduler()
+    idle_while_running = []
+    idle_when_told = []
+    scheduler.on_idle = lambda: idle_when_told.append(scheduler.is_idle())
+    job = MagicMock()
+    job.run.side_effect = lambda: idle_while_running.append(scheduler.is_idle())
+    assert scheduler.is_idle()
+
+    scheduler.schedule("c1", lambda: job)
+    scheduler.schedule("c2", lambda: job)
+    assert not scheduler.is_idle()
+    workers[0]()
+
+    assert idle_while_running == [False, False]
+    assert idle_when_told == [True]

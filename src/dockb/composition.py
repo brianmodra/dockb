@@ -60,6 +60,7 @@ from dockb.services.document_locks import DocumentLocks
 from dockb.services.glossary_service import GlossaryService
 from dockb.services.history_service import HistoryService
 from dockb.services.import_service import ImportService
+from dockb.services.mentions_scheduler import MentionsScheduler
 from dockb.services.proofreading import DEFAULT_LANGUAGE, ProofreadingService
 from dockb.services.session_context import SessionContext
 
@@ -249,7 +250,9 @@ def wire(  # pylint: disable=too-many-locals
     document_store_factory = DocumentStoreFactory(base_dir=document_base_dir) if document_base_dir is not None else None
     nlp = spacy.load("en_core_web_sm") if (document_base_dir is not None or snapshot_base_dir is not None) else None
     document_locks = DocumentLocks()
-    _attribution_scheduler = DelayedAttributionScheduler()
+    mentions_scheduler = MentionsScheduler()
+    _attribution_scheduler = DelayedAttributionScheduler(may_run=mentions_scheduler.is_idle)
+    mentions_scheduler.on_idle = _attribution_scheduler.wake
     ch_svc = ChapterService(
         uow_factory=uow_factory,
         chapter_repo=repos[Chapter],
@@ -259,6 +262,7 @@ def wire(  # pylint: disable=too-many-locals
         mentions_repo=MentionsRepository(mentions_session),
         mentions_chapter_repo=mentions_chapter_repo,
         mentions_sentence_repo=mentions_sentence_repo,
+        mentions_scheduler=mentions_scheduler,
         attribution_scheduler=_attribution_scheduler,
         document_locks=document_locks,
     )

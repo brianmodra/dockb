@@ -827,8 +827,8 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
     def _schedule_attribution(self, chapter_id: str, *, owner: str) -> None:
         """Schedule delayed structured attribution for a saved manuscript chapter.
 
-        The scheduler debounces: further saves of the chapter restart its
-        countdown, so an editing burst ends in one model call. It needs the
+        Further saves of the chapter restart its delay, so an editing session
+        ends in one model call. It needs the
         sentence repository, because the pass reads utterances and writes their model speakers.
         """
         if self._mentions_repo is None or self._mentions_sentence_repo is None:
