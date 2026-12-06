@@ -1185,6 +1185,65 @@ describe("offline mode", () => {
   });
 });
 
+describe("Ctrl+F", () => {
+  const searchBox = (): HTMLInputElement => document.querySelector<HTMLInputElement>("[data-testid='editor-search-input']")!;
+
+  function pressCtrlF(target: Element): KeyboardEvent {
+    const event = new KeyboardEvent("keydown", { key: "f", ctrlKey: true, bubbles: true, cancelable: true });
+    target.dispatchEvent(event);
+    return event;
+  }
+
+  async function mountWithChapter(): Promise<void> {
+    const { api, bridge } = signedInApi();
+    mountShell(document.body, { api: api as never, bridge: bridge as never });
+    await tick();
+    document.querySelector<HTMLElement>("[data-testid='chapter-row']")!.click();
+    await tick();
+  }
+
+  it.each([
+    ["the editor", "[data-testid='edit-wysiwyg'] .ProseMirror"],
+    ["the chapter list", "[data-testid='act-header']"],
+  ])("moves focus from %s to the search box", async (_place, selector) => {
+    await mountWithChapter();
+    const focused = document.querySelector<HTMLElement>(selector)!;
+    focused.focus();
+
+    const event = pressCtrlF(focused);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(searchBox());
+  });
+
+  it("works after a click on a chapter, which leaves nothing focused", async () => {
+    await mountWithChapter();
+    (document.activeElement as HTMLElement | null)?.blur();
+
+    pressCtrlF(document.body);
+
+    expect(document.activeElement).toBe(searchBox());
+  });
+
+  it("is left to the browser elsewhere, in a dialog, and while no chapter is open", async () => {
+    await mountWithChapter();
+    const chat = document.querySelector<HTMLTextAreaElement>(".chat-line")!;
+    chat.focus();
+    expect(pressCtrlF(chat).defaultPrevented).toBe(false);
+    chat.blur();
+    const dialog = document.createElement("div");
+    dialog.className = "modal-overlay";
+    document.body.append(dialog);
+    expect(pressCtrlF(document.body).defaultPrevented).toBe(false);
+    document.body.replaceChildren();
+
+    const { api, bridge } = signedInApi();
+    mountShell(document.body, { api: api as never, bridge: bridge as never });
+    await tick();
+    expect(pressCtrlF(document.body).defaultPrevented).toBe(false);
+  });
+});
+
 describe("sign out", () => {
   it("ends the session, clears the workspace and shows the gate again", async () => {
     const { api, bridge } = signedInApi();

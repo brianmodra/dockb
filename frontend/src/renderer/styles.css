@@ -744,6 +744,8 @@ body {
 }
 
 .edit-panel {
+  display: flex;
+  flex-direction: column;
   height: 100%;
   background: var(--color-edit-bg);
   font-family: var(--font-prose);
@@ -752,7 +754,8 @@ body {
 
 .edit-panel .filtered-mention,
 .edit-panel .filtered-speech,
-.edit-panel .filtered-words {
+.edit-panel .filtered-words,
+.edit-panel .search-words {
   background: var(--accent-light-bright-bronze);
 }
 
@@ -821,8 +824,43 @@ body {
 }
 
 .edit-scroll {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   overflow: auto;
+}
+
+.editor-search {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 12px;
+  background: var(--surface-panel);
+  border-top: 1px solid var(--accent-dull-stone);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+
+.editor-search-input {
+  box-sizing: content-box;
+  width: 20ch;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 1px solid var(--accent-dull-stone);
+  border-radius: var(--radius);
+  font: inherit;
+}
+
+.editor-search-button {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 4px;
+  font: inherit;
+}
+
+.editor-search-message {
+  color: var(--accent-red);
+  white-space: nowrap;
 }
 
 .edit-panel .ProseMirror {

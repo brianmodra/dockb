@@ -39,6 +39,9 @@ import type { Mode } from "./menubar";
 import type { ChapterView, ChapterViewStore } from "../state/chapterViewStore";
 import { rawPointAt, rawPosOf } from "./chapterViewPoints";
 import { openModal } from "./modals";
+import { EditorSearchBar } from "./editorSearchBar";
+import { rawSearchField, rawSearchMatches, setRawSearchWords } from "./rawSearch";
+import { type SearchSteps, type WordRange, searchSteps } from "./wordMatch";
 
 export type EditPanelApi = Pick<ApiClient, "getChapterDocument" | "saveChapterDocument" | "markChapterLeft">;
 
@@ -98,6 +101,7 @@ export class EditPanel {
   private rawProofreading = new Map<CodeMirrorDiagnostic, WysiwygDiagnostic>();
   private changeCount = 0;
   private replacing = false;
+  private readonly searchBar: EditorSearchBar;
 
   constructor(options: EditPanelOptions) {
     this.api = options.api;
@@ -131,8 +135,15 @@ export class EditPanel {
     // covers it alongside the chapter text and nothing spills into .panel to
     // grow a second, far-right scrollbar
     scroll.append(this.header, this.rawHost, this.wysiwygHost);
-    this.element.append(scroll);
+    this.searchBar = new EditorSearchBar({
+      onSearch: (words) => this.search(words),
+      onPrevious: () => this.goToMatch(this.searchSteps().previous),
+      onNext: () => this.goToMatch(this.searchSteps().next),
+    });
+    this.element.append(scroll, this.searchBar.element);
     this.scroller = scroll;
+    // A scroll event does not bubble, and the raw view scrolls inside its own element.
+    scroll.addEventListener("scroll", () => this.refreshSearchSteps(), { capture: true });
     scroll.addEventListener("scroll", () => this.scheduleRememberView());
 
     const state = EditorState.create({
@@ -144,6 +155,7 @@ export class EditPanel {
         indentOnInput(),
         syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
         markdown(),
+        rawSearchField,
         this.readOnlyCompartment.of(this.editableExtensions()),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
@@ -153,6 +165,7 @@ export class EditPanel {
             this.scheduleCacheWrite();
           }
           if (update.docChanged || update.selectionSet) {
+            this.refreshSearchSteps();
             this.onEditActivity?.();
           }
           if (update.selectionSet && !this.replacing) {
@@ -164,6 +177,7 @@ export class EditPanel {
     this.view = new EditorView({ state, parent: this.rawHost });
     this.wysiwyg = new WysiwygView({
       onChange: () => {
+        this.refreshSearchSteps();
         this.notifyDirty();
         this.recordChange();
         this.onEditActivity?.();
@@ -171,6 +185,7 @@ export class EditPanel {
         this.scheduleCacheWrite();
       },
       onSelectionChange: () => {
+        this.refreshSearchSteps();
         this.onSelectionChange?.();
         this.onEditActivity?.();
         this.scheduleRememberView();
@@ -339,6 +354,72 @@ export class EditPanel {
     this.replaceDoc(text);
   }
 
+  /** Move keyboard focus to the search box; false when no chapter is open to search. */
+  focusSearch(): boolean {
+    if (this.chapterId === null) {
+      return false;
+    }
+    this.searchBar.focus();
+    return true;
+  }
+
+  private search(words: string): boolean {
+    this.markSearchWords(words.trim() === "" ? null : words);
+    const first = this.searchMatches().at(0) ?? null;
+    this.goToMatch(first);
+    if (first === null) {
+      this.markSearchWords(null);
+    }
+    return first !== null;
+  }
+
+  private markSearchWords(words: string | null): void {
+    this.view.dispatch({ effects: setRawSearchWords.of(words) });
+    this.wysiwyg.highlightSearchWords(words);
+    this.refreshSearchSteps();
+  }
+
+  private searchMatches(): WordRange[] {
+    return this.mode === "raw" ? rawSearchMatches(this.view.state) : this.wysiwyg.searchMatches();
+  }
+
+  private searchSteps(): SearchSteps {
+    const caret = this.mode === "raw" ? this.view.state.selection.main.head : this.wysiwyg.caret();
+    return searchSteps(this.searchMatches(), caret, (match) => this.isMatchOnScreen(match));
+  }
+
+  private refreshSearchSteps(): void {
+    const { previous, next } = this.searchSteps();
+    this.searchBar.setSteps(previous !== null, next !== null);
+  }
+
+  private isMatchOnScreen(match: WordRange): boolean {
+    if (this.mode === "wysiwyg") {
+      return this.wysiwyg.isMatchOnScreen(match, this.scroller);
+    }
+    const { scrollTop, clientHeight } = this.view.scrollDOM;
+    const line = this.view.lineBlockAt(match.from);
+    return clientHeight === 0 || (line.bottom > scrollTop && line.top < scrollTop + clientHeight);
+  }
+
+  private goToMatch(match: WordRange | null): void {
+    if (match === null) {
+      return;
+    }
+    this.jumpCount += 1;
+    if (this.mode === "raw") {
+      const scroll = this.isMatchOnScreen(match) ? "nearest" : "center";
+      this.view.dispatch({
+        selection: { anchor: match.from },
+        effects: EditorView.scrollIntoView(match.from, { y: scroll }),
+      });
+    } else {
+      this.wysiwyg.goToMatch(match, this.scroller);
+    }
+    this.focus();
+    this.refreshSearchSteps();
+  }
+
   /** Return keyboard focus to whichever view is showing. */
   focus(): void {
     if (this.mode === "raw") {
@@ -473,7 +554,15 @@ export class EditPanel {
     return this.mode === "raw" ? this.view.state.doc.toString() : this.wysiwyg.content();
   }
 
+  /** Drop the last chapter's search, and let the next one be made only while a chapter is open. */
+  private resetSearch(chapterOpen: boolean): void {
+    this.markSearchWords(null);
+    this.searchBar.clearMessage();
+    this.searchBar.setEnabled(chapterOpen);
+  }
+
   clear(): void {
+    this.resetSearch(false);
     this.chapterId = null;
     this.cachePath = null;
     this.lastCanonicalText = null;
@@ -804,6 +893,7 @@ export class EditPanel {
       }
       if (this.chapterId !== chapterId) {
         void this.reportChapterLeft();
+        this.resetSearch(true);
       }
       this.chapterId = chapterId;
       this.lastCanonicalText = content;
@@ -878,6 +968,7 @@ export class EditPanel {
     });
     this.replacing = false;
     this.clearRawProofreadingDiagnostics();
+    this.refreshSearchSteps();
     this.onEditActivity?.();
   }
 

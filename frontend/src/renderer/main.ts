@@ -466,6 +466,19 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       },
     });
     layout.leftPanelEl().append(panel.element);
+    window.addEventListener("keydown", (event) => {
+      const isFind = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f";
+      if (!isFind || !editPanel.element.isConnected || document.querySelector(".modal-overlay") !== null) {
+        return;
+      }
+      // A chapter row cannot hold focus, so a click on one leaves the focus on the body.
+      const focused = document.activeElement ?? document.body;
+      const inWorkspace =
+        focused === document.body || editPanel.element.contains(focused) || panel.element.contains(focused);
+      if (inWorkspace && editPanel.focusSearch()) {
+        event.preventDefault();
+      }
+    });
     currentDocumentId = () => panel.currentDocumentId();
     editPanel.cacheContext = (chapterId) => {
       if (currentDocumentTitle === null) {

@@ -343,6 +343,9 @@ DOM as HTML.
   enrollment dialog offers TOTP or email OTP after interactive logins. TOTP enrollment shows the
   secret, provisioning URI, and a QR code rendered with `qrcode`; email enrollment can resend a
   fresh five-minute code. **Not now** skips enrollment without gating the editor.
+- `editorSearchBar.ts` — the search bar under the editor's text. `EditPanel` runs the search and the
+  steps on whichever view is showing: `rawSearch.ts` marks the raw view and `wysiwyg.ts` the other,
+  both by `wordMatch.ts`. `main.ts` handles Ctrl+F.
 - `chapterFilterBar.ts` — the filter bar across the top of the chapter column, which stays
   in view as the list scrolls: a method pulldown (blank, POV, Mentions, Spoken), a character name box
   and a Lucide `list-filter` icon button with the tooltip "Filter chapters" (Enter in the box

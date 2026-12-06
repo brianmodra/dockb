@@ -7,7 +7,7 @@ import { history, redo, undo } from "prosemirror-history";
 import MarkdownIt from "markdown-it";
 import type { ProofreadingDiagnostic } from "../api/types";
 import type { TextPoint } from "../state/chapterViewStore";
-import { wordRanges } from "./wordMatch";
+import { type WordRange, wordRanges } from "./wordMatch";
 
 const insertHardBreak: Command = (state, dispatch) => {
   const br = state.schema.nodes.hardBreak;
@@ -780,20 +780,22 @@ function filteredSpeechPlugin(): Plugin<FilteredSpeech> {
   });
 }
 
-const filteredWordsKey = new PluginKey<FilteredWords>("filtered-words");
+const filteredWordsKey = new PluginKey<MarkedWords>("filtered-words");
+const searchWordsKey = new PluginKey<MarkedWords>("search-words");
 
-interface FilteredWords {
+interface MarkedWords {
   words: string | null;
+  matches: WordRange[];
   decorations: DecorationSet;
 }
 
-/** Give the words of each paragraph that match the chapter list's Word filter the class `filtered-words`. */
-function filteredWordsPlugin(): Plugin<FilteredWords> {
-  const decorate = (doc: Node, words: string | null): DecorationSet => {
+/** Give the words of each paragraph that match the plugin's words the class *className*. */
+function markedWordsPlugin(key: PluginKey<MarkedWords>, className: string): Plugin<MarkedWords> {
+  const markWords = (doc: Node, words: string | null): MarkedWords => {
     if (words === null) {
-      return DecorationSet.empty;
+      return { words, matches: [], decorations: DecorationSet.empty };
     }
-    const decorations: Decoration[] = [];
+    const matches: WordRange[] = [];
     doc.forEach((paragraph, paragraphPos) => {
       // Each character of the paragraph's text, with the document position it sits at; a hard
       // break reads as a newline, so words either side of it are still separated.
@@ -812,25 +814,26 @@ function filteredWordsPlugin(): Plugin<FilteredWords> {
         }
       });
       for (const { from, to } of wordRanges(text, words)) {
-        decorations.push(Decoration.inline(positions[from], positions[to - 1] + 1, { class: "filtered-words" }));
+        matches.push({ from: positions[from], to: positions[to - 1] + 1 });
       }
     });
-    return DecorationSet.create(doc, decorations);
+    const decorations = matches.map(({ from, to }) => Decoration.inline(from, to, { class: className }));
+    return { words, matches, decorations: DecorationSet.create(doc, decorations) };
   };
   return new Plugin({
-    key: filteredWordsKey,
+    key,
     state: {
-      init: (): FilteredWords => ({ words: null, decorations: DecorationSet.empty }),
-      apply: (tr, filtered, _oldState, newState) => {
-        const words = tr.getMeta(filteredWordsKey) as string | null | undefined;
+      init: (): MarkedWords => ({ words: null, matches: [], decorations: DecorationSet.empty }),
+      apply: (tr, marked, _oldState, newState) => {
+        const words = tr.getMeta(key) as string | null | undefined;
         if (words !== undefined) {
-          return { words, decorations: decorate(newState.doc, words) };
+          return markWords(newState.doc, words);
         }
-        return tr.docChanged ? { words: filtered.words, decorations: decorate(newState.doc, filtered.words) } : filtered;
+        return tr.docChanged ? markWords(newState.doc, marked.words) : marked;
       },
     },
     props: {
-      decorations: (state) => filteredWordsKey.getState(state)?.decorations ?? DecorationSet.empty,
+      decorations: (state) => key.getState(state)?.decorations ?? DecorationSet.empty,
     },
   });
 }
@@ -1354,7 +1357,7 @@ export class WysiwygView {
       const state = EditorState.create({
         schema,
         doc: bufferToDocWithIds(display, ids, layouts, speakers),
-        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), paragraphClassPlugin(mentionHighlightKey, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), filteredSpeechPlugin(), filteredWordsPlugin()],
+        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), paragraphClassPlugin(mentionHighlightKey, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), filteredSpeechPlugin(), markedWordsPlugin(filteredWordsKey, "filtered-words"), markedWordsPlugin(searchWordsKey, "search-words")],
       });
       this.innerView = new EditorView(this.element, {
         state,
@@ -1375,18 +1378,20 @@ export class WysiwygView {
       this.applyFilteredMentions();
       this.applyFilteredSpeech();
       this.applyFilteredWords();
+      this.applySearchWords();
       return;
     }
     this.innerView.updateState(
       EditorState.create({
         schema,
         doc: bufferToDocWithIds(display, ids, layouts, speakers),
-        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), paragraphClassPlugin(mentionHighlightKey, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), filteredSpeechPlugin(), filteredWordsPlugin()],
+        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), paragraphClassPlugin(mentionHighlightKey, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), filteredSpeechPlugin(), markedWordsPlugin(filteredWordsKey, "filtered-words"), markedWordsPlugin(searchWordsKey, "search-words")],
       }),
     );
     this.applyFilteredMentions();
     this.applyFilteredSpeech();
     this.applyFilteredWords();
+    this.applySearchWords();
   }
 
   content(): string {
@@ -1555,6 +1560,56 @@ export class WysiwygView {
   }
 
   private filteredWords: string | null = null;
+
+  /** Mark the words the editor's search looks for, in this text and any text set after it; null clears them. */
+  highlightSearchWords(words: string | null): void {
+    this.searchWords = words;
+    this.applySearchWords();
+  }
+
+  private searchWords: string | null = null;
+
+  private applySearchWords(): void {
+    this.innerView?.dispatch(this.innerView.state.tr.setMeta(searchWordsKey, this.searchWords));
+  }
+
+  searchMatches(): WordRange[] {
+    return this.innerView ? (searchWordsKey.getState(this.innerView.state)?.matches ?? []) : [];
+  }
+
+  caret(): number {
+    return this.innerView?.state.selection.head ?? 0;
+  }
+
+  /** Say whether the start of *match* is inside *scroller*'s view. */
+  isMatchOnScreen(match: WordRange, scroller: HTMLElement): boolean {
+    const word = this.matchElement(match);
+    if (word === null) {
+      return false;
+    }
+    const wordBox = word.getBoundingClientRect();
+    const scrollerBox = scroller.getBoundingClientRect();
+    return wordBox.top >= scrollerBox.top && wordBox.top <= scrollerBox.bottom;
+  }
+
+  /** Put the caret at the start of *match*, scrolling it to the middle of *scroller* when it is out of sight. */
+  goToMatch(match: WordRange, scroller: HTMLElement): void {
+    if (!this.innerView) {
+      return;
+    }
+    const { doc, tr } = this.innerView.state;
+    this.innerView.dispatch(tr.setSelection(TextSelection.create(doc, match.from)));
+    const word = this.matchElement(match);
+    if (word !== null && !this.isMatchOnScreen(match, scroller) && typeof word.scrollIntoView === "function") {
+      word.scrollIntoView({ block: "center" });
+    }
+  }
+
+  /** The element around the first character of *match*. */
+  private matchElement(match: WordRange): HTMLElement | null {
+    const { node } = this.innerView!.domAtPos(match.from + 1, -1);
+    return node instanceof HTMLElement ? node : node.parentElement;
+  }
 
   private applyFilteredWords(): void {
     this.innerView?.dispatch(this.innerView.state.tr.setMeta(filteredWordsKey, this.filteredWords));
