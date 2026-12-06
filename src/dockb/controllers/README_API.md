@@ -9,7 +9,7 @@ signed-in account, and another account's resource answers as absent, not forbidd
 reveal that someone else's document exists.
 
 It covers the life cycle of documents, chapters, paragraphs, and sentences, reordering and
-renumbering, point of view, the chapter list's word counts, mentions and speakers, matching a typed name to a
+renumbering, point of view, leaving a chapter, the chapter list's word counts, mentions and speakers, matching a typed name to a
 character, reading the speaker record of one quote, history, notifications, and the editor shell. It
 also covers sign-in, two-factor authentication, password recovery, proofreading, glossaries, AI
 chat, import, and the error codes. Read it before changing either side of the HTTP boundary.
