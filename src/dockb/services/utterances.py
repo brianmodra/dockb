@@ -18,7 +18,7 @@ from typing import Any
 from dockb.infrastructure.markdown.writer import SpeakerMark
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
-from dockb.models.utterance import SpeakerEdge, UtteranceRecord
+from dockb.models.utterance import UNRESOLVED_CHARACTER_ID, SpeakerEdge, UtteranceRecord
 from dockb.services.dialogue import DialogueSpan, token_spans
 
 
@@ -130,10 +130,12 @@ def choose_speaker(edges: Sequence[SpeakerEdge]) -> SpeakerChoice:
     """Choose the speaker by method order and work out whether the model disputes it.
 
     A ``manual`` edge is superseded when its words have changed since the
-    correction and the model's edge on the same utterance overrides it.
+    correction and the model's edge on the same utterance overrides it. The
+    writer's decision that a quote is not dialogue is never superseded or disputed.
     """
+    not_dialogue = any(edge.says_not_dialogue for edge in edges)
     model = next((edge for edge in edges if edge.method == "model"), None)
-    overridden = model is not None and model.overrides_manual
+    overridden = model is not None and model.overrides_manual and not not_dialogue
 
     def is_superseded(edge: SpeakerEdge) -> bool:
         return edge.method == "manual" and edge.text_changed and overridden
@@ -149,7 +151,7 @@ def choose_speaker(edges: Sequence[SpeakerEdge]) -> SpeakerChoice:
     other_verdicts = tuple(edge for edge in ordered[1:] if edge is not superseded_manual)
 
     challenged = [edge for edge in ordered if edge.method == "name" or (edge.method == "manual" and not is_superseded(edge))]
-    disputed = model is not None and any(edge.character_id != model.character_id for edge in challenged)
+    disputed = model is not None and not not_dialogue and any(edge.character_id != model.character_id for edge in challenged)
     return SpeakerChoice(
         speaker=speaker,
         superseded_manual=superseded_manual,
@@ -159,6 +161,7 @@ def choose_speaker(edges: Sequence[SpeakerEdge]) -> SpeakerChoice:
     )
 
 
+NOT_DIALOGUE_TITLE = "-"
 _ENTRY = re.compile(r"(?P<ordinal>[1-9][0-9]*):(?P<title>.+)@(?P<hash>[0-9a-f]{4})")
 
 
@@ -224,7 +227,7 @@ def _resolve_paragraph(
 
     resolved: dict[str, tuple[bool, ManualVerdict]] = {}
     for entry in entries:
-        character_id = character_ids_by_title.get(entry.title.lower())
+        character_id = UNRESOLVED_CHARACTER_ID if entry.title == NOT_DIALOGUE_TITLE else character_ids_by_title.get(entry.title.lower())
         target = _target(entry, by_ordinal, utterances, current_ordinals)
         if character_id is None or target is None:
             continue

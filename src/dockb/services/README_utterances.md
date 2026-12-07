@@ -67,8 +67,16 @@ Every dialogue pass works out afresh which utterance each entry of a paragraph a
 - **Current**: the nth utterance's text still has the entry's hash. The edge goes on that utterance, with `text_changed: false`.
 - **Re-homed**: the nth utterance's text no longer has the hash, but exactly one other utterance in the paragraph does, and no entry of that ordinal is current. The edge goes on that utterance, with `text_changed: false`. This repairs the common case of a quote added or removed earlier in the paragraph, with no model call.
 - **Stale**: no utterance in the paragraph has the hash. The edge goes on the nth utterance, with `text_changed: true`, which the model may override. An edited quote, a typo fix included, makes its correction stale.
-- Not applied: an entry whose ordinal the paragraph no longer has, and whose hash no utterance has, or whose title names no character. It stays in the file, so restoring the quote, renaming the character back, or correcting the title brings it back into force.
+- Not applied: an entry whose ordinal the paragraph no longer has, and whose hash no utterance has, or whose title names no character and is not `-`. It stays in the file, so restoring the quote, renaming the character back, or correcting the title brings it back into force.
 - When two entries resolve to the same utterance, the current or re-homed one wins over a stale one, and otherwise the later entry wins.
+
+### Quoted text that nobody says
+
+An entry whose title is `-`, such as `2:-@3fa2`, says that the quote is not dialogue: a sign, a title, or a word in scare quotes. It is an entry like any other, so it is applied and kept by the same rules, and choosing a speaker for the quote replaces it.
+
+- Its `manual` edge points at the `unresolved` sentinel, so the quote has no speaker and counts for nobody.
+- It is never superseded, even when its words have changed, and the utterance is never `disputed`. The structured attribution payload leaves the quote out, so the model is not asked who speaks it. A `model` edge from before the writer's choice stays, and takes effect again if the entry is removed.
+- The quote keeps its speaker span, with an empty `speaker`, so the writer can still open its dialog.
 
 ### When the model may override a correction
 

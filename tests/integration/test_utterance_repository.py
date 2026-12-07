@@ -301,3 +301,12 @@ def test_manuscript_paragraphs_list_the_utterances_that_run_through_them(repo, n
         f"{PARAGRAPH_ID}-3": [],
     }
     assert repo.manuscript_paragraph_utterances(DOCUMENT_ID, owner="acct-someone-else") == {}
+
+
+def test_a_quote_marked_not_dialogue_reads_back_with_no_speaker_title(repo):
+    row = {**_row("u-1", MARY, "name"), "manual": {"character_id": "unresolved", "text_changed": False}}
+
+    repo.write_utterances(CHAPTER_ID, [row], owner=OWNER)
+
+    manual = next(edge for edge in repo.load_utterance("u-1", owner=OWNER).edges if edge.method == "manual")
+    assert manual == SpeakerEdge(character_id="unresolved", title=None, method="manual", confidence=1.0)

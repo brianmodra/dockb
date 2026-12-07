@@ -1048,3 +1048,14 @@ def test_a_chapter_deleted_during_the_call_is_not_written() -> None:
     mentions_repo.stamp_many.assert_not_called()
     sentence_repo.stamp_model_speakers.assert_not_called()
     refresh.assert_not_called()
+
+
+def test_build_payload_leaves_out_a_quote_the_writer_says_is_not_dialogue() -> None:
+    nobody = SpeakerEdge(character_id="unresolved", title=None, method="manual", confidence=1.0)
+    mary = SpeakerEdge(character_id="c1", title="Mary", method="name", confidence=1.0)
+    sign = UtteranceRecord(id="u-1", paragraph_id="p1", ordinal=1, text="Exit", text_hash="aaaa", edges=(mary, nobody))
+    speech = UtteranceRecord(id="u-2", paragraph_id="p1", ordinal=2, text="Hi.", text_hash="bbbb", edges=(mary,))
+
+    payload = build_payload(_chapter(), _characters(), {}, [sign, speech])
+
+    assert [utterance["id"] for utterance in payload["paragraphs"][0]["utterances"]] == ["u-2"]

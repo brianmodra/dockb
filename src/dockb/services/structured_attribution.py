@@ -233,11 +233,13 @@ def build_payload(
     """The whole-chapter JSON sent to the attribution model.
 
     Each paragraph lists the *utterances* starting in it, with the speakers the
-    deterministic pass and the writer gave them.
+    deterministic pass and the writer gave them. A quote the writer says is not
+    dialogue is left out, so the model is not asked who speaks it.
     """
     utterances_by_paragraph: dict[str, list[UtteranceRecord]] = {}
     for utterance in sorted(utterances, key=lambda utterance: utterance.ordinal):
-        utterances_by_paragraph.setdefault(utterance.paragraph_id, []).append(utterance)
+        if not any(edge.says_not_dialogue for edge in utterance.edges):
+            utterances_by_paragraph.setdefault(utterance.paragraph_id, []).append(utterance)
     paragraph_payload = []
     for paragraph in chapter.paragraphs:
         text = " ".join(sentence.get_text().rstrip() for sentence in paragraph.sentences)

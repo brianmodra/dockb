@@ -116,6 +116,7 @@ SET spoken.confidence = row.speaker.confidence,
     spoken.reference = row.speaker.reference
 FOREACH (correction IN CASE WHEN row.manual IS NULL THEN [] ELSE [row.manual] END |
   MERGE (corrected:Chapter {id: correction.character_id})
+  ON CREATE SET corrected.category = 'Character', corrected.title = 'unresolved'
   MERGE (u)-[manual:SPOKEN_BY {method: 'manual'}]->(corrected)
   SET manual.confidence = 1.0,
       manual.text_changed = correction.text_changed

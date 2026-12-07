@@ -525,3 +525,34 @@ def test_spoken_by_chapter_skips_unresolved_and_unattributed_utterances() -> Non
     unresolved = SpeakerEdge(character_id="unresolved", title=None, method="unresolved", confidence=0.0)
 
     assert spoken_by_chapter({"c-1": [_record("u-1", unresolved), _record("u-2")]}) == {"c-1": []}
+
+
+def test_a_not_dialogue_entry_gives_its_quote_to_nobody() -> None:
+    verdicts = _resolve([_exchange(f"2:-@{_h('Why?')}")])
+
+    assert verdicts == {_id("Why?"): ManualVerdict(character_id="unresolved", text_changed=False)}
+
+
+def test_a_not_dialogue_entry_still_applies_after_its_words_change() -> None:
+    verdicts = _resolve([_exchange("2:-@0000")])
+
+    assert verdicts == {_id("Why?"): ManualVerdict(character_id="unresolved", text_changed=True)}
+
+
+def test_the_model_never_supersedes_or_disputes_a_not_dialogue_quote() -> None:
+    for text_changed in (False, True):
+        nobody = SpeakerEdge(character_id="unresolved", title=None, method="manual", confidence=1.0, text_changed=text_changed)
+        choice = choose_speaker([_edge("mary", "name"), nobody, _edge("john", "model", overrides_manual=True, reason="r")])
+
+        assert choice.speaker == nobody
+        assert choice.superseded_manual is None
+        assert not choice.disputed
+        assert choice.dispute_reason is None
+
+
+def test_a_not_dialogue_quote_is_marked_with_an_empty_title_and_counts_for_nobody() -> None:
+    nobody = SpeakerEdge(character_id="unresolved", title=None, method="manual", confidence=1.0)
+    record = _record("u-1", nobody, _edge("john", "model"))
+
+    assert speaker_marks([record], {"u-1": ["t1"]}) == {"t1": SpeakerMark(title="", utterance_id="u-1")}
+    assert spoken_by_chapter({"c1": [record]}) == {"c1": []}

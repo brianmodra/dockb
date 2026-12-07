@@ -23,6 +23,11 @@ class SpeakerEdge:  # pylint: disable=too-many-instance-attributes
     overrides_manual: bool = False
     reason: str = ""
 
+    @property
+    def says_not_dialogue(self) -> bool:
+        """Whether this is the writer's decision that nobody says the quote."""
+        return self.method == "manual" and self.character_id == UNRESOLVED_CHARACTER_ID
+
 
 @dataclass(frozen=True)
 class UtteranceRecord:
