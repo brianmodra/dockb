@@ -5,9 +5,10 @@ from __future__ import annotations
 import re
 from bisect import bisect_right
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from itertools import accumulate
+from operator import attrgetter
 
 LIST_LENGTH = 100
 MINIMUM_COUNT = 2
@@ -18,6 +19,8 @@ _WORD = re.compile(r"[^\W_]+(?:['’-][^\W_]+)*")
 # A capital after one of these is the writer's choice; after any other
 # punctuation it may only mark the start of a sentence.
 _GAPS_INSIDE_A_SENTENCE = frozenset({"", ",", ";"})
+# The titles that may be written with a full stop, which then ends no sentence.
+ABBREVIATED_TITLES = frozenset({"mr", "mrs", "ms", "mx", "dr", "prof", "sgt", "capt", "st", "rev"})
 
 _ARTICLES = "a an the"
 _PRONOUNS = """
@@ -79,12 +82,13 @@ def read_words(tokens: Sequence[FrequencyToken]) -> list[Word]:
     previous_end = 0
     for match in _WORD.finditer(text):
         gap = text[previous_end : match.start()]
+        follows_title = bool(words) and gap.strip() == "." and words[-1].key in ABBREVIATED_TITLES
         words.append(
             Word(
                 text=match.group(),
                 key=word_key(match.group()),
                 gap=gap,
-                starts_sentence=not words or gap.strip() not in _GAPS_INSIDE_A_SENTENCE,
+                starts_sentence=not words or not (follows_title or gap.strip() in _GAPS_INSIDE_A_SENTENCE),
                 token=tokens[bisect_right(token_starts, match.start()) - 1],
             )
         )
@@ -102,15 +106,15 @@ def is_capitalised(word: Word) -> bool:
     return word.text[0].isupper()
 
 
-def usually_capitalised(words: Iterable[Word]) -> set[str]:
+def usually_capitalised(words: Iterable[Word], key_of: Callable[[Word], str] = attrgetter("key")) -> set[str]:
     """The keys of the words capitalised inside sentences, with at most one lower-case use to every four of those."""
     chosen_capitals: Counter[str] = Counter()
     lower_case: Counter[str] = Counter()
     for word in words:
         if not is_capitalised(word):
-            lower_case[word.key] += 1
+            lower_case[key_of(word)] += 1
         elif not word.starts_sentence:
-            chosen_capitals[word.key] += 1
+            chosen_capitals[key_of(word)] += 1
     return {key for key, count in chosen_capitals.items() if count >= 2 and lower_case[key] * 4 <= count}
 
 

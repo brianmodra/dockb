@@ -14,3 +14,21 @@ The report is counted from the saved text each time it is asked for, and nothing
 - Each list holds its 100 most frequent entries that occur at least twice.
 - The one-word and two-word lists leave out names and any entry containing an article, preposition, conjunction, pronoun, "not", "there", or a form of "to be", "to have", or another helper verb, because those would fill both lists. The longer lists leave out nothing.
 - "I", names, and words the document almost always capitalises are shown with their capitals, and everything else in lower case. Apostrophes are shown as the document writes them, because a click on an entry searches the text for it.
+
+## What is a name
+
+A capitalised word is a name when it is part of a character's first, middle, or last name or nickname, or when the document nearly always capitalises it and spaCy mostly tags it as a proper noun. That second rule finds people without a character sheet, and places. Words in all capitals, such as GPS, and the days and months are not names. spaCy's tag is not asked about a word with an apostrophe (`O’Donnell`), which it tags badly.
+
+A name that is also an ordinary word, such as Will, counts as the name when it is capitalised inside a sentence. At the start of a sentence spaCy's tag decides. A title counts as part of the name after it, so "Mr Adams" is in neither short list.
+
+## Who a name belongs to
+
+Name words in a row are one name, so the "Adams" of "Jael Adams" is never counted as an "Adams". Accents are ignored. The first rule that applies decides:
+
+1. A first name, middle name, or nickname with the surname belongs to that character.
+2. A title with a surname belongs to the one character with that surname and the title's gender. When every character with the surname is known to be of the other gender, it belongs to nobody on the sheets and keeps its title: "Miss Karakas".
+3. Otherwise the name is matched the way a POV name is: nickname, then first name, then surname, then full name.
+
+When a rule leaves several characters, the `NAMES` link the mentions pipeline stored on the word picks one of them. Without a link the name gets a row of its own, because choosing the first sheet would credit a character at random. A name that matches nobody also gets its own row.
+
+Each row lists the forms it was counted from. A form shows its title when rule 2 was used, as in "Miss Adams".
