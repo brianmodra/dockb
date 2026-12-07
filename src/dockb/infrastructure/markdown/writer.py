@@ -187,6 +187,7 @@ def _serialize_tokens(tokens: list[Token], names: Mapping[str, str], speakers: M
         if token.trailing_ws:
             following = tokens[index + 1] if index + 1 < len(tokens) else None
             pieces.append((*_spans_shared_with(following, speaker, title, names, speakers), token.trailing_ws, token.format_key()))
+    pieces = _without_closing_whitespace(pieces)
     parts: list[str] = []
     for speaker, group in groupby(pieces, key=lambda piece: piece[0]):
         rendered = _render_named([(title, text, key) for _speaker, title, text, key in group])
@@ -197,6 +198,17 @@ def _serialize_tokens(tokens: list[Token], names: Mapping[str, str], speakers: M
             utterance_attr = html.escape(speaker.utterance_id, quote=True)
             parts.append(f'<span speaker="{title_attr}" utterance="{utterance_attr}">{rendered}</span>')
     return "".join(parts)
+
+
+def _without_closing_whitespace(pieces: list[_Piece]) -> list[_Piece]:
+    """*pieces* without the whitespace that ends the sentence, which a span's closing tag would hide from the line's own trim."""
+    kept = list(pieces)
+    while kept and not kept[-1][2].strip():
+        kept.pop()
+    if kept:
+        speaker, title, text, key = kept[-1]
+        kept[-1] = (speaker, title, text.rstrip(), key)
+    return kept
 
 
 def _spans_shared_with(

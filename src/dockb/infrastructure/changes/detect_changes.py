@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, get_args
 
 from dockb.infrastructure.markdown import front_matter, layout, spans
@@ -179,9 +179,8 @@ def _classify_blocks(  # pylint: disable=too-many-locals
             )
         else:
             if (
-                text != old_texts[par_id]
+                _without_line_ends(text, format_runs) != _without_line_ends(old_texts[par_id], old.runs.get(par_id, []))
                 or (layout_kind, layout_variant) != old.layouts.get(par_id, ("normal", ""))
-                or format_runs != old.runs.get(par_id, [])
                 or manual_speakers != old.speakers.get(par_id, [])
             ):
                 changed.append(ChangedParagraph(par_id, text, layout_kind, layout_variant, format_runs, manual_speakers))
@@ -190,6 +189,22 @@ def _classify_blocks(  # pylint: disable=too-many-locals
             seen_ids.add(par_id)
 
     return changed, new, seen_ids
+
+
+def _without_line_ends(text: str, runs: list[FormatRun]) -> tuple[str, list[FormatRun]]:
+    """*text* without the whitespace that ends each line, and *runs* moved to cover the same characters.
+
+    The graph's side of the comparison never has that whitespace.
+    """
+    lines = text.split("\n")
+    trimmed_offsets: list[int] = []
+    line_start = 0
+    for line in lines:
+        kept = len(line.rstrip())
+        trimmed_offsets.extend(line_start + min(column, kept) for column in range(len(line) + 1))
+        line_start += kept + 1
+    moved = [replace(run, start=trimmed_offsets[run.start], end=trimmed_offsets[run.end]) for run in runs]
+    return "\n".join(line.rstrip() for line in lines), spans.merge_runs(moved)
 
 
 def _old_format_runs(paragraph: Paragraph) -> list[FormatRun]:

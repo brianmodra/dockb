@@ -119,7 +119,9 @@ Rendering rules:
   `<span style="...">` inside the paragraph span. The declaration list uses
   `font-style`, `font-weight`, `font-family`, and `font-size` only for
   attributes that are set; an unformatted run writes no span, so unformatted
-  output stays byte-identical. A span includes its tokens' trailing whitespace.
+  output stays byte-identical. A span includes its tokens' trailing whitespace,
+  but no span, of formatting, name or speaker, includes the whitespace that ends
+  the sentence.
   Style values and sizes are validated by the model, then written directly.
 - The reader treats nested spans as markup: their text stays in the paragraph,
   and nested tags never end the outer identity span. An inner span's `style`

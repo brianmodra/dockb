@@ -144,8 +144,10 @@ old chapter to diff against: `get_chapter` is not called and `create_chapter` bu
 - A block yields **raw paragraph text**, not sentences: the caller splits it with spaCy. Sentence
   splitting is never this package's job.
 - A newline inside a span is ordinary whitespace and is preserved byte-for-byte; a `\`-newline hard
-  break is preserved. Each block is compared byte-for-byte (including trailing whitespace) so the
-  rehydrator can keep its minimal-write guarantee.
+  break is preserved. Each block is compared byte-for-byte except for the whitespace that ends a
+  line, so the rehydrator can keep its minimal-write guarantee. The graph's side of the comparison
+  never has that whitespace, so counting it would make the paragraph read as edited on every open,
+  and each time it would lose its dialogue and mentions.
 
 ### Single-newline paragraphs
 

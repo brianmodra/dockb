@@ -143,7 +143,7 @@ class TestSerializeBody:  # pylint: disable=too-many-public-methods
             "</span>"
         )
 
-    def test_formatted_runs_escape_text_and_cover_trailing_whitespace(self, nlp):
+    def test_formatted_runs_escape_text_and_leave_out_the_sentences_closing_whitespace(self, nlp):
         sentence = Sentence()
         sentence.tokens.append(Token(text="A <tag>", trailing_ws=" ", family=Family.MONOSPACE, size="2em"))
         paragraph = Paragraph(id="p1")
@@ -151,9 +151,7 @@ class TestSerializeBody:  # pylint: disable=too-many-public-methods
 
         body = writer.serialize_body(_chapter(paragraph), nlp)
 
-        assert body == (
-            '<span data-par-id="p1">\n' '<span style="font-family: monospace; font-size: 2em">A &lt;tag&gt; </span>\n' "</span>"
-        )
+        assert body == ('<span data-par-id="p1">\n' '<span style="font-family: monospace; font-size: 2em">A &lt;tag&gt;</span>\n' "</span>")
 
     def test_unformatted_output_stays_byte_identical(self, nlp):
         paragraph = _make_paragraph("Plain text.", p_id="p1")
@@ -341,6 +339,13 @@ class TestSpeakerSpans:
         mark = writer.SpeakerMark(title="Mary", utterance_id="u-1")
 
         assert _spoken(sentence, {"t0": mark, "t1": mark}) == '<span speaker="Mary" utterance="u-1">Come here</span> now'
+
+    def test_a_sentences_closing_whitespace_is_left_out_of_the_speaker_span(self):
+        """spaCy keeps a non-breaking space as a token of its own, which the quote's range covers."""
+        sentence = _named_sentence(("t1", "Wait", ""), ("t2", ".", ""), ("t3", "\u00a0", " "))
+        mark = writer.SpeakerMark(title="Mary", utterance_id="u-1")
+
+        assert _spoken(sentence, {"t1": mark, "t2": mark, "t3": mark}) == '<span speaker="Mary" utterance="u-1">Wait.</span>'
 
     def test_a_name_inside_a_quote_nests_inside_the_speaker_span(self):
         sentence = _named_sentence(("t0", "Hi", " "), ("t1", "John", ""))

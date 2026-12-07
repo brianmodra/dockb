@@ -16,6 +16,7 @@ from dockb.models.chapter import Chapter
 from dockb.models.formatting import FormatRun, Style, Weight
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
+from dockb.models.token import Token
 
 
 def _chapter(paragraphs: list[tuple[str, list[str]]]) -> Chapter:
@@ -338,13 +339,11 @@ def test_dirty_old_paragraph_compared_as_opaque_string():
     assert not diff
 
 
-def test_trailing_whitespace_change_is_reported():
+def test_whitespace_ending_a_line_is_not_a_change():
     old = _chapter([("par-1", ["Hello world."])])
     body = '<span data-par-id="par-1">\nHello world. \n</span>'
 
-    diff = detect_changes(_front_matter() + body, _get_old(old), _no_create)
-
-    assert diff.changed == [ChangedParagraph(par_id="par-1", text="Hello world. ")]
+    assert not detect_changes(_front_matter() + body, _get_old(old), _no_create)
 
 
 def test_merge_is_delete_plus_changed():
@@ -738,3 +737,38 @@ def test_speaker_spans_are_not_text_or_a_change():
     diff = detect_changes(_front_matter() + body, _get_old(old), _no_create)
 
     assert not diff.changed and not diff.new
+
+
+def test_whitespace_closing_a_line_inside_a_speaker_span_is_not_a_change():
+    old = _chapter([("par-1", ["\u201cWait.\u00a0", "Not yet.\u201d"])])
+    quoted = '<span speaker="Mary" utterance="u-1">{}</span>'
+    body = _span("par-1", "\u201c" + quoted.format("Wait.\u00a0"), quoted.format("Not yet.") + "\u201d")
+
+    assert not detect_changes(_front_matter() + body, _get_old(old), _no_create)
+
+
+def test_whitespace_inside_a_line_is_still_a_change():
+    old = _chapter([("par-1", ["Not yet."])])
+
+    diff = detect_changes(_front_matter() + _span("par-1", "Not\u00a0yet."), _get_old(old), _no_create)
+
+    assert [changed.text for changed in diff.changed] == ["Not\u00a0yet."]
+
+
+def test_whitespace_ending_a_formatted_line_is_not_a_change():
+    """The whitespace also shifts the formatting of every later line."""
+    old = _chapter([("par-1", ["Vay!", "Five cattle!"])])
+    old.paragraphs[0].sentences[0].tokens.extend([Token(text="Vay!", style=Style.ITALIC)])
+    old.paragraphs[0].sentences[1].tokens.extend([Token(text="Five", trailing_ws=" "), Token(text="cattle!", weight=Weight.BOLD)])
+    body = _span("par-1", '<span style="font-style: italic">Vay! </span>', 'Five <span style="font-weight: bold">cattle!</span>')
+
+    assert not detect_changes(_front_matter() + body, _get_old(old), _no_create)
+
+
+def test_changed_formatting_is_still_a_change_when_a_line_ends_in_whitespace():
+    old = _chapter([("par-1", ["Vay!"])])
+    old.paragraphs[0].sentences[0].tokens.extend([Token(text="Vay!", style=Style.ITALIC)])
+
+    diff = detect_changes(_front_matter() + _span("par-1", '<span style="font-weight: bold">Vay! </span>'), _get_old(old), _no_create)
+
+    assert [changed.par_id for changed in diff.changed] == ["par-1"]
