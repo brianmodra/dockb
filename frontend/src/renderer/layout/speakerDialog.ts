@@ -8,9 +8,12 @@
 import type { UtteranceRecordResponse, UtteranceVerdict } from "../api/types";
 import { reportError } from "../log";
 import { openModal } from "./modals";
+import { countQuoted, quotedWords, withoutWhitespace } from "./quotedText";
 
-/** What the writer chose in the speaker dialog: a matched character's title, the automatic speaker, or nothing. */
-export type SpeakerChoice = { kind: "apply"; title: string } | { kind: "automatic" } | null;
+/** A change the writer chose in the speaker dialog: a matched character's title, nobody, or the automatic speaker. */
+export type SpeakerChange = { kind: "apply"; title: string } | { kind: "not-dialogue" } | { kind: "automatic" };
+
+export type SpeakerChoice = SpeakerChange | null;
 
 export interface SpeakerDialogOptions {
   record: UtteranceRecordResponse;
@@ -20,16 +23,28 @@ export interface SpeakerDialogOptions {
   matchCharacter: (name: string) => Promise<{ id: string; title: string } | null>;
 }
 
-export interface ChangeSpeakerDeps {
-  getUtterance: (utteranceId: string) => Promise<UtteranceRecordResponse>;
-  utteranceText: (utteranceId: string) => string;
+interface SpeakerDialogDeps {
   matchCharacter: (name: string) => Promise<{ id: string; title: string } | null>;
   setSpeakerEntry: (paragraphId: string, ordinal: number, entry: string | null) => boolean;
   onMessage: (text: string) => void;
 }
 
+export interface ChangeSpeakerDeps extends SpeakerDialogDeps {
+  getUtterance: (utteranceId: string) => Promise<UtteranceRecordResponse>;
+  utteranceText: (utteranceId: string) => string;
+}
+
+export interface DialogAttributionDeps extends SpeakerDialogDeps {
+  listParagraphUtterances: (paragraphId: string) => Promise<UtteranceRecordResponse[]>;
+}
+
 /** The character id the server gives a verdict that found no speaker; it names nobody. */
 const UNRESOLVED_CHARACTER_ID = "unresolved";
+
+/** The title a `data-speakers` entry gives a quote that nobody says. */
+const NOT_DIALOGUE_TITLE = "-";
+
+const NO_SAVED_QUOTE = "That is not a quote in the saved chapter. Select one whole quote, and save the chapter if the quote has changed.";
 
 const COMMA_TITLE_WARNING = "A title containing a comma cannot be a speaker correction";
 
@@ -63,10 +78,17 @@ function chosenSpeakerLine(speaker: UtteranceVerdict | null, agreeing: Utterance
   if (speaker === null) {
     return "No speaker found";
   }
+  if (isNotDialogue(speaker)) {
+    return "Not dialogue — chosen by author";
+  }
   if (speaker.character_id === UNRESOLVED_CHARACTER_ID) {
     return "Unknown speaker";
   }
   return `Spoken by ${speaker.title ?? "Unknown"} — chosen by ${listInWords([speaker, ...agreeing].map(howDecided))}`;
+}
+
+function isNotDialogue(speaker: UtteranceVerdict | null): boolean {
+  return speaker?.method === "manual" && speaker.character_id === UNRESOLVED_CHARACTER_ID;
 }
 
 function listInWords(items: string[]): string {
@@ -114,11 +136,12 @@ export async function openSpeakerDialog(options: SpeakerDialogOptions): Promise<
       buttons: [
         { label: "Cancel", value: "cancel" },
         ...(hasCorrection(record) ? [{ label: "Use automatic", value: "automatic" }] : []),
+        ...(isNotDialogue(record.speaker) ? [] : [{ label: "Not dialogue", value: "not-dialogue" }]),
         { label: "Apply", value: "apply", primary: true },
       ],
     });
-    if (value === "automatic") {
-      return { kind: "automatic" };
+    if (value === "automatic" || value === "not-dialogue") {
+      return { kind: value };
     }
     if (value !== "apply") {
       return null;
@@ -153,20 +176,53 @@ export async function runChangeSpeaker(args: unknown, deps: ChangeSpeakerDeps): 
     reportError("Change speaker", error, deps.onMessage);
     return null;
   }
-  const choice = await openSpeakerDialog({
-    record,
-    editorText: deps.utteranceText(utteranceId),
-    matchCharacter: deps.matchCharacter,
-  });
+  return askAndWriteSpeaker(record, deps.utteranceText(utteranceId), deps);
+}
+
+/**
+ * The `dialog-attribution` button: find the selected quote among its
+ * paragraph's saved quotes, which needs no speaker mark, then ask the writer
+ * and write their choice into the buffer. Answers the choice that was written
+ * and its quote's id, or null when nothing was.
+ */
+export async function dialogAttribution(
+  args: unknown,
+  deps: DialogAttributionDeps,
+): Promise<{ choice: SpeakerChange; utteranceId: string } | null> {
+  const { paragraph_id: paragraphId, text, preceding_text: precedingText } = (args ?? {}) as Record<string, unknown>;
+  if (typeof text !== "string" || typeof precedingText !== "string") {
+    return null;
+  }
+  let records: UtteranceRecordResponse[];
+  try {
+    records = typeof paragraphId === "string" ? await deps.listParagraphUtterances(paragraphId) : [];
+  } catch (error) {
+    reportError("Dialogue", error, deps.onMessage);
+    return null;
+  }
+  const sameWords = records.filter((candidate) => quotedWords(candidate.text) === quotedWords(text));
+  const record = sameWords[countQuoted(precedingText, text)];
+  if (record === undefined) {
+    deps.onMessage(NO_SAVED_QUOTE);
+    return null;
+  }
+  const choice = await askAndWriteSpeaker(record, record.text, deps);
+  return choice === null ? null : { choice, utteranceId: record.id };
+}
+
+async function askAndWriteSpeaker(record: UtteranceRecordResponse, editorText: string, deps: SpeakerDialogDeps): Promise<SpeakerChoice> {
+  const choice = await openSpeakerDialog({ record, editorText, matchCharacter: deps.matchCharacter });
   if (choice === null) {
     return null;
   }
-  const written = deps.setSpeakerEntry(record.paragraph_id, record.ordinal, choice.kind === "apply" ? speakerEntry(record, choice.title) : null);
-  return written ? choice : null;
+  return deps.setSpeakerEntry(record.paragraph_id, record.ordinal, entryFor(record, choice)) ? choice : null;
 }
 
-function withoutWhitespace(text: string): string {
-  return text.replace(/\s+/g, "");
+function entryFor(record: UtteranceRecordResponse, choice: SpeakerChange): string | null {
+  if (choice.kind === "automatic") {
+    return null;
+  }
+  return speakerEntry(record, choice.kind === "apply" ? choice.title : NOT_DIALOGUE_TITLE);
 }
 
 /** Whether the quote holds a writer's correction, current or superseded, which **Use automatic** removes. */

@@ -264,6 +264,14 @@ export class ApiClient {
     return request<UtteranceRecordResponse>(this.url(`/utterances/${encodeURIComponent(utteranceId)}`));
   }
 
+  /** Return the records of the quotes that start in one paragraph, in reading order. */
+  async listParagraphUtterances(paragraphId: string): Promise<UtteranceRecordResponse[]> {
+    const response = await request<{ utterances: UtteranceRecordResponse[] }>(
+      this.url(`/utterances?paragraph_id=${encodeURIComponent(paragraphId)}`),
+    );
+    return response.utterances;
+  }
+
   /** Return the character *name* matches in the document, the way a POV name matches; null when none does. */
   /** The ids of the document's manuscript chapters containing *words*, for the chapter list's Word filter. */
   async matchWords(documentId: string, words: string): Promise<string[]> {

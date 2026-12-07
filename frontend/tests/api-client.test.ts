@@ -320,6 +320,13 @@ describe("ApiClient chapters and lifecycle", () => {
     expect(result).toEqual({ id: "p1:abc:1", paragraph_id: "p1" });
   });
 
+  it("lists the quotes of one paragraph", async () => {
+    mockFetch(200, { utterances: [{ id: "p 1:abc:1" }] });
+    const result = await new ApiClient().listParagraphUtterances("p 1");
+    expect(fetchCalls()[0].url).toBe("/api/utterances?paragraph_id=p%201");
+    expect(result).toEqual([{ id: "p 1:abc:1" }]);
+  });
+
   it("answers null when no character matches the name", async () => {
     mockFetch(200, { character: null });
     const client = new ApiClient();

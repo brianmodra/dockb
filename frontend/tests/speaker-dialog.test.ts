@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { UtteranceRecordResponse } from "../src/renderer/api/types";
 import {
+  dialogAttribution,
   openSpeakerDialog,
   quoteUnchanged,
   runChangeSpeaker,
@@ -172,7 +173,7 @@ describe("openSpeakerDialog", () => {
 
   it("offers Use automatic only when the quote has a correction", async () => {
     const corrected = openSpeakerDialog({ record: record(), editorText: "Why?", matchCharacter: vi.fn() });
-    expect(labels()).toEqual(["Cancel", "Use automatic", "Apply"]);
+    expect(labels()).toEqual(["Cancel", "Use automatic", "Not dialogue", "Apply"]);
     button("Use automatic")!.click();
     await expect(corrected).resolves.toEqual({ kind: "automatic" });
 
@@ -181,7 +182,7 @@ describe("openSpeakerDialog", () => {
       editorText: "Why?",
       matchCharacter: vi.fn(),
     });
-    expect(labels()).toEqual(["Cancel", "Apply"]);
+    expect(labels()).toEqual(["Cancel", "Not dialogue", "Apply"]);
     button("Cancel")!.click();
     await expect(plain).resolves.toBeNull();
   });
@@ -270,5 +271,91 @@ describe("runChangeSpeaker", () => {
     await runChangeSpeaker({}, d);
 
     expect(d.getUtterance).not.toHaveBeenCalled();
+  });
+});
+
+const NOT_DIALOGUE = { character_id: "unresolved", title: null, method: "manual", confidence: 1 };
+
+describe("a quote nobody says", () => {
+  it("says the author chose it, and offers Use automatic but not Not dialogue again", () => {
+    const marked = record({ speaker: NOT_DIALOGUE, superseded_manual: null, other_verdicts: [] });
+
+    void openSpeakerDialog({ record: marked, editorText: "Why?", matchCharacter: vi.fn() });
+
+    expect(speakerDialogLines(marked)).toEqual(["Not dialogue — chosen by author"]);
+    expect(labels()).toEqual(["Cancel", "Use automatic", "Apply"]);
+  });
+});
+
+describe("dialogAttribution", () => {
+  function deps(records: UtteranceRecordResponse[], overrides: Record<string, unknown> = {}) {
+    return {
+      listParagraphUtterances: vi.fn().mockResolvedValue(records),
+      matchCharacter: vi.fn().mockResolvedValue({ id: "k1", title: "Mary" }),
+      setSpeakerEntry: vi.fn().mockReturnValue(true),
+      onMessage: vi.fn(),
+      ...overrides,
+    };
+  }
+
+  it("writes the chosen speaker of the selected quote, whatever its quote characters and spacing", async () => {
+    const d = deps([record({ id: "u-1", ordinal: 1, text: "Come here," }), record({ id: "u-2", text: "Wait. Not yet," })]);
+    const done = dialogAttribution({ paragraph_id: "p-42", text: "\u201cWait.\u00a0 Not yet,\u201d ", preceding_text: "" }, d);
+    await settle();
+    button("Apply")!.click();
+
+    await expect(done).resolves.toEqual({ choice: { kind: "apply", title: "Mary" }, utteranceId: "u-2" });
+    expect(d.listParagraphUtterances).toHaveBeenCalledWith("p-42");
+    expect(d.setSpeakerEntry).toHaveBeenCalledWith("p-42", 2, "2:Mary@e07c");
+  });
+
+  it("marks the quote as not dialogue", async () => {
+    const d = deps([record()]);
+    const done = dialogAttribution({ paragraph_id: "p-42", text: '"Why?"', preceding_text: "" }, d);
+    await settle();
+    button("Not dialogue")!.click();
+
+    await expect(done).resolves.toEqual({ choice: { kind: "not-dialogue" }, utteranceId: "p-42:9b3e07c51a2d:1" });
+    expect(d.setSpeakerEntry).toHaveBeenCalledWith("p-42", 2, "2:-@e07c");
+  });
+
+  it("finds the selected one of two quotes with the same words", async () => {
+    const d = deps([record({ id: "u-1", ordinal: 1, text: "No." }), record({ id: "u-2", ordinal: 2, text: "No." })]);
+    const done = dialogAttribution({ paragraph_id: "p-42", text: "\u201cNo.\u201d", preceding_text: 'No. "No." he said. ' }, d);
+    await settle();
+    button("Apply")!.click();
+    await done;
+
+    expect(d.setSpeakerEntry).toHaveBeenCalledWith("p-42", 2, "2:Mary@e07c");
+  });
+
+  it("finds a quote continued into the next paragraph, whose second part opens with its own mark", async () => {
+    const d = deps([record({ text: "One. Two." })]);
+    const done = dialogAttribution({ paragraph_id: "p-42", text: "\u201cOne. \u201cTwo.\u201d", preceding_text: "" }, d);
+    await settle();
+    button("Cancel")!.click();
+
+    await expect(done).resolves.toBeNull();
+    expect(d.onMessage).not.toHaveBeenCalled();
+  });
+
+  it("asks for a save when the selected text is no saved quote, or its paragraph was never saved", async () => {
+    const d = deps([record()]);
+
+    await expect(dialogAttribution({ paragraph_id: "p-42", text: '"Why not?"', preceding_text: "" }, d)).resolves.toBeNull();
+    await expect(dialogAttribution({ paragraph_id: null, text: '"Why?"', preceding_text: "" }, d)).resolves.toBeNull();
+
+    expect(d.onMessage).toHaveBeenCalledTimes(2);
+    expect(d.onMessage).toHaveBeenLastCalledWith(expect.stringContaining("save the chapter"));
+    expect(labels()).toEqual([]);
+  });
+
+  it("reports a failed request and opens no dialog", async () => {
+    const d = deps([], { listParagraphUtterances: vi.fn().mockRejectedValue(new Error("utterances_unavailable")) });
+
+    await expect(dialogAttribution({ paragraph_id: "p-42", text: '"Why?"', preceding_text: "" }, d)).resolves.toBeNull();
+
+    expect(d.onMessage).toHaveBeenCalledWith(expect.stringContaining("utterances_unavailable"));
+    expect(labels()).toEqual([]);
   });
 });

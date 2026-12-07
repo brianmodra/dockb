@@ -89,6 +89,21 @@ describe("speaker marks", () => {
   });
 });
 
+describe("a selected quote", () => {
+  it("carries the text of its paragraph that comes before it", () => {
+    const view = mount(`<span data-par-id="p0">\nBefore.\n</span>\n\n${QUOTED}`);
+    let from = -1;
+    view.view.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text!.includes("she said")) {
+        from = pos + node.text!.indexOf("she said");
+      }
+    });
+    view.view.dispatch(view.view.state.tr.setSelection(TextSelection.create(view.view.state.doc, from, from + 3)));
+
+    expect(view.selectionContext()?.precedingText).toBe('"Come here," ');
+  });
+});
+
 describe("data-speakers", () => {
   it("keeps the paragraph's corrections through a save, after any mentions and before the layout", () => {
     const view = mount(

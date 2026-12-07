@@ -916,6 +916,8 @@ export function mapQuotePair(
 /** The editor state a selected-text action needs, captured when it is chosen. */
 export interface SelectionContext {
   text: string;
+  /** The first selected paragraph's text before the selection. */
+  precedingText: string;
   paragraphIds: Array<string | null>;
   paragraphIndexes: number[];
   layout: ParagraphLayout;
@@ -1237,6 +1239,7 @@ export class WysiwygView {
     const first = layoutKey(layouts[0]);
     return {
       text: doc.textBetween(from, to, " "),
+      precedingText: doc.textBetween(touched[0].contentStart, Math.max(from, touched[0].contentStart), " "),
       format: this.formatAt(from, to),
       paragraphIds: touched.map((span) => span.node.attrs.id ?? null),
       paragraphIndexes: touched.map((span) => span.index),

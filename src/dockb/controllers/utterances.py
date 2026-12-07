@@ -1,7 +1,8 @@
-"""Utterance route — GET /api/utterances/{utterance_id}.
+"""Utterance routes — GET /api/utterances/{utterance_id} and GET /api/utterances?paragraph_id=….
 
 The editor's speaker dialog reads one quote's whole record here: who speaks it,
-how that was decided, and the evidence beside it. The record is described in
+how that was decided, and the evidence beside it. It finds a quote the writer
+selected by reading the records of the quote's paragraph. The record is described in
 ``services/README_utterances.md``. Nothing here writes; a correction reaches the
 graph through the chapter file's ``data-speakers`` on the next save.
 """
@@ -29,6 +30,17 @@ def get_utterance_repo() -> Any:
 def set_utterance_repo(repo: Any) -> None:
     global _utterance_repo  # noqa: PLW0603
     _utterance_repo = repo
+
+
+@router.get("")
+def list_paragraph_utterances(
+    paragraph_id: str,
+    repo: Any = Depends(get_utterance_repo),
+    owner: str = Depends(get_owner),
+) -> dict[str, Any]:
+    if repo is None:
+        raise HTTPException(status_code=503, detail="utterances_unavailable")
+    return {"utterances": [utterance_view(record) for record in repo.list_paragraph_utterances(paragraph_id, owner=owner)]}
 
 
 @router.get("/{utterance_id}")

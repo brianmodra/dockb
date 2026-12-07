@@ -310,3 +310,11 @@ def test_a_quote_marked_not_dialogue_reads_back_with_no_speaker_title(repo):
 
     manual = next(edge for edge in repo.load_utterance("u-1", owner=OWNER).edges if edge.method == "manual")
     assert manual == SpeakerEdge(character_id="unresolved", title=None, method="manual", confidence=1.0)
+
+
+def test_a_paragraphs_utterances_are_listed_in_order_and_only_for_their_owner(repo):
+    second = {**_row("u-2", JOHN, "name"), "ordinal": 2}
+    repo.write_utterances(CHAPTER_ID, [second, _row("u-1", MARY, "name")], owner=OWNER)
+
+    assert [record.id for record in repo.list_paragraph_utterances(PARAGRAPH_ID, owner=OWNER)] == ["u-1", "u-2"]
+    assert repo.list_paragraph_utterances(PARAGRAPH_ID, owner="acct-someone-else") == []

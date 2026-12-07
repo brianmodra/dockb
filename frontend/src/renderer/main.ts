@@ -9,13 +9,14 @@ import {
   PROOFREADING_REPLACE_FUNCTION,
   SAVE_CHAPTER_FUNCTION,
   CHANGE_SPEAKER_FUNCTION,
+  DIALOG_ATTRIBUTION_FUNCTION,
   parseResponseReply,
   selectionActionObjects,
   pendingSpeakerNoteObjects,
   speakerNoteObjects,
   unsavedChangesObjects,
 } from "./layout/responseArea";
-import { runChangeSpeaker } from "./layout/speakerDialog";
+import { dialogAttribution, runChangeSpeaker } from "./layout/speakerDialog";
 import { EditPanel } from "./layout/editPanel";
 import { ProofreadingController } from "./layout/proofreading";
 import { LeftPanel } from "./layout/leftPanel";
@@ -105,6 +106,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
   let runHighlight: (rawArgs: unknown) => Promise<void> = async () => {};
   let runQuote: (rawArgs: unknown) => void = () => {};
   let runChangeSpeakerButton: (rawArgs: unknown) => void = () => {};
+  let runDialogAttributionButton: (rawArgs: unknown) => void = () => {};
   let runFormat: (rawArgs: unknown) => void = () => {};
   let runReadonlyScroll: (rawArgs: unknown) => void = () => {};
   let loadDocumentMentions: (documentId: string) => void = () => {};
@@ -262,6 +264,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         void editPanel?.save();
       },
       [CHANGE_SPEAKER_FUNCTION]: (args) => runChangeSpeakerButton(args),
+      [DIALOG_ATTRIBUTION_FUNCTION]: (args) => runDialogAttributionButton(args),
     },
   });
   root.append(layout.element);
@@ -586,6 +589,26 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       } else {
         layout.showCaretNote(speakerNoteObjects(speaker.title, speaker.utteranceId));
       }
+    };
+
+    runDialogAttributionButton = (rawArgs: unknown): void => {
+      const documentId = currentDocumentId();
+      if (documentId === null || !connectivity.isOnline()) {
+        layout.pushMessage("Changing a speaker needs the open document online.");
+        return;
+      }
+      void dialogAttribution(rawArgs, {
+        listParagraphUtterances: (id) => api.listParagraphUtterances(id),
+        matchCharacter: (name) => api.matchCharacter(documentId, name),
+        setSpeakerEntry: (paragraphId, ordinal, entry) => editPanel.setSpeakerEntry(paragraphId, ordinal, entry),
+        onMessage: (text) => layout.pushMessage(text),
+      }).then((written) => {
+        if (written !== null) {
+          layout.showCaretNote(pendingSpeakerNoteObjects(written.choice, written.utteranceId));
+          // The quote may have no mark, so the next caret move has to replace this note even when it finds no speaker.
+          shownSpeakerKey = written.utteranceId;
+        }
+      });
     };
 
     runChangeSpeakerButton = (rawArgs: unknown): void => {

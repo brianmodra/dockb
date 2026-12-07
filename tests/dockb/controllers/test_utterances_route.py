@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from dockb.controllers.auth import get_owner
-from dockb.controllers.utterances import get_utterance, set_utterance_repo
+from dockb.controllers.utterances import get_utterance, router, set_utterance_repo
 from dockb.models.utterance import SpeakerEdge, UtteranceRecord
 
 
@@ -59,3 +59,34 @@ class TestUtterancesRoute:
 
     def test_without_a_repo_answers_503(self) -> None:
         assert self.client.get("/api/utterances/p1:abc:1").status_code == 503
+
+
+def test_a_paragraphs_utterances_are_listed_in_order_for_their_owner() -> None:
+    class _ListRepo:  # pylint: disable=too-few-public-methods
+        def list_paragraph_utterances(self, paragraph_id: str, *, owner: str) -> list[UtteranceRecord]:
+            assert (paragraph_id, owner) == ("p1", "acct-1")
+            return [
+                UtteranceRecord(id=f"p1:{ordinal}", paragraph_id="p1", ordinal=ordinal, text="Hi.", text_hash="abcd", edges=())
+                for ordinal in (1, 2)
+            ]
+
+    app = FastAPI()
+    app.dependency_overrides[get_owner] = lambda: "acct-1"
+    app.include_router(router)
+    set_utterance_repo(_ListRepo())
+    try:
+        resp = TestClient(app).get("/api/utterances", params={"paragraph_id": "p1"})
+    finally:
+        set_utterance_repo(None)
+
+    assert resp.status_code == 200
+    assert [utterance["ordinal"] for utterance in resp.json()["utterances"]] == [1, 2]
+    assert resp.json()["utterances"][0]["speaker"] is None
+
+
+def test_listing_a_paragraphs_utterances_without_a_repo_answers_503() -> None:
+    app = FastAPI()
+    app.dependency_overrides[get_owner] = lambda: "acct-1"
+    app.include_router(router)
+
+    assert TestClient(app).get("/api/utterances", params={"paragraph_id": "p1"}).status_code == 503

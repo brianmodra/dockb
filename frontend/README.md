@@ -12,7 +12,7 @@ session cookie reaches the routes that need a session.
 
 The guide also records what a screenshot does not show: context menus and dialogs, the chapter
 list's fields and its character filter by POV, mentions or speech, the read-only reference shelf, the response strip and the
-speaker dialog it opens for the quote at the caret, the one canonical buffer behind the raw and
+speaker dialog it opens for the quote at the caret or a selected quote, the one canonical buffer behind the raw and
 WYSIWYG views and the `data-speakers` corrections it keeps, file-cache conflicts, offline switching,
 and sign-out. It ends with the commands and a file map. Writer-facing design is in
 `../README_markdown_editor_ui.md`, and the wire contract is in
@@ -200,8 +200,8 @@ same width as the chapter list (240px) and shrinks back to its 10px floor.
   Enter with the caret inside one) hands the diagnostic to the response strip to
   offer its corrections; opening the menu over selected text (right-click, or
   Enter with a selection) hands the selection's context to the same strip to
-  offer formatting actions, and quote actions when the whole paragraph is
-  selected (see `layout/README_response_area.md`), while an
+  offer formatting actions, quote actions when the whole paragraph is
+  selected, and the speaker dialog when the text is in double quotes (see `layout/README_response_area.md`), while an
   empty selection opens the attributes menu; a quoted paragraph renders
   indented (`4ch`) and its span carries `data-layout-kind="quoted"` and
   `data-layout-variant` in the canonical text (legacy `data-quote-type` is still

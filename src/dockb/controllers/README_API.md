@@ -10,7 +10,7 @@ reveal that someone else's document exists.
 
 It covers the life cycle of documents, chapters, paragraphs, and sentences, reordering and
 renumbering, point of view, leaving a chapter, the chapter list's word counts, mentions and speakers, matching a typed name to a
-character, reading the speaker record of one quote, history, notifications, and the editor shell. It
+character, reading the speaker records of one quote or of a paragraph's quotes, history, notifications, and the editor shell. It
 also covers sign-in, two-factor authentication, password recovery, proofreading, glossaries, AI
 chat, import, and the error codes. Read it before changing either side of the HTTP boundary.
 
@@ -361,6 +361,10 @@ dialog: its `paragraph_id`, `ordinal`, `text` and `text_hash`, the chosen `speak
 The shape and its rules are specified in `../services/README_utterances.md`. An utterance the
 caller does not own, or one that no longer exists, answers 404 `utterance_not_found`. Nothing is
 written; a correction reaches the graph through the chapter file's `data-speakers` on save.
+
+`GET /api/utterances?paragraph_id=…` answers `{ "utterances": [record, …] }`, the same records for
+every quote that starts in the paragraph, in reading order. A paragraph the caller does not own, or
+one with no quotes, answers an empty list.
 
 #### GET Character Match
 

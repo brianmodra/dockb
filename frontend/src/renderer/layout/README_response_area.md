@@ -9,7 +9,7 @@ registered:
 - the model's structured reply to a chat prompt, whose buttons open a chapter and highlight its
   sentences;
 - the menu over selected text, which changes inline formatting and, for a whole paragraph, its
-  quote layout;
+  quote layout, and for a quote opens the speaker dialog;
 - the corrections offered for a proofreading squiggle;
 - the unsaved-changes notice;
 - a note naming who speaks the quote at the caret, with a button that opens the speaker dialog.
@@ -128,7 +128,7 @@ Opening the menu over selected WYSIWYG text (right-click, or Enter with a select
 `What do you want to do with this text: "…"` with a 40-character snippet, then offers the formatting
 buttons — **Italic**, **Bold**, **Underline**, **Monospace**, **Normal font**, **Large**, **Small**,
 **Normal size**, and **Clear formatting** — and, when the selection is a whole paragraph, the two
-quote buttons (above). Each formatting button's args are `{ changes }`, a partial `FormatAttrs`
+quote buttons (above), and for text in double quotes **Dialogue** (below). Each formatting button's args are `{ changes }`, a partial `FormatAttrs`
 object (`style`, `weight`, `family`, `size`). The editor merges those changes into the selection's
 existing format and applies one `format` mark in one transaction; **Normal font** clears the
 `style`/`weight`/`family` overrides (leaving the size), **Normal size** sets `size` to `1em`, and
@@ -197,7 +197,7 @@ Spoken by John — chosen by model and pronoun "he"
 Replaces your correction: Mary — John answers Mary's order
 
 Character: [John            ]
-                         [Use automatic] [Cancel] [Apply]
+          [Cancel] [Use automatic] [Not dialogue] [Apply]
 ```
 
 - The dialog lists the chosen speaker with the method that chose it, or `Unknown speaker` when
@@ -221,9 +221,14 @@ Character: [John            ]
   correction is **Apply** with the box unchanged; restoring the correction is typing its name.
 - **Use automatic**, shown only when the quote has a `manual` verdict, superseded or not,
   removes that ordinal's entry instead.
+- **Not dialogue** is for quoted text that nobody says, such as a sign. It sets the ordinal's entry
+  with the title `-`. The dialog of such a quote reads `Not dialogue — chosen by author` and does
+  not offer the button again. Its mark has an empty speaker, so its caret note is
+  `Speaker unknown`.
 - The quote's mark keeps naming its old speaker until the chapter is saved and next opened, so
   after **Apply** the caret note reads `Spoken by <title> — correction saved with the chapter`,
-  and after **Use automatic** `Automatic speaker after the chapter is saved`, each with the
+  after **Not dialogue** `Not dialogue — correction saved with the chapter`, and after
+  **Use automatic** `Automatic speaker after the chapter is saved`, each with the
   **Change speaker** button, until the caret leaves the quote.
 - The editor's text of the quote is the text of every span carrying its `utterance`, in document
   order, joined by spaces. When it differs from the record's `text` in anything but whitespace,
@@ -232,6 +237,20 @@ Character: [John            ]
   says `Save the chapter before changing this speaker`, and offers only **Close**, because a
   correction must carry the hash of the words it was made on.
 - A failed request reports to the message log and opens no dialog.
+
+### `dialog-attribution` — the speaker of a selected quote
+
+The selected-text menu adds **Dialogue** when the selected text starts and ends with a double quote
+character of any kind, ignoring whitespace around them. It opens the speaker dialog for that quote
+whether or not the quote has a speaker mark. Its args are `{ paragraph_id, text, preceding_text }`:
+the first selected paragraph, the selected text, and that paragraph's text before the selection.
+
+- The quote is found among the paragraph's saved quotes,
+  `GET /api/utterances?paragraph_id=…`, by its words, ignoring whitespace and double quote
+  characters. When the paragraph has several quotes with the same words, the number of them in
+  `preceding_text` says which one is selected.
+- When none matches, the message log asks the writer to select one whole quote and to save the
+  chapter if the quote has changed, because a correction must carry the hash of saved words.
 
 The dialog is a modal rather than a strip menu because it takes typed input, as the POV dialog
 does; the strip remains the place for choices made by button alone.

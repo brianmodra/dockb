@@ -1,3 +1,5 @@
+import { isDoubleQuoted } from "./quotedText";
+import type { SpeakerChange } from "./speakerDialog";
 import { createSpinner } from "./spinner";
 import {
   type FormatPatch,
@@ -11,6 +13,7 @@ export const PROOFREADING_ADD_WORD_FUNCTION = "proofreading-add-word";
 export const PROOFREADING_FIX_PAIR_FUNCTION = "proofreading-fix-pair";
 export const SAVE_CHAPTER_FUNCTION = "save-chapter";
 export const CHANGE_SPEAKER_FUNCTION = "change-speaker";
+export const DIALOG_ATTRIBUTION_FUNCTION = "dialog-attribution";
 
 export interface ResponseButton {
   label: string;
@@ -61,19 +64,22 @@ export function speakerNoteObjects(title: string, utteranceId: string): Response
  * mark names its old speaker until the chapter is saved and reopened, so the
  * note names the correction instead.
  */
-export function pendingSpeakerNoteObjects(
-  choice: { kind: "apply"; title: string } | { kind: "automatic" },
-  utteranceId: string,
-): ResponseObject[] {
+export function pendingSpeakerNoteObjects(choice: SpeakerChange, utteranceId: string): ResponseObject[] {
   return [
-    {
-      text:
-        choice.kind === "apply"
-          ? `Spoken by ${choice.title} — correction saved with the chapter`
-          : "Automatic speaker after the chapter is saved",
-    },
+    { text: pendingSpeakerText(choice) },
     { button: { label: "Change speaker", function: CHANGE_SPEAKER_FUNCTION, args: { utterance_id: utteranceId } } },
   ];
+}
+
+function pendingSpeakerText(choice: SpeakerChange): string {
+  switch (choice.kind) {
+    case "apply":
+      return `Spoken by ${choice.title} — correction saved with the chapter`;
+    case "not-dialogue":
+      return "Not dialogue — correction saved with the chapter";
+    case "automatic":
+      return "Automatic speaker after the chapter is saved";
+  }
 }
 
 /**
@@ -123,9 +129,9 @@ function sameLayout(left: ParagraphLayout, right: ParagraphLayout): boolean {
 
 /**
  * Build the response-area objects for a right-clicked text selection: a line
- * naming a 40-character snippet of the text, the inline-formatting buttons, and
- * — when the selection is a whole paragraph — the two quote actions that would
- * change its layout.
+ * naming a 40-character snippet of the text, the inline-formatting buttons,
+ * the quote actions that would change a wholly selected paragraph's layout, and
+ * Dialogue when the text is in double quotes.
  */
 export function selectionActionObjects(context: SelectionContext): ResponseObject[] {
   const collapsed = context.text.replace(/\s+/g, " ");
@@ -168,10 +174,22 @@ export function selectionActionObjects(context: SelectionContext): ResponseObjec
         },
       }))
     : [];
+  const dialogueButtons: ResponseObject[] = isDoubleQuoted(context.text)
+    ? [
+        {
+          button: {
+            label: "Dialogue",
+            function: DIALOG_ATTRIBUTION_FUNCTION,
+            args: { paragraph_id: context.paragraphIds[0], text: context.text, preceding_text: context.precedingText },
+          },
+        },
+      ]
+    : [];
   return [
     { text: `What do you want to do with this text: "${snippet}"` },
     ...formatButtons,
     ...quoteButtons,
+    ...dialogueButtons,
   ];
 }
 

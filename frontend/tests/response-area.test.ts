@@ -244,6 +244,20 @@ describe("selectionActionObjects", () => {
     expect(objects.filter((item) => item.button?.function === "quote")).toHaveLength(0);
   });
 
+  it("offers Dialogue for text that starts and ends with any double quote character", () => {
+    const dialogue = (text: string) =>
+      selectionActionObjects(sampleContext({ text, precedingText: "He said " })).filter((item) => item.button?.label === "Dialogue");
+
+    for (const text of ['"Hi."', "\u201cHi.\u201d", " \u201eHi.\u201c ", "\u00abHi.\u00bb", "\uff02Hi.\uff02", "\u301dHi.\u301f"]) {
+      expect(dialogue(text)).toEqual([
+        { button: { label: "Dialogue", function: "dialog-attribution", args: { paragraph_id: "p1", text, preceding_text: "He said " } } },
+      ]);
+    }
+    for (const text of ["Hi.", '"Hi.', 'Hi."', "'Hi.'", '"', '""']) {
+      expect(dialogue(text)).toEqual([]);
+    }
+  });
+
   it("passes each button's formatting patch as its args", () => {
     const objects = selectionActionObjects(sampleContext());
     const format = objects.filter((item) => item.button?.function === "format");

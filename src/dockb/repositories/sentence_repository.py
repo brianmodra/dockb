@@ -309,6 +309,14 @@ WITH u, p, {_EDGES_COLLECT}
 RETURN u.id AS id, p.id AS paragraph_id, u.ordinal AS ordinal, u.text AS text, u.text_hash AS text_hash, edges
 """
 
+_LIST_PARAGRAPH_UTTERANCES_CYPHER = f"""
+MATCH (u:Utterance)-[:PART_OF]->(p:Paragraph {{id: $paragraph_id}})-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {{owner: $owner}})
+OPTIONAL MATCH (u)-[spoken:SPOKEN_BY]->(c:Chapter)
+WITH u, p, {_EDGES_COLLECT}
+RETURN u.id AS id, p.id AS paragraph_id, u.ordinal AS ordinal, u.text AS text, u.text_hash AS text_hash, edges
+ORDER BY u.ordinal
+"""
+
 
 def _utterance_record(record: Any) -> UtteranceRecord:
     """A stored utterance read back, its edges sorted by method and then character id so equal graphs read back equally."""
@@ -515,6 +523,11 @@ class SentenceRepository(BaseRepository[Sentence]):
         if not records:
             return None
         return _utterance_record(records[0])
+
+    def list_paragraph_utterances(self, paragraph_id: str, *, owner: str) -> list[UtteranceRecord]:
+        """The utterances that start in the owner's paragraph, with their verdicts, in reading order."""
+        records = self._session.run(_LIST_PARAGRAPH_UTTERANCES_CYPHER, {"paragraph_id": paragraph_id, "owner": owner})
+        return [_utterance_record(record) for record in records]
 
     def utterance_tokens(self, chapter_id: str, *, owner: str) -> dict[str, list[str]]:
         """Each utterance of the owner's chapter mapped to the ids of the tokens its spans cover."""
