@@ -8,10 +8,10 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from itertools import pairwise
 
-from dockb.models.chapter import Chapter, Gender, folded_name_words
+from dockb.models.chapter import Chapter, folded_name_words
 from dockb.models.token import POS
+from dockb.services.titles import ABBREVIATED_TITLES, TITLE_GENDERS
 from dockb.services.word_frequency import (
-    ABBREVIATED_TITLES,
     LIST_LENGTH,
     MINIMUM_COUNT,
     Entry,
@@ -21,15 +21,11 @@ from dockb.services.word_frequency import (
     word_key,
 )
 
-_TITLE_GENDERS: dict[str, Gender] = {
-    **dict.fromkeys(("mr", "sir", "lord", "uncle", "father", "brother", "king", "prince"), "male"),
-    **dict.fromkeys(("mrs", "ms", "miss", "madam", "lady", "aunt", "auntie", "aunty", "mother", "sister", "queen", "princess"), "female"),
-}
 _TITLES_OF_ANY_GENDER = frozenset("""
     doctor professor captain sergeant constable officer detective inspector superintendent lieutenant major colonel general
     corporal private agent judge reverend
 """.split())
-_TITLES = _TITLE_GENDERS.keys() | _TITLES_OF_ANY_GENDER | ABBREVIATED_TITLES
+_TITLES = TITLE_GENDERS.keys() | _TITLES_OF_ANY_GENDER | ABBREVIATED_TITLES
 _DATES = frozenset("""
     monday tuesday wednesday thursday friday saturday sunday
     january february march april may june july august september october november december
@@ -208,7 +204,7 @@ class _Cast:  # pylint: disable=too-few-public-methods
         with_surname = self._given_name_and_surname.get(key)
         if with_surname:
             return _only_one(with_surname, name), name.text
-        gender = _TITLE_GENDERS.get(name.title.key) if name.title else None
+        gender = TITLE_GENDERS.get(name.title.key) if name.title else None
         relatives = self._surname.get(key)
         if gender and relatives:
             fitting = [character for character in relatives if character.gender in (gender, None)]

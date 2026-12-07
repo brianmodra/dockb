@@ -39,6 +39,7 @@ from dockb.services.dialogue_pipeline import evaluate_chapter_dialogue
 from dockb.services.model_settings import model_setting
 from dockb.services.openai_usage import log_usage
 from dockb.services.speakers import resolve_pronoun
+from dockb.services.titles import title_gender_before
 
 logger = logging.getLogger(__name__)
 
@@ -178,7 +179,7 @@ def _judge_paragraph(  # pylint: disable=too-many-locals,too-many-branches
     """
     by_id = {character.id: character for character in characters}
     matched: dict[str, bool] = {}  # character id -> pending anywhere in the paragraph?
-    for run in _name_runs(paragraph, _name_entries(characters, ambiguity)):
+    for run in _name_runs(paragraph, _name_entries(characters, ambiguity), characters):
         for character_id, unique in run.candidates.items():
             matched[character_id] = matched.get(character_id, False) or not unique
 
@@ -204,15 +205,18 @@ class _NameRun:
     candidates: dict[str, bool]
 
 
-def _name_runs(paragraph: Paragraph, entries: list[tuple[tuple[str, ...], Chapter, bool, int]]) -> list[_NameRun]:
+def _name_runs(
+    paragraph: Paragraph, entries: list[tuple[tuple[str, ...], Chapter, bool, int]], characters: Sequence[Chapter]
+) -> list[_NameRun]:
     """Every winning name match in *paragraph*, read as token runs.
 
     At each position the LONGEST name-set entry matching an adjacent run of
     words wins, and the winning run consumes its words, so a defeated shorter
     match inside it (the "Adams" of "Jael Adams") is no run of its own.
     Equal-length ties are resolved by name-entry precedence; characters tied at
-    the same precedence are all candidates of the one run. A run's tokens are
-    its words plus the hyphens joining them.
+    the same precedence are all candidates of the one run. A gendered title
+    before a surname replaces the candidates with the characters it fits. A
+    run's tokens are its words plus the hyphens joining them.
     """
     runs: list[_NameRun] = []
     for sentence in paragraph.sentences:
@@ -222,9 +226,21 @@ def _name_runs(paragraph: Paragraph, entries: list[tuple[tuple[str, ...], Chapte
         while position < len(words):
             best_length, winners = _winning_entry(words, position, entries)
             if winners:
-                runs.append(_NameRun(_run_token_ids(tokens, words[position : position + best_length]), winners))
+                run = words[position : position + best_length]
+                titled = _titled_candidates(tokens, run, characters)
+                runs.append(_NameRun(_run_token_ids(tokens, run), winners if titled is None else titled))
             position += max(best_length, 1)
     return runs
+
+
+def _titled_candidates(tokens: list[Any], run: list[tuple[str, bool, int]], characters: Sequence[Chapter]) -> dict[str, bool] | None:
+    """The characters a surname *run* can name after a gendered title; None when it is not a surname or has no such title."""
+    gender = title_gender_before(tokens, run[0][2])
+    relatives = [character for character in characters if name_words(character.surname) == [word for word, _proper, _index in run]]
+    if gender is None or not relatives:
+        return None
+    fitting = [character for character in relatives if character.gender in (gender, None)]
+    return {character.id: len(fitting) == 1 for character in fitting}
 
 
 def _winning_entry(
@@ -274,7 +290,7 @@ def paragraph_names(paragraph: Paragraph, characters: list[Chapter], character_i
     so they are never linked.
     """
     names: list[dict[str, str]] = []
-    for run in _name_runs(paragraph, _name_entries(characters, _ambiguity(characters))):
+    for run in _name_runs(paragraph, _name_entries(characters, _ambiguity(characters)), characters):
         chosen = [character_id for character_id in run.candidates if character_id in character_ids]
         if len(chosen) == 1:
             names.extend({"token_id": token_id, "character_id": chosen[0]} for token_id in run.token_ids)

@@ -89,14 +89,22 @@ sentence, the **longest adjacent-run match** wins, and the defeated shorter
 match (the nickname "Adams") creates no verdict for the character it would
 have named. A name shared at the same precedence with no longer run to complete
 it stays unresolved.
-Possessive clitics are ignored when matching ("Jael's" names Jael); titles
-(Mr, Dr, Inspector) do not disambiguate a shared surname — both characters
-answer to "Mr Adams" — so they are left for tier 3.
+Possessive clitics are ignored when matching ("Jael's" names Jael).
+
+A capitalised title with a gender (Mr, Miss, Aunt; `titles.py`) directly before
+a surname names only the characters with that surname whose `gender` is the
+title's or is not set. This comes before name precedence, so "Miss Adams" is
+Jael although "Adams" is Jeremiah's nickname. When several characters fit, the
+name is ambiguous between them; when none does, as in "Miss Karakas", it names
+nobody. A title without a gender (Dr, Inspector) does not disambiguate a shared
+surname.
 
 **Pronouns — deterministic context.** Each pronoun is resolved against the
 nearest earlier `PROPN` token with `dep: "nsubj"` whose character's `gender`
 agrees, searching the current paragraph first and then earlier paragraphs. The
-search stops at the first agreeing match; a wrong-gender subject is passed by.
+search stops at the first agreeing match; a wrong-gender subject is passed by,
+and so is one whose title has the wrong gender: "he" after "Miss Adams" is not
+Jeremiah.
 When the antecedent is in an earlier paragraph, the character is still stamped
 as a MENTIONS verdict on the pronoun's own paragraph. A pronoun that cannot be
 resolved this way stays for the dialogue pass's gender fallback or the model.

@@ -18,6 +18,7 @@ from dockb.models.sentence import Sentence
 from dockb.models.token import POS, Token
 from dockb.models.utterance import UNRESOLVED_CHARACTER_ID
 from dockb.services.dialogue import DialogueSpan
+from dockb.services.titles import title_gender_before
 
 UNRESOLVED_ID = UNRESOLVED_CHARACTER_ID
 
@@ -94,6 +95,12 @@ def _character_named(
     return matches[0] if len(matches) == 1 else None
 
 
+def _title_gender(paragraphs: Sequence[Sequence[Sentence]], position: tuple[int, int, int]) -> Gender | None:
+    """The gender of the title directly before the token at *position*, if it has one."""
+    paragraph_index, sentence_index, token_index = position
+    return title_gender_before(list(paragraphs[paragraph_index][sentence_index].tokens), token_index)
+
+
 def resolve_pronoun(
     reference: str,
     paragraphs: Sequence[Sequence[Sentence]],
@@ -111,6 +118,8 @@ def resolve_pronoun(
     for token_position in range(start - 1, -1, -1):
         token = flat[token_position][3]
         if token.pos != POS.PROPN or token.dep != "nsubj":
+            continue
+        if _title_gender(paragraphs, flat[token_position][:3]) not in (gender, None):
             continue
         full_name = _proper_name(flat, set(), token_position)
         names = [token.text] if full_name.casefold() == token.text.casefold() else [token.text, full_name]

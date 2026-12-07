@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from itertools import accumulate
 from operator import attrgetter
 
+from dockb.services.titles import ABBREVIATED_TITLES
+
 LIST_LENGTH = 100
 MINIMUM_COUNT = 2
 LONGEST_PHRASE = 5
@@ -19,8 +21,6 @@ _WORD = re.compile(r"[^\W_]+(?:['’-][^\W_]+)*")
 # A capital after one of these is the writer's choice; after any other
 # punctuation it may only mark the start of a sentence.
 _GAPS_INSIDE_A_SENTENCE = frozenset({"", ",", ";"})
-# The titles that may be written with a full stop, which then ends no sentence.
-ABBREVIATED_TITLES = frozenset({"mr", "mrs", "ms", "mx", "dr", "prof", "sgt", "capt", "st", "rev"})
 
 _ARTICLES = "a an the"
 _PRONOUNS = """
