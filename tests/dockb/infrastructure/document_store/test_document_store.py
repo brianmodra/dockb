@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import subprocess
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -920,3 +922,22 @@ def test_legacy_document_dir_rejects_an_unsafe_title(tmp_path):
     """A document's title is graph data; the path it becomes still has to stay inside the base."""
     with pytest.raises(ValueError, match="not a valid title"):
         DocumentStoreFactory(base_dir=tmp_path).legacy_document_dir("../escape")
+
+
+def test_chapters_committed_at_the_same_moment_all_succeed(git_store, tmp_path):
+    """Each caller has its own store, as two requests for one account do."""
+    chapters = [f"Opening {number}" for number in range(1, 9)]
+    ready = threading.Barrier(len(chapters))
+
+    def save(chapter_title: str) -> None:
+        store = DocumentStore(base_dir=tmp_path, account_id=_ACCOUNT)
+        ready.wait()
+        store.write_chapter(_SAFE_TITLE, "Act I", chapter_title, "body")
+        store.git_commit(_SAFE_TITLE, f"save: {chapter_title}")
+
+    with ThreadPoolExecutor(max_workers=len(chapters)) as pool:
+        for outcome in [pool.submit(save, chapter_title) for chapter_title in chapters]:
+            outcome.result()
+
+    status = subprocess.run(["git", "status", "--porcelain"], cwd=git_store.account_dir(), capture_output=True, text=True, check=True)
+    assert status.stdout == ""

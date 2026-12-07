@@ -119,6 +119,12 @@ document whose directory does not exist on disk, which is what "not on disk"
 already means to `remove_document` and `rename_document`. This is how newly
 materialized trees enter history with a single commit.
 
+Within the server, the operations that change an account's repository take turns
+(`_changes_repository`). The services' locks cover one chapter or one document,
+so without this a chapter being opened and another's mentions being written back
+would commit at the same moment, and git fails one of them. A command run in its
+own process, such as `dockb mentions sweep`, does not take part.
+
 `remove_document(document_title)` and `remove_chapter(...)` undo ownership:
 each removes its files from disk and from git (`git rm`, committed), in both
 cases tolerating files that were never tracked and directories that are

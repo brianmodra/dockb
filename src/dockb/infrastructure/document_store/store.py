@@ -35,8 +35,12 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import threading
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import wraps
 from pathlib import Path
+from typing import Concatenate, ParamSpec, TypeVar
 
 import yaml
 
@@ -69,6 +73,35 @@ class DocumentMetadata:
     title: str
     author: str
     narrative_perspective: str = ""
+
+
+P = ParamSpec("P")
+R = TypeVar("R")
+
+_repository_locks: dict[Path, threading.RLock] = {}
+_repository_locks_guard = threading.Lock()
+
+
+def _repository_lock(account_dir: Path) -> threading.RLock:
+    """The lock on one account's git repository, shared by every store built for that account."""
+    with _repository_locks_guard:
+        return _repository_locks.setdefault(account_dir, threading.RLock())
+
+
+def _changes_repository(
+    method: Callable[Concatenate[DocumentStore, P], R],
+) -> Callable[Concatenate[DocumentStore, P], R]:
+    """Make *method* wait its turn, because git refuses a change to a repository that another one is changing.
+
+    The services lock a chapter or a document, and an account's repository holds all of them.
+    """
+
+    @wraps(method)
+    def in_turn(self: DocumentStore, /, *args: P.args, **kwargs: P.kwargs) -> R:
+        with _repository_lock(self.account_dir()):
+            return method(self, *args, **kwargs)
+
+    return in_turn
 
 
 class DocumentStore:  # pylint: disable=too-many-public-methods
@@ -222,6 +255,7 @@ class DocumentStore:  # pylint: disable=too-many-public-methods
             return []
         return sorted(path for path in directory.rglob("*.md") if path.is_file())
 
+    @_changes_repository
     def git_commit(self, document_title: str, message: str) -> None:
         """Commit the document's directory to the account's own git repository.
 
@@ -251,6 +285,7 @@ class DocumentStore:  # pylint: disable=too-many-public-methods
             return
         self._git("commit", "-m", message)
 
+    @_changes_repository
     def adopt_document(self, document_title: str, source: Path) -> None:
         """Copy a document's directory from *source* into this account's tree and commit it.
 
@@ -276,6 +311,7 @@ class DocumentStore:  # pylint: disable=too-many-public-methods
         shutil.copytree(source, directory)
         self.git_commit(document_title, f"adopt: {document_title}")
 
+    @_changes_repository
     def remove_document(self, document_title: str) -> None:
         """Remove a document's owned directory from disk and git.
 
@@ -296,6 +332,7 @@ class DocumentStore:  # pylint: disable=too-many-public-methods
         if self._git("status", "--porcelain", "--", document_title).strip():
             self._git("commit", "-m", f"remove: {document_title}")
 
+    @_changes_repository
     def remove_chapter(
         self,
         document_title: str,
@@ -331,6 +368,7 @@ class DocumentStore:  # pylint: disable=too-many-public-methods
         except OSError:
             return
 
+    @_changes_repository
     def rename_document(self, old_title: str, new_title: str) -> None:
         """git mv a document's owned directory to *new_title* and commit.
 
@@ -358,6 +396,7 @@ class DocumentStore:  # pylint: disable=too-many-public-methods
             )
         self.git_commit(new_title, f"rename: {old_title} -> {new_title}")
 
+    @_changes_repository
     def rename_chapter(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         self,
         document_title: str,
@@ -390,6 +429,7 @@ class DocumentStore:  # pylint: disable=too-many-public-methods
             self.write_chapter(document_title, act, new_title, front_matter.merge(content, {"title": new_title}), category)
         self.git_commit(document_title, f"rename: chapter {old_title} -> {new_title}")
 
+    @_changes_repository
     def renumber_chapters(self, document_title: str, renames: list[ChapterRename]) -> None:
         """git mv many chapter files to their renumbered titles and commit once.
 
