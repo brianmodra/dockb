@@ -139,6 +139,12 @@ class StubChapterService(_Recording):
         # An unknown chapter reads as absent: the route's 404.
         self._record("set_pov", owner=owner, chapter_id=chapter_id)
 
+    def character_attributes(self, chapter_id: str, owner: str = "") -> None:
+        self._record("character_attributes", owner=owner, chapter_id=chapter_id)
+
+    def save_character_attributes(self, chapter_id: str, attributes: object, owner: str = "") -> None:
+        self._record("save_character_attributes", owner=owner, chapter_id=chapter_id)
+
     def mark_left(self, chapter_id: str, owner: str = "") -> bool:
         self._record("mark_left", owner=owner, chapter_id=chapter_id)
         return False
@@ -285,6 +291,8 @@ ROUTES = [
     Route("PUT", "/api/chapters/c1/document", json={"content": "text"}),
     Route("POST", "/api/chapters/c1/reorder", json={"after_chapter_id": None}),
     Route("POST", "/api/chapters/renumber", json={"document_id": "d1"}),
+    Route("GET", "/api/chapters/c1/character"),
+    Route("PUT", "/api/chapters/c1/character", json={"first_name": "Jael"}),
     Route("POST", "/api/chapters/c1/pov", json={"name": "Karakas"}),
     Route("POST", "/api/chapters/c1/left"),
     Route("PUT", "/api/chapters/c1", json={"attrs": {"title": "Renamed"}}),

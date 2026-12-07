@@ -10,6 +10,7 @@ from __future__ import annotations
 import subprocess
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
@@ -29,6 +30,7 @@ from dockb.exceptions import (
 from dockb.infrastructure.document_store import DocumentStore, DocumentStoreFactory
 from dockb.infrastructure.document_store.journal import Journal, JournalRecord
 from dockb.infrastructure.document_store.store import DocumentMetadata
+from dockb.infrastructure.markdown import front_matter
 from dockb.models.base import DataState, DockbModel
 from dockb.models.chapter import Chapter
 from dockb.models.document import Document
@@ -36,6 +38,7 @@ from dockb.models.formatting import FormatRun, Style
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.models.utterance import SpeakerEdge, UtteranceRecord
+from dockb.services.chapter_front_matter import CharacterAttributes
 from dockb.services.crud_services import (
     ChapterService,
     DocumentService,
@@ -2642,6 +2645,89 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
 
         _chapter_id, make_job = scheduler.jobs[0]
         assert make_job()._nlp is nlp
+
+    def _character_service(self, tmp_path, nlp, doc_repo, scheduler, category="Character") -> ChapterService:
+        ch = Chapter(id="k1", title="Jael", category=category, state=DataState.SYNC)
+        if category == "Character":
+            ch.first_name = "Jael"
+            ch.surname = "Adams"
+            ch.middle_names = ["Ruth"]
+            ch.nicknames = ["Jay"]
+            ch.age = 29
+            ch.location = "Brisbane"
+        doc = Document(id="d1", title="Faith", author="Paul", owner=self._OWNER, state=DataState.SYNC)
+        doc.chapters.append(ch)
+        doc_repo._store["d1"] = doc
+        self.repo._store["k1"] = ch
+        self.repo.set_document("k1", "d1")
+        return ChapterService(
+            uow_factory=self.factory,
+            chapter_repo=self.repo,
+            document_repo=doc_repo,
+            document_store_factory=DocumentStoreFactory(base_dir=tmp_path),
+            nlp=nlp,
+            mentions_repo=MagicMock(),
+            mentions_chapter_repo=MagicMock(),
+            mentions_scheduler=scheduler,
+            attribution_scheduler=MagicMock(),
+        )
+
+    def test_character_attributes_reads_the_stored_details(self, tmp_path, nlp, doc_repo) -> None:
+        svc = self._character_service(tmp_path, nlp, doc_repo, _RecordingScheduler())
+
+        assert svc.character_attributes("k1", owner=self._OWNER) == CharacterAttributes(
+            first_name="Jael", middle_names=["Ruth"], surname="Adams", nicknames=["Jay"], age=29, location="Brisbane", gender=None
+        )
+
+    def test_save_character_attributes_replaces_graph_and_file_and_keeps_the_text(self, tmp_path, nlp, doc_repo) -> None:
+        svc = self._character_service(tmp_path, nlp, doc_repo, _RecordingScheduler())
+        svc.save_document(
+            "k1",
+            "---\nfirst_name: Jael\nsurname: Adams\nage: 29\nlocation: Brisbane\nnote: keep me\n---\n\nRole in Story: lead.",
+            owner=self._OWNER,
+        )
+        wanted = CharacterAttributes(first_name="Jael", surname="O'Neil: elder", nicknames=["Dell’unto", "Vox"], gender="female")
+
+        result = svc.save_character_attributes("k1", wanted, owner=self._OWNER)
+
+        assert result is not None
+        assert svc.character_attributes("k1", owner=self._OWNER) == wanted
+        attrs, body = front_matter.parse(result.content)
+        assert attrs == {
+            "note": "keep me",
+            "id": "k1",
+            "title": "Jael",
+            "category": "Character",
+            "first_name": "Jael",
+            "surname": "O'Neil: elder",
+            "nicknames": ["Dell’unto", "Vox"],
+            "gender": "female",
+        }
+        assert "Role in Story: lead." in body
+        store = DocumentStore(base_dir=tmp_path, account_id=self._OWNER)
+        assert store.read_chapter("Faith", "", "Jael", "Character") == result.content
+
+    def test_save_character_attributes_refuses_anything_but_an_owned_character(self, tmp_path, nlp, doc_repo) -> None:
+        svc = self._character_service(tmp_path, nlp, doc_repo, _RecordingScheduler(), category="Chapter")
+
+        assert svc.character_attributes("k1", owner=self._OWNER) is None
+        assert svc.save_character_attributes("k1", CharacterAttributes(), owner=self._OWNER) is None
+        assert svc.character_attributes("ghost", owner=self._OWNER) is None
+        assert svc.save_character_attributes("ghost", CharacterAttributes(), owner=self._OWNER) is None
+
+    @pytest.mark.parametrize(
+        ("changes", "evaluations"),
+        [({"gender": "female"}, 1), ({"surname": "Smith"}, 1), ({"age": 30, "location": "Perth"}, 0)],
+    )
+    def test_a_changed_name_or_gender_evaluates_the_documents_mentions(self, tmp_path, nlp, doc_repo, changes, evaluations) -> None:
+        scheduler = _RecordingScheduler()
+        svc = self._character_service(tmp_path, nlp, doc_repo, scheduler)
+        stored = svc.character_attributes("k1", owner=self._OWNER)
+        assert stored is not None
+
+        svc.save_character_attributes("k1", replace(stored, **changes), owner=self._OWNER)
+
+        assert len(scheduler.jobs) == evaluations
 
     def test_save_document_loads_the_chapter_once(self, tmp_path, nlp, doc_repo) -> None:
         ch = Chapter(id="c1", title="Intro", state=DataState.SYNC)

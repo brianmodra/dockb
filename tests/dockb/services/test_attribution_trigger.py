@@ -68,7 +68,7 @@ def test_a_character_save_that_keeps_its_identity_schedules_no_model_work() -> N
     service, _chapter_repo, _mentions_repo, scheduler = _service(sentence_repo=MagicMock())
     character = Chapter(id="k1", title="Mary", category="Character", first_name="Mary")
 
-    service._trigger_mentions(character, "d1", ("Mary", "", (), ()), _OWNER)  # pylint: disable=protected-access
+    service._trigger_mentions(character, "d1", ("Mary", "", (), (), None), _OWNER)  # pylint: disable=protected-access
 
     scheduler.schedule.assert_not_called()
 

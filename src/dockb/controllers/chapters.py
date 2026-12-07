@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -14,6 +15,7 @@ from dockb.controllers.schemas.chapters import (
     ChapterDocumentRequest,
     ChapterDocumentResponse,
     ChapterImportSummaryWire,
+    CharacterAttributesWire,
     CreateChapterRequest,
     PovRequest,
     PovResponse,
@@ -28,6 +30,7 @@ from dockb.exceptions import (
     DocumentNotFoundError,
     DuplicateTitleError,
 )
+from dockb.services.chapter_front_matter import CharacterAttributes
 from dockb.services.session_context import SessionContext
 
 router = APIRouter(prefix="/api/chapters", tags=["chapters"])
@@ -143,6 +146,32 @@ def get_chapter_document(
     if content is None:
         raise HTTPException(status_code=404, detail=f"chapter_not_found: {chapter_id}")
     return ChapterDocumentResponse(content=content).model_dump()
+
+
+@router.get("/{chapter_id}/character")
+def get_character_attributes(
+    chapter_id: str,
+    svc: Any = Depends(get_ch_service),
+    owner: str = Depends(get_owner),
+) -> dict[str, Any]:
+    attributes = svc.character_attributes(chapter_id, owner=owner)
+    if attributes is None:
+        raise HTTPException(status_code=404, detail=f"character_not_found: {chapter_id}")
+    return CharacterAttributesWire(**asdict(attributes)).model_dump()
+
+
+@router.put("/{chapter_id}/character")
+def put_character_attributes(
+    chapter_id: str,
+    body: CharacterAttributesWire,
+    svc: Any = Depends(get_ch_service),
+    owner: str = Depends(get_owner),
+) -> dict[str, str]:
+    """Replace who the character is, answering the chapter's canonical text."""
+    result = svc.save_character_attributes(chapter_id, CharacterAttributes(**body.model_dump()), owner=owner)
+    if result is None:
+        raise HTTPException(status_code=404, detail=f"character_not_found: {chapter_id}")
+    return {"content": result.content}
 
 
 @router.post("/{chapter_id}/pov")

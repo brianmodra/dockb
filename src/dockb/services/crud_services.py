@@ -44,8 +44,8 @@ from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.narrative_perspectives import validate_narrative_perspective
 from dockb.services.attribution_scheduler import DelayedAttributionScheduler
+from dockb.services.chapter_front_matter import CharacterAttributes, replace_character_front_matter, write_mentions_markup
 from dockb.services.chapter_front_matter import set_pov as apply_set_pov
-from dockb.services.chapter_front_matter import write_mentions_markup
 from dockb.services.chapter_renumber import plan_renumber
 from dockb.services.character_presence import CharacterPresence, count_presence
 from dockb.services.document_locks import DocumentLocks
@@ -73,6 +73,11 @@ if TYPE_CHECKING:
     from dockb.services.session_context import SessionContext
 
 logger = logging.getLogger(__name__)
+
+
+def _matching_identity(chapter: Chapter) -> tuple[object, ...]:
+    """What decides which text names the character; the gender does, because "Miss Adams" names only a woman."""
+    return (chapter.first_name, chapter.surname, tuple(chapter.middle_names), tuple(chapter.nicknames), chapter.gender)
 
 
 @dataclass
@@ -750,7 +755,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
             ch = self._chapter_repo.load(chapter_id, owner)
         if ch is None:
             return None
-        before_identity = (ch.first_name, ch.surname, tuple(ch.middle_names), tuple(ch.nicknames))
+        before_identity = _matching_identity(ch)
         with measure("repo.chapter.find_document_id"):
             document_id = self._chapter_repo.find_document_id(chapter_id, owner)
         if document_id is None:
@@ -796,11 +801,31 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
             canonical = store.read_chapter(document.title, ch.act, ch.title, ch.category)
         return ChapterSaveResult(content=canonical or "", summary=summary)
 
+    def character_attributes(self, chapter_id: str, *, owner: str) -> CharacterAttributes | None:
+        """Who the character is, or None when *owner* has no such Character chapter."""
+        ch = self._chapter_repo.load(chapter_id, owner)
+        return CharacterAttributes.of(ch) if ch is not None and ch.category == "Character" else None
+
+    def save_character_attributes(self, chapter_id: str, attributes: CharacterAttributes, *, owner: str) -> ChapterSaveResult | None:
+        """Replace who the character is, leaving the chapter's saved text as it is.
+
+        It is saved as an edit of the file's front matter, so the graph, the
+        file, git and the mentions follow as they do for a hand edit. Returns
+        None when *owner* has no such Character chapter, or no store or nlp is
+        configured.
+        """
+        if self.character_attributes(chapter_id, owner=owner) is None:
+            return None
+        content = self.open_document(chapter_id, owner=owner)
+        if content is None:
+            return None
+        return self.save_document(chapter_id, replace_character_front_matter(content, attributes), owner=owner)
+
     def _trigger_mentions(
         self,
         ch: Chapter,
         document_id: str,
-        before_identity: tuple[str, str, tuple[str, ...], tuple[str, ...]],
+        before_identity: tuple[object, ...],
         owner: str,
     ) -> None:
         """Schedule the mention evaluation the save made necessary.
@@ -816,8 +841,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         """
         if self._mentions_repo is None:
             return
-        after_identity = (ch.first_name, ch.surname, tuple(ch.middle_names), tuple(ch.nicknames))
-        identity_changed = ch.category == "Character" and after_identity != before_identity
+        identity_changed = ch.category == "Character" and _matching_identity(ch) != before_identity
         if ch.category == "Character" and not identity_changed:
             return
         if identity_changed:

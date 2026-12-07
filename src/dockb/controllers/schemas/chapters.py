@@ -80,6 +80,18 @@ class ChapterDocumentResponse(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
+class CharacterAttributesWire(BaseModel):
+    """GET response and PUT body of /api/chapters/{id}/character; a field left out of a PUT is cleared."""
+
+    first_name: str = ""
+    middle_names: list[str] = Field(default_factory=list)
+    surname: str = ""
+    nicknames: list[str] = Field(default_factory=list)
+    age: int | None = Field(default=None, ge=0)
+    location: str = ""
+    gender: Literal["male", "female"] | None = None
+
+
 class PovRequest(BaseModel):
     """POST /api/chapters/{id}/pov request body — the typed character name."""
 

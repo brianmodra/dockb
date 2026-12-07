@@ -8,8 +8,9 @@ Uses mocked services and ``TestClient`` — no Neo4j required.
 from __future__ import annotations
 
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -21,6 +22,8 @@ from dockb.models.formatting import FormatRun, Style, Weight
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.models.token import Token
+from dockb.services.chapter_front_matter import CharacterAttributes
+from dockb.services.crud_services import ChapterSaveResult
 
 # ---------------------------------------------------------------------------
 # Helpers: mock services
@@ -852,6 +855,41 @@ class TestChapterRoutes:  # pylint: disable=too-many-public-methods
     def test_set_pov_unknown_chapter_is_404(self) -> None:
         resp = self.client.post("/api/chapters/ghost/pov", json={"name": "Karakas"})
         assert resp.status_code == 404
+
+    def test_character_attributes_are_read_and_saved(self) -> None:
+        stored = CharacterAttributes(first_name="Jael", nicknames=["Jay"], age=29, gender="female")
+        saved = ChapterSaveResult(content="---\nfirst_name: Jael\n---\n", summary=MagicMock())
+        with (
+            patch.object(self.ch_svc, "character_attributes", create=True, return_value=stored),
+            patch.object(self.ch_svc, "save_character_attributes", create=True, return_value=saved) as save,
+        ):
+            read = self.client.get("/api/chapters/k1/character")
+            written = self.client.put("/api/chapters/k1/character", json=read.json())
+
+        assert read.json() == {
+            "first_name": "Jael",
+            "middle_names": [],
+            "surname": "",
+            "nicknames": ["Jay"],
+            "age": 29,
+            "location": "",
+            "gender": "female",
+        }
+        assert written.status_code == 200
+        assert written.json() == {"content": saved.content}
+        save.assert_called_once_with("k1", stored, owner="acct-1")
+
+    def test_character_attributes_of_anything_else_are_404(self) -> None:
+        with (
+            patch.object(self.ch_svc, "character_attributes", create=True, return_value=None),
+            patch.object(self.ch_svc, "save_character_attributes", create=True, return_value=None),
+        ):
+            assert self.client.get("/api/chapters/c1/character").status_code == 404
+            assert self.client.put("/api/chapters/c1/character", json={}).status_code == 404
+
+    @pytest.mark.parametrize("body", [{"age": -1}, {"age": "old"}, {"gender": "other"}])
+    def test_invalid_character_attributes_are_422(self, body) -> None:
+        assert self.client.put("/api/chapters/k1/character", json=body).status_code == 422
 
     def test_renumber_chapters(self) -> None:
         renames = [{"id": "c1", "old_title": "Ch 2", "new_title": "Ch 1"}]

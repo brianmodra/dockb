@@ -11,6 +11,7 @@ its **title** in the file.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -18,7 +19,7 @@ from dockb.infrastructure.markdown import front_matter
 from dockb.infrastructure.markdown import writer as markdown_writer
 from dockb.infrastructure.markdown.writer import SpeakerMark
 from dockb.models.base import DataState
-from dockb.models.chapter import Chapter, name_words
+from dockb.models.chapter import Chapter, Gender, name_words
 
 if TYPE_CHECKING:
     from spacy.language import Language
@@ -30,16 +31,53 @@ if TYPE_CHECKING:
     from dockb.services.markdown_import import ChapterDiff
 
 __all__ = [
+    "CharacterAttributes",
     "apply_character_props",
     "apply_pov",
     "character_props_changed",
     "merge_pov_front_matter",
     "reconcile_pov",
     "reconcile_pov_title",
+    "replace_character_front_matter",
     "set_pov",
     "write_back_chapter_file",
     "write_mentions_markup",
 ]
+
+
+@dataclass(frozen=True)
+class CharacterAttributes:
+    """Who a character is, under the names the front matter uses."""
+
+    first_name: str = ""
+    middle_names: list[str] = field(default_factory=list)
+    surname: str = ""
+    nicknames: list[str] = field(default_factory=list)
+    age: int | None = None
+    location: str = ""
+    gender: Gender | None = None
+
+    @classmethod
+    def of(cls, chapter: Chapter) -> CharacterAttributes:
+        """The attributes stored on *chapter*."""
+        return cls(
+            first_name=chapter.first_name,
+            middle_names=list(chapter.middle_names),
+            surname=chapter.surname,
+            nicknames=list(chapter.nicknames),
+            age=chapter.age,
+            location=chapter.location,
+            gender=chapter.gender,
+        )
+
+
+def replace_character_front_matter(content: str, attributes: CharacterAttributes) -> str:
+    """Return *content* with *attributes* as its only character properties, the rest of it kept."""
+    attrs, body = front_matter.parse(content)
+    for attribute in fields(CharacterAttributes):
+        attrs.pop(attribute.name, None)
+    attrs.update(markdown_writer.character_front_matter(Chapter(**asdict(attributes))))
+    return front_matter.render(attrs) + body
 
 
 def apply_character_props(chapter: Chapter, diff: ChapterDiff) -> None:
