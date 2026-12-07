@@ -168,3 +168,45 @@ def test_another_owner_neither_reads_nor_stamps_attribution_hashes(repo):
 
     assert not repo.attribution_hashes(CHAPTER_ID, owner="acct-someone-else")
     assert repo.attribution_hashes(CHAPTER_ID, owner=OWNER) == {PARAGRAPH_ID: "abc"}
+
+
+_SETUP_NAMED_PARAGRAPH_CYPHER = """
+MATCH (p:Paragraph {id: $paragraph_id})
+MERGE (s:Sentence {id: $sentence_id})-[:PART_OF {index: 0}]->(p)
+MERGE (t:Token {id: $token_id, text: 'Adams', pos: 'PROPN'})-[:PART_OF {index: 0}]->(s)
+"""
+
+
+@pytest.mark.parametrize(
+    ("word", "outdated_id", "method", "pronouns", "state", "still_valid"),
+    [
+        ("adams", CHARACTER_ID, "model", False, 4, []),
+        ("adams", "someone-else", "model", False, 1, [CHARACTER_ID]),
+        ("smith", CHARACTER_ID, "model", False, 3, [CHARACTER_ID]),
+        ("smith", CHARACTER_ID, "pronoun", True, 4, []),
+        ("smith", CHARACTER_ID, "pronoun", False, 3, [CHARACTER_ID]),
+        ("smith", CHARACTER_ID, "model", True, 3, [CHARACTER_ID]),
+    ],
+)
+def test_a_changed_name_sends_back_only_the_paragraphs_it_could_affect(
+    repo, neo4j_session, word, outdated_id, method, pronouns, state, still_valid
+):  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    neo4j_session.run(_SETUP_CHARACTER_CYPHER, {**_PARAMS, "character_id": CHARACTER_ID})
+    neo4j_session.run(_SETUP_NAMED_PARAGRAPH_CYPHER, {**_PARAMS, "sentence_id": SENTENCE_ID, "token_id": TOKEN_ID})
+    verdict = {"character_id": CHARACTER_ID, "method": method, "confidence": 1.0}
+    repo.stamp(PARAGRAPH_ID, [verdict], owner=OWNER, checked_at=_CHECKED_AT)
+
+    repo.mark_names_stale(DOCUMENT_ID, names=[{"words": [word], "character_ids": [outdated_id]}], pronouns=pronouns, owner=OWNER)
+
+    assert _states(repo)[0]["state"] == state
+    verdicts = repo.paragraph_verdicts(OWNER, chapter_id=CHAPTER_ID)[PARAGRAPH_ID]
+    assert [kept["character_id"] for kept in verdicts] == still_valid
+
+
+def test_a_new_name_sends_back_a_paragraph_that_mentioned_nobody(repo, neo4j_session):
+    neo4j_session.run(_SETUP_NAMED_PARAGRAPH_CYPHER, {**_PARAMS, "sentence_id": SENTENCE_ID, "token_id": TOKEN_ID})
+    repo.stamp(PARAGRAPH_ID, [], owner=OWNER, checked_at=_CHECKED_AT)
+
+    repo.mark_names_stale(DOCUMENT_ID, names=[{"words": ["adams"], "character_ids": [CHARACTER_ID]}], pronouns=False, owner=OWNER)
+
+    assert _states(repo)[0]["state"] == 1

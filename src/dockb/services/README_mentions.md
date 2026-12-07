@@ -43,7 +43,7 @@ Each paragraph is in exactly one of four states, and every part of the pipeline 
 
 | State | Meaning | Encoding |
 |---|---|---|
-| 1 | never evaluated | no `mentions_checked_at` property, no MENTIONS |
+| 1 | never evaluated, or sent back | no `mentions_checked_at` property; any MENTIONS are from an unfinished evaluation, or were kept when a character's names changed |
 | 2 | evaluated, no mentions | `mentions_checked_at` set, no MENTIONS |
 | 3 | valid MENTIONS | `mentions_checked_at` set, MENTIONS with `stale` absent or false |
 | 4 | invalidated | `mentions_checked_at` set, MENTIONS with `stale: true` |
@@ -199,7 +199,7 @@ unparseable answer is **benign**: the paragraph
 simply stays un-evaluated and is retried by the next trigger. A rejected answer
 is logged verbatim at warning level. An answer is discarded for a paragraph that
 was edited or settled while the model was answering, and for every paragraph
-when a character's names changed.
+when a character's names or gender changed.
 
 ## 3. What invalidates a verdict
 
@@ -207,7 +207,7 @@ when a character's names changed.
 |---|---|
 | A save changes a paragraph's text | The save's diff already names the changed paragraphs, and the paragraph repository's CHANGED write invalidates them: their MENTIONS become stale (state 4), or a "mentions nobody" stamp is cleared (state 1), so the mention passes and the structured pass re-judge them from the new text. Deleted paragraphs' MENTIONS die with the node. |
 | A save changes a sentence's text | `dialogue_checked_at` is cleared; the next evaluation re-finds the chapter's dialogue, fixes quote marks on the graph tokens, and rewrites the chapter's utterances with fresh deterministic speakers. Canonical markdown is untouched. |
-| A character's identity changes (name parts, nicknames) | The document's mentions become state 4 — ambiguity is document-wide: Jeremiah losing the nickname "Adams" changes whether "Adams" is ambiguous for Jael. |
+| A character's identity changes (name parts, nicknames, gender) | The save sends back for evaluation every manuscript paragraph that contains one of the character's old or new names (`mark_character_mentions_outdated`). Its verdicts on that character, and on every character who shares a word of the name, become stale: Jeremiah losing the nickname "Adams" changes whom "Adams" names for Jael too. If none of its verdicts do, its stamp is cleared (state 1). A changed gender also makes every verdict reached from a pronoun stale. The model's verdicts on other characters stay valid and the evaluation keeps them, because it calls no model that could infer them again. A paragraph with neither the name nor a pronoun verdict is not re-checked, so a "she" that a new gender would now settle waits for its chapter's next save. |
 | A character chapter is deleted | Its node dies; MENTIONS pointing at it die with it. Nothing dangles. |
 | A save that changed nothing relevant, or a restart | Nothing: the verdict is in the database and survives. |
 

@@ -36,6 +36,7 @@ from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.models.token import POS
 from dockb.services.dialogue_pipeline import evaluate_chapter_dialogue
+from dockb.services.mention_rechecks import kept_model_verdicts
 from dockb.services.model_settings import model_setting
 from dockb.services.openai_usage import log_usage
 from dockb.services.speakers import resolve_pronoun
@@ -103,6 +104,7 @@ def evaluate_chapter_tier1(  # pylint: disable=too-many-positional-arguments,too
     now = datetime.now(timezone.utc).isoformat()
     paragraph_indexes = {paragraph.id: index for index, paragraph in enumerate(chapter.paragraphs)}
     paragraph_sentences = [list(paragraph.sentences) for paragraph in chapter.paragraphs]
+    stored = mentions_repo.paragraph_verdicts(owner, chapter_id=chapter_id)
     stamps: list[dict[str, Any]] = []
     for paragraph_id in pending:
         if _stop_requested(cancel):
@@ -113,6 +115,7 @@ def evaluate_chapter_tier1(  # pylint: disable=too-many-positional-arguments,too
         paragraph = chapter.paragraphs[paragraph_index]
         verdicts, waiting = _judge_paragraph(paragraph, characters, ambiguity)
         waiting = _merge_pronoun_verdicts(verdicts, waiting, paragraph_index, paragraph_sentences, characters)
+        verdicts += kept_model_verdicts(stored.get(paragraph_id, []), verdicts, waiting)
         if waiting:
             # Tier 2 must judge the ambiguous evidence; the settled verdicts
             # are written without the stamp so the paragraph stays un-evaluated.
@@ -494,6 +497,7 @@ def evaluate_chapter_tier2(  # pylint: disable=too-many-arguments,too-many-posit
 
     paragraph_indexes = {paragraph.id: index for index, paragraph in enumerate(chapter.paragraphs)}
     paragraph_sentences = [list(paragraph.sentences) for paragraph in chapter.paragraphs]
+    stored = mentions_repo.paragraph_verdicts(owner, chapter_id=chapter_id)
     candidates: list[dict[str, Any]] = []
     per_paragraph: dict[str, tuple[Paragraph, list[dict[str, Any]], list[Chapter]]] = {}
     for paragraph_id in pending:
@@ -505,6 +509,7 @@ def evaluate_chapter_tier2(  # pylint: disable=too-many-arguments,too-many-posit
         waiting = _merge_pronoun_verdicts(settled, waiting, paragraph_index, paragraph_sentences, characters)
         text = _paragraph_text(paragraph)
         settled, still_waiting = _settle_by_ner(text, settled, waiting, ambiguity, nlp)
+        settled += kept_model_verdicts(stored.get(paragraph_id, []), settled, still_waiting)
         per_paragraph[paragraph_id] = (paragraph, settled, still_waiting)
         for character in still_waiting:
             candidates.append(
@@ -550,10 +555,11 @@ def evaluate_chapter_tier2(  # pylint: disable=too-many-arguments,too-many-posit
 def _pending_texts_under_names(
     chapter_id: str, judged_characters: list[Chapter], *, owner: str, mentions_repo: Any, chapter_repo: Any
 ) -> dict[str, str]:
-    """The chapter's pending paragraphs' text as it is now, or nothing when the characters' names are not the judged ones."""
+    """The chapter's pending paragraphs' text as it is now, or nothing when the characters' names or genders are not the judged ones."""
     pending, chapter, characters, _ = _gather(chapter_id, owner, mentions_repo, chapter_repo)
-    judged_names = {character.id: name_set(character) for character in judged_characters}
-    if pending is None or chapter is None or {character.id: name_set(character) for character in characters} != judged_names:
+    judged_names = {character.id: (name_set(character), character.gender) for character in judged_characters}
+    current_names = {character.id: (name_set(character), character.gender) for character in characters}
+    if pending is None or chapter is None or current_names != judged_names:
         return {}
     return {paragraph.id: _paragraph_text(paragraph) for paragraph in chapter.paragraphs if paragraph.id in pending}
 

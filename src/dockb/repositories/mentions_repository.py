@@ -85,6 +85,23 @@ WHERE size(rels) = 0 AND p.mentions_checked_at IS NOT NULL
 SET p.mentions_checked_at = null
 """
 
+_MARK_NAMES_STALE_CYPHER = """
+MATCH (d:Document {id: $document_id, owner: $owner})<-[:PART_OF]-(:Chapter {category: 'Chapter'})<-[:PART_OF]-(p:Paragraph)
+MATCH (p)<-[:PART_OF]-(:Sentence)<-[:PART_OF]-(t:Token)
+WITH p, collect(DISTINCT toLower(t.text)) AS words,
+     collect(DISTINCT CASE WHEN t.pos = 'PROPN' THEN toLower(t.text) END) AS proper_nouns
+WITH p, [name IN $names WHERE name.words[0] IN proper_nouns AND all(word IN name.words WHERE word IN words)] AS found
+OPTIONAL MATCH (p)-[m:MENTIONS]->(c:Chapter)
+WITH p, found, collect(
+  CASE WHEN any(name IN found WHERE c.id IN name.character_ids) OR ($pronouns AND m.method = 'pronoun') THEN m END
+) AS outdated
+WHERE size(found) > 0 OR size(outdated) > 0
+FOREACH (m IN outdated | SET m.stale = true)
+WITH p, outdated
+WHERE size(outdated) = 0
+SET p.mentions_checked_at = null
+"""
+
 _CHAPTER_RESET_CYPHER = """
 MATCH (p:Paragraph)-[pr:PART_OF]->(ch:Chapter {id: $chapter_id})-[:PART_OF]->(d:Document {owner: $owner})
 OPTIONAL MATCH (p)-[m:MENTIONS]->()
@@ -361,3 +378,16 @@ class MentionsRepository:
             cypher = _DOCUMENT_MARK_STALE_CYPHER
             params = {"document_id": document_id, "owner": owner}
         self._session.run(cypher, params)
+
+    def mark_names_stale(self, document_id: str, *, names: list[dict[str, Any]], pronouns: bool, owner: str) -> None:
+        """Send the manuscript paragraphs containing one of *names* back for evaluation.
+
+        Each name is `{words, character_ids}`, its words in lower case. A
+        paragraph containing it keeps its verdicts on every character not in
+        `character_ids`. With *pronouns*, the verdicts reached from a pronoun
+        become stale too.
+        """
+        self._session.run(
+            _MARK_NAMES_STALE_CYPHER,
+            {"document_id": document_id, "owner": owner, "names": names, "pronouns": pronouns},
+        )

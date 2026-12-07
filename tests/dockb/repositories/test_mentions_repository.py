@@ -241,6 +241,17 @@ class TestMarkStale:
         assert "mentions_checked_at = null" in cypher
 
 
+def test_marking_changed_names_is_scoped_to_the_owners_manuscript_chapters(repo, neo4j_session):
+    names = [{"words": ["adams"], "character_ids": ["k1"]}]
+
+    repo.mark_names_stale("d1", names=names, pronouns=True, owner=_OWNER)
+
+    cypher, params = extract_call(neo4j_session)
+    assert "Document {id: $document_id, owner: $owner}" in cypher
+    assert "category: 'Chapter'" in cypher
+    assert params == {"document_id": "d1", "owner": _OWNER, "names": names, "pronouns": True}
+
+
 class TestChapterRollup:
     """The chapter's own MENTIONS: a view over its paragraphs' valid verdicts."""
 

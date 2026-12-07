@@ -20,7 +20,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from functools import partial
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 from dockb.exceptions import (
     ChapterAfterNotFoundError,
@@ -37,7 +37,7 @@ from dockb.infrastructure.markdown import front_matter
 from dockb.infrastructure.markdown import writer as markdown_writer
 from dockb.infrastructure.markdown.writer import SpeakerMark
 from dockb.models.base import DataState
-from dockb.models.chapter import Chapter, Gender, name_words
+from dockb.models.chapter import Chapter, Gender, name_entries, name_words
 from dockb.models.document import Document
 from dockb.models.formatting import FormatRun, LayoutKind, LayoutVariant, validate_layout
 from dockb.models.paragraph import Paragraph
@@ -50,7 +50,13 @@ from dockb.services.chapter_renumber import plan_renumber
 from dockb.services.character_presence import CharacterPresence, count_presence
 from dockb.services.document_locks import DocumentLocks
 from dockb.services.markdown_import import ChapterImportSummary, apply_chapter_file
-from dockb.services.mentions import DocumentMentionsJob, MentionsJob, judge_document_mentions, mentions_titles_by_paragraph
+from dockb.services.mention_rechecks import mark_character_mentions_outdated
+from dockb.services.mentions import (
+    DocumentMentionsJob,
+    MentionsJob,
+    judge_document_mentions,
+    mentions_titles_by_paragraph,
+)
 from dockb.services.mentions_scheduler import MentionsScheduler
 from dockb.services.semantics.async_reconstructor import AsyncReconstructor
 from dockb.services.semantics.commit_job import CommitJob
@@ -75,9 +81,24 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _matching_identity(chapter: Chapter) -> tuple[object, ...]:
+class _MatchingIdentity(NamedTuple):
     """What decides which text names the character; the gender does, because "Miss Adams" names only a woman."""
-    return (chapter.first_name, chapter.surname, tuple(chapter.middle_names), tuple(chapter.nicknames), chapter.gender)
+
+    first_name: str
+    surname: str
+    middle_names: tuple[str, ...]
+    nicknames: tuple[str, ...]
+    gender: Gender | None
+
+    def names(self) -> list[str]:
+        """Every name that can identify the character."""
+        return name_entries(
+            Chapter(first_name=self.first_name, surname=self.surname, middle_names=list(self.middle_names), nicknames=list(self.nicknames))
+        )
+
+
+def _matching_identity(chapter: Chapter) -> _MatchingIdentity:
+    return _MatchingIdentity(chapter.first_name, chapter.surname, tuple(chapter.middle_names), tuple(chapter.nicknames), chapter.gender)
 
 
 @dataclass
@@ -796,6 +817,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
             with measure("stage.git_commit"):
                 store.git_commit(document.title, f"save: chapter {chapter_id[:8]}")
         with measure("stage.trigger_mentions"):
+            self._mark_mentions_outdated(ch, document_id, before_identity, owner)
             self._trigger_mentions(ch, document_id, before_identity, owner)
         with measure("stage.read_chapter"):
             canonical = store.read_chapter(document.title, ch.act, ch.title, ch.category)
@@ -820,6 +842,25 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         if content is None:
             return None
         return self.save_document(chapter_id, replace_character_front_matter(content, attributes), owner=owner)
+
+    def _mark_mentions_outdated(self, ch: Chapter, document_id: str, before: _MatchingIdentity, owner: str) -> None:
+        """Send back the paragraphs a character's changed identity could affect.
+
+        This happens during the save, because a later save can cancel the
+        evaluation this one queues.
+        """
+        now = _matching_identity(ch)
+        if self._mentions_repo is None or ch.category != "Character" or now == before:
+            return
+        mark_character_mentions_outdated(
+            document_id,
+            ch.id,
+            [*before.names(), *now.names()],
+            gender_changed=now.gender != before.gender,
+            owner=owner,
+            mentions_repo=self._mentions_repo,
+            chapter_repo=self._mentions_chapter_repo,
+        )
 
     def _trigger_mentions(
         self,
