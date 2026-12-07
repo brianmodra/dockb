@@ -28,6 +28,7 @@ import type {
   TwoFactorMethod,
   UserProfile,
   UtteranceRecordResponse,
+  WordFrequencyResponse,
 } from "./types";
 
 export interface UpdateChapterData {
@@ -118,6 +119,10 @@ export class ApiClient {
   /** Return statistics about a document (currently its word count). */
   async getDocumentInfo(documentId: string): Promise<DocumentInfoResponse> {
     return request<DocumentInfoResponse>(this.url(`/documents/${encodeURIComponent(documentId)}/info`));
+  }
+
+  async getWordFrequency(documentId: string): Promise<WordFrequencyResponse> {
+    return request<WordFrequencyResponse>(this.url(`/documents/${encodeURIComponent(documentId)}/word-frequency`));
   }
 
   async createDocument(data: CreateDocumentData): Promise<MutationResponse> {

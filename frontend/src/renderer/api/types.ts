@@ -82,6 +82,25 @@ export interface DocumentInfoResponse {
   word_count: number;
 }
 
+export interface WordFrequencyEntry {
+  text: string;
+  count: number;
+}
+
+/** A character, or a name that belongs to no character, with the forms the text uses. */
+export interface WordFrequencyName {
+  name: string;
+  count: number;
+  character_id: string | null;
+  forms: WordFrequencyEntry[];
+}
+
+/** GET /api/documents/{id}/word-frequency response; `phrases` holds the lists of one to five words. */
+export interface WordFrequencyResponse {
+  names: WordFrequencyName[];
+  phrases: WordFrequencyEntry[][];
+}
+
 export interface ChapterAttrs {
   id: string | null;
   title: string;

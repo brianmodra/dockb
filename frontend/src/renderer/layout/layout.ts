@@ -13,6 +13,7 @@ export interface AppLayoutOptions {
   onNewChapter?: () => void;
   onNewCharacter?: () => void;
   onInfo?: () => void;
+  onWordFrequency?: () => void;
   onOpenDocumentSettings?: () => void;
   onOpenLanguageSettings?: () => void;
   onOpenDictionary?: () => void;
@@ -96,6 +97,7 @@ export class AppLayout {
       onNewChapter: options.onNewChapter,
       onNewCharacter: options.onNewCharacter,
       onInfo: options.onInfo,
+      onWordFrequency: options.onWordFrequency,
       onOpenDocumentSettings: options.onOpenDocumentSettings,
       onOpenLanguageSettings: options.onOpenLanguageSettings,
       onOpenDictionary: options.onOpenDictionary,
@@ -277,6 +279,11 @@ export class AppLayout {
 
   setDirty(dirty: boolean): void {
     this.saveButton.hidden = !dirty;
+  }
+
+  /** Put *button* at the left of the menubar's right-aligned group. */
+  addMenubarButton(button: HTMLButtonElement): void {
+    this.menubar.right.prepend(button);
   }
 
   setUser(username: string): void {

@@ -37,6 +37,8 @@ export interface LeftPanelOptions {
   onSpokenFilter?: (title: string | null) => void;
   /** Hears the words a Word filter searched for, or null when no Word filter is set. */
   onWordFilter?: (words: string | null) => void;
+  /** Another document is being loaded, or the panel was cleared. */
+  onDocumentChanged?: () => void;
   /** Hears a chapter just created by New chapter or New character, to open it. */
   onCreated?: (chapterId: string, category: "Chapter" | "Character") => void;
   /** Hears a chapter the writer has just deleted. */
@@ -59,6 +61,7 @@ export class LeftPanel {
   private onWordFilter?: (words: string | null) => void;
   private onCreated?: (chapterId: string, category: "Chapter" | "Character") => void;
   private onDeleted?: (chapterId: string) => void;
+  private onDocumentChanged?: () => void;
   private documentId: string | null = null;
   private chapters: ChapterListRow[] = [];
   private chapterList: ChapterList;
@@ -80,6 +83,7 @@ export class LeftPanel {
     this.onMentionsFilter = options.onMentionsFilter;
     this.onSpokenFilter = options.onSpokenFilter;
     this.onWordFilter = options.onWordFilter;
+    this.onDocumentChanged = options.onDocumentChanged;
     this.onCreated = options.onCreated;
     this.onDeleted = options.onDeleted;
     this.element = document.createElement("div");
@@ -109,6 +113,7 @@ export class LeftPanel {
       const selectedId = this.chapterList.selectedId();
       if (documentId !== this.documentId) {
         this.clearFilter();
+        this.onDocumentChanged?.();
       }
       this.documentId = documentId;
       this.chapters = await this.api.listChapters(documentId);
@@ -153,6 +158,12 @@ export class LeftPanel {
     this.clearFilter();
     this.chapterList.setChapters([]);
     this.chapterList.select(null);
+    this.onDocumentChanged?.();
+  }
+
+  /** Set the Word filter to *words*, as if the writer had typed them in the filter bar. */
+  filterByWords(words: string): void {
+    void this.applyFilter("word", words);
   }
 
   /**

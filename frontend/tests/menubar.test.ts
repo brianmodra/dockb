@@ -43,7 +43,7 @@ describe("menubar", () => {
     const itemLabels = Array.from(dropdown(bar, "File").querySelectorAll(".menu-item")).map(
       (n) => n.textContent,
     );
-    expect(itemLabels).toEqual(["Open", "Import…", "New chapter", "New character", "Info", "Delete"]);
+    expect(itemLabels).toEqual(["Open", "Import…", "New chapter", "New character", "Info", "Word frequency…", "Delete"]);
   });
 
   it("has no Save, Edit, Sign out or Quit item in the File menu", () => {
@@ -472,6 +472,18 @@ describe("File → Import", () => {
         .querySelector('[data-testid="menu-item-import"]')
         ?.dispatchEvent(new MouseEvent("click", { bubbles: true })),
     ).not.toThrow();
+  });
+});
+
+describe("File → Word frequency…", () => {
+  it("reports the click, and is disabled offline", () => {
+    const onWordFrequency = vi.fn();
+    const bar = buildMenubar({ onWordFrequency });
+    const item = bar.element.querySelector<HTMLButtonElement>('[data-testid="menu-item-word-frequency"]')!;
+    item.click();
+    expect(onWordFrequency).toHaveBeenCalledTimes(1);
+    bar.setOnline(false);
+    expect(item.disabled).toBe(true);
   });
 });
 

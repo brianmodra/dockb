@@ -96,7 +96,8 @@ message console at 24px minimum height), and the right panel starts at its 10px 
 
 - **File ▾** — **Open** (the select-document modal, §8), **Import…** (pick a document directory
   and send it to `POST /api/import`), **New chapter** and **New character** (add one at the end
-  of its own list; see "New chapter and New character" in §4), and **Delete ▸ Document** (delete a whole document:
+  of its own list; see "New chapter and New character" in §4), **Info** (the document's word count),
+  **Word frequency…** (below; disabled offline), and **Delete ▸ Document** (delete a whole document:
   pick it, confirm, then `DELETE /api/documents/{id}`; if it was the open document the
   editor and chapter list clear). Sign out and the user's settings live in the username's own
   menu (§3.1); there is no in-app quit button.
@@ -228,6 +229,20 @@ turns the mode toggle on, and the choice is stored per user, so it holds in late
 - The search belongs to the open chapter: it survives a save and a switch between the views, and
   opening another chapter clears it. Its marks are separate from the Word filter's. The raw view
   searches the file's markup too, since that is the text it shows.
+
+### Word frequency (decided)
+
+- **File → Word frequency…** opens a dialog of what the open document uses most, with the tabs
+  **Names**, **1 word**, and **2 words** to **5 words**. What is counted, and whose each name is, is
+  specified in [README_word_frequency.md](src/dockb/services/README_word_frequency.md). A name used
+  in several forms shows its total above them.
+- Clicking an entry hides the dialog and sets the chapter list's Word filter to it. That filter also
+  finds longer words, so "look" lists and highlights "looked" too.
+- The dialog is hidden, not discarded, by a click on an entry or by **Close**. A list icon in the
+  menubar, shown while there is a report, brings it back with the same tab and scroll position and
+  without counting again, even offline.
+- **Count again** in the dialog, and the menu item, count the saved text anew. A failed recount
+  keeps the last report. Opening another document, or signing out, drops the report.
 
 ### New chapter and New character (decided)
 

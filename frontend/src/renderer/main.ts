@@ -43,6 +43,7 @@ import { reportError } from "./log";
 import type { ChapterListField, DocumentAttrs, NarrativePerspective } from "./api/types";
 import { DEFAULT_CHAPTER_LIST_FIELDS } from "./layout/chapterList";
 import { openChapterListSettings } from "./layout/chapterListSettings";
+import { WordFrequencyDialog } from "./layout/wordFrequencyDialog";
 
 const UNSAVED_CHANGES_THRESHOLD = 30;
 
@@ -93,6 +94,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
   let runDeleteDocument: () => void = () => {};
   let runDocumentSettings: () => void = () => {};
   let runDocumentInfo: () => void = () => {};
+  let runWordFrequency: () => void = () => {};
   let runUserSettings: () => void = () => {};
   let runChapterListSettings: () => void = () => {};
   let chapterListFields: ChapterListField[] = DEFAULT_CHAPTER_LIST_FIELDS;
@@ -128,6 +130,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     onDeleteDocument: () => runDeleteDocument(),
     onOpenDocumentSettings: () => runDocumentSettings(),
     onInfo: () => runDocumentInfo(),
+    onWordFrequency: () => runWordFrequency(),
     onSignOut: () => signOut.request(),
     onUserSettings: () => {
       void runUserSettings();
@@ -441,6 +444,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       onMentionsFilter: (title) => editPanel.highlightFilteredMentionsOf(title),
       onSpokenFilter: (title) => editPanel.highlightFilteredSpeechOf(title),
       onWordFilter: (words) => editPanel.highlightFilteredWords(words),
+      onDocumentChanged: () => wordFrequency.forget(),
       onReadonly: (chapterId, title) => {
         rightPanel.addWriterChapter(chapterId, title);
       },
@@ -466,6 +470,15 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       },
     });
     layout.leftPanelEl().append(panel.element);
+    const wordFrequency = new WordFrequencyDialog({
+      countWords: (documentId) => api.getWordFrequency(documentId),
+      documentId: () => panel.currentDocumentId(),
+      isOnline: () => connectivity.isOnline(),
+      onWords: (words) => panel.filterByWords(words),
+      onMessage: (text) => layout.pushMessage(text),
+    });
+    layout.addMenubarButton(wordFrequency.restoreButton);
+    runWordFrequency = () => wordFrequency.open();
     window.addEventListener("keydown", (event) => {
       const isFind = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f";
       if (!isFind || !editPanel.element.isConnected || document.querySelector(".modal-overlay") !== null) {

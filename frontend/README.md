@@ -260,7 +260,7 @@ same width as the chapter list (240px) and shrinks back to its 10px floor.
 
 Panels are built with `createElement`/`textContent` — no user data enters the
 DOM as HTML.
-- `menubar.ts` — File (Open, Import…, Info, Delete ▸ Document) and a mode toggle on the left; Settings
+- `menubar.ts` — File (Open, Import…, Info, Word frequency…, Delete ▸ Document) and a mode toggle on the left; Settings
   (Document…, Language…, Dictionary…, Chapter list…) is the cog in the right-aligned group. The mode toggle sits
   right of File: in WYSIWYG mode it shows a markdown icon (tooltip "Switch editor to raw markdown
   mode") and clicking it switches to raw; in raw mode it shows an Aa icon (tooltip "Switch editor
@@ -346,6 +346,9 @@ DOM as HTML.
 - `editorSearchBar.ts` — the search bar under the editor's text. `EditPanel` runs the search and the
   steps on whichever view is showing: `rawSearch.ts` marks the raw view and `wysiwyg.ts` the other,
   both by `wordMatch.ts`. `main.ts` handles Ctrl+F.
+- `wordFrequencyDialog.ts` — the Word frequency dialog and the menubar button that brings it back.
+  Hiding it takes it off the page, so Ctrl+F and other checks for an open dialog do not see it.
+  `LeftPanel` runs the Word filter for a clicked entry and says when the document changes.
 - `chapterFilterBar.ts` — the filter bar across the top of the chapter column, which stays
   in view as the list scrolls: a method pulldown (blank, POV, Mentions, Spoken), a character name box
   and a Lucide `list-filter` icon button with the tooltip "Filter chapters" (Enter in the box

@@ -838,6 +838,34 @@ describe("renderer shell", () => {
     );
   });
 
+  it("File → Word frequency… filters by a clicked phrase, and its menubar button brings the dialog back", async () => {
+    const getWordFrequency = vi.fn(async () => ({ names: [], phrases: [[], [], [{ text: "shook his head", count: 52 }], [], []] }));
+    const matchWords = vi.fn(async () => ["c1"]);
+    const { api, bridge } = localModeApi({
+      getAppState: vi.fn(async () => ({ last_document_id: "d1", panel_widths: null, edit_mode: null })),
+      listChapters: vi.fn(async () => [{ id: "c1", title: "Opening 1", act: "", index: 0 }]),
+      getWordFrequency,
+      matchWords,
+    });
+    mountShell(document.body, { api: api as never, bridge: bridge as never });
+    const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 10));
+    const restore = document.querySelector<HTMLElement>("[data-testid='menubar-right'] [data-testid='word-frequency-restore']")!;
+    await settle();
+    expect(restore.hidden).toBe(true);
+
+    document.querySelector<HTMLElement>("[data-testid='menu-item-word-frequency']")!.click();
+    await settle();
+    document.querySelectorAll<HTMLElement>("[role='tab']")[3].click();
+    document.querySelector<HTMLElement>("[data-testid='word-frequency-entry']")!.click();
+    await settle();
+
+    expect(matchWords).toHaveBeenCalledWith("d1", "shook his head");
+    expect(document.querySelector("[data-testid='word-frequency-list']")).toBeNull();
+    restore.click();
+    expect(document.querySelector("[data-testid='word-frequency-entry']")?.textContent).toBe("shook his head52");
+    expect(getWordFrequency).toHaveBeenCalledTimes(1);
+  });
+
   it("offers a Save chapter button that saves the open chapter", async () => {
     const saveChapterDocument = vi.fn(async (_id: string, content: string) => ({ content, summary: null }));
     const { api, bridge } = localModeApi({

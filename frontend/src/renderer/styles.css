@@ -218,6 +218,7 @@ body {
 }
 
 .save-button,
+.word-frequency-restore,
 .mode-toggle {
   display: inline-flex;
   align-items: center;
@@ -230,6 +231,7 @@ body {
 }
 
 .save-button:hover,
+.word-frequency-restore:hover,
 .mode-toggle:hover:not(:disabled) {
   background: var(--surface-warm);
 }
@@ -239,8 +241,10 @@ body {
 }
 
 /* `display: inline-flex` above would beat the user agent's `[hidden] { display:
-   none }`, so re-assert it: the save icon must stay gone while the buffer is clean. */
-.save-button[hidden] {
+   none }`, so re-assert it: the save icon must stay gone while the buffer is clean,
+   and the word frequency icon until there is a report to show. */
+.save-button[hidden],
+.word-frequency-restore[hidden] {
   display: none;
 }
 
@@ -736,6 +740,64 @@ body {
 
 .dictionary-remove:hover {
   color: var(--accent-dark-red);
+}
+
+.word-frequency-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--accent-dull-stone);
+}
+
+.word-frequency-tab {
+  border: none;
+  background: none;
+  padding: 4px 10px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.word-frequency-tab[aria-selected="true"] {
+  background: var(--accent-light-bright-azure);
+}
+
+/* A fixed height keeps the dialog still as the writer changes tabs. */
+.word-frequency-list {
+  height: 50vh;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.word-frequency-entry,
+.word-frequency-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 3px 8px;
+}
+
+.word-frequency-entry {
+  border: none;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.word-frequency-entry:hover {
+  background: var(--surface-panel);
+}
+
+.word-frequency-total {
+  font-weight: bold;
+}
+
+.word-frequency-forms {
+  padding-left: 16px;
+}
+
+.word-frequency-count {
+  font-variant-numeric: tabular-nums;
 }
 
 [data-testid="panel-edit"] {
