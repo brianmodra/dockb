@@ -475,6 +475,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       documentId: () => panel.currentDocumentId(),
       isOnline: () => connectivity.isOnline(),
       onWords: (words) => panel.filterByWords(words),
+      onCharacter: (method, character) => panel.filterByCharacter(method, character),
       onMessage: (text) => layout.pushMessage(text),
     });
     layout.addMenubarButton(wordFrequency.restoreButton);

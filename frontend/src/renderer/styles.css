@@ -800,6 +800,47 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.word-frequency-characters {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.word-frequency-characters th,
+.word-frequency-characters td {
+  padding: 3px 8px;
+  text-align: right;
+}
+
+.word-frequency-characters th:first-child,
+.word-frequency-characters td:first-child {
+  text-align: left;
+}
+
+.word-frequency-characters th {
+  position: sticky;
+  top: -4px;
+  background: var(--white);
+}
+
+.word-frequency-characters button {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.word-frequency-characters button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.word-frequency-characters button:disabled {
+  color: inherit;
+  cursor: default;
+}
+
 [data-testid="panel-edit"] {
   flex: 1;
   background: var(--color-edit-bg);

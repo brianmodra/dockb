@@ -233,11 +233,16 @@ turns the mode toggle on, and the choice is stored per user, so it holds in late
 ### Word frequency (decided)
 
 - **File → Word frequency…** opens a dialog of what the open document uses most, with the tabs
-  **Names**, **1 word**, and **2 words** to **5 words**. What is counted, and whose each name is, is
+  **Names**, **Characters**, **1 word**, and **2 words** to **5 words**. What is counted, and whose each name is, is
   specified in [README_word_frequency.md](src/dockb/services/README_word_frequency.md). A name used
   in several forms shows its total above them.
 - Clicking an entry hides the dialog and sets the chapter list's Word filter to it. That filter also
   finds longer words, so "look" lists and highlights "looked" too.
+- **Characters** has a row for every character sheet: the number of manuscript paragraphs the
+  character is in, the number that mention them, and the number they speak in. Clicking the name or
+  the mentioned count hides the dialog and sets the Mentions filter to that character, and clicking
+  the speaks count sets the Spoken filter. A count of zero cannot be clicked. The filter is set by the
+  character's id, because a title can also be another character's nickname.
 - The dialog is hidden, not discarded, by a click on an entry or by **Close**. A list icon in the
   menubar, shown while there is a report, brings it back with the same tab and scroll position and
   without counting again, even offline.

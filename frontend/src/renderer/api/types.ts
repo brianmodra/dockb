@@ -95,10 +95,20 @@ export interface WordFrequencyName {
   forms: WordFrequencyEntry[];
 }
 
+/** The number of manuscript paragraphs a character is in: mentioned, speaking, or either. */
+export interface CharacterPresence {
+  character_id: string;
+  title: string;
+  paragraphs: number;
+  mentioned: number;
+  speaks: number;
+}
+
 /** GET /api/documents/{id}/word-frequency response; `phrases` holds the lists of one to five words. */
 export interface WordFrequencyResponse {
   names: WordFrequencyName[];
   phrases: WordFrequencyEntry[][];
+  characters: CharacterPresence[];
 }
 
 export interface ChapterAttrs {

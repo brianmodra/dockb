@@ -1,4 +1,4 @@
-import type { WordFrequencyEntry, WordFrequencyName, WordFrequencyResponse } from "../api/types";
+import type { CharacterPresence, WordFrequencyEntry, WordFrequencyName, WordFrequencyResponse } from "../api/types";
 import { reportError } from "../log";
 import { openOverlay, type Overlay } from "./overlay";
 import { createListOrderedIcon } from "./searchIcons";
@@ -9,11 +9,15 @@ export interface WordFrequencyDialogOptions {
   isOnline: () => boolean;
   /** Find *words* in the manuscript: the writer clicked an entry. */
   onWords: (words: string) => void;
+  /** Find the chapters that mention *character*, or in which they speak: the writer clicked one of their counts. */
+  onCharacter: (method: "mentions" | "spoken", character: { id: string; title: string }) => void;
   onMessage: (text: string) => void;
 }
 
 const NAMES_TAB = 0;
-const TABS = ["Names", "1 word", "2 words", "3 words", "4 words", "5 words"];
+const CHARACTERS_TAB = 1;
+const FIRST_PHRASES_TAB = 2;
+const TABS = ["Names", "Characters", "1 word", "2 words", "3 words", "4 words", "5 words"];
 
 interface Shown {
   overlay: Overlay;
@@ -23,7 +27,8 @@ interface Shown {
 }
 
 /**
- * The names, words and phrases the open document uses most. Clicking an entry
+ * The names, words and phrases the open document uses most, and the number of
+ * paragraphs each character is in. Clicking an entry
  * or Close only hides the dialog: `restoreButton` brings it back as it was,
  * until `forget` drops it with its document.
  */
@@ -187,15 +192,58 @@ export class WordFrequencyDialog {
       list.textContent = "Counting…";
       return;
     }
+    if (this.tab === CHARACTERS_TAB) {
+      list.replaceChildren(
+        this.report.characters.length === 0
+          ? "This document has no characters."
+          : this.characterTable(this.report.characters),
+      );
+      return;
+    }
     const rows =
       this.tab === NAMES_TAB
         ? this.report.names.map((name) => this.nameRow(name))
-        : this.report.phrases[this.tab - 1].map((entry) => this.entryButton(entry));
+        : this.report.phrases[this.tab - FIRST_PHRASES_TAB].map((entry) => this.entryButton(entry));
     if (rows.length === 0) {
       list.textContent = "Nothing is used twice.";
     } else {
       list.replaceChildren(...rows);
     }
+  }
+
+  private characterTable(characters: CharacterPresence[]): HTMLTableElement {
+    const table = document.createElement("table");
+    table.className = "word-frequency-characters";
+    const header = table.createTHead().insertRow();
+    for (const label of ["Character", "Paragraphs", "Mentioned", "Speaks"]) {
+      const cell = document.createElement("th");
+      cell.scope = "col";
+      cell.textContent = label;
+      header.append(cell);
+    }
+    const body = table.createTBody();
+    for (const character of characters) {
+      const row = body.insertRow();
+      row.insertCell().append(this.characterButton(character, "mentions", character.title));
+      row.insertCell().textContent = String(character.paragraphs);
+      row.insertCell().append(this.characterButton(character, "mentions", String(character.mentioned)));
+      row.insertCell().append(this.characterButton(character, "spoken", String(character.speaks)));
+    }
+    return table;
+  }
+
+  private characterButton(character: CharacterPresence, method: "mentions" | "spoken", label: string): HTMLButtonElement {
+    const { character_id: id, title } = character;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.title = method === "mentions" ? `Show the chapters that mention ${title}` : `Show the chapters ${title} speaks in`;
+    button.disabled = (method === "mentions" ? character.mentioned : character.speaks) === 0;
+    button.addEventListener("click", () => {
+      this.hide();
+      this.options.onCharacter(method, { id, title });
+    });
+    return button;
   }
 
   /** A name's one form, or its total above each of its forms. */

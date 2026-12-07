@@ -166,13 +166,22 @@ export class LeftPanel {
     void this.applyFilter("word", words);
   }
 
+  /** Set the Mentions or Spoken filter to *character*, whose title could also match somebody else. */
+  filterByCharacter(method: "mentions" | "spoken", character: { id: string; title: string }): void {
+    void this.applyFilter(method, character.title, character);
+  }
+
   /**
    * Filter the list to the manuscript chapters whose POV is, which mention, or in
-   * which speaks the character *name* matches. No method, or a name that matches nobody, clears the
+   * which speaks *known*, or without it the character *name* matches. No method, or a name that matches nobody, clears the
    * filter and blanks the bar. The chapters are fetched again first, because the
    * mention passes update each chapter's mentions in the background after a save.
    */
-  private async applyFilter(method: ChapterFilterMethod, name: string): Promise<void> {
+  private async applyFilter(
+    method: ChapterFilterMethod,
+    name: string,
+    known?: { id: string; title: string },
+  ): Promise<void> {
     const request = ++this.filterRequest;
     if (method === "" || this.documentId === null) {
       this.clearFilter();
@@ -190,7 +199,7 @@ export class LeftPanel {
     try {
       const documentId = this.documentId;
       const [character, chapters] = await Promise.all([
-        this.api.matchCharacter(documentId, name),
+        known ?? this.api.matchCharacter(documentId, name),
         this.api.listChapters(documentId),
       ]);
       if (documentId !== this.documentId || request !== this.filterRequest) {

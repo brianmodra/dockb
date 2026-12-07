@@ -9,12 +9,18 @@ const REPORT: WordFrequencyResponse = {
     { name: "Grimes", count: 48, character_id: null, forms: [{ text: "Grimes", count: 48 }] },
   ],
   phrases: [[{ text: "back", count: 425 }], [{ text: "few minutes", count: 39 }], [{ text: "shook his head", count: 52 }], [], []],
+  characters: [
+    { character_id: "k", title: "Jael", paragraphs: 12, mentioned: 10, speaks: 4 },
+    { character_id: "m", title: "Tobi's mum", paragraphs: 6, mentioned: 6, speaks: 0 },
+    { character_id: "z", title: "Zed", paragraphs: 0, mentioned: 0, speaks: 0 },
+  ],
 };
 
 let documentId: string | null;
 let online: boolean;
 const countWords = vi.fn<(id: string) => Promise<WordFrequencyResponse>>();
 const onWords = vi.fn();
+const onCharacter = vi.fn();
 const onMessage = vi.fn();
 let dialog: WordFrequencyDialog;
 
@@ -23,8 +29,9 @@ beforeEach(() => {
   online = true;
   countWords.mockReset().mockResolvedValue(REPORT);
   onWords.mockReset();
+  onCharacter.mockReset();
   onMessage.mockReset();
-  dialog = new WordFrequencyDialog({ countWords, documentId: () => documentId, isOnline: () => online, onWords, onMessage });
+  dialog = new WordFrequencyDialog({ countWords, documentId: () => documentId, isOnline: () => online, onWords, onCharacter, onMessage });
   document.body.append(dialog.restoreButton);
 });
 
@@ -48,6 +55,10 @@ function clickEntry(index: number): void {
   document.querySelectorAll<HTMLButtonElement>("[data-testid='word-frequency-entry']")[index].click();
 }
 
+function characterButtons(row: number): HTMLButtonElement[] {
+  return Array.from(document.querySelectorAll("[data-testid='word-frequency-list'] tr")[row].querySelectorAll("button"));
+}
+
 async function settle(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
@@ -65,7 +76,7 @@ describe("WordFrequencyDialog", () => {
 
     expect(countWords).toHaveBeenCalledWith("d1");
     const tabs = Array.from(document.querySelectorAll("[role='tab']"), (button) => button.textContent);
-    expect(tabs).toEqual(["Names", "1 word", "2 words", "3 words", "4 words", "5 words"]);
+    expect(tabs).toEqual(["Names", "Characters", "1 word", "2 words", "3 words", "4 words", "5 words"]);
     expect(tab("Names").getAttribute("aria-selected")).toBe("true");
     expect(byId("word-frequency-list")!.textContent).toContain("Jael310");
     expect(entries()).toEqual(["Jael281", "Jael Adams29", "Grimes48"]);
@@ -78,6 +89,48 @@ describe("WordFrequencyDialog", () => {
     expect(tab("Names").getAttribute("aria-selected")).toBe("false");
     tab("5 words").click();
     expect(byId("word-frequency-list")!.textContent).toBe("Nothing is used twice.");
+  });
+
+  it("shows how many paragraphs every character is in", async () => {
+    await open();
+    tab("Characters").click();
+    const rows = Array.from(document.querySelectorAll("[data-testid='word-frequency-list'] tr"), (row) =>
+      Array.from(row.children, (cell) => cell.textContent),
+    );
+    expect(rows).toEqual([
+      ["Character", "Paragraphs", "Mentioned", "Speaks"],
+      ["Jael", "12", "10", "4"],
+      ["Tobi's mum", "6", "6", "0"],
+      ["Zed", "0", "0", "0"],
+    ]);
+  });
+
+  it.each([
+    [0, "mentions"],
+    [1, "mentions"],
+    [2, "spoken"],
+  ])("hides and filters by the character when button %i of a row is clicked", async (index, method) => {
+    await open();
+    tab("Characters").click();
+    characterButtons(1)[index].click();
+    expect(byId("modal")).toBeNull();
+    expect(onCharacter.mock.calls).toEqual([[method, { id: "k", title: "Jael" }]]);
+    dialog.restoreButton.click();
+    expect(characterButtons(1)).toHaveLength(3);
+  });
+
+  it("does not offer a filter that would find nothing", async () => {
+    await open();
+    tab("Characters").click();
+    expect(characterButtons(2).map((button) => button.disabled)).toEqual([false, false, true]);
+    expect(characterButtons(3).map((button) => button.disabled)).toEqual([true, true, true]);
+  });
+
+  it("says when the document has no characters", async () => {
+    countWords.mockResolvedValue({ ...REPORT, characters: [] });
+    await open();
+    tab("Characters").click();
+    expect(byId("word-frequency-list")!.textContent).toBe("This document has no characters.");
   });
 
   it("hides and filters by the words when an entry is clicked", async () => {
@@ -195,6 +248,38 @@ describe("LeftPanel", () => {
     expect(api.matchWords).toHaveBeenCalledWith("d1", "shook his head");
     expect(byId<HTMLInputElement>("chapter-filter-name")!.value).toBe("shook his head");
     expect(byId<HTMLSelectElement>("chapter-filter-method")!.value).toBe("word");
+  });
+
+  it.each(["mentions", "spoken"] as const)("filters by the character it is given, without matching the title, for %s", async (method) => {
+    const spokenOrMentioned = [{ ...rows[0], mentions: [], spoken: [] }, { ...rows[1], mentions: ["liz"], spoken: ["liz"] }];
+    const matchCharacter = vi.fn();
+    const api = { listChapters: vi.fn(async () => spokenOrMentioned), matchCharacter } as unknown as LeftPanelApi;
+    const onMentionsFilter = vi.fn();
+    const onSpokenFilter = vi.fn();
+    const panel = new LeftPanel({ api, onMentionsFilter, onSpokenFilter });
+    document.body.append(panel.element);
+    await panel.load("d1");
+    panel.filterByCharacter(method, { id: "liz", title: "Liz" });
+    await settle();
+    expect(matchCharacter).not.toHaveBeenCalled();
+    expect(byId<HTMLInputElement>("chapter-filter-name")!.value).toBe("Liz");
+    expect(byId<HTMLSelectElement>("chapter-filter-method")!.value).toBe(method);
+    expect(Array.from(document.querySelectorAll<HTMLElement>("[data-testid='chapter-row']"), (row) => row.dataset.chapterId)).toEqual(["b"]);
+    expect(onMentionsFilter).toHaveBeenLastCalledWith(method === "mentions" ? "Liz" : null);
+    expect(onSpokenFilter).toHaveBeenLastCalledWith(method === "spoken" ? "Liz" : null);
+  });
+
+  it("does not filter by a character offline", async () => {
+    const api = { listChapters: vi.fn(async () => rows) } as unknown as LeftPanelApi;
+    let offline = false;
+    const onMessage = vi.fn();
+    const panel = new LeftPanel({ api, offline: () => offline, onMessage });
+    await panel.load("d1");
+    offline = true;
+    panel.filterByCharacter("mentions", { id: "liz", title: "Liz" });
+    await settle();
+    expect(onMessage).toHaveBeenCalledWith("Unavailable offline.");
+    expect(api.listChapters).toHaveBeenCalledTimes(1);
   });
 
   it("reports another document and a cleared panel, but not a reload", async () => {
