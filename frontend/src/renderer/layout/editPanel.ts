@@ -1,4 +1,4 @@
-import { EditorState, Compartment, type Extension } from "@codemirror/state";
+import { Transaction, EditorState, Compartment, type Extension } from "@codemirror/state";
 import { EditorView, lineNumbers, keymap } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
@@ -63,6 +63,15 @@ export interface EditPanelOptions {
   onSelectionActions?: (context: SelectionContext) => void;
   onSelectionChange?: () => void;
   onDiagnostic?: (diagnostic: WysiwygDiagnostic) => void;
+  onAttributesMenu?: (request: AttributesMenuRequest) => void;
+}
+
+/** A right-click on the open chapter, at a point of the window. */
+export interface AttributesMenuRequest {
+  chapterId: string;
+  category: "Chapter" | "Character";
+  x: number;
+  y: number;
 }
 
 export class EditPanel {
@@ -79,6 +88,8 @@ export class EditPanel {
   onSelectionActions?: (context: SelectionContext) => void;
   onSelectionChange?: () => void;
   onDiagnostic?: (diagnostic: WysiwygDiagnostic) => void;
+  /** Hears a right-click that no squiggle or selected text claims. */
+  onAttributesMenu?: (request: AttributesMenuRequest) => void;
   onEditActivity?: () => void;
   /** Where each chapter's position is remembered; null keeps nothing. */
   viewStore: ChapterViewStore | null = null;
@@ -115,6 +126,7 @@ export class EditPanel {
     this.onChangeCount = options.onChangeCount;
     this.onSelectionActions = options.onSelectionActions;
     this.onSelectionChange = options.onSelectionChange;
+    this.onAttributesMenu = options.onAttributesMenu;
     this.onDiagnostic = options.onDiagnostic;
 
     this.element = document.createElement("div");
@@ -146,6 +158,7 @@ export class EditPanel {
     // A scroll event does not bubble, and the raw view scrolls inside its own element.
     scroll.addEventListener("scroll", () => this.refreshSearchSteps(), { capture: true });
     scroll.addEventListener("scroll", () => this.scheduleRememberView());
+    scroll.addEventListener("contextmenu", (event) => this.requestAttributesMenu(event));
 
     const state = EditorState.create({
       doc: "",
@@ -216,7 +229,7 @@ export class EditPanel {
   /**
    * Right-click with a selection: hand the selected text's context to the
    * caller, which offers the quote actions in the response area. With no
-   * selection the browser's own menu is left alone.
+   * selection the click is left for the attributes menu.
    */
   private openParagraphMenu(event: MouseEvent): void {
     const diagnostic = this.wysiwyg.diagnosticAtPoint(event.clientX, event.clientY);
@@ -231,6 +244,22 @@ export class EditPanel {
     }
     event.preventDefault();
     this.onSelectionActions?.(context);
+  }
+
+  /** The views' own right-click handlers run first and prevent the default of a click they answer. */
+  private requestAttributesMenu(event: MouseEvent): void {
+    const textSelected = this.mode === "raw" ? !this.view.state.selection.main.empty : this.wysiwyg.hasSelection();
+    if (event.defaultPrevented || textSelected || this.busy || this.chapterId === null || !this.onAttributesMenu) {
+      return;
+    }
+    event.preventDefault();
+    const { category } = frontMatterFields(this.lastCanonicalText ?? "");
+    this.onAttributesMenu({
+      chapterId: this.chapterId,
+      category: category === "Character" ? "Character" : "Chapter",
+      x: event.clientX,
+      y: event.clientY,
+    });
   }
 
   private openRawParagraphMenu(event: MouseEvent): void {
@@ -579,9 +608,17 @@ export class EditPanel {
     }
     return this.mode === "raw"
       ? this.view.state.doc.toString() !== this.lastCanonicalText
-      : this.wysiwyg.frontMatter() !== frontMatterOf(this.lastCanonicalText) ||
+      : this.hasUnsavedFrontMatter() ||
           this.wysiwyg.plainContent() !== chapterBody(this.lastCanonicalText) ||
           this.wysiwyg.layoutSignature() !== layoutSignatureOf(this.lastCanonicalText);
+  }
+
+  hasUnsavedFrontMatter(): boolean {
+    if (this.lastCanonicalText === null) {
+      return false;
+    }
+    const current = this.mode === "raw" ? frontMatterOf(this.view.state.doc.toString()) : this.wysiwyg.frontMatter();
+    return current !== frontMatterOf(this.lastCanonicalText);
   }
 
   lastCanonical(): string | null {
@@ -1033,6 +1070,34 @@ export class EditPanel {
     if (this.wordCountElement !== null) {
       this.wordCountElement.textContent = wordCountMessage(this.currentWordCount());
     }
+  }
+
+  /**
+   * Take the front matter of *savedText*, which the server has just stored for
+   * *chapterId*, leaving the chapter's text, saved or not, as it is.
+   */
+  showSavedFrontMatter(chapterId: string, savedText: string): void {
+    if (chapterId !== this.chapterId || this.lastCanonicalText === null) {
+      return;
+    }
+    const context = this.cacheContext?.(chapterId) ?? null;
+    if (this.fileCache !== undefined && context !== null) {
+      this.cachePath = this.fileCache.chapterPath(context.documentTitle, context.chapter);
+    }
+    const block = frontMatterOf(savedText);
+    this.lastCanonicalText = block + this.lastCanonicalText.slice(frontMatterOf(this.lastCanonicalText).length);
+    this.wysiwyg.setFrontMatter(block);
+    this.replacing = true;
+    this.view.dispatch({
+      changes: { from: 0, to: frontMatterOf(this.view.state.doc.toString()).length, insert: block },
+      annotations: Transaction.addToHistory.of(false),
+    });
+    this.replacing = false;
+    if (!this.isDirty() && this.cachePath !== null) {
+      this.fileCache?.scheduleWrite(this.cachePath, this.lastCanonicalText);
+    }
+    this.updateHeader();
+    this.notifyDirty();
   }
 
   /**

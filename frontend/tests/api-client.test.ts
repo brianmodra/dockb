@@ -270,6 +270,28 @@ describe("ApiClient chapters and lifecycle", () => {
     expect(result.applied).toBe(true);
   });
 
+  it("reads and replaces a character's attributes", async () => {
+    const attributes = {
+      first_name: "Jael",
+      middle_names: [],
+      surname: "Adams",
+      nicknames: ["Jay"],
+      age: 29,
+      location: "Brisbane",
+      gender: "female" as const,
+    };
+    mockFetch(200, attributes);
+    expect(await new ApiClient().getCharacterAttributes("k 1")).toEqual(attributes);
+    expect(fetchCalls()[0].url).toBe("/api/chapters/k%201/character");
+
+    mockFetch(200, { content: "text" });
+    expect(await new ApiClient().saveCharacterAttributes("k 1", attributes)).toEqual({ content: "text" });
+    const call = fetchCalls().at(-1)!;
+    expect(call.url).toBe("/api/chapters/k%201/character");
+    expect(call.init.method).toBe("PUT");
+    expect(JSON.parse(call.init.body as string)).toEqual(attributes);
+  });
+
   it("tells the server which chapter the writer left", async () => {
     mockFetch(200, { ok: true });
     await new ApiClient().markChapterLeft("ch 1");

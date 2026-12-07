@@ -17,6 +17,7 @@ import type {
   ImportResponse,
   MutationResponse,
   NarrativePerspectivesResponse,
+  CharacterAttributes,
   PovResponse,
   ProofreadingCheckRequest,
   ProofreadingCheckResponse,
@@ -308,6 +309,18 @@ export class ApiClient {
     return request<RenumberResponse>(this.url("/chapters/renumber"), {
       method: "POST",
       body: JSON.stringify({ document_id: documentId, start: options.start ?? 1 }),
+    });
+  }
+
+  async getCharacterAttributes(chapterId: string): Promise<CharacterAttributes> {
+    return request<CharacterAttributes>(this.url(`/chapters/${encodeURIComponent(chapterId)}/character`));
+  }
+
+  /** Replace who the character is; answers the chapter's canonical text. */
+  async saveCharacterAttributes(chapterId: string, attributes: CharacterAttributes): Promise<{ content: string }> {
+    return request<{ content: string }>(this.url(`/chapters/${encodeURIComponent(chapterId)}/character`), {
+      method: "PUT",
+      body: JSON.stringify(attributes),
     });
   }
 

@@ -202,7 +202,7 @@ same width as the chapter list (240px) and shrinks back to its 10px floor.
   Enter with a selection) hands the selection's context to the same strip to
   offer formatting actions, and quote actions when the whole paragraph is
   selected (see `layout/README_response_area.md`), while an
-  empty selection leaves the browser menu alone; a quoted paragraph renders
+  empty selection opens the attributes menu; a quoted paragraph renders
   indented (`4ch`) and its span carries `data-layout-kind="quoted"` and
   `data-layout-variant` in the canonical text (legacy `data-quote-type` is still
   read). Inline formatting is one ProseMirror `format` mark: the editor parses
@@ -251,6 +251,9 @@ same width as the chapter list (240px) and shrinks back to its 10px floor.
   offers **Fix “ … ”**, which rewrites both quotes to matching curly quotes in one transaction.
   The dictionary view (`Settings → Dictionary…`) is
   where the whole list is seen and edited; no word reaches LanguageTool's shared dictionary.
+- `characterAttributes.ts` / `attributesDialogs.ts` — the editor's right-click attributes forms
+  (`../README_markdown_editor_ui.md`, "Attributes"). `EditPanel.showSavedFrontMatter` swaps only the front
+  matter block, in the buffer and in the clean baseline, so unsaved text and its undo history survive.
 - `rawProofreading.ts` — maps the canonical paragraph under the raw cursor onto
   the text the writer sees: front matter and span lines are skipped, inline span
   markup stripped, entities decoded, and sentence line breaks kept. The

@@ -4,7 +4,10 @@
  * "New chapter and New character".
  */
 
+import { AGE_WARNING, chosenGender, form, genderSelect, labelled, textInput, typedAge, type Gender } from "./formFields";
 import { openModal } from "./modals";
+
+const WARNING_TESTID = "new-chapter-warning";
 
 export interface NewCharacterDetails {
   title: string;
@@ -12,7 +15,7 @@ export interface NewCharacterDetails {
   surname: string;
   age: number | null;
   location: string;
-  gender: "male" | "female" | null;
+  gender: Gender | null;
 }
 
 /** The paragraphs a new character's chapter opens with, for the writer to fill in before the first save. */
@@ -36,7 +39,7 @@ export async function openNewChapterDialog(): Promise<string | null> {
   for (;;) {
     const value = await openModal({
       title: "New chapter",
-      body: form([labelled("Title", input)], warning),
+      body: form([labelled("Title", input)], warning, WARNING_TESTID),
       buttons: createButtons(),
     });
     if (value !== "create") {
@@ -57,7 +60,7 @@ export async function openNewCharacterDialog(): Promise<NewCharacterDetails | nu
   const age = textInput("new-character-age", "");
   age.inputMode = "numeric";
   const location = textInput("new-character-location", "");
-  const gender = genderSelect();
+  const gender = genderSelect("new-character-gender", null);
   let warning: string | null = null;
   for (;;) {
     const value = await openModal({
@@ -71,6 +74,7 @@ export async function openNewCharacterDialog(): Promise<NewCharacterDetails | nu
           labelled("Gender", gender),
         ],
         warning,
+        WARNING_TESTID,
       ),
       buttons: createButtons(),
     });
@@ -78,19 +82,19 @@ export async function openNewCharacterDialog(): Promise<NewCharacterDetails | nu
       return null;
     }
     const title = characterTitle(firstName.value, surname.value);
-    const typedAge = age.value.trim();
+    const years = typedAge(age);
     if (!title) {
       warning = "A first name or surname is required";
-    } else if (typedAge && !/^\d+$/.test(typedAge)) {
-      warning = "Age must be a whole number";
+    } else if (years === undefined) {
+      warning = AGE_WARNING;
     } else {
       return {
         title,
         first_name: firstName.value.trim(),
         surname: surname.value.trim(),
-        age: typedAge ? Number(typedAge) : null,
+        age: years,
         location: location.value.trim(),
-        gender: gender.value === "male" || gender.value === "female" ? gender.value : null,
+        gender: chosenGender(gender),
       };
     }
   }
@@ -101,53 +105,4 @@ function createButtons(): { label: string; value: string; primary?: boolean }[] 
     { label: "Cancel", value: "cancel" },
     { label: "Create", value: "create", primary: true },
   ];
-}
-
-function textInput(testid: string, value: string): HTMLInputElement {
-  const input = document.createElement("input");
-  input.className = "modal-input";
-  input.dataset.testid = testid;
-  input.type = "text";
-  input.value = value;
-  return input;
-}
-
-function genderSelect(): HTMLSelectElement {
-  const select = document.createElement("select");
-  select.className = "modal-input";
-  select.dataset.testid = "new-character-gender";
-  for (const [value, label] of [
-    ["", ""],
-    ["male", "Male"],
-    ["female", "Female"],
-  ]) {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = label;
-    select.append(option);
-  }
-  return select;
-}
-
-function labelled(text: string, control: HTMLElement): HTMLElement {
-  const label = document.createElement("label");
-  label.className = "modal-field-label";
-  label.textContent = text;
-  label.append(control);
-  return label;
-}
-
-function form(fields: HTMLElement[], warning: string | null): HTMLElement {
-  const body = document.createElement("div");
-  body.append(...fields);
-  if (warning !== null) {
-    const warningLine = document.createElement("div");
-    warningLine.className = "modal-warning";
-    warningLine.dataset.testid = "new-chapter-warning";
-    warningLine.textContent = warning;
-    body.append(warningLine);
-  }
-  const first = fields[0]?.querySelector<HTMLElement>("input, select");
-  queueMicrotask(() => first?.focus());
-  return body;
 }

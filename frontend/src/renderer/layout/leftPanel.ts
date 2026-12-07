@@ -4,6 +4,7 @@ import { ChapterList, orderedForDisplay } from "./chapterList";
 import { openContextMenu, type ContextMenuItem } from "./contextMenu";
 import { confirmCheckboxModal, confirmModal, povModal, promptModal } from "./modals";
 import { MoveMode } from "./moveMode";
+import { openChapterAttributesDialog } from "./attributesDialogs";
 import { openNewChapterDialog, openNewCharacterDialog } from "./newChapterDialog";
 import { reportError } from "../log";
 import type { ApiClient } from "../api/client";
@@ -457,20 +458,87 @@ export class LeftPanel {
     if (value !== "confirm" || !this.documentId) {
       return;
     }
-    const before = this.chapters.find((chapter) => chapter.id === chapterId) ?? null;
     try {
-      await this.fileCache?.flush();
-      await this.api.updateChapter(chapterId, { title: input });
-      await this.load(this.documentId);
-      const after = this.chapters.find((chapter) => chapter.id === chapterId) ?? null;
-      if (before !== null && after !== null && before !== after) {
-        await this.mirrorMoves([
-          { id: chapterId, from: this.cacheChapter(before), to: this.cacheChapter(after) },
-        ]);
-      }
+      await this.retitle(this.documentId, chapterId, input);
     } catch (error) {
       reportError("Rename chapter", error, this.onMessage);
     }
+  }
+
+  /** Rename the chapter on the server, in the list and in the file cache. */
+  private async retitle(documentId: string, chapterId: string, title: string): Promise<void> {
+    const before = this.chapters.find((chapter) => chapter.id === chapterId) ?? null;
+    await this.fileCache?.flush();
+    await this.api.updateChapter(chapterId, { title });
+    await this.load(documentId);
+    const after = this.chapters.find((chapter) => chapter.id === chapterId) ?? null;
+    if (before !== null && after !== null && before !== after) {
+      await this.mirrorMoves([{ id: chapterId, from: this.cacheChapter(before), to: this.cacheChapter(after) }]);
+    }
+  }
+
+  /**
+   * Ask for a manuscript chapter's title and POV until both apply or the
+   * writer cancels; true when either changed. The POV goes first, because an
+   * unknown name is a likelier slip than a title the server refuses.
+   */
+  async editAttributes(chapterId: string): Promise<boolean> {
+    const documentId = this.documentId;
+    if (documentId === null) {
+      return false;
+    }
+    // A POV saved from the raw view's front matter is not in the list until it reloads.
+    await this.load(documentId);
+    const chapter = this.chapters.find((candidate) => candidate.id === chapterId);
+    if (chapter === undefined) {
+      return false;
+    }
+    const saved = { title: chapter.title, pov: chapter.pov ?? "" };
+    let current = saved;
+    let warning: string | null = null;
+    let changed = false;
+    for (;;) {
+      const entered = await openChapterAttributesDialog(current, warning);
+      if (entered === null) {
+        return changed;
+      }
+      current = entered;
+      warning = this.titleWarning(chapterId, entered.title);
+      if (warning !== null) {
+        continue;
+      }
+      try {
+        if (entered.pov !== saved.pov) {
+          const response = await this.api.setPov(chapterId, entered.pov);
+          if (!response.applied) {
+            current = { ...entered, pov: response.suggestion ?? entered.pov };
+            warning = response.warning ?? "No matching character chapter";
+            continue;
+          }
+          saved.pov = response.pov?.title ?? "";
+          current = { ...entered, pov: saved.pov };
+          changed = true;
+          await this.load(documentId);
+        }
+        if (entered.title !== saved.title) {
+          await this.retitle(documentId, chapterId, entered.title);
+          changed = true;
+        }
+        return changed;
+      } catch (error) {
+        warning = reportError("Attributes", error, this.onMessage);
+      }
+    }
+  }
+
+  private titleWarning(chapterId: string, title: string): string | null {
+    if (title === "") {
+      return "A title is required";
+    }
+    const used = this.chapters.some(
+      (chapter) => chapter.id !== chapterId && chapter.title.toLowerCase() === title.toLowerCase(),
+    );
+    return used ? `There is already a chapter called "${title}"` : null;
   }
 
   private async delete(chapterId: string, title: string): Promise<void> {

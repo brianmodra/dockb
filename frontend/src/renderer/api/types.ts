@@ -123,6 +123,17 @@ export interface ChapterAttrs {
   gender?: "male" | "female" | null;
 }
 
+/** Who a character is, as `/api/chapters/{id}/character` reads and writes it. */
+export interface CharacterAttributes {
+  first_name: string;
+  middle_names: string[];
+  surname: string;
+  nicknames: string[];
+  age: number | null;
+  location: string;
+  gender: "male" | "female" | null;
+}
+
 export interface ChapterNodeAttrs {
   id: string | null;
   title: string;

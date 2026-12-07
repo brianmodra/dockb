@@ -265,6 +265,21 @@ turns the mode toggle on, and the choice is stored per user, so it holds in late
   Personality:, Occupation:, Habits/Mannerisms:, Background: — which stay unsaved until the
   writer saves; its names, age, location and gender are saved at creation.
 
+### Attributes (decided)
+
+- Right-clicking in the editor, in either mode, opens a menu with one entry: **Character
+  attributes** for a character chapter, **Attributes** for a manuscript chapter. A squiggle, or
+  selected text, keeps its own right-click instead (§5). The entry is disabled offline.
+- **Character attributes** asks for first name, middle names, surname, nicknames (both lists
+  separated by commas), age, location, and gender. It never renames the chapter.
+- **Attributes** asks for the title and the POV character, whose name is matched as the chapter
+  list's **POV** does. A blank or used title changes nothing; an unknown POV is refused before
+  the title is changed.
+- **OK** stores the attributes at once. Unsaved text stays in the editor, unsaved, and the
+  identity line shows the new values. A refused value keeps the form open with a warning.
+- Unsaved front matter must be saved before either form opens, because the form starts from the
+  stored values and would drop what was typed.
+
 ## 5. Edit panel (decided)
 
 The central panel, taking up most of the window. It renders the current chapter's canonical text in

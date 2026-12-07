@@ -1409,6 +1409,15 @@ export class WysiwygView {
     return frontMatterOf(this.lastFrontMatter ?? "");
   }
 
+  /** Replace the front matter the next save carries, leaving the text and its undo history alone. */
+  setFrontMatter(block: string): void {
+    this.lastFrontMatter = `${block}\n`;
+  }
+
+  hasSelection(): boolean {
+    return this.innerView !== null && !this.innerView.state.selection.empty;
+  }
+
   plainContent(): string {
     return this.innerView ? docToString(this.innerView.state.doc) : "";
   }
