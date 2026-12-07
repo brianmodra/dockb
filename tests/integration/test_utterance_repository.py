@@ -276,3 +276,28 @@ def test_listing_another_owners_document_gives_no_utterances(repo):
     repo.write_utterances(CHAPTER_ID, [_row("u-1", MARY, "name")], owner=OWNER)
 
     assert repo.list_document_utterances(DOCUMENT_ID, owner="acct-someone-else") == {}
+
+
+def test_manuscript_paragraphs_list_the_utterances_that_run_through_them(repo, neo4j_session):
+    neo4j_session.run(
+        """
+        MATCH (ch:Chapter {id: $chapter_id}), (mary:Chapter {id: $mary})
+        CREATE (second:Paragraph {id: $paragraph_id + '-2'})-[:PART_OF {index: 1}]->(ch)
+        CREATE (:Sentence {id: $paragraph_id + '-s2'})-[:PART_OF {index: 0}]->(second)
+        CREATE (:Paragraph {id: $paragraph_id + '-3'})-[:PART_OF {index: 2}]->(ch)
+        CREATE (:Paragraph {id: $paragraph_id + '-sheet'})-[:PART_OF {index: 0}]->(mary)
+        """,
+        **_PARAMS,
+    )
+    repo.write_utterances(CHAPTER_ID, [_row("u-1", MARY, "name")], owner=OWNER)
+    neo4j_session.run(
+        "MATCH (u:Utterance {id: 'u-1'}), (s:Sentence {id: $id}) CREATE (u)-[:SPANS {start_token: 0, end_token: 0}]->(s)",
+        id=f"{PARAGRAPH_ID}-s2",
+    )
+
+    assert repo.manuscript_paragraph_utterances(DOCUMENT_ID, owner=OWNER) == {
+        PARAGRAPH_ID: ["u-1"],
+        f"{PARAGRAPH_ID}-2": ["u-1"],
+        f"{PARAGRAPH_ID}-3": [],
+    }
+    assert repo.manuscript_paragraph_utterances(DOCUMENT_ID, owner="acct-someone-else") == {}

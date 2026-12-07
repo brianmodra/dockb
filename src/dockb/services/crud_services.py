@@ -18,7 +18,7 @@ import logging
 import threading
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from functools import partial
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -47,6 +47,7 @@ from dockb.services.attribution_scheduler import DelayedAttributionScheduler
 from dockb.services.chapter_front_matter import set_pov as apply_set_pov
 from dockb.services.chapter_front_matter import write_mentions_markup
 from dockb.services.chapter_renumber import plan_renumber
+from dockb.services.character_presence import CharacterPresence, count_presence
 from dockb.services.document_locks import DocumentLocks
 from dockb.services.markdown_import import ChapterImportSummary, apply_chapter_file
 from dockb.services.mentions import DocumentMentionsJob, MentionsJob, judge_document_mentions, mentions_titles_by_paragraph
@@ -666,11 +667,27 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         return [{**row, "spoken": spoken.get(str(row["id"]), [])} for row in rows]
 
     def word_frequency(self, document_id: str, *, owner: str) -> dict[str, Any] | None:
-        """The document's most frequent names, words, and phrases, or None when *owner* does not own it."""
+        """The document's most frequent names, words, and phrases, and the paragraphs each character is in.
+
+        None when *owner* does not own the document.
+        """
         sentences = self._chapter_repo.list_sentence_tokens(document_id, owner)
         if sentences is None:
             return None
-        return word_frequency_report(sentences, self._chapter_repo.list_characters(document_id, owner))
+        characters = self._chapter_repo.list_characters(document_id, owner)
+        presence = self._character_presence(document_id, characters, owner=owner)
+        return {**word_frequency_report(sentences, characters), "characters": [asdict(row) for row in presence]}
+
+    def _character_presence(self, document_id: str, characters: Sequence[Chapter], *, owner: str) -> list[CharacterPresence]:
+        if self._mentions_repo is None or self._mentions_sentence_repo is None:
+            return []
+        by_chapter = self._mentions_sentence_repo.list_document_utterances(document_id, owner=owner)
+        return count_presence(
+            characters,
+            self._mentions_repo.document_mentions(document_id, owner),
+            [utterance for utterances in by_chapter.values() for utterance in utterances],
+            self._mentions_sentence_repo.manuscript_paragraph_utterances(document_id, owner=owner),
+        )
 
     def chapters_with_words(self, document_id: str, words: str, *, owner: str) -> list[str] | None:
         """The ids of the manuscript chapters containing *words* (see ``word_match``); None when *words* is blank."""

@@ -1353,6 +1353,29 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
         assert report is not None
         assert report["phrases"][0] == [{"text": "eyes", "count": 2}]
 
+    def test_word_frequency_counts_the_paragraphs_each_character_is_in(self) -> None:
+        self.repo.list_sentence_tokens = MagicMock(return_value=[])  # type: ignore[attr-defined]
+        self.repo.list_characters = MagicMock(  # type: ignore[attr-defined]
+            return_value=[Chapter(id="k1", title="Mary", category="Character")]
+        )
+        mentions_repo, sentence_repo = MagicMock(), MagicMock()
+        mentions_repo.document_mentions.return_value = {"p1": ["k1"]}
+        mary = SpeakerEdge(character_id="k1", title="Mary", method="name", confidence=1.0)
+        sentence_repo.list_document_utterances.return_value = {
+            "c1": [UtteranceRecord(id="u1", paragraph_id="p2", ordinal=1, text="Hi.", text_hash="abcd", edges=(mary,))]
+        }
+        sentence_repo.manuscript_paragraph_utterances.return_value = {"p1": [], "p2": ["u1"]}
+        self.svc._mentions_repo = mentions_repo
+        self.svc._mentions_sentence_repo = sentence_repo
+
+        report = self.svc.word_frequency("d1", owner=self._OWNER)
+
+        assert report is not None
+        assert report["characters"] == [{"character_id": "k1", "title": "Mary", "paragraphs": 2, "mentioned": 1, "speaks": 1}]
+        mentions_repo.document_mentions.assert_called_once_with("d1", self._OWNER)
+        sentence_repo.list_document_utterances.assert_called_once_with("d1", owner=self._OWNER)
+        sentence_repo.manuscript_paragraph_utterances.assert_called_once_with("d1", owner=self._OWNER)
+
     def test_word_frequency_of_an_absent_document_is_none(self) -> None:
         self.repo.list_sentence_tokens = MagicMock(return_value=None)  # type: ignore[attr-defined]
         assert self.svc.word_frequency("d1", owner=self._OWNER) is None

@@ -4,7 +4,7 @@
 
 This note describes the report behind **File → Word frequency…**, which shows a writer the words, phrases, and names a document uses most. It exists so a writer can find habits they cannot see from inside a chapter, such as a gesture repeated fifty times.
 
-The report is counted from the saved text each time it is asked for, and nothing about it is stored. It works for any English document; a document with character sheets also gets its names grouped by character.
+The report is counted from the saved text each time it is asked for, and nothing about it is stored. It works for any English document. A document with character sheets also gets its names grouped by character, and a count of the paragraphs each character is in.
 
 ## What is counted
 
@@ -32,3 +32,13 @@ Name words in a row are one name, so the "Adams" of "Jael Adams" is never counte
 When a rule leaves several characters, the `NAMES` link the mentions pipeline stored on the word picks one of them. Without a link the name gets a row of its own, because choosing the first sheet would credit a character at random. A name that matches nobody also gets its own row.
 
 Each row lists the forms it was counted from. A form shows its title when rule 2 was used, as in "Miss Adams".
+
+## How many paragraphs a character is in
+
+Every character sheet has a row, even at zero, so a writer sees who has dropped out of the book. A row counts manuscript paragraphs three ways:
+
+- `mentioned`: the paragraph has a valid `MENTIONS` verdict for the character, so a name, a pronoun, or a description counts, in narration or in somebody's dialogue. A paragraph edited since it was judged has none until it is judged again.
+- `speaks`: the character is the chosen speaker of a quote in the paragraph. A quote that runs over several paragraphs counts in each. Its `SPANS` links are lost when an edit splits its sentences afresh, so the paragraph it starts in counts without them.
+- `paragraphs`: either of those, counted once. The rows are ordered by it, and then by title.
+
+These read the verdicts that [README_mentions.md](README_mentions.md) and [README_utterances.md](README_utterances.md) specify, so they agree with the Mentions and Spoken filters, and no model is called.

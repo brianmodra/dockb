@@ -342,7 +342,7 @@ A non-error response will have code `"ok"` and message `"success"` and a 2xx HTT
 | `GET` | `/api/documents/{id}` | Returns the document attrs and chapter summaries (plain JSON — see **Wire Format**) |
 | `GET` | `/api/documents/{id}/attrs` | Returns just the document attrs — no chapter summaries and no hierarchy/file-tree load (see **GET Document Attrs**) |
 | `GET` | `/api/documents/{id}/info` | Return statistics about the document, currently its word count (see **GET Document Info**) |
-| `GET` | `/api/documents/{id}/word-frequency` | The names, words and phrases the document uses most (see **GET Word Frequency**) |
+| `GET` | `/api/documents/{id}/word-frequency` | The names, words and phrases the document uses most, and how many paragraphs each character is in (see **GET Word Frequency**) |
 | `PUT` | `/api/documents/{id}` | Replace the document attributes (title, author, narrative perspective — see **PUT Document Data**). Chapters and their content are not affected |
 | `DELETE` | `/api/documents/{id}` | Delete doc + all children |
 | `GET` | `/api/documents/{id}/mentions` | Return the paragraph → mentioned-character-chapter map from the cached MENTIONS verdicts |
@@ -391,8 +391,9 @@ account owns no document with `{id}`, exactly as the full read does.
 
 #### GET Word Frequency
 
-`{names: [{name, count, character_id, forms: [{text, count}]}], phrases: [[{text, count}]]}`, where
-`phrases` holds five lists, of one to five words, and `character_id` is null for a name that belongs
+`{names: [{name, count, character_id, forms: [{text, count}]}], phrases: [[{text, count}]],
+characters: [{character_id, title, paragraphs, mentioned, speaks}]}`, where `characters` has a row for
+every character chapter, counting the manuscript paragraphs it is in, `phrases` holds five lists, of one to five words, and `character_id` is null for a name that belongs
 to no character. Every list is ordered, most frequent first. The report is counted from the saved
 text on each request, by the rules in [README_word_frequency.md](../services/README_word_frequency.md).
 A document the account does not own answers 404.

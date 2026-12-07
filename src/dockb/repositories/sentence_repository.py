@@ -273,6 +273,13 @@ RETURN ch.id AS chapter_id, u.id AS id, p.id AS paragraph_id, u.ordinal AS ordin
 ORDER BY chapter_id, rp.index, u.ordinal
 """
 
+_MANUSCRIPT_PARAGRAPH_UTTERANCES_CYPHER = """
+MATCH (p:Paragraph)-[:PART_OF]->(ch:Chapter)-[:PART_OF]->(:Document {id: $document_id, owner: $owner})
+WHERE coalesce(ch.category, 'Chapter') <> 'Character'
+OPTIONAL MATCH (u:Utterance)-[:SPANS]->(:Sentence)-[:PART_OF]->(p)
+RETURN p.id AS id, collect(DISTINCT u.id) AS utterance_ids
+"""
+
 _UTTERANCE_TOKENS_CYPHER = """
 MATCH (u:Utterance)-[:PART_OF]->(:Paragraph)-[:PART_OF]->(:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
 MATCH (u)-[r:SPANS]->(s:Sentence)<-[pt:PART_OF]-(t:Token)
@@ -525,6 +532,11 @@ class SentenceRepository(BaseRepository[Sentence]):
         for record in records:
             grouped.setdefault(record["chapter_id"], []).append(_utterance_record(record))
         return grouped
+
+    def manuscript_paragraph_utterances(self, document_id: str, *, owner: str) -> dict[str, list[str]]:
+        """Every paragraph id of the manuscript chapters mapped to the ids of the utterances that run through it."""
+        records = self._session.run(_MANUSCRIPT_PARAGRAPH_UTTERANCES_CYPHER, {"document_id": document_id, "owner": owner})
+        return {record["id"]: record["utterance_ids"] for record in records}
 
     def stamp_model_speakers(
         self,
