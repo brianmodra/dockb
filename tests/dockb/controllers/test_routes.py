@@ -143,6 +143,9 @@ class MockChapterService:
     def get(self, chapter_id: str, owner: str = "") -> Chapter | None:
         return self._chapters.get(chapter_id)
 
+    def word_frequency(self, document_id: str, owner: str = "") -> dict[str, object] | None:
+        return {"names": [], "phrases": [[{"text": "eyes", "count": 2}]]} if document_id == "d1" else None
+
     def chapters_with_words(self, document_id: str, words: str, owner: str = "") -> list[str] | None:
         if not words.strip():
             return None
@@ -585,6 +588,14 @@ class TestChapterRoutes:  # pylint: disable=too-many-public-methods
         assert resp.status_code == 200
         data = resp.json()
         assert data == [{"id": "c1", "title": "Intro", "act": "Act I"}]
+
+    def test_word_frequency_answers_the_report(self) -> None:
+        resp = self.client.get("/api/documents/d1/word-frequency")
+        assert resp.status_code == 200
+        assert resp.json() == {"names": [], "phrases": [[{"text": "eyes", "count": 2}]]}
+
+    def test_word_frequency_of_an_absent_document_is_404(self) -> None:
+        assert self.client.get("/api/documents/nonexistent/word-frequency").status_code == 404
 
     def test_word_match_answers_the_matching_chapter_ids(self) -> None:
         self.ch_svc._chapters["c1"] = Chapter(id="c1", title="The cat")

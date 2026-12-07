@@ -107,6 +107,9 @@ class StubChapterService(_Recording):
         # Another account's document holds no character, so the stub matches nothing.
         self._record("match_character", owner=owner, document_id=document_id)
 
+    def word_frequency(self, document_id: str, owner: str = "") -> None:
+        self._record("word_frequency", owner=owner, document_id=document_id)
+
     def chapters_with_words(self, document_id: str, words: str, owner: str = "") -> list[str]:
         # Another account's document holds no chapters, so no words are found in it.
         self._record("chapters_with_words", owner=owner, document_id=document_id)
@@ -269,6 +272,7 @@ ROUTES = [
     Route("GET", "/api/documents/d1"),
     Route("GET", "/api/documents/d1/attrs"),
     Route("GET", "/api/documents/d1/info"),
+    Route("GET", "/api/documents/d1/word-frequency"),
     Route("PUT", "/api/documents/d1", json=_DOCUMENT),
     Route("DELETE", "/api/documents/d1"),
     # Another account's document holds no character to match: the same answer as no match.
@@ -342,6 +346,7 @@ def client(services):
 def _service_for(services: dict[str, Any], path: str) -> _Recording:
     for prefix, key in (
         ("/api/documents/d1/characters", "chapters"),
+        ("/api/documents/d1/word-frequency", "chapters"),
         ("/api/documents", "documents"),
         ("/api/chapters", "chapters"),
         ("/api/paragraphs", "paragraphs"),

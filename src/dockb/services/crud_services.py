@@ -55,6 +55,7 @@ from dockb.services.semantics.async_reconstructor import AsyncReconstructor
 from dockb.services.semantics.commit_job import CommitJob
 from dockb.services.structured_attribution import evaluate_chapter_structured_attribution
 from dockb.services.utterances import speaker_markup, spoken_by_chapter
+from dockb.services.word_frequency_report import word_frequency_report
 from dockb.services.word_match import word_pattern
 from dockb.timing import measure
 
@@ -663,6 +664,13 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         if self._mentions_sentence_repo is not None:
             spoken = spoken_by_chapter(self._mentions_sentence_repo.list_document_utterances(document_id, owner=owner))
         return [{**row, "spoken": spoken.get(str(row["id"]), [])} for row in rows]
+
+    def word_frequency(self, document_id: str, *, owner: str) -> dict[str, Any] | None:
+        """The document's most frequent names, words, and phrases, or None when *owner* does not own it."""
+        sentences = self._chapter_repo.list_sentence_tokens(document_id, owner)
+        if sentences is None:
+            return None
+        return word_frequency_report(sentences, self._chapter_repo.list_characters(document_id, owner))
 
     def chapters_with_words(self, document_id: str, words: str, *, owner: str) -> list[str] | None:
         """The ids of the manuscript chapters containing *words* (see ``word_match``); None when *words* is blank."""

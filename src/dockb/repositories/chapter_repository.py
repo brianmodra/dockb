@@ -167,6 +167,17 @@ RETURN DISTINCT c.id AS id, rc.index AS index
 ORDER BY index
 """
 
+_SENTENCE_TOKENS_CYPHER = """
+MATCH (d:Document {id: $document_id, owner: $owner})
+OPTIONAL MATCH (s:Sentence)-[:PART_OF]->(:Paragraph)-[:PART_OF]->(c:Chapter)-[:PART_OF]->(d)
+WHERE coalesce(c.category, 'Chapter') <> 'Character'
+OPTIONAL MATCH (t:Token)-[r:PART_OF]->(s)
+OPTIONAL MATCH (t)-[:NAMES]->(named:Chapter)
+WITH s, t, r, named ORDER BY r.index
+WITH s, collect(CASE WHEN t IS NULL THEN null ELSE [t.text, t.trailing_ws, t.pos, named.id] END) AS tokens
+RETURN tokens
+"""
+
 _LIST_FOR_DISPLAY_CYPHER = """
 MATCH (c:Chapter)-[r:PART_OF]->(d:Document {id: $document_id, owner: $owner})
 OPTIONAL MATCH (pov:Chapter {id: c.pov})
@@ -276,6 +287,17 @@ class ChapterRepository(BaseRepository[Chapter]):
         """The ids of *owner*'s manuscript chapters with a paragraph whose text matches *pattern*, in order."""
         records = self._session.run(_WORD_MATCH_CYPHER, {"document_id": document_id, "owner": owner, "pattern": pattern})
         return [str(record["id"]) for record in records]
+
+    def list_sentence_tokens(self, document_id: str, owner: str) -> list[list[list[str | None]]] | None:
+        """Each sentence of the manuscript chapters as its tokens, or None when *owner* owns no such document.
+
+        A token is its text, trailing whitespace, part of speech, and the id of the
+        character its NAMES link points at. The sentences come in no particular order.
+        """
+        records = list(self._session.run(_SENTENCE_TOKENS_CYPHER, {"document_id": document_id, "owner": owner}))
+        if not records:
+            return None
+        return [record["tokens"] for record in records if record["tokens"]]
 
     def list_for_display(self, document_id: str, owner: str) -> list[dict[str, object]]:
         """Return the editor's chapter list rows: the summary plus ``pov_id``, ``word_count`` and ``mentions``.

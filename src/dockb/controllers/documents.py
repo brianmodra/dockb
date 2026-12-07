@@ -164,6 +164,19 @@ def delete_document(
     return mutation_response(session_context).model_dump()
 
 
+@router.get("/{document_id}/word-frequency")
+def get_word_frequency(
+    document_id: str,
+    svc: Any = Depends(get_ch_service),
+    owner: str = Depends(get_owner),
+) -> dict[str, Any]:
+    """The names, words, and phrases the document's manuscript chapters use most."""
+    report: dict[str, Any] | None = svc.word_frequency(document_id, owner=owner)
+    if report is None:
+        raise HTTPException(status_code=404, detail=f"document_not_found: {document_id}")
+    return report
+
+
 @router.get("/{document_id}/characters/match")
 def match_character(
     document_id: str,
