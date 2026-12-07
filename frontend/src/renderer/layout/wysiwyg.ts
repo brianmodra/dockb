@@ -312,6 +312,11 @@ export function layoutSignatureOf(buffer: string): string {
   return signatureFromDoc(bufferToDocWithIds(chapterBody(buffer), ids, layouts, speakers));
 }
 
+/** The *buffer*'s front matter block, without the line break that ends it, or an empty string when it has none. */
+export function frontMatterOf(buffer: string): string {
+  return buffer.match(FRONT_MATTER_RE)?.[0].trimEnd() ?? "";
+}
+
 function bodyWithoutFrontMatter(buffer: string): string {
   const hadFrontMatter = FRONT_MATTER_RE.test(buffer);
   const body = buffer.replace(FRONT_MATTER_RE, "");
@@ -1398,6 +1403,10 @@ export class WysiwygView {
     const body = this.innerView ? docToCanonical(this.innerView.state.doc, this.mentionsByParagraph) : "";
     const frontMatter = this.lastFrontMatter ? this.lastFrontMatter.replace(/\r?\n$/, "") : null;
     return frontMatter === null ? body : frontMatter + "\n\n" + body;
+  }
+
+  frontMatter(): string {
+    return frontMatterOf(this.lastFrontMatter ?? "");
   }
 
   plainContent(): string {

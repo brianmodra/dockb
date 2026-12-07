@@ -189,7 +189,7 @@ same width as the chapter list (240px) and shrinks back to its 10px floor.
   and reporting failures to it.
 - `editPanel.ts` / `wysiwyg.ts` — CodeMirror raw and ProseMirror WYSIWYG views
   of the same canonical buffer; dirty = buffer vs last canonical, where the
-  paragraph layouts and `data-speakers` corrections count too (`layoutSignature`), so a
+  front matter (edited in the raw view, carried by both), paragraph layouts and `data-speakers` corrections count too (`layoutSignature`), so a
   quote-only or correction-only change is still saved. The WYSIWYG view reads each quote's
   derived `<span speaker utterance>` as a mark and drops it on save, and keeps each paragraph's
   `data-speakers`; `speakerDialog.ts` is the speaker dialog the response strip opens (see

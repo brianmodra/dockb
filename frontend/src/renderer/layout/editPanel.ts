@@ -28,6 +28,7 @@ import {
   type CaretSpeaker,
   WysiwygView,
   chapterBody,
+  frontMatterOf,
   isParagraphLayout,
   layoutSignatureOf,
   type ProofreadingParagraph,
@@ -578,7 +579,8 @@ export class EditPanel {
     }
     return this.mode === "raw"
       ? this.view.state.doc.toString() !== this.lastCanonicalText
-      : this.wysiwyg.plainContent() !== chapterBody(this.lastCanonicalText) ||
+      : this.wysiwyg.frontMatter() !== frontMatterOf(this.lastCanonicalText) ||
+          this.wysiwyg.plainContent() !== chapterBody(this.lastCanonicalText) ||
           this.wysiwyg.layoutSignature() !== layoutSignatureOf(this.lastCanonicalText);
   }
 

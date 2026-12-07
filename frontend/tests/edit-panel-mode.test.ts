@@ -1,3 +1,4 @@
+import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DocumentContentResponse } from "../src/renderer/api/types";
 import { EditPanel, type EditPanelApi } from "../src/renderer/layout/editPanel";
@@ -253,5 +254,83 @@ describe("EditPanel.appendParagraphs", () => {
     expect(panel.isDirty()).toBe(true);
     expect(onDirtyChange).toHaveBeenLastCalledWith(true);
     expect(api.saveChapterDocument).not.toHaveBeenCalled();
+  });
+});
+
+const CHARACTER_FILE = `---
+id: c1
+title: Jael
+category: Character
+surname: Adams
+---
+
+<span data-par-id="p1">
+Hello.
+</span>
+`;
+
+describe("EditPanel unsaved front matter", () => {
+  async function openWithEditedSurname(): Promise<{ panel: EditPanel; api: EditPanelApi; dirtyStates: boolean[] }> {
+    const api = fakeApi();
+    api.getChapterDocument = vi.fn(async () => doc(CHARACTER_FILE));
+    const dirtyStates: boolean[] = [];
+    const panel = new EditPanel({ api, onDirtyChange: (dirty) => dirtyStates.push(dirty) });
+    document.body.append(panel.element);
+    panel.setMode("raw");
+    await panel.open("c1");
+    const from = CHARACTER_FILE.indexOf("Adams");
+    EditorView.findFromDOM(rawHostOf(panel))!.dispatch({ changes: { from, to: from + 5, insert: "Smith" } });
+    return { panel, api, dirtyStates };
+  }
+
+  it("marks the chapter unsaved in raw mode", async () => {
+    const { panel, dirtyStates } = await openWithEditedSurname();
+
+    expect(panel.isDirty()).toBe(true);
+    expect(dirtyStates.at(-1)).toBe(true);
+  });
+
+  it("keeps the chapter unsaved in the wysiwyg view, and the edit on the way back", async () => {
+    const { panel, dirtyStates } = await openWithEditedSurname();
+
+    panel.setMode("wysiwyg");
+    expect(panel.isDirty()).toBe(true);
+    expect(dirtyStates.at(-1)).toBe(true);
+
+    panel.setMode("raw");
+    expect(panel.content()).toContain("surname: Smith");
+    expect(panel.isDirty()).toBe(true);
+  });
+
+  it.each(["raw", "wysiwyg"] as const)("saves the edit before another chapter opens from the %s view", async (mode) => {
+    const { panel, api } = await openWithEditedSurname();
+    panel.setMode(mode);
+
+    await panel.open("c2");
+
+    expect(api.saveChapterDocument).toHaveBeenCalledWith("c1", expect.stringContaining("surname: Smith"));
+    expect(panel.currentChapter()).toBe("c2");
+  });
+
+  it("is clean again once saved from the wysiwyg view", async () => {
+    const { panel, dirtyStates } = await openWithEditedSurname();
+    panel.setMode("wysiwyg");
+
+    await panel.save();
+
+    expect(panel.isDirty()).toBe(false);
+    expect(dirtyStates.at(-1)).toBe(false);
+  });
+
+  it("leaves a file that is only front matter clean after its pov line is rewritten", async () => {
+    const api = fakeApi();
+    api.getChapterDocument = vi.fn(async () => doc("---\nid: c1\ntitle: One\n---"));
+    const panel = new EditPanel({ api });
+    document.body.append(panel.element);
+    await panel.open("c1");
+
+    panel.refreshPovLine("Jael");
+
+    expect(panel.isDirty()).toBe(false);
   });
 });
