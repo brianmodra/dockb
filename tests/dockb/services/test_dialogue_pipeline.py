@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
 from unittest.mock import MagicMock
 
+from dockb.infrastructure.markdown.writer import SpeakerMark
 from dockb.models.chapter import Chapter
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.models.token import POS, Token
+from dockb.models.utterance import SpeakerEdge, UtteranceRecord
 from dockb.services import dialogue_pipeline
 from dockb.services.dialogue import CLOSING_QUOTE, OPENING_QUOTE
 from dockb.services.speakers import SpeakerVerdict
@@ -182,3 +185,51 @@ def test_the_pipeline_applies_the_paragraphs_manual_corrections() -> None:
 
     (row,) = sentence_repo.write_utterances.call_args.args[1]
     assert row["manual"] == {"character_id": "c-7", "text_changed": False}
+
+
+def _expected_marks(records: list[UtteranceRecord]) -> dict[str, SpeakerMark]:
+    chapter_repo = MagicMock()
+    chapter_repo.list_characters.return_value = [*_characters(), Chapter(id="c-2", category="Character", title="John")]
+    chapter_repo.find_character_by_name.return_value = {"id": "c-1", "title": "Mary"}
+    sentence_repo = MagicMock()
+    sentence_repo.list_utterances.return_value = records
+    chapter = _chapter(_dialogue_sentence())
+    chapter.paragraphs[0].id = "p-1"
+    marks = dialogue_pipeline.expected_speaker_marks(chapter, _DOC, owner=_OWNER, chapter_repo=chapter_repo, sentence_repo=sentence_repo)
+    sentence_repo.write_utterances.assert_not_called()
+    sentence_repo.stamp_dialogue.assert_not_called()
+    return marks
+
+
+_HELLO_ID = f"p-1:{hashlib.sha256(b'Hello,').hexdigest()[:12]}:1"
+
+
+def test_the_expected_marks_are_those_the_next_pass_will_store() -> None:
+    mark = SpeakerMark(title="Mary", utterance_id=_HELLO_ID)
+
+    assert _expected_marks([]) == {"t-1": mark, "t-2": mark}
+
+
+def test_the_expected_marks_keep_the_models_speaker_of_an_unchanged_quote() -> None:
+    john = SpeakerEdge(character_id="c-2", title="John", method="model", confidence=0.9)
+    stale_name = SpeakerEdge(character_id="c-9", title="Old", method="manual", confidence=1.0)
+    stored = UtteranceRecord(id=_HELLO_ID, paragraph_id="p-1", ordinal=1, text="Hello,", text_hash="x", edges=(john, stale_name))
+
+    assert {mark.title for mark in _expected_marks([stored]).values()} == {"John"}
+
+
+def test_the_stored_marks_stand_where_no_pass_will_run() -> None:
+    mary = SpeakerEdge(character_id="c-1", title="Mary", method="name", confidence=1.0)
+    sentence_repo = MagicMock()
+    sentence_repo.list_utterances.return_value = [
+        UtteranceRecord(id="stored", paragraph_id="p-1", ordinal=1, text="Hello,", text_hash="x", edges=(mary,))
+    ]
+    sentence_repo.utterance_tokens.return_value = {"stored": ["t-1"]}
+    checked = _chapter(_dialogue_sentence())
+    checked.paragraphs[0].sentences[0].dialogue_checked_at = "2026-12-01T00:00:00+00:00"
+    character = _chapter(_dialogue_sentence())
+    character.category = "Character"
+
+    for chapter in (checked, character):
+        marks = dialogue_pipeline.expected_speaker_marks(chapter, _DOC, owner=_OWNER, chapter_repo=MagicMock(), sentence_repo=sentence_repo)
+        assert marks == {"t-1": SpeakerMark(title="Mary", utterance_id="stored")}

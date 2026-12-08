@@ -178,9 +178,11 @@ Spoken by Mary
   caret note did not put there.
 - The caret is in a quote when the text just before or just after it carries a speaker mark.
 - A mark with an empty speaker shows `Speaker unknown` and the same button.
-- A quote without a speaker mark, such as one typed or changed since the last save, shows no
-  line, because the editor does not find quotes itself. Its mark arrives when the chapter is next
-  opened after the passes that follow its save.
+- A quote without a speaker mark, such as one typed since the last save, shows no line, because
+  the editor does not find quotes itself. Its mark arrives with the reply to the next save.
+- Something else shown in the strip, such as a menu, a reply or the unsaved-changes notice, takes
+  the line's place. The line returns when the writer next clicks in the quote, or moves the caret
+  within it, once the strip is free. A save also clears the line.
 
 **Change speaker** carries args `{ utterance_id }`, the mark's `utterance`, which identifies the
 quote however the document has shifted since.
@@ -225,7 +227,7 @@ Character: [John            ]
   with the title `-`. The dialog of such a quote reads `Not dialogue — chosen by author` and does
   not offer the button again. Its mark has an empty speaker, so its caret note is
   `Speaker unknown`.
-- The quote's mark keeps naming its old speaker until the chapter is saved and next opened, so
+- The quote's mark keeps naming its old speaker until the chapter is saved, so
   after **Apply** the caret note reads `Spoken by <title> — correction saved with the chapter`,
   after **Not dialogue** `Not dialogue — correction saved with the chapter`, and after
   **Use automatic** `Automatic speaker after the chapter is saved`, each with the

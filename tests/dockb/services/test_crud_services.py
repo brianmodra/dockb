@@ -7,6 +7,7 @@ with lightweight stubs so the tests exercise only the service logic.
 from __future__ import annotations
 
 # pylint: disable=too-many-lines
+import re
 import subprocess
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -2300,6 +2301,48 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
 
         assert again is not None
         assert f'<span character="Jael">{hello_token.text}</span>' in again.content
+
+    def test_a_saves_reply_carries_the_speaker_spans_of_changed_and_unchanged_quotes(self, tmp_path, nlp, doc_repo) -> None:
+        ch = Chapter(id="c1", title="Intro", state=DataState.SYNC)
+        doc = Document(id="d1", title="Faith", author="Paul", owner=self._OWNER, state=DataState.SYNC)
+        doc.chapters.append(ch)
+        doc_repo._store["d1"] = doc
+        self.repo._store["c1"] = ch
+        self.repo.set_document("c1", "d1")
+        mentions_repo = MagicMock()
+        mentions_repo.document_mentions.return_value = {}
+        mentions_repo.token_names.return_value = {}
+        characters = MagicMock()
+        characters.list_characters.return_value = [Chapter(id="k1", title="Mary", category="Character", first_name="Mary")]
+        svc = ChapterService(
+            uow_factory=self.factory,
+            chapter_repo=self.repo,
+            document_repo=doc_repo,
+            document_store_factory=DocumentStoreFactory(base_dir=tmp_path),
+            nlp=nlp,
+            mentions_repo=mentions_repo,
+            mentions_chapter_repo=characters,
+            mentions_sentence_repo=MagicMock(),
+            mentions_scheduler=MagicMock(),
+        )
+
+        def without_spans(content: str) -> str:
+            return re.sub(r'<span speaker="[^"]*" utterance="[^"]*">(.*?)</span>', r"\1", content)
+
+        first = svc.save_document("c1", '"Come here."', owner=self._OWNER)
+        assert first is not None
+        paragraph_id = self.repo._store["c1"].paragraphs[0].id
+        span = f'<span speaker="" utterance="{paragraph_id}:'
+        assert span in first.content
+
+        unchanged = svc.save_document("c1", without_spans(first.content), owner=self._OWNER)
+        assert unchanged is not None
+        assert unchanged.content == first.content
+
+        corrected = without_spans(first.content).replace(f'"{paragraph_id}"', f'"{paragraph_id}" data-speakers="1:Mary@0000"')
+        changed = svc.save_document("c1", corrected, owner=self._OWNER)
+        assert changed is not None
+        assert f'<span speaker="Mary" utterance="{paragraph_id}:' in changed.content
 
     def test_refresh_mentions_markup_writes_the_speaker_spans(self, tmp_path, nlp, doc_repo) -> None:
         ch = Chapter(id="c1", title="Intro", state=DataState.SYNC)

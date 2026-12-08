@@ -61,7 +61,7 @@ export function speakerNoteObjects(title: string, utteranceId: string): Response
 
 /**
  * The caret note right after the writer corrects a quote's speaker. The quote's
- * mark names its old speaker until the chapter is saved and reopened, so the
+ * mark names its old speaker until the chapter is saved, so the
  * note names the correction instead.
  */
 export function pendingSpeakerNoteObjects(choice: SpeakerChange, utteranceId: string): ResponseObject[] {

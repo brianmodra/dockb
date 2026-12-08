@@ -353,6 +353,11 @@ export class AppLayout {
     this.caretNoteShown = true;
   }
 
+  /** Whether the strip is showing a caret note now. */
+  hasCaretNote(): boolean {
+    return this.caretNoteShown;
+  }
+
   /** Clear the caret note, and nothing that it did not put in the strip. */
   clearCaretNote(): void {
     if (this.caretNoteShown) {

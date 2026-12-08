@@ -8,9 +8,12 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 from typing import Any
 
+from dockb.infrastructure.markdown.writer import SpeakerMark
+from dockb.models.chapter import Chapter
+from dockb.models.utterance import SpeakerEdge, UtteranceRecord
 from dockb.services.dialogue import DialogueSpan, QuoteCorrection, find_dialogue, token_quote_fixes, token_spans
 from dockb.services.speakers import UNRESOLVED_ID, SpeakerVerdict, find_speakers
-from dockb.services.utterances import ManualVerdict, Utterance, build_utterances, resolve_manual_speakers
+from dockb.services.utterances import ManualVerdict, Utterance, build_utterances, resolve_manual_speakers, speaker_marks, speaker_markup
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +97,64 @@ def evaluate_chapter_dialogue(  # pylint: disable=too-many-arguments,too-many-po
     sentence_repo.stamp_dialogue(stamps, owner=owner)
     sentence_repo.write_utterances(chapter_id, rows, owner=owner)
     logger.debug("Dialogue pass for chapter '%s': %d sentences, %d utterances", chapter_id, len(stamps), len(rows))
+
+
+def expected_speaker_marks(
+    chapter: Chapter, document_id: str, *, owner: str, chapter_repo: Any, sentence_repo: Any
+) -> dict[str, SpeakerMark]:
+    """The speaker marks *chapter*'s quotes will have once the dialogue pass has run, keyed by token id.
+
+    Nothing is written, so a save can answer with its quotes marked and leave
+    the pass itself to the background. A quote keeps the model's stored speaker,
+    because the pass leaves that verdict alone. The stored marks stand where the
+    pass will do nothing: in a chapter with no new sentence, and in a character
+    chapter, whose saves schedule no pass of their own.
+    """
+    if chapter.category == "Character" or all(sentence.dialogue_checked_at for p in chapter.paragraphs for sentence in p.sentences):
+        return speaker_markup(chapter.id, owner=owner, sentence_repo=sentence_repo)
+    paragraphs = list(chapter.paragraphs)
+    sentences = [list(paragraph.sentences) for paragraph in paragraphs]
+    spans = find_dialogue([[sentence.get_text() for sentence in group] for group in sentences]).spans
+    if not spans:
+        return {}
+    characters = chapter_repo.list_characters(document_id, owner)
+    verdicts = find_speakers(sentences, spans, characters, chapter_repo=chapter_repo, document_id=document_id, owner=owner)
+    utterances = build_utterances(paragraphs, spans)
+    manual = resolve_manual_speakers(paragraphs, utterances, {character.title.lower(): character.id for character in characters})
+    titles = {character.id: character.title for character in characters}
+    model_edges = {
+        record.id: [edge for edge in record.edges if edge.method == "model"]
+        for record in sentence_repo.list_utterances(chapter.id, owner=owner)
+    }
+    records = [
+        _expected_record(row, titles, model_edges.get(row["id"], [])) for row in utterance_rows(utterances, verdicts, manual, checked_at="")
+    ]
+    return speaker_marks(records, _token_ids(chapter, utterances))
+
+
+def _expected_record(row: Mapping[str, Any], titles: Mapping[str, str], model_edges: Sequence[SpeakerEdge]) -> UtteranceRecord:
+    """The utterance that writing *row* would store, with the model's verdicts it already has."""
+    speaker, manual = row["speaker"], row["manual"]
+    edges = [*model_edges, SpeakerEdge(title=titles.get(speaker["character_id"]), **speaker)]
+    if manual is not None:
+        edges.append(SpeakerEdge(title=titles.get(manual["character_id"]), method="manual", confidence=1.0, **manual))
+    return UtteranceRecord(
+        id=row["id"],
+        paragraph_id=row["paragraph_id"],
+        ordinal=row["ordinal"],
+        text=row["text"],
+        text_hash=row["text_hash"],
+        edges=tuple(edges),
+    )
+
+
+def _token_ids(chapter: Chapter, utterances: Sequence[Utterance]) -> dict[str, list[str]]:
+    """Each utterance id mapped to the ids of the tokens its spans cover."""
+    tokens = {sentence.id: list(sentence.tokens) for paragraph in chapter.paragraphs for sentence in paragraph.sentences}
+    return {
+        utterance.id: [token.id for span in utterance.spans for token in tokens[span.sentence_id][span.start_token : span.end_token + 1]]
+        for utterance in utterances
+    }
 
 
 def utterance_rows(

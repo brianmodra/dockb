@@ -95,7 +95,8 @@ The write-back that refreshes `data-mentions` and the `character` name spans als
 - The span covers the tokens between the quote marks. The file writes one sentence per line, so a quote that runs over several sentences, or into the next paragraph, is written as one span per sentence, each with the same `utterance`. That id is how the editor knows which quote the caret is in.
 - `speaker` is empty when the chosen speaker is unresolved, or when the utterance has no verdict, so the quote still carries a span and can still be corrected.
 - Like the name spans, it is derived from the graph, ignored by every reader, and dropped by the editor on save. It carries no method or confidence, so a model pass that changes only a confidence does not rewrite the file.
-- A paragraph that a save changed is written without speaker spans, as it is without name spans, because its tokens were just re-read; the write-back after the passes the save schedules writes them again.
+- A save's reply carries the spans of every quote, changed or not, because the editor shows that reply and does not reload after the background passes. `expected_speaker_marks` works them out as the dialogue pass will, without writing to the graph, so the save does not race a pass already running. A changed quote's record answers 404 until the pass has stored it, moments later.
+- A paragraph changed by a hand edit of the file is written without speaker spans when the chapter is opened; the write-back after its next passes writes them.
 - A `character` span inside a quote nests inside the speaker span, and formatting nests inside both.
 
 The editor shows the span's name for the quote at the caret, and asks for the rest only when the writer opens the speaker dialog, from `GET /api/utterances/{utterance_id}`:

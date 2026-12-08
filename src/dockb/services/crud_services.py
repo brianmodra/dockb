@@ -44,10 +44,16 @@ from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.narrative_perspectives import validate_narrative_perspective
 from dockb.services.attribution_scheduler import DelayedAttributionScheduler
-from dockb.services.chapter_front_matter import CharacterAttributes, replace_character_front_matter, write_mentions_markup
+from dockb.services.chapter_front_matter import (
+    CharacterAttributes,
+    replace_character_front_matter,
+    write_back_chapter_file,
+    write_mentions_markup,
+)
 from dockb.services.chapter_front_matter import set_pov as apply_set_pov
 from dockb.services.chapter_renumber import plan_renumber
 from dockb.services.character_presence import CharacterPresence, count_presence
+from dockb.services.dialogue_pipeline import expected_speaker_marks
 from dockb.services.document_locks import DocumentLocks
 from dockb.services.markdown_import import ChapterImportSummary, apply_chapter_file
 from dockb.services.mention_rechecks import mark_character_mentions_outdated
@@ -787,7 +793,6 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
             return None
         mentions_by_paragraph = self._mentions_markup(document_id, owner)
         names_by_token = self._names_markup(chapter_id, owner)
-        speakers_by_token = self._speakers_markup(chapter_id, owner)
         with self._document_locks.shared(document_id), self._save_scope(chapter_id):
             updates = {"id": chapter_id, "title": ch.title}
             if ch.act:
@@ -812,8 +817,24 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
                     preloaded=ch,
                     mentions=mentions_by_paragraph,
                     names=names_by_token,
-                    speakers=speakers_by_token,
                 )
+            if self._mentions_sentence_repo is not None:
+                with measure("stage.speaker_marks"):
+                    # The editor leaves the derived spans out of what it sends, so the file has none even where the text is unchanged.
+                    write_back_chapter_file(
+                        store.chapter_file(document.title, ch.act, ch.title, ch.category),
+                        ch,
+                        self._nlp,
+                        mentions=mentions_by_paragraph,
+                        names=names_by_token,
+                        speakers=expected_speaker_marks(
+                            ch,
+                            document_id,
+                            owner=owner,
+                            chapter_repo=self._mentions_chapter_repo,
+                            sentence_repo=self._mentions_sentence_repo,
+                        ),
+                    )
             with measure("stage.git_commit"):
                 store.git_commit(document.title, f"save: chapter {chapter_id[:8]}")
         with measure("stage.trigger_mentions"):

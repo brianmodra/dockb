@@ -1,4 +1,5 @@
 import { TextSelection } from "prosemirror-state";
+import type { EditorView } from "prosemirror-view";
 import { afterEach, expect, it, vi } from "vitest";
 import { WysiwygView } from "../src/renderer/layout/wysiwyg";
 import { mountShell } from "../src/renderer/main";
@@ -28,7 +29,7 @@ function strip(): string {
   return document.querySelector(".response-area")?.textContent ?? "";
 }
 
-it("gives a selected quote without a speaker mark its speaker, and notes it until the caret moves", async () => {
+async function openChapter(content: string) {
   const setContent = vi.spyOn(WysiwygView.prototype, "setContent");
   const api = {
     getAuthConfig: vi.fn(async () => ({ login_required: false, providers: [] })),
@@ -44,7 +45,8 @@ it("gives a selected quote without a speaker mark its speaker, and notes it unti
     listChapters: vi.fn(async () => [{ id: "c1", title: "Opening 1", act: "", index: 0, category: "Chapter" }]),
     getDocumentAttrs: vi.fn(async () => ({ id: "d1", title: "", author: "", narrative_perspective: "" })),
     getDocumentMentions: vi.fn(async () => ({ mentions: {} })),
-    getChapterDocument: vi.fn(async () => ({ content: UNMARKED_QUOTE, summary: null })),
+    getChapterDocument: vi.fn(async () => ({ content, summary: null })),
+    saveChapterDocument: vi.fn(async () => ({ content, summary: null })),
     matchCharacter: vi.fn(async () => ({ id: "k1", title: "Mary" })),
     listParagraphUtterances: vi.fn(async () => [
       {
@@ -67,6 +69,11 @@ it("gives a selected quote without a speaker mark its speaker, and notes it unti
   await settle();
   const wysiwyg = setContent.mock.contexts[0] as WysiwygView;
   const editor = wysiwyg.view;
+  return { api, wysiwyg, editor };
+}
+
+it("gives a selected quote without a speaker mark its speaker, and notes it until the caret moves", async () => {
+  const { api, wysiwyg, editor } = await openChapter(UNMARKED_QUOTE);
   editor.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 1, 1 + '"Come here,"'.length)));
   document
     .querySelector("[data-testid='edit-wysiwyg']")!
@@ -84,4 +91,49 @@ it("gives a selected quote without a speaker mark its speaker, and notes it unti
 
   editor.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 16)));
   expect(strip()).not.toContain("Spoken by Mary");
+});
+
+const MARKED_QUOTE = UNMARKED_QUOTE.replace("Come here,", '<span speaker="Mary" utterance="u-1">Come here,</span>');
+
+function moveCaret(editor: EditorView, position: number): void {
+  editor.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, position)));
+}
+
+it("names the speaker again when the writer returns to the quote after a menu took the note's place", async () => {
+  const { editor } = await openChapter(MARKED_QUOTE);
+  moveCaret(editor, 4);
+  expect(strip()).toContain("Spoken by Mary");
+
+  editor.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 4, 6)));
+  const host = document.querySelector("[data-testid='edit-wysiwyg']")!;
+  host.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  expect(strip()).toContain("What do you want to do");
+  moveCaret(editor, 5);
+
+  expect(strip()).toContain("Spoken by Mary");
+});
+
+it("names the speaker again on a click that leaves the caret where it was", async () => {
+  const { editor } = await openChapter(MARKED_QUOTE);
+  editor.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 4, 6)));
+  const host = document.querySelector("[data-testid='edit-wysiwyg']")!;
+  host.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  press("Italic", ".response-area button");
+  expect(strip()).not.toContain("Spoken by Mary");
+
+  host.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+  expect(strip()).toContain("Spoken by Mary");
+});
+
+it("names the speaker again when the writer returns to the quote after a save", async () => {
+  const { editor } = await openChapter(MARKED_QUOTE);
+  moveCaret(editor, 4);
+
+  document.querySelector<HTMLElement>("[data-testid='save-button']")!.click();
+  await settle();
+  expect(strip()).not.toContain("Spoken by Mary");
+  moveCaret(editor, 4);
+
+  expect(strip()).toContain("Spoken by Mary");
 });
