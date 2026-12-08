@@ -141,6 +141,8 @@ a positive `em` value.
 Right-clicking a proofreading squiggle — a WYSIWYG severity squiggle or a raw lint marker — reuses
 the strip a third way: a first line names the word and its message, then at most five replacement
 buttons, a **Fix “ … ”** button when the diagnostic carries a quote pair, and **Add to dictionary**.
+In the WYSIWYG view a right-click with text selected opens the selected-text menu instead, even on a
+squiggle, so that foreign words can be formatted.
 Pressing Enter with the caret inside a squiggle opens the same menu (WYSIWYG only; the raw lint
 menu is right-click only). `ProofreadingController` keeps the open diagnostic, so the buttons carry
 only the chosen replacement, the pair, or the word itself. Applying a replacement edits the buffer

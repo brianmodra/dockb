@@ -227,23 +227,23 @@ export class EditPanel {
   }
 
   /**
-   * Right-click with a selection: hand the selected text's context to the
-   * caller, which offers the quote actions in the response area. With no
-   * selection the click is left for the attributes menu.
+   * Right-click: hand selected text to the caller, which offers its actions in
+   * the response area, and otherwise the squiggle under the pointer. Selected
+   * text comes first so that foreign words, which are all squiggles, can be
+   * formatted. A click that finds neither is left for the attributes menu.
    */
   private openParagraphMenu(event: MouseEvent): void {
+    const context = this.wysiwyg.selectionContext();
+    if (context !== null) {
+      event.preventDefault();
+      this.onSelectionActions?.(context);
+      return;
+    }
     const diagnostic = this.wysiwyg.diagnosticAtPoint(event.clientX, event.clientY);
     if (diagnostic !== null) {
       event.preventDefault();
       this.onDiagnostic?.(diagnostic);
-      return;
     }
-    const context = this.wysiwyg.selectionContext();
-    if (context === null) {
-      return;
-    }
-    event.preventDefault();
-    this.onSelectionActions?.(context);
   }
 
   /** The views' own right-click handlers run first and prevent the default of a click they answer. */

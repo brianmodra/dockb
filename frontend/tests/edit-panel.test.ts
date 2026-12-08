@@ -337,7 +337,7 @@ describe("EditPanel", () => {
     expect(document.querySelector("[data-testid='context-menu']")).toBeNull();
   });
 
-  it("offers the diagnostic's actions before the quote actions on right-click", async () => {
+  it("offers a squiggle's actions on right-click only when no text is selected", async () => {
     const api = fakeApi({ getChapterDocument: vi.fn(async () => doc("teh cat")) });
     const onDiagnostic = vi.fn();
     const onSelectionActions = vi.fn();
@@ -359,20 +359,21 @@ describe("EditPanel", () => {
     };
     const wysiwyg = (panel as unknown as { wysiwyg: WysiwygView }).wysiwyg;
     vi.spyOn(wysiwyg, "diagnosticAtPoint").mockReturnValue(diagnostic);
-    selectInPanel(panel, 1, 5);
+    const rightClick = () => {
+      const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 20 });
+      panel.element.querySelector("p")!.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    };
 
-    const paragraph = panel.element.querySelector("p")!;
-    const event = new MouseEvent("contextmenu", {
-      bubbles: true,
-      cancelable: true,
-      clientX: 10,
-      clientY: 20,
-    });
-    paragraph.dispatchEvent(event);
-
-    expect(event.defaultPrevented).toBe(true);
+    rightClick();
     expect(onDiagnostic).toHaveBeenCalledWith(diagnostic);
     expect(onSelectionActions).not.toHaveBeenCalled();
+
+    onDiagnostic.mockClear();
+    selectInPanel(panel, 1, 5);
+    rightClick();
+    expect(onSelectionActions).toHaveBeenCalledTimes(1);
+    expect(onDiagnostic).not.toHaveBeenCalled();
   });
 
   it("leaves the browser menu alone when no text is selected", async () => {

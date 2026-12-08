@@ -333,7 +333,7 @@ or TipTap": TipTap was rejected because it is a structured-document (serializer-
 LanguageTool proofreading checks the paragraph holding the cursor, debounced at about 500 ms; the
 focused sentence is the cursor's sentence. Diagnostics for other paragraphs are cleared, and a
 reply whose paragraph has already changed is discarded. The squiggle shows the diagnostic's
-severity. **Right-clicking a squiggle** asks in the response strip: a line naming the word and
+severity. **Right-clicking a squiggle** with no text selected asks in the response strip: a line naming the word and
 its message, up to five replacements, and **Add to dictionary**. Choosing a replacement applies
 it to the buffer — the writer's next
 save is still the only write to the file — and adding a word stores it in *this document's*
