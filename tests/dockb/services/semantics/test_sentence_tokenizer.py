@@ -477,3 +477,17 @@ def test_apply_format_runs_applies_each_adjacent_run_to_its_own_tokens():
 
     assert (tokens[0].style, tokens[0].weight) == (Style.ITALIC, Weight._)
     assert (tokens[1].style, tokens[1].weight) == (Style._, Weight.BOLD)
+
+
+@pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        ("He was rich,\nbut I know him.", "He was rich, but I know him."),
+        ("He was rich, \nbut I know him.", "He was rich, but I know him."),
+        ("roses\\\nare red", "roses\\\nare red"),
+    ],
+)
+def test_words_stay_apart_when_a_line_break_does_not_end_the_sentence(nlp, text, kept):
+    tokens = SentenceTokenizer().tokenize(text, DocCache(nlp))
+
+    assert "".join(token.text + token.trailing_ws for token in tokens) == kept

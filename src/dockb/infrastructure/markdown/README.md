@@ -113,8 +113,9 @@ Rendering rules:
   wrapped as raw text in a **fresh-id** span (a paragraph id is never reused);
   the original paragraph id is written only for paragraphs that have sentences
   of their own.
-- Sentence text is HTML-escaped; a backslash-newline hard break and soft
-  newlines inside a sentence survive because the writer does not re-split text.
+- Sentence text is HTML-escaped; a backslash-newline hard break survives because
+  the writer does not re-split text. Where two lines of an edited paragraph are
+  read as one sentence, the newline between them becomes a space.
 - Runs of consecutive tokens with the same formatting are wrapped in one
   `<span style="...">` inside the paragraph span. The declaration list uses
   `font-style`, `font-weight`, `font-family`, and `font-size` only for

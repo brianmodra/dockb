@@ -34,6 +34,18 @@ def apply_format_runs(tokens: list[Token], runs: Sequence[FormatRun]) -> None:
                 break
 
 
+def _line_break_within_sentence(preceding: Token) -> str:
+    """The whitespace kept for a line break that does not end its sentence.
+
+    The file holds one sentence per line, so when two of its lines are read as
+    one sentence the break between them is a space. Only a hard break, a
+    backslash that ends its line, stays a newline.
+    """
+    if preceding.text.endswith("\\"):
+        return "\n"
+    return "" if preceding.trailing_ws else " "
+
+
 class SentenceTokenizer:
     """Converts raw sentence text into a list of Token objects via spaCy."""
 
@@ -75,6 +87,7 @@ class SentenceTokenizer:
         Raises TokenizationCancelled if cancel() was called during processing.
         """
         tokens: list[Token] = []
+        last_index = doc[-1].i if len(doc) else -1
         for spacy_token in doc:
             if self._cancel_event.is_set():
                 raise TokenizationCancelled()
@@ -82,6 +95,8 @@ class SentenceTokenizer:
             token = Token()
             token.set_text(spacy_token.text)
             token.trailing_ws = spacy_token.whitespace_
+            if "\n" in spacy_token.text and tokens and spacy_token.i < last_index:
+                token.trailing_ws = _line_break_within_sentence(tokens[-1])
             token.set_dep(spacy_token.dep_)
             if token.type != Type.EXTENDED:
                 if spacy_token.pos_:
