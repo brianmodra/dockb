@@ -145,6 +145,20 @@ def test_an_edited_quote_gets_a_new_id() -> None:
     assert before[0].id != after[0].id
 
 
+def test_a_quote_keeps_its_id_and_hash_when_its_three_full_stops_become_an_ellipsis() -> None:
+    dotted = _utterances([_paragraph("p1", _sentence("s1", "“Er ...”"))])[0]
+    tidied = _utterances([_paragraph("p1", _sentence("s1", "“Er …”"))])[0]
+
+    assert (tidied.id, tidied.text_hash) == (dotted.id, dotted.text_hash)
+    assert tidied.text == "Er …"
+
+
+def test_the_same_words_with_either_form_of_ellipsis_get_different_ids() -> None:
+    utterances = _utterances([_paragraph("p1", _sentence("s1", "“Er ...” “Er …”"))])
+
+    assert len({utterance.id for utterance in utterances}) == 2
+
+
 def test_a_paragraph_without_dialogue_has_no_utterances() -> None:
     assert not _utterances([_paragraph("p1", _sentence("s1", "Mary left."))])
 

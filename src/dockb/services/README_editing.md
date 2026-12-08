@@ -63,6 +63,16 @@ from the database.
 
 See @src/dockb/services/README_data_states.md
 
+## Ellipses
+
+Saving a manuscript chapter turns exactly three full stops into `…`, throughout the chapter, and leaves exactly one space on each side of every `…` (`ellipses.tidy_ellipses`). There is no space:
+
+- before a closing quote mark, or closing punctuation such as `?`, `,` or `)`
+- after an opening quote mark or bracket
+- at the start or end of a paragraph
+
+This is part of the save, not of the background passes, because the editor shows the save's reply and does not reload after those passes. Its `...` would come back with the next save, and the paragraph would be re-judged every time. Opening or importing a chapter, and saving a character chapter, leave its ellipses alone.
+
 ## Inserting Children
 
 The DockbBase has an abstract method insert_child, with an "after" parameter.

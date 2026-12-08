@@ -2344,6 +2344,34 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
         assert changed is not None
         assert f'<span speaker="Mary" utterance="{paragraph_id}:' in changed.content
 
+    @pytest.mark.parametrize(
+        ("category", "saved_text"),
+        [("Chapter", "He waited … then left."), ("Character", "He waited... then left.")],
+    )
+    def test_a_save_tidies_the_ellipses_of_a_manuscript_chapter_only(self, tmp_path, nlp, doc_repo, category, saved_text) -> None:
+        ch = Chapter(id="c1", title="Intro", category=category, state=DataState.SYNC)
+        doc = Document(id="d1", title="Faith", author="Paul", owner=self._OWNER, state=DataState.SYNC)
+        doc.chapters.append(ch)
+        doc_repo._store["d1"] = doc
+        self.repo._store["c1"] = ch
+        self.repo.set_document("c1", "d1")
+        svc = ChapterService(
+            uow_factory=self.factory,
+            chapter_repo=self.repo,
+            document_repo=doc_repo,
+            document_store_factory=DocumentStoreFactory(base_dir=tmp_path),
+            nlp=nlp,
+        )
+
+        result = svc.save_document("c1", "He waited... then left.", owner=self._OWNER)
+
+        assert result is not None
+        assert saved_text in result.content.replace("\n", " ")
+        assert self.repo._store["c1"].paragraphs[0].get_text().strip() == saved_text
+        again = svc.save_document("c1", result.content, owner=self._OWNER)
+        assert again is not None
+        assert again.summary.changed == 0
+
     def test_refresh_mentions_markup_writes_the_speaker_spans(self, tmp_path, nlp, doc_repo) -> None:
         ch = Chapter(id="c1", title="Intro", state=DataState.SYNC)
         doc = Document(id="d1", title="Faith", author="Paul", owner=self._OWNER, state=DataState.SYNC)

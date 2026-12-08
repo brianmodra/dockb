@@ -55,6 +55,7 @@ from dockb.services.chapter_renumber import plan_renumber
 from dockb.services.character_presence import CharacterPresence, count_presence
 from dockb.services.dialogue_pipeline import expected_speaker_marks
 from dockb.services.document_locks import DocumentLocks
+from dockb.services.ellipses import tidy_ellipses
 from dockb.services.markdown_import import ChapterImportSummary, apply_chapter_file
 from dockb.services.mention_rechecks import mark_character_mentions_outdated
 from dockb.services.mentions import (
@@ -770,10 +771,11 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         """Save a chapter: write *content* to its owned file, rehydrate the graph, git-snap.
 
         The chapter's ``id``/``title`` (and its ``act``/``category`` when set) are forced
-        into the file's front matter — the server, not the editor, owns identity. The
-        returned ``content`` is the canonical span-form text and ``summary`` records what
-        changed. Returns ``None`` for a missing chapter, a chapter *owner* does not own,
-        an orphan, or when no store / nlp is configured (the endpoint reports 404).
+        into the file's front matter — the server, not the editor, owns identity. A
+        manuscript chapter's ellipses are tidied. The returned ``content`` is the canonical
+        span-form text and ``summary`` records what changed. Returns ``None`` for a missing
+        chapter, a chapter *owner* does not own, an orphan, or when no store / nlp is
+        configured (the endpoint reports 404).
         """
         store = self._store(owner)
         if store is None or self._nlp is None or self._document_repo is None:
@@ -817,6 +819,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
                     preloaded=ch,
                     mentions=mentions_by_paragraph,
                     names=names_by_token,
+                    tidy_text=None if ch.category == "Character" else tidy_ellipses,
                 )
             if self._mentions_sentence_repo is not None:
                 with measure("stage.speaker_marks"):

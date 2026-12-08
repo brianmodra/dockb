@@ -14,6 +14,8 @@ from dockb.models.chapter import Chapter, Gender
 from dockb.models.formatting import FormatRun, LayoutKind, LayoutVariant
 from dockb.models.paragraph import Paragraph
 
+TidyText = Callable[[str, list[FormatRun]], tuple[str, list[FormatRun]]]
+
 
 @dataclass
 class ChangedParagraph:
@@ -75,12 +77,14 @@ class ChapterDiff:  # pylint: disable=too-many-instance-attributes
         return bool(self.changed or self.new or self.deleted)
 
 
-def detect_changes(  # pylint: disable=too-many-locals
+def detect_changes(  # pylint: disable=too-many-locals,too-many-arguments
     new_markdown: str,
     get_chapter: Callable[[str], Chapter | None],
     create_chapter: Callable[[str | None, str], Chapter],
     title_fallback: str = "",
     single_newline_paragraphs: bool = False,
+    *,
+    tidy_text: TidyText | None = None,
 ) -> ChapterDiff:
     """Classify paragraph changes between a chapter and a new markdown file.
 
@@ -95,6 +99,9 @@ def detect_changes(  # pylint: disable=too-many-locals
     With ``single_newline_paragraphs`` every body line is a paragraph block
     instead of a blank-line-separated one, so files whose paragraphs end in a
     single newline and whose sentences run on inside a line import correctly.
+
+    *tidy_text* rewrites each paragraph's text and formatting runs before they
+    are compared, so the diff carries the tidied paragraph.
     """
     front_id, front_title, front_act, front_category, attrs, body = _extract_front_matter(new_markdown)
     title = front_title or title_fallback
@@ -111,7 +118,11 @@ def detect_changes(  # pylint: disable=too-many-locals
     old_runs = {paragraph.id: _old_format_runs(paragraph) for paragraph in old_chapter.paragraphs}
     old_speakers = {paragraph.id: list(paragraph.manual_speakers) for paragraph in old_chapter.paragraphs}
     changed, new, seen_ids = _classify_blocks(
-        body, old_texts, _OldParagraphs(old_layouts, old_runs, old_speakers), bool(old_chapter.paragraphs), single_newline_paragraphs
+        _paragraph_blocks(body, single_newline_paragraphs),
+        old_texts,
+        _OldParagraphs(old_layouts, old_runs, old_speakers),
+        bool(old_chapter.paragraphs),
+        tidy_text,
     )
 
     return ChapterDiff(
@@ -138,13 +149,13 @@ class _OldParagraphs:
 
 
 def _classify_blocks(  # pylint: disable=too-many-locals
-    body: str,
+    blocks: list[str],
     old_texts: dict[str, str],
     old: _OldParagraphs,
     chapter_has_paragraphs: bool,
-    single_newline_paragraphs: bool,
+    tidy_text: TidyText | None,
 ) -> tuple[list[ChangedParagraph], list[NewParagraph], set[str]]:
-    """Classify every block in *body*, returning ``(changed, new, seen_ids)``.
+    """Classify every paragraph block, returning ``(changed, new, seen_ids)``.
 
     *anchor* is the nearest preceding block that survives (an unchanged or
     changed paragraph); consecutive new blocks all carry the same anchor, and a
@@ -157,10 +168,12 @@ def _classify_blocks(  # pylint: disable=too-many-locals
     new: list[NewParagraph] = []
     seen_ids: set[str] = set()
     anchor: str | None = None
-    for block in _paragraph_blocks(body, single_newline_paragraphs):
+    for block in blocks:
         if not block:
             continue
         par_id, layout_kind, layout_variant, text, format_runs, manual_speakers = _parse_block(block)
+        if tidy_text is not None:
+            text, format_runs = tidy_text(text, format_runs)
         if not text.strip():
             if par_id is not None:
                 seen_ids.add(par_id)

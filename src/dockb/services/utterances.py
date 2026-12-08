@@ -20,6 +20,7 @@ from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.models.utterance import UNRESOLVED_CHARACTER_ID, SpeakerEdge, UtteranceRecord
 from dockb.services.dialogue import DialogueSpan, token_spans
+from dockb.services.ellipses import ELLIPSIS
 
 
 @dataclass(frozen=True)
@@ -67,10 +68,11 @@ def build_utterances(paragraphs: Sequence[Paragraph], spans: Sequence[DialogueSp
         paragraph_id = paragraphs[group_spans[0].paragraph].id
         text = _utterance_text(sentences, group_spans)
         ordinals[paragraph_id] += 1
-        repeats[(paragraph_id, text)] += 1
+        digest = _digest(text)
+        repeats[(paragraph_id, digest)] += 1
         utterances.append(
             Utterance(
-                id=f"{paragraph_id}:{_digest(text)[:12]}:{repeats[(paragraph_id, text)]}",
+                id=f"{paragraph_id}:{digest[:12]}:{repeats[(paragraph_id, digest)]}",
                 paragraph_id=paragraph_id,
                 ordinal=ordinals[paragraph_id],
                 text=text,
@@ -83,7 +85,8 @@ def build_utterances(paragraphs: Sequence[Paragraph], spans: Sequence[DialogueSp
 
 
 def _digest(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    """The quote's words hashed with each ellipsis as three full stops, so tidying one leaves the quote the same quote."""
+    return hashlib.sha256(text.replace(ELLIPSIS, "...").encode("utf-8")).hexdigest()
 
 
 def _utterance_text(sentences: list[list[Sentence]], group_spans: list[DialogueSpan]) -> str:

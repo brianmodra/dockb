@@ -18,6 +18,7 @@ from dockb.infrastructure.changes.detect_changes import (
     ChangedParagraph,
     ChapterDiff,
     NewParagraph,
+    TidyText,
     detect_changes,
 )
 from dockb.infrastructure.document_store.store import DocumentMetadata
@@ -78,6 +79,7 @@ def apply_chapter_file(  # pylint: disable=too-many-arguments,too-many-positiona
     mentions: Mapping[str, str] | None = None,
     names: Mapping[str, str] | None = None,
     speakers: Mapping[str, SpeakerMark] | None = None,
+    tidy_text: TidyText | None = None,
 ) -> ChapterImportSummary:
     """Persist the changes a markdown chapter file makes to *document*.
 
@@ -115,6 +117,7 @@ def apply_chapter_file(  # pylint: disable=too-many-arguments,too-many-positiona
     title) becomes the ``<span character>`` around each name the write-back
     writes, except in the paragraphs this file changed or added: their tokens
     were just re-read, so their names wait for the next mention evaluation.
+    *tidy_text* is passed to ``detect_changes``.
     """
     path = Path(file_path)
     with measure("stage.parse_file"):
@@ -133,6 +136,7 @@ def apply_chapter_file(  # pylint: disable=too-many-arguments,too-many-positiona
             create_chapter=_skeleton,
             title_fallback=path.stem,
             single_newline_paragraphs=single_newline_paragraphs,
+            tidy_text=tidy_text,
         )
     chapter_id = diff.chapter_id
 
@@ -675,8 +679,8 @@ def _apply_changed(chapter: Chapter, changed: ChangedParagraph, nlp: Language) -
 def _split_sentences(text: str, nlp: Language, format_runs: list[FormatRun] | None = None) -> list[Sentence]:
     """Split *text* into Sentence models on spaCy sentence boundaries.
 
-    Newlines are never sentence delimiters: a mid-sentence newline stays inside
-    the sentence's text, and a backslash-newline hard break is preserved. Each
+    Newlines are never sentence delimiters: a mid-sentence newline becomes a
+    space, and a backslash-newline hard break is preserved. Each
     sentence keeps the whitespace up to the next sentence. The paragraph is
     parsed once and each sentence's tokens come straight from its span in that
     parse, so a chapter never re-runs spaCy per sentence.
