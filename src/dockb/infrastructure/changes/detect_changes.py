@@ -303,12 +303,14 @@ def _parse_block(  # pylint: disable=too-many-locals
     paragraph's layout. A legacy ``data-quote-type`` is accepted. Loose text
     before, between, and after spans is kept at its position, so hand-typed
     content appended after the closing span still belongs to the same paragraph.
+    A block whose spans carry no identity is a new paragraph, and keeps their formatting.
     """
     matches = spans.find_spans(block)
     if not matches:
         return None, "normal", "", block, [], []
-    if len(matches) == 1 and not _span_attr(matches[0].attrs, "data-par-id"):
-        return None, "normal", "", block, [], []
+    if not any(_span_attr(match.attrs, "data-par-id") for match in matches):
+        text, format_runs = spans.formatting_from_markup(block)
+        return None, "normal", "", text, format_runs, []
 
     parts: list[str] = []
     runs: list[FormatRun] = []
@@ -340,8 +342,6 @@ def _parse_block(  # pylint: disable=too-many-locals
     tail = html.unescape(block[position:])
     parts.append(tail)
 
-    if par_id is None:
-        return None, "normal", "", "".join(parts), [], []
     return par_id, layout_kind, layout_variant, "".join(parts), spans.merge_runs(runs), manual_speakers
 
 

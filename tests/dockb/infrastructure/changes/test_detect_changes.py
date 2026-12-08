@@ -271,6 +271,23 @@ def test_span_free_block_is_new_without_split():
     assert diff.deleted == ["par-1"]
 
 
+@pytest.mark.parametrize(
+    ("block", "text", "italics"),
+    [
+        ('He said <span style="font-style: italic">no</span>.', "He said no.", ["no"]),
+        ('<span style="font-style: italic">No</span> & <span style="font-style: italic">no</span>.', "No & no.", ["No", "no"]),
+        ('<span style="font-style: italic">No.</span>', "No.", ["No."]),
+    ],
+)
+def test_a_new_paragraph_keeps_its_formatting(block, text, italics):
+    old = _chapter([("par-1", ["One."])])
+
+    diff = detect_changes(_front_matter() + _span("par-1", "One.") + "\n\n" + block, _get_old(old), _no_create)
+
+    assert [new.text for new in diff.new] == [text]
+    assert [(text[run.start : run.end], run.style) for run in diff.new[0].format_runs] == [(words, Style.ITALIC) for words in italics]
+
+
 def test_span_bearing_block_with_unknown_id_is_new():
     old = _chapter([("par-1", ["Known."])])
     body = _span("ghost", "Unknown paragraph.")

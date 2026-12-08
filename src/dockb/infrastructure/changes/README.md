@@ -135,6 +135,8 @@ old chapter to diff against: `get_chapter` is not called and `create_chapter` bu
   text before, between, and after spans is kept at its position; nothing
   is dropped. The paragraph id is taken from the first `data-par-id` span in the block.
 - A **span-free block** (hand-typed, pre-hydration) yields no paragraph id.
+- A block whose spans carry no `data-par-id`, such as a formatted paragraph the editor has not saved
+  before, yields no paragraph id either. Its inline formatting is read as it is inside an identity span.
 - The front matter's `pov` (a character chapter's **title**) and character
   properties are carried on the diff beside the paragraph changes: a
   front-matter-only hand edit — no text change at all — still updates the
