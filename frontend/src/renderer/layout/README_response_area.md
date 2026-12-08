@@ -212,6 +212,13 @@ Character: [John            ]
   (`Spoken by Tobi — chosen by author and model`). An `unresolved` verdict names
   nobody, so it is left out of the other verdicts, and a quote with no other verdicts left shows
   no **Other verdicts** line.
+- A choice made in the dialog and not yet saved stands in place of the record's speaker when the
+  dialog is opened again, because the server does not know of it. A choice is unsaved while the
+  ordinal's `data-speakers` entry differs between the buffer and the last saved chapter. The dialog
+  then shows only the choice, worded as in the caret note, without the record's verdicts. The
+  **Character** box holds the chosen title, and is empty after **Not dialogue** or
+  **Use automatic**. **Use automatic** and **Not dialogue** are each left out when they are the
+  unsaved choice.
 - The **Character** box starts with the chosen speaker's title. Enter, or **Apply**, matches the
   typed name through `GET /api/documents/{id}/characters/match` (`ApiClient.matchCharacter`),
   which matches a name the way a POV name matches, against every character's name parts. A match
@@ -233,7 +240,9 @@ Character: [John            ]
   after **Apply** the caret note reads `Spoken by <title> — correction saved with the chapter`,
   after **Not dialogue** `Not dialogue — correction saved with the chapter`, and after
   **Use automatic** `Automatic speaker after the chapter is saved`, each with the
-  **Change speaker** button, until the caret leaves the quote.
+  **Change speaker** button. The note reads so whenever the caret is in the quote, until the chapter
+  is saved or the choice is undone. An undo shows when the caret next moves or the writer clicks.
+  A quote without a speaker mark shows its note only until the caret moves.
 - The editor's text of the quote is the text of every span carrying its `utterance`, in document
   order, joined by spaces. When it differs from the record's `text` in anything but whitespace,
   the quote has unsaved edits. Whitespace is ignored because the editor and the server place the

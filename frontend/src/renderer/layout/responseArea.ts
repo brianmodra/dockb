@@ -1,5 +1,5 @@
 import { isDoubleQuoted } from "./quotedText";
-import type { SpeakerChange } from "./speakerDialog";
+import { pendingSpeakerText, type SpeakerChange } from "./speakerDialog";
 import { createSpinner } from "./spinner";
 import {
   type FormatPatch,
@@ -60,7 +60,7 @@ export function speakerNoteObjects(title: string, utteranceId: string): Response
 }
 
 /**
- * The caret note right after the writer corrects a quote's speaker. The quote's
+ * The caret note of a quote whose corrected speaker is not yet saved. The quote's
  * mark names its old speaker until the chapter is saved, so the
  * note names the correction instead.
  */
@@ -69,17 +69,6 @@ export function pendingSpeakerNoteObjects(choice: SpeakerChange, utteranceId: st
     { text: pendingSpeakerText(choice) },
     { button: { label: "Change speaker", function: CHANGE_SPEAKER_FUNCTION, args: { utterance_id: utteranceId } } },
   ];
-}
-
-function pendingSpeakerText(choice: SpeakerChange): string {
-  switch (choice.kind) {
-    case "apply":
-      return `Spoken by ${choice.title} — correction saved with the chapter`;
-    case "not-dialogue":
-      return "Not dialogue — correction saved with the chapter";
-    case "automatic":
-      return "Automatic speaker after the chapter is saved";
-  }
 }
 
 /**

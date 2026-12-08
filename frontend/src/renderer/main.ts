@@ -1,5 +1,6 @@
 import type { ApiClient } from "./api/client";
 import type { DockbBridge } from "./api/bridge";
+import type { UtteranceRecordResponse } from "./api/types";
 import { setNetworkFailureHandler, setUnauthorizedHandler } from "./api/http";
 import { checkSession, signOut } from "./api/session";
 import { AppLayout } from "./layout/layout";
@@ -17,7 +18,7 @@ import {
   type ResponseObject,
   unsavedChangesObjects,
 } from "./layout/responseArea";
-import { dialogAttribution, runChangeSpeaker, type SpeakerChange } from "./layout/speakerDialog";
+import { choiceOfEntry, dialogAttribution, runChangeSpeaker, type SpeakerChange } from "./layout/speakerDialog";
 import { EditPanel } from "./layout/editPanel";
 import { ProofreadingController } from "./layout/proofreading";
 import { LeftPanel } from "./layout/leftPanel";
@@ -415,12 +416,19 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     stateController = controller;
     editPanel.onMessage = (text) => layout.pushMessage(text);
     editPanel.onDirtyChange = (dirty) => layout.setDirty(dirty);
-    let caretNote: { key: string; objects: ResponseObject[] } | null = null;
+    let speakerNoteKey: string | null = null;
+    /**
+     * Where the `data-speakers` entry of each quote opened in the speaker dialog
+     * belongs, by utterance id, because a speaker mark does not carry it. A save
+     * empties the map, since it can renumber a paragraph's quotes.
+     */
+    const quotePlaces = new Map<string, { paragraphId: string; ordinal: number }>();
     editPanel.onChangeCount = (count) => {
       if (count > UNSAVED_CHANGES_THRESHOLD) {
         layout.showResponse(unsavedChangesObjects(count));
       } else if (count === 0) {
-        caretNote = null;
+        speakerNoteKey = null;
+        quotePlaces.clear();
         layout.cancelResponse();
       }
     };
@@ -579,31 +587,40 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       );
     };
 
+    const rememberQuotePlace = (record: UtteranceRecordResponse): void => {
+      quotePlaces.set(record.id, { paragraphId: record.paragraph_id, ordinal: record.ordinal });
+    };
+
+    const unsavedSpeakerChoice = (utteranceId: string): SpeakerChange | null => {
+      const place = quotePlaces.get(utteranceId);
+      const unsaved = place ? editPanel.unsavedSpeakerEntry(place.paragraphId, place.ordinal) : null;
+      return unsaved && choiceOfEntry(unsaved.entry);
+    };
+
+    const showSpeakerNote = (objects: ResponseObject[]): void => {
+      const key = JSON.stringify(objects);
+      if (key === speakerNoteKey && layout.hasCaretNote()) {
+        return;
+      }
+      speakerNoteKey = key;
+      layout.showCaretNote(objects);
+    };
+
     const refreshSpeakerNote = (): void => {
       const speaker = editPanel.speakerAtCaret();
       if (speaker === null) {
-        caretNote = null;
+        speakerNoteKey = null;
         layout.clearCaretNote();
         return;
       }
-      const key = `${speaker.utteranceId}\u241E${speaker.title}`;
-      if (caretNote?.key !== key) {
-        caretNote = { key, objects: speakerNoteObjects(speaker.title, speaker.utteranceId) };
-      } else if (layout.hasCaretNote()) {
-        return;
-      }
-      layout.showCaretNote(caretNote.objects);
+      const unsavedChoice = unsavedSpeakerChoice(speaker.utteranceId);
+      showSpeakerNote(
+        unsavedChoice === null
+          ? speakerNoteObjects(speaker.title, speaker.utteranceId)
+          : pendingSpeakerNoteObjects(unsavedChoice, speaker.utteranceId),
+      );
     };
     editPanel.element.addEventListener("click", refreshSpeakerNote);
-
-    /** Show *choice* in place of the speaker the quote's mark still names. */
-    const showPendingSpeaker = (choice: SpeakerChange, utteranceId: string): void => {
-      const objects = pendingSpeakerNoteObjects(choice, utteranceId);
-      if (caretNote !== null) {
-        caretNote = { ...caretNote, objects };
-      }
-      layout.showCaretNote(objects);
-    };
 
     runDialogAttributionButton = (rawArgs: unknown): void => {
       const documentId = currentDocumentId();
@@ -612,13 +629,18 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         return;
       }
       void dialogAttribution(rawArgs, {
-        listParagraphUtterances: (id) => api.listParagraphUtterances(id),
+        listParagraphUtterances: async (id) => {
+          const records = await api.listParagraphUtterances(id);
+          records.forEach(rememberQuotePlace);
+          return records;
+        },
         matchCharacter: (name) => api.matchCharacter(documentId, name),
+        unsavedSpeakerEntry: (paragraphId, ordinal) => editPanel.unsavedSpeakerEntry(paragraphId, ordinal),
         setSpeakerEntry: (paragraphId, ordinal, entry) => editPanel.setSpeakerEntry(paragraphId, ordinal, entry),
         onMessage: (text) => layout.pushMessage(text),
       }).then((written) => {
         if (written !== null) {
-          showPendingSpeaker(written.choice, written.utteranceId);
+          showSpeakerNote(pendingSpeakerNoteObjects(written.choice, written.utteranceId));
         }
       });
     };
@@ -631,14 +653,19 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       }
       const utteranceId = (rawArgs as { utterance_id?: unknown } | null)?.utterance_id;
       void runChangeSpeaker(rawArgs, {
-        getUtterance: (id) => api.getUtterance(id),
+        getUtterance: async (id) => {
+          const record = await api.getUtterance(id);
+          rememberQuotePlace(record);
+          return record;
+        },
         utteranceText: (id) => editPanel.utteranceText(id),
         matchCharacter: (name) => api.matchCharacter(documentId, name),
+        unsavedSpeakerEntry: (paragraphId, ordinal) => editPanel.unsavedSpeakerEntry(paragraphId, ordinal),
         setSpeakerEntry: (paragraphId, ordinal, entry) => editPanel.setSpeakerEntry(paragraphId, ordinal, entry),
         onMessage: (text) => layout.pushMessage(text),
       }).then((choice) => {
         if (choice !== null && typeof utteranceId === "string") {
-          showPendingSpeaker(choice, utteranceId);
+          showSpeakerNote(pendingSpeakerNoteObjects(choice, utteranceId));
         }
       });
     };

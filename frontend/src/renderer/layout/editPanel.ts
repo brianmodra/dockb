@@ -31,6 +31,7 @@ import {
   frontMatterOf,
   isParagraphLayout,
   layoutSignatureOf,
+  speakerEntryIn,
   type ProofreadingParagraph,
   type FormatPatch,
   type SelectionContext,
@@ -305,6 +306,19 @@ export class EditPanel {
   /** The WYSIWYG text of the quote with *utteranceId*, joined across its lines. */
   utteranceText(utteranceId: string): string {
     return this.mode === "wysiwyg" ? this.wysiwyg.utteranceText(utteranceId) : "";
+  }
+
+  /**
+   * The `data-speakers` entry the next save will change for *ordinal* of the
+   * paragraph, where a null `entry` is a removal. Null when the buffer and the
+   * saved chapter agree.
+   */
+  unsavedSpeakerEntry(paragraphId: string, ordinal: number): { entry: string | null } | null {
+    if (this.mode !== "wysiwyg" || this.lastCanonicalText === null) {
+      return null;
+    }
+    const entry = speakerEntryIn(this.content(), paragraphId, ordinal);
+    return entry === speakerEntryIn(this.lastCanonicalText, paragraphId, ordinal) ? null : { entry };
   }
 
   /** Set or remove one `data-speakers` entry in the WYSIWYG buffer; the next save carries it. */

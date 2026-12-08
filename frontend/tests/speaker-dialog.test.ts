@@ -227,6 +227,7 @@ describe("runChangeSpeaker", () => {
       getUtterance: vi.fn().mockResolvedValue(record()),
       utteranceText: vi.fn().mockReturnValue("Why?"),
       matchCharacter: vi.fn().mockResolvedValue({ id: "k1", title: "Mary" }),
+      unsavedSpeakerEntry: vi.fn().mockReturnValue(null),
       setSpeakerEntry: vi.fn().mockReturnValue(true),
       onMessage: vi.fn(),
       ...overrides,
@@ -292,6 +293,7 @@ describe("dialogAttribution", () => {
     return {
       listParagraphUtterances: vi.fn().mockResolvedValue(records),
       matchCharacter: vi.fn().mockResolvedValue({ id: "k1", title: "Mary" }),
+      unsavedSpeakerEntry: vi.fn().mockReturnValue(null),
       setSpeakerEntry: vi.fn().mockReturnValue(true),
       onMessage: vi.fn(),
       ...overrides,

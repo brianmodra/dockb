@@ -284,6 +284,16 @@ export function paragraphMentions(buffer: string): Map<string, string[]> {
   return mentions;
 }
 
+function entryForOrdinal(entries: string[], ordinal: number): string | null {
+  return entries.filter((entry) => entry.startsWith(`${ordinal}:`)).at(-1) ?? null;
+}
+
+/** The `data-speakers` entry *buffer* holds for *ordinal* of the paragraph with *paragraphId*, or null when it holds none. */
+export function speakerEntryIn(buffer: string, paragraphId: string, ordinal: number): string | null {
+  const { ids, speakers } = extractSpanAttrs(buffer);
+  return entryForOrdinal(speakers[ids.indexOf(paragraphId)] ?? [], ordinal);
+}
+
 function layoutKey(layout: ParagraphLayout): string {
   return `${layout.kind}\u241E${layout.variant}`;
 }

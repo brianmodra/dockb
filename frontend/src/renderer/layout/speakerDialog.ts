@@ -19,12 +19,16 @@ export interface SpeakerDialogOptions {
   record: UtteranceRecordResponse;
   /** The editor's text of the quote now, which shows whether it has unsaved edits. */
   editorText: string;
+  /** The writer's choice that the next save carries, shown in place of the record's speaker. */
+  unsavedChoice?: SpeakerChoice;
   /** Match a typed name to a character, the way a POV name matches; null when none does. */
   matchCharacter: (name: string) => Promise<{ id: string; title: string } | null>;
 }
 
 interface SpeakerDialogDeps {
   matchCharacter: (name: string) => Promise<{ id: string; title: string } | null>;
+  /** The quote's entry when the buffer's differs from the saved chapter's, where a null `entry` is a removal. */
+  unsavedSpeakerEntry: (paragraphId: string, ordinal: number) => { entry: string | null } | null;
   setSpeakerEntry: (paragraphId: string, ordinal: number, entry: string | null) => boolean;
   onMessage: (text: string) => void;
 }
@@ -47,6 +51,18 @@ const NOT_DIALOGUE_TITLE = "-";
 const NO_SAVED_QUOTE = "That is not a quote in the saved chapter. Select one whole quote, and save the chapter if the quote has changed.";
 
 const COMMA_TITLE_WARNING = "A title containing a comma cannot be a speaker correction";
+
+/** What the editor says of a choice that the next save carries. */
+export function pendingSpeakerText(choice: SpeakerChange): string {
+  switch (choice.kind) {
+    case "apply":
+      return `Spoken by ${choice.title} — correction saved with the chapter`;
+    case "not-dialogue":
+      return "Not dialogue — correction saved with the chapter";
+    case "automatic":
+      return "Automatic speaker after the chapter is saved";
+  }
+}
 
 /** The lines the dialog shows above the name box: the chosen speaker and the evidence beside it. */
 export function speakerDialogLines(record: UtteranceRecordResponse): string[] {
@@ -115,28 +131,63 @@ export function speakerEntry(record: UtteranceRecordResponse, title: string): st
   return `${record.ordinal}:${title}@${record.text_hash}`;
 }
 
+/** The choice a `data-speakers` *entry* records, where null leaves the speaker automatic. */
+export function choiceOfEntry(entry: string | null): SpeakerChange {
+  if (entry === null) {
+    return { kind: "automatic" };
+  }
+  const title = entry.slice(entry.indexOf(":") + 1, entry.lastIndexOf("@"));
+  return title === NOT_DIALOGUE_TITLE ? { kind: "not-dialogue" } : { kind: "apply", title };
+}
+
+/** What the dialog shows of the quote's present speaker, and the buttons that would change it. */
+interface PresentSpeaker {
+  lines: string[];
+  title: string;
+  corrected: boolean;
+  notDialogue: boolean;
+}
+
+function presentSpeaker(record: UtteranceRecordResponse, unsavedChoice: SpeakerChoice): PresentSpeaker {
+  if (unsavedChoice === null) {
+    return {
+      lines: speakerDialogLines(record),
+      title: record.speaker?.title ?? "",
+      corrected: hasCorrection(record),
+      notDialogue: isNotDialogue(record.speaker),
+    };
+  }
+  return {
+    lines: [pendingSpeakerText(unsavedChoice)],
+    title: unsavedChoice.kind === "apply" ? unsavedChoice.title : "",
+    corrected: unsavedChoice.kind !== "automatic",
+    notDialogue: unsavedChoice.kind === "not-dialogue",
+  };
+}
+
 /** Ask the writer who speaks the quote, asking again while the typed name matches nobody. */
 export async function openSpeakerDialog(options: SpeakerDialogOptions): Promise<SpeakerChoice> {
   const { record } = options;
   const title = `Speaker of "${record.text}"`;
+  const present = presentSpeaker(record, options.unsavedChoice ?? null);
   if (!quoteUnchanged(record, options.editorText)) {
-    const body = dialogLines(record);
+    const body = dialogLines(present.lines);
     body.append(line("Save the chapter before changing this speaker"));
     await openModal({ title, body, buttons: [{ label: "Close", value: "close", primary: true }] });
     return null;
   }
 
-  let typed = record.speaker?.title ?? "";
+  let typed = present.title;
   let warning: string | null = null;
   for (;;) {
-    const { body, input } = nameForm(record, typed, warning);
+    const { body, input } = nameForm(present.lines, typed, warning);
     const value = await openModal({
       title,
       body,
       buttons: [
         { label: "Cancel", value: "cancel" },
-        ...(hasCorrection(record) ? [{ label: "Use automatic", value: "automatic" }] : []),
-        ...(isNotDialogue(record.speaker) ? [] : [{ label: "Not dialogue", value: "not-dialogue" }]),
+        ...(present.corrected ? [{ label: "Use automatic", value: "automatic" }] : []),
+        ...(present.notDialogue ? [] : [{ label: "Not dialogue", value: "not-dialogue" }]),
         { label: "Apply", value: "apply", primary: true },
       ],
     });
@@ -211,7 +262,13 @@ export async function dialogAttribution(
 }
 
 async function askAndWriteSpeaker(record: UtteranceRecordResponse, editorText: string, deps: SpeakerDialogDeps): Promise<SpeakerChoice> {
-  const choice = await openSpeakerDialog({ record, editorText, matchCharacter: deps.matchCharacter });
+  const unsaved = deps.unsavedSpeakerEntry(record.paragraph_id, record.ordinal);
+  const choice = await openSpeakerDialog({
+    record,
+    editorText,
+    unsavedChoice: unsaved && choiceOfEntry(unsaved.entry),
+    matchCharacter: deps.matchCharacter,
+  });
   if (choice === null) {
     return null;
   }
@@ -241,18 +298,18 @@ function line(text: string): HTMLElement {
   return element;
 }
 
-function dialogLines(record: UtteranceRecordResponse): HTMLElement {
+function dialogLines(lines: string[]): HTMLElement {
   const body = document.createElement("div");
-  body.append(...speakerDialogLines(record).map(line));
+  body.append(...lines.map(line));
   return body;
 }
 
 function nameForm(
-  record: UtteranceRecordResponse,
+  lines: string[],
   typed: string,
   warning: string | null,
 ): { body: HTMLElement; input: HTMLInputElement } {
-  const body = dialogLines(record);
+  const body = dialogLines(lines);
   const input = document.createElement("input");
   input.className = "modal-input";
   input.dataset.testid = "speaker-input";
