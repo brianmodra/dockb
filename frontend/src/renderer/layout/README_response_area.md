@@ -201,7 +201,7 @@ Spoken by John — chosen by model and pronoun "he"
 Replaces your correction: Mary — John answers Mary's order
 
 Character: [John            ]
-          [Cancel] [Use automatic] [Not dialogue] [Apply]
+          [Cancel] [Use automatic] [Not dialogue] [Unknown] [Apply]
 ```
 
 - The dialog lists the chosen speaker with the method that chose it, or `Unknown speaker` when
@@ -216,9 +216,9 @@ Character: [John            ]
   dialog is opened again, because the server does not know of it. A choice is unsaved while the
   ordinal's `data-speakers` entry differs between the buffer and the last saved chapter. The dialog
   then shows only the choice, worded as in the caret note, without the record's verdicts. The
-  **Character** box holds the chosen title, and is empty after **Not dialogue** or
-  **Use automatic**. **Use automatic** and **Not dialogue** are each left out when they are the
-  unsaved choice.
+  **Character** box holds the chosen title, and is empty after **Not dialogue**,
+  **Unknown** or **Use automatic**. Each of those three buttons is left out when it is the unsaved
+  choice.
 - The **Character** box starts with the chosen speaker's title. Enter, or **Apply**, matches the
   typed name through `GET /api/documents/{id}/characters/match` (`ApiClient.matchCharacter`),
   which matches a name the way a POV name matches, against every character's name parts. A match
@@ -236,9 +236,14 @@ Character: [John            ]
   with the title `-`. The dialog of such a quote reads `Not dialogue — chosen by author` and does
   not offer the button again. Its mark has an empty speaker, so its caret note is
   `Speaker unknown`.
+- **Unknown** is for speech that the writer gives to no character. It sets the ordinal's entry with
+  the title `?`, so no pass names a speaker for the quote. The dialog of such a quote reads
+  `Unknown speaker — chosen by author` and does not offer the button again. A quote whose automatic
+  speaker is unknown still offers it, because a later pass could name somebody.
 - The quote's mark keeps naming its old speaker until the chapter is saved, so
   after **Apply** the caret note reads `Spoken by <title> — correction saved with the chapter`,
-  after **Not dialogue** `Not dialogue — correction saved with the chapter`, and after
+  after **Not dialogue** `Not dialogue — correction saved with the chapter`, after **Unknown**
+  `Unknown speaker — correction saved with the chapter`, and after
   **Use automatic** `Automatic speaker after the chapter is saved`, each with the
   **Change speaker** button. The note reads so whenever the caret is in the quote, until the chapter
   is saved or the choice is undone. An undo shows when the caret next moves or the writer clicks.

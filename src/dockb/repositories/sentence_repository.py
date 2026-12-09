@@ -119,7 +119,8 @@ FOREACH (correction IN CASE WHEN row.manual IS NULL THEN [] ELSE [row.manual] EN
   ON CREATE SET corrected.category = 'Character', corrected.title = 'unresolved'
   MERGE (u)-[manual:SPOKEN_BY {method: 'manual'}]->(corrected)
   SET manual.confidence = 1.0,
-      manual.text_changed = correction.text_changed
+      manual.text_changed = correction.text_changed,
+      manual.speaker_unknown = correction.speaker_unknown
 )
 WITH u, row
 UNWIND row.spans AS span
@@ -255,7 +256,8 @@ SET t.text = token.text, t.trailing_ws = token.trailing_ws
 _EDGES_COLLECT = """collect({
          character_id: c.id, title: c.title, method: spoken.method, confidence: spoken.confidence,
          reference: spoken.reference, text_changed: spoken.text_changed,
-         overrides_manual: spoken.overrides_manual, reason: spoken.reason
+         overrides_manual: spoken.overrides_manual, reason: spoken.reason,
+         speaker_unknown: spoken.speaker_unknown
        }) AS edges"""
 
 _LIST_UTTERANCES_CYPHER = f"""
@@ -302,6 +304,13 @@ SET spoken.confidence = row.confidence,
     spoken.reason = row.reason
 """
 
+_CLEAR_MODEL_SPEAKERS_CYPHER = """
+UNWIND $rows AS row
+MATCH (u:Utterance {id: row.utterance_id})-[:PART_OF]->(:Paragraph)-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: row.owner})
+MATCH (u)-[old:SPOKEN_BY {method: 'model'}]->(:Chapter)
+DELETE old
+"""
+
 _LOAD_UTTERANCE_CYPHER = f"""
 MATCH (u:Utterance {{id: $utterance_id}})-[:PART_OF]->(p:Paragraph)-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {{owner: $owner}})
 OPTIONAL MATCH (u)-[spoken:SPOKEN_BY]->(c:Chapter)
@@ -345,6 +354,7 @@ def _speaker_edge(edge: dict[str, Any]) -> SpeakerEdge:
         text_changed=bool(edge["text_changed"]),
         overrides_manual=bool(edge["overrides_manual"]),
         reason=edge["reason"] or "",
+        speaker_unknown=bool(edge["speaker_unknown"]),
     )
 
 
@@ -565,3 +575,7 @@ class SentenceRepository(BaseRepository[Sentence]):
         ``overrides_manual`` and ``reason``.
         """
         self._run_batched(_STAMP_MODEL_SPEAKERS_CYPHER, [{**row, "owner": owner} for row in rows], session=session)
+
+    def clear_model_speakers(self, utterance_ids: Sequence[str], *, owner: str) -> None:
+        """Delete the ``model`` edge of each named utterance, keeping its other verdicts."""
+        self._run_batched(_CLEAR_MODEL_SPEAKERS_CYPHER, [{"utterance_id": utterance_id, "owner": owner} for utterance_id in utterance_ids])

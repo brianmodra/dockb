@@ -10,8 +10,8 @@ import { reportError } from "../log";
 import { openModal } from "./modals";
 import { countQuoted, quotedWords, withoutWhitespace } from "./quotedText";
 
-/** A change the writer chose in the speaker dialog: a matched character's title, nobody, or the automatic speaker. */
-export type SpeakerChange = { kind: "apply"; title: string } | { kind: "not-dialogue" } | { kind: "automatic" };
+/** A change the writer chose in the speaker dialog: a matched character's title, nobody, somebody unknown, or the automatic speaker. */
+export type SpeakerChange = { kind: "apply"; title: string } | { kind: "not-dialogue" } | { kind: "unknown" } | { kind: "automatic" };
 
 export type SpeakerChoice = SpeakerChange | null;
 
@@ -48,6 +48,9 @@ const UNRESOLVED_CHARACTER_ID = "unresolved";
 /** The title a `data-speakers` entry gives a quote that nobody says. */
 const NOT_DIALOGUE_TITLE = "-";
 
+/** The title a `data-speakers` entry gives a quote whose speaker is unknown. */
+const UNKNOWN_SPEAKER_TITLE = "?";
+
 const NO_SAVED_QUOTE = "That is not a quote in the saved chapter. Select one whole quote, and save the chapter if the quote has changed.";
 
 const COMMA_TITLE_WARNING = "A title containing a comma cannot be a speaker correction";
@@ -59,6 +62,8 @@ export function pendingSpeakerText(choice: SpeakerChange): string {
       return `Spoken by ${choice.title} — correction saved with the chapter`;
     case "not-dialogue":
       return "Not dialogue — correction saved with the chapter";
+    case "unknown":
+      return "Unknown speaker — correction saved with the chapter";
     case "automatic":
       return "Automatic speaker after the chapter is saved";
   }
@@ -97,6 +102,9 @@ function chosenSpeakerLine(speaker: UtteranceVerdict | null, agreeing: Utterance
   if (isNotDialogue(speaker)) {
     return "Not dialogue — chosen by author";
   }
+  if (speaker.speaker_unknown) {
+    return "Unknown speaker — chosen by author";
+  }
   if (speaker.character_id === UNRESOLVED_CHARACTER_ID) {
     return "Unknown speaker";
   }
@@ -104,7 +112,7 @@ function chosenSpeakerLine(speaker: UtteranceVerdict | null, agreeing: Utterance
 }
 
 function isNotDialogue(speaker: UtteranceVerdict | null): boolean {
-  return speaker?.method === "manual" && speaker.character_id === UNRESOLVED_CHARACTER_ID;
+  return speaker?.method === "manual" && speaker.character_id === UNRESOLVED_CHARACTER_ID && !speaker.speaker_unknown;
 }
 
 function listInWords(items: string[]): string {
@@ -137,7 +145,14 @@ export function choiceOfEntry(entry: string | null): SpeakerChange {
     return { kind: "automatic" };
   }
   const title = entry.slice(entry.indexOf(":") + 1, entry.lastIndexOf("@"));
-  return title === NOT_DIALOGUE_TITLE ? { kind: "not-dialogue" } : { kind: "apply", title };
+  switch (title) {
+    case NOT_DIALOGUE_TITLE:
+      return { kind: "not-dialogue" };
+    case UNKNOWN_SPEAKER_TITLE:
+      return { kind: "unknown" };
+    default:
+      return { kind: "apply", title };
+  }
 }
 
 /** What the dialog shows of the quote's present speaker, and the buttons that would change it. */
@@ -146,6 +161,7 @@ interface PresentSpeaker {
   title: string;
   corrected: boolean;
   notDialogue: boolean;
+  markedUnknown: boolean;
 }
 
 function presentSpeaker(record: UtteranceRecordResponse, unsavedChoice: SpeakerChoice): PresentSpeaker {
@@ -155,6 +171,7 @@ function presentSpeaker(record: UtteranceRecordResponse, unsavedChoice: SpeakerC
       title: record.speaker?.title ?? "",
       corrected: hasCorrection(record),
       notDialogue: isNotDialogue(record.speaker),
+      markedUnknown: record.speaker?.speaker_unknown ?? false,
     };
   }
   return {
@@ -162,6 +179,7 @@ function presentSpeaker(record: UtteranceRecordResponse, unsavedChoice: SpeakerC
     title: unsavedChoice.kind === "apply" ? unsavedChoice.title : "",
     corrected: unsavedChoice.kind !== "automatic",
     notDialogue: unsavedChoice.kind === "not-dialogue",
+    markedUnknown: unsavedChoice.kind === "unknown",
   };
 }
 
@@ -188,10 +206,11 @@ export async function openSpeakerDialog(options: SpeakerDialogOptions): Promise<
         { label: "Cancel", value: "cancel" },
         ...(present.corrected ? [{ label: "Use automatic", value: "automatic" }] : []),
         ...(present.notDialogue ? [] : [{ label: "Not dialogue", value: "not-dialogue" }]),
+        ...(present.markedUnknown ? [] : [{ label: "Unknown", value: "unknown" }]),
         { label: "Apply", value: "apply", primary: true },
       ],
     });
-    if (value === "automatic" || value === "not-dialogue") {
+    if (value === "automatic" || value === "not-dialogue" || value === "unknown") {
       return { kind: value };
     }
     if (value !== "apply") {
@@ -276,10 +295,16 @@ async function askAndWriteSpeaker(record: UtteranceRecordResponse, editorText: s
 }
 
 function entryFor(record: UtteranceRecordResponse, choice: SpeakerChange): string | null {
-  if (choice.kind === "automatic") {
-    return null;
+  switch (choice.kind) {
+    case "automatic":
+      return null;
+    case "not-dialogue":
+      return speakerEntry(record, NOT_DIALOGUE_TITLE);
+    case "unknown":
+      return speakerEntry(record, UNKNOWN_SPEAKER_TITLE);
+    case "apply":
+      return speakerEntry(record, choice.title);
   }
-  return speakerEntry(record, choice.kind === "apply" ? choice.title : NOT_DIALOGUE_TITLE);
 }
 
 /** Whether the quote holds a writer's correction, current or superseded, which **Use automatic** removes. */

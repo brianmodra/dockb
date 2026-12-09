@@ -6,6 +6,8 @@ import hashlib
 import re
 from unittest.mock import MagicMock
 
+import pytest
+
 from dockb.infrastructure.markdown.writer import SpeakerMark
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
@@ -553,9 +555,31 @@ def test_a_not_dialogue_entry_still_applies_after_its_words_change() -> None:
     assert verdicts == {_id("Why?"): ManualVerdict(character_id="unresolved", text_changed=True)}
 
 
-def test_the_model_never_supersedes_or_disputes_a_not_dialogue_quote() -> None:
+def test_an_unknown_speaker_entry_gives_its_quote_to_nobody_and_says_it_is_dialogue() -> None:
+    verdicts = _resolve([_exchange(f"2:?@{_h('Why?')}")])
+
+    assert verdicts == {_id("Why?"): ManualVerdict(character_id="unresolved", text_changed=False, speaker_unknown=True)}
+
+
+def test_the_dialogs_view_tells_an_unknown_speaker_from_not_dialogue() -> None:
+    unknown = SpeakerEdge(character_id="unresolved", title=None, method="manual", confidence=1.0, speaker_unknown=True)
+    not_dialogue = SpeakerEdge(character_id="unresolved", title=None, method="manual", confidence=1.0)
+
+    assert utterance_view(_record("u-1", unknown))["speaker"]["speaker_unknown"] is True
+    assert "speaker_unknown" not in utterance_view(_record("u-1", not_dialogue))["speaker"]
+
+
+@pytest.mark.parametrize("speaker_unknown", [False, True])
+def test_the_model_never_supersedes_or_disputes_a_quote_the_writer_gave_to_nobody(speaker_unknown: bool) -> None:
     for text_changed in (False, True):
-        nobody = SpeakerEdge(character_id="unresolved", title=None, method="manual", confidence=1.0, text_changed=text_changed)
+        nobody = SpeakerEdge(
+            character_id="unresolved",
+            title=None,
+            method="manual",
+            confidence=1.0,
+            text_changed=text_changed,
+            speaker_unknown=speaker_unknown,
+        )
         choice = choose_speaker([_edge("mary", "name"), nobody, _edge("john", "model", overrides_manual=True, reason="r")])
 
         assert choice.speaker == nobody

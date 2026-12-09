@@ -1,6 +1,7 @@
 """Repository for persisting Chapter models to Neo4j."""
 
 import logging
+import re
 from typing import Any
 
 from dockb.infrastructure.neo4j.base import BaseRepository
@@ -120,6 +121,31 @@ RETURN c.id AS id, c.title AS title,
        c.gender AS gender
 ORDER BY r.index
 """
+
+# A paragraph is a candidate when its first word is "Role" or "Occupation"; its
+# sentences are rebuilt from their tokens and joined by a space, so a line of
+# several sentences reads as one.
+_CHARACTER_DESCRIPTIONS_CYPHER = """
+MATCH (c:Chapter {category: 'Character'})-[rc:PART_OF]->(:Document {id: $document_id, owner: $owner})
+MATCH (p:Paragraph)-[rp:PART_OF]->(c)
+WHERE EXISTS {
+  MATCH (lead:Token)-[:PART_OF {index: 0}]->(:Sentence)-[:PART_OF {index: 0}]->(p)
+  WHERE toLower(lead.text) IN ['role', 'occupation']
+}
+WITH DISTINCT c, rc, p, rp
+MATCH (s:Sentence)-[rs:PART_OF]->(p)
+OPTIONAL MATCH (t:Token)-[rt:PART_OF]->(s)
+WITH c, rc, p, rp, s, rs, t ORDER BY rs.index, rt.index
+WITH c, rc, p, rp, rs, rTrim(reduce(txt = "", t IN collect(t) | txt + coalesce(t.text, "") + coalesce(t.trailing_ws, ""))) AS sentence
+ORDER BY rs.index
+WITH c, rc, rp, collect(sentence) AS sentences
+RETURN c.id AS id, reduce(txt = "", i IN range(0, size(sentences) - 1) |
+  CASE WHEN i = 0 THEN sentences[i] ELSE txt + " " + sentences[i] END) AS text
+ORDER BY rc.index, rp.index
+"""
+
+_DESCRIPTION_LABEL_RE = re.compile(r"\s*(role in story|occupation)\s*:(.*)", re.IGNORECASE | re.DOTALL)
+_DESCRIPTION_FIELDS = {"role in story": "role", "occupation": "occupation"}
 
 _RETITLE_CYPHER = """
 UNWIND $entries AS entry
@@ -403,6 +429,22 @@ class ChapterRepository(BaseRepository[Chapter]):
                 )
             )
         return characters
+
+    def character_descriptions(self, document_id: str, owner: str) -> dict[str, dict[str, str]]:
+        """Each character's ``role`` and ``occupation``: the text after "Role in Story:" and "Occupation:".
+
+        A field comes from the first paragraph of the character chapter that
+        starts with its label, ignoring case. A character with neither is left out.
+        """
+        descriptions: dict[str, dict[str, str]] = {}
+        for record in self._session.run(_CHARACTER_DESCRIPTIONS_CYPHER, {"document_id": document_id, "owner": owner}):
+            match = _DESCRIPTION_LABEL_RE.match(str(record["text"]))
+            if match is None:
+                continue
+            value = match.group(2).strip()
+            if value:
+                descriptions.setdefault(str(record["id"]), {}).setdefault(_DESCRIPTION_FIELDS[match.group(1).lower()], value)
+        return descriptions
 
     def reorder(self, document_id: str, ordered_ids: list[str], owner: str) -> None:
         """Rewrite the chapters' PART_OF `index` to match their position in *ordered_ids*."""

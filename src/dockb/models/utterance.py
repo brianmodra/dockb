@@ -22,10 +22,14 @@ class SpeakerEdge:  # pylint: disable=too-many-instance-attributes
     text_changed: bool = False
     overrides_manual: bool = False
     reason: str = ""
+    speaker_unknown: bool = False
 
     @property
-    def says_not_dialogue(self) -> bool:
-        """Whether this is the writer's decision that nobody says the quote."""
+    def withholds_speaker(self) -> bool:
+        """Whether the writer chose that no character has the quote.
+
+        ``speaker_unknown`` tells speech by somebody unknown from a quote that is not dialogue.
+        """
         return self.method == "manual" and self.character_id == UNRESOLVED_CHARACTER_ID
 
 

@@ -173,7 +173,7 @@ describe("openSpeakerDialog", () => {
 
   it("offers Use automatic only when the quote has a correction", async () => {
     const corrected = openSpeakerDialog({ record: record(), editorText: "Why?", matchCharacter: vi.fn() });
-    expect(labels()).toEqual(["Cancel", "Use automatic", "Not dialogue", "Apply"]);
+    expect(labels()).toEqual(["Cancel", "Use automatic", "Not dialogue", "Unknown", "Apply"]);
     button("Use automatic")!.click();
     await expect(corrected).resolves.toEqual({ kind: "automatic" });
 
@@ -182,7 +182,7 @@ describe("openSpeakerDialog", () => {
       editorText: "Why?",
       matchCharacter: vi.fn(),
     });
-    expect(labels()).toEqual(["Cancel", "Not dialogue", "Apply"]);
+    expect(labels()).toEqual(["Cancel", "Not dialogue", "Unknown", "Apply"]);
     button("Cancel")!.click();
     await expect(plain).resolves.toBeNull();
   });
@@ -284,7 +284,18 @@ describe("a quote nobody says", () => {
     void openSpeakerDialog({ record: marked, editorText: "Why?", matchCharacter: vi.fn() });
 
     expect(speakerDialogLines(marked)).toEqual(["Not dialogue — chosen by author"]);
-    expect(labels()).toEqual(["Cancel", "Use automatic", "Apply"]);
+    expect(labels()).toEqual(["Cancel", "Use automatic", "Unknown", "Apply"]);
+  });
+});
+
+describe("a quote whose speaker the author says is unknown", () => {
+  it("says the author chose it, and offers every other choice", () => {
+    const marked = record({ speaker: { ...NOT_DIALOGUE, speaker_unknown: true }, superseded_manual: null, other_verdicts: [] });
+
+    void openSpeakerDialog({ record: marked, editorText: "Why?", matchCharacter: vi.fn() });
+
+    expect(speakerDialogLines(marked)).toEqual(["Unknown speaker — chosen by author"]);
+    expect(labels()).toEqual(["Cancel", "Use automatic", "Not dialogue", "Apply"]);
   });
 });
 
@@ -319,6 +330,16 @@ describe("dialogAttribution", () => {
 
     await expect(done).resolves.toEqual({ choice: { kind: "not-dialogue" }, utteranceId: "p-42:9b3e07c51a2d:1" });
     expect(d.setSpeakerEntry).toHaveBeenCalledWith("p-42", 2, "2:-@e07c");
+  });
+
+  it("marks the quote's speaker as unknown", async () => {
+    const d = deps([record()]);
+    const done = dialogAttribution({ paragraph_id: "p-42", text: '"Why?"', preceding_text: "" }, d);
+    await settle();
+    button("Unknown")!.click();
+
+    await expect(done).resolves.toEqual({ choice: { kind: "unknown" }, utteranceId: "p-42:9b3e07c51a2d:1" });
+    expect(d.setSpeakerEntry).toHaveBeenCalledWith("p-42", 2, "2:?@e07c");
   });
 
   it("finds the selected one of two quotes with the same words", async () => {

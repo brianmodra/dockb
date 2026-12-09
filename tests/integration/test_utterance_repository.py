@@ -241,6 +241,17 @@ def test_a_model_speaker_for_another_owners_utterance_is_not_written(repo, neo4j
     assert _edges(neo4j_session, "u-1") == [("name", MARY)]
 
 
+def test_clearing_model_speakers_keeps_the_other_verdicts_and_the_other_owners(repo, neo4j_session):
+    repo.write_utterances(CHAPTER_ID, [_row("u-1", MARY, "name")], owner=OWNER)
+    neo4j_session.run(_MODEL_EDGE_CYPHER, utterance_id="u-1", character_id=JOHN)
+
+    repo.clear_model_speakers(["u-1"], owner="acct-someone-else")
+    assert _edges(neo4j_session, "u-1") == [("model", JOHN), ("name", MARY)]
+
+    repo.clear_model_speakers(["u-1"], owner=OWNER)
+    assert _edges(neo4j_session, "u-1") == [("name", MARY)]
+
+
 def test_utterance_tokens_are_the_tokens_inside_the_spans(repo, neo4j_session):
     neo4j_session.run(
         """
@@ -310,6 +321,17 @@ def test_a_quote_marked_not_dialogue_reads_back_with_no_speaker_title(repo):
 
     manual = next(edge for edge in repo.load_utterance("u-1", owner=OWNER).edges if edge.method == "manual")
     assert manual == SpeakerEdge(character_id="unresolved", title=None, method="manual", confidence=1.0)
+
+
+def test_an_unknown_speaker_reads_back_until_another_choice_replaces_it(repo):
+    unknown = {"character_id": "unresolved", "text_changed": False, "speaker_unknown": True}
+    not_dialogue = {**unknown, "speaker_unknown": False}
+
+    for manual in (unknown, not_dialogue):
+        repo.write_utterances(CHAPTER_ID, [{**_row("u-1", MARY, "name"), "manual": manual}], owner=OWNER)
+
+        edge = next(edge for edge in repo.load_utterance("u-1", owner=OWNER).edges if edge.method == "manual")
+        assert edge.speaker_unknown is manual["speaker_unknown"]
 
 
 def test_a_paragraphs_utterances_are_listed_in_order_and_only_for_their_owner(repo):

@@ -190,7 +190,7 @@ def utterance_rows(
 def _manual(verdict: ManualVerdict | None) -> dict[str, Any] | None:
     if verdict is None:
         return None
-    return {"character_id": verdict.character_id, "text_changed": verdict.text_changed}
+    return {"character_id": verdict.character_id, "text_changed": verdict.text_changed, "speaker_unknown": verdict.speaker_unknown}
 
 
 def _speaker(verdict: SpeakerVerdict | None) -> dict[str, Any]:

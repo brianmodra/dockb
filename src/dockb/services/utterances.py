@@ -134,11 +134,11 @@ def choose_speaker(edges: Sequence[SpeakerEdge]) -> SpeakerChoice:
 
     A ``manual`` edge is superseded when its words have changed since the
     correction and the model's edge on the same utterance overrides it. The
-    writer's decision that a quote is not dialogue is never superseded or disputed.
+    writer's decision that no character has the quote is never superseded or disputed.
     """
-    not_dialogue = any(edge.says_not_dialogue for edge in edges)
+    speaker_withheld = any(edge.withholds_speaker for edge in edges)
     model = next((edge for edge in edges if edge.method == "model"), None)
-    overridden = model is not None and model.overrides_manual and not not_dialogue
+    overridden = model is not None and model.overrides_manual and not speaker_withheld
 
     def is_superseded(edge: SpeakerEdge) -> bool:
         return edge.method == "manual" and edge.text_changed and overridden
@@ -154,7 +154,7 @@ def choose_speaker(edges: Sequence[SpeakerEdge]) -> SpeakerChoice:
     other_verdicts = tuple(edge for edge in ordered[1:] if edge is not superseded_manual)
 
     challenged = [edge for edge in ordered if edge.method == "name" or (edge.method == "manual" and not is_superseded(edge))]
-    disputed = model is not None and not not_dialogue and any(edge.character_id != model.character_id for edge in challenged)
+    disputed = model is not None and not speaker_withheld and any(edge.character_id != model.character_id for edge in challenged)
     return SpeakerChoice(
         speaker=speaker,
         superseded_manual=superseded_manual,
@@ -165,6 +165,7 @@ def choose_speaker(edges: Sequence[SpeakerEdge]) -> SpeakerChoice:
 
 
 NOT_DIALOGUE_TITLE = "-"
+UNKNOWN_SPEAKER_TITLE = "?"
 _ENTRY = re.compile(r"(?P<ordinal>[1-9][0-9]*):(?P<title>.+)@(?P<hash>[0-9a-f]{4})")
 
 
@@ -183,6 +184,7 @@ class ManualVerdict:
 
     character_id: str
     text_changed: bool
+    speaker_unknown: bool = False
 
 
 def parse_speaker_entry(entry: str) -> SpeakerEntry | None:
@@ -230,7 +232,9 @@ def _resolve_paragraph(
 
     resolved: dict[str, tuple[bool, ManualVerdict]] = {}
     for entry in entries:
-        character_id = UNRESOLVED_CHARACTER_ID if entry.title == NOT_DIALOGUE_TITLE else character_ids_by_title.get(entry.title.lower())
+        speaker_unknown = entry.title == UNKNOWN_SPEAKER_TITLE
+        speaker_withheld = speaker_unknown or entry.title == NOT_DIALOGUE_TITLE
+        character_id = UNRESOLVED_CHARACTER_ID if speaker_withheld else character_ids_by_title.get(entry.title.lower())
         target = _target(entry, by_ordinal, utterances, current_ordinals)
         if character_id is None or target is None:
             continue
@@ -238,7 +242,7 @@ def _resolve_paragraph(
         held = resolved.get(utterance.id)
         if held is not None and not held[0] and text_changed:
             continue
-        resolved[utterance.id] = (not text_changed, ManualVerdict(character_id, text_changed))
+        resolved[utterance.id] = (not text_changed, ManualVerdict(character_id, text_changed, speaker_unknown))
     return {utterance_id: verdict for utterance_id, (_, verdict) in resolved.items()}
 
 
@@ -330,4 +334,6 @@ def _verdict_view(edge: SpeakerEdge) -> dict[str, Any]:
         view["overrides_manual"] = True
     if edge.reason:
         view["reason"] = edge.reason
+    if edge.speaker_unknown:
+        view["speaker_unknown"] = True
     return view

@@ -371,6 +371,8 @@ export interface UtteranceVerdict {
   reference?: string;
   overrides_manual?: boolean;
   reason?: string;
+  /** The writer says somebody unknown speaks the quote, rather than that it is not dialogue. */
+  speaker_unknown?: boolean;
 }
 
 /** One quote's speaker record, from `GET /api/utterances/{utterance_id}`. */

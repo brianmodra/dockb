@@ -766,6 +766,7 @@ class TestListUtterances:  # pylint: disable=too-few-public-methods
                         "confidence": 1.0,
                         "reference": "Mary",
                         "text_changed": None,
+                        "speaker_unknown": None,
                         "overrides_manual": None,
                         "reason": None,
                     },
@@ -776,6 +777,7 @@ class TestListUtterances:  # pylint: disable=too-few-public-methods
                         "confidence": None,
                         "reference": None,
                         "text_changed": None,
+                        "speaker_unknown": None,
                         "overrides_manual": None,
                         "reason": None,
                     },
@@ -837,6 +839,19 @@ class TestStampModelSpeakers:  # pylint: disable=too-few-public-methods
         assert "spoken.overrides_manual = row.overrides_manual" in cypher
         assert "spoken.reason = row.reason" in cypher
         assert params["rows"] == [{**row, "owner": _OWNER}]
+
+
+class TestClearModelSpeakers:  # pylint: disable=too-few-public-methods
+    """Behaviour of SentenceRepository.clear_model_speakers()."""
+
+    def test_deletes_only_the_model_edges_of_the_owners_utterances(self, repo, neo4j_session):
+        repo.clear_model_speakers(["u-1"], owner=_OWNER)
+
+        cypher, params = extract_call(neo4j_session)
+        assert "(:Document {owner: row.owner})" in cypher
+        assert "MATCH (u)-[old:SPOKEN_BY {method: 'model'}]->(:Chapter)" in cypher
+        assert "DELETE old" in cypher
+        assert params["rows"] == [{"utterance_id": "u-1", "owner": _OWNER}]
 
 
 class TestUtteranceTokens:  # pylint: disable=too-few-public-methods

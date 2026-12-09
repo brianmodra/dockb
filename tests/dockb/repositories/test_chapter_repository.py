@@ -1,5 +1,7 @@
 """Tests for ChapterRepository."""
 
+# pylint: disable=too-many-lines
+
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -771,6 +773,21 @@ class TestLoadChapter:  # pylint: disable=too-many-public-methods
         assert all(character.category == "Character" for character in characters)
         cypher, params = extract_call(neo4j_session)
         assert "category: 'Character'" in cypher
+        assert params == {"document_id": "d-1", "owner": _OWNER}
+
+    def test_character_descriptions_take_the_role_and_occupation_paragraphs(self, chapter_repo, neo4j_session):
+        neo4j_session.run.return_value = [
+            {"id": "k1", "text": "Role in Story: Police mate of Tobi’s"},
+            {"id": "k1", "text": "OCCUPATION :  Police Sergeant "},
+            {"id": "k1", "text": "Role in Story: a second role line"},
+            {"id": "k2", "text": "Occupation:"},
+            {"id": "k2", "text": "Roles everywhere: not a label"},
+        ]
+
+        descriptions = chapter_repo.character_descriptions("d-1", _OWNER)
+
+        assert descriptions == {"k1": {"role": "Police mate of Tobi’s", "occupation": "Police Sergeant"}}
+        _cypher, params = extract_call(neo4j_session)
         assert params == {"document_id": "d-1", "owner": _OWNER}
 
     def test_characters_are_empty_when_the_document_has_none(self, chapter_repo, neo4j_session):

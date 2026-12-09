@@ -334,6 +334,7 @@ def _fixture():
     chapter_repo.find_document_id.return_value = "d1"
     chapter_repo.load.return_value = _chapter()
     chapter_repo.list_characters.return_value = _characters()
+    chapter_repo.character_descriptions.return_value = {}
     sentence_repo.list_utterances.return_value = [_utterance("u-1", "p1", 1, _edge("c2", "name"))]
     mentions_repo.paragraph_verdicts.return_value = {"p1": [], "p2": []}
     mentions_repo.paragraph_states.return_value = [
@@ -663,6 +664,7 @@ def test_agreeing_with_a_correction_overrides_nothing() -> None:
 
 def test_evaluate_writes_each_answered_utterances_model_speaker() -> None:
     mentions_repo, chapter_repo, sentence_repo = _fixture()
+    mentions_repo.paragraph_verdicts.return_value = {"p1": [], "p2": [{"character_id": "c1", "method": "name", "confidence": 1.0}]}
     answer = _as_answer(
         {
             "paragraphs": {"p1": {"c1": 0.9}, "p2": {}},
@@ -1002,7 +1004,10 @@ def test_the_attribution_model_setting_changes_the_hashes_and_the_judge_model_do
 
 def _fixture_with_a_quote_in_each_paragraph():
     mentions_repo, chapter_repo, sentence_repo = _fixture_with_hashes({})
-    sentence_repo.list_utterances.return_value = [_utterance("u-1", "p1", 1), _utterance("u-2", "p2", 2)]
+    sentence_repo.list_utterances.return_value = [
+        _utterance("u-1", "p1", 1, _edge("c1", "name")),
+        _utterance("u-2", "p2", 2, _edge("c2", "name")),
+    ]
     return mentions_repo, chapter_repo, sentence_repo
 
 
@@ -1074,8 +1079,9 @@ def test_a_chapter_deleted_during_the_call_is_not_written() -> None:
     refresh.assert_not_called()
 
 
-def test_build_payload_leaves_out_a_quote_the_writer_says_is_not_dialogue() -> None:
-    nobody = SpeakerEdge(character_id="unresolved", title=None, method="manual", confidence=1.0)
+@pytest.mark.parametrize("speaker_unknown", [False, True])
+def test_build_payload_leaves_out_a_quote_the_writer_gave_to_nobody(speaker_unknown: bool) -> None:
+    nobody = SpeakerEdge(character_id="unresolved", title=None, method="manual", confidence=1.0, speaker_unknown=speaker_unknown)
     mary = SpeakerEdge(character_id="c1", title="Mary", method="name", confidence=1.0)
     sign = UtteranceRecord(id="u-1", paragraph_id="p1", ordinal=1, text="Exit", text_hash="aaaa", edges=(mary, nobody))
     speech = UtteranceRecord(id="u-2", paragraph_id="p1", ordinal=2, text="Hi.", text_hash="bbbb", edges=(mary,))
@@ -1083,3 +1089,163 @@ def test_build_payload_leaves_out_a_quote_the_writer_says_is_not_dialogue() -> N
     payload = build_payload(_chapter(), _characters(), {}, [sign, speech])
 
     assert [utterance["id"] for utterance in payload["paragraphs"][0]["utterances"]] == ["u-2"]
+
+
+def test_build_payload_gives_each_character_its_role_and_occupation_when_known() -> None:
+    descriptions = {"c2": {"role": "Police mate of Tobi’s", "occupation": "Police Sergeant"}, "c1": {"role": "Narrator"}}
+
+    payload = build_payload(_chapter(), _characters(), {}, descriptions=descriptions)
+
+    assert payload["characters"]["c1"]["role"] == "Narrator"
+    assert "occupation" not in payload["characters"]["c1"]
+    assert payload["characters"]["c2"]["role"] == "Police mate of Tobi’s"
+    assert payload["characters"]["c2"]["occupation"] == "Police Sergeant"
+
+
+def test_build_payload_leaves_role_and_occupation_out_without_descriptions() -> None:
+    payload = build_payload(_chapter(), _characters(), {})
+
+    assert "role" not in payload["characters"]["c1"]
+    assert "occupation" not in payload["characters"]["c2"]
+
+
+def test_the_prompt_shows_each_characters_role_and_occupation() -> None:
+    payload = _payload()
+    payload["characters"]["c2"]["occupation"] = "Police Sergeant"
+
+    sent = json.loads(make_prompt(payload))
+
+    assert sent["characters"]["C2"]["occupation"] == "Police Sergeant"
+
+
+def test_the_prompt_tells_the_model_to_use_role_and_occupation_for_descriptions() -> None:
+    assert "`role`" in ATTRIBUTION_PROMPT
+    assert "`occupation`" in ATTRIBUTION_PROMPT
+    assert "the sergeant" in ATTRIBUTION_PROMPT
+
+
+def test_a_changed_occupation_changes_every_paragraph_hash() -> None:
+    payload = _payload()
+    before = paragraph_hashes(payload, "m")
+    payload["characters"]["c2"]["occupation"] = "Police Sergeant"
+
+    after = paragraph_hashes(payload, "m")
+
+    assert all(after[paragraph_id] != old_hash for paragraph_id, old_hash in before.items())
+
+
+def test_evaluate_reads_the_characters_descriptions_for_the_document() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture()
+    chapter_repo.character_descriptions.return_value = {"c2": {"occupation": "Police Sergeant"}}
+    prompts: list[str] = []
+
+    def complete(prompt: str) -> str:
+        prompts.append(prompt)
+        return _complete_answer(prompt)
+
+    _run(mentions_repo, chapter_repo, sentence_repo, complete=complete)
+
+    chapter_repo.character_descriptions.assert_called_with("d1", _OWNER)
+    assert json.loads(prompts[0])["characters"]["C2"]["occupation"] == "Police Sergeant"
+
+
+def _speaker_answer(speaker_id: str) -> str:
+    return _as_answer(
+        {
+            "paragraphs": {"p1": {}, "p2": {}},
+            "utterances": {"u-1": {"speaker_id": speaker_id, "confidence": 0.95}},
+        }
+    )
+
+
+def _fixture_with_an_unnamed_john():
+    """A chapter whose only quote has an unresolved rule-based speaker, where only Mary is named."""
+    mentions_repo, chapter_repo, sentence_repo = _fixture()
+    sentence_repo.list_utterances.return_value = [_utterance("u-1", "p1", 1, _edge("unresolved", "unresolved"))]
+    mentions_repo.paragraph_verdicts.return_value = {
+        "p1": [],
+        "p2": [{"character_id": "c1", "method": "name", "confidence": 1.0}],
+    }
+    return mentions_repo, chapter_repo, sentence_repo
+
+
+def test_a_model_speaker_nobody_names_in_the_chapter_is_refused() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_an_unnamed_john()
+
+    _run(mentions_repo, chapter_repo, sentence_repo, complete=lambda _prompt: _speaker_answer("c2"))
+
+    sentence_repo.stamp_model_speakers.assert_not_called()
+
+
+def test_a_refused_model_speaker_clears_the_quotes_previous_model_speaker() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_an_unnamed_john()
+
+    _run(mentions_repo, chapter_repo, sentence_repo, complete=lambda _prompt: _speaker_answer("c2"))
+
+    sentence_repo.clear_model_speakers.assert_called_once_with(["u-1"], owner=_OWNER)
+
+
+def test_a_refused_model_speaker_is_logged(caplog) -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_an_unnamed_john()
+
+    with caplog.at_level(logging.INFO, logger="dockb.services.structured_attribution"):
+        _run(mentions_repo, chapter_repo, sentence_repo, complete=lambda _prompt: _speaker_answer("c2"))
+
+    assert "u-1" in caplog.text
+    assert "John" in caplog.text
+
+
+def test_a_model_speaker_named_elsewhere_in_the_chapter_is_kept() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_an_unnamed_john()
+
+    _run(mentions_repo, chapter_repo, sentence_repo, complete=lambda _prompt: _speaker_answer("c1"))
+
+    rows = sentence_repo.stamp_model_speakers.call_args.args[0]
+    assert [row["character_id"] for row in rows] == ["c1"]
+    sentence_repo.clear_model_speakers.assert_not_called()
+
+
+@pytest.mark.parametrize("method", ["name", "pronoun", "gender", "manual"])
+def test_a_model_speaker_the_quote_already_gives_is_kept(method: str) -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_an_unnamed_john()
+    sentence_repo.list_utterances.return_value = [_utterance("u-1", "p1", 1, _edge("c2", method))]
+
+    _run(mentions_repo, chapter_repo, sentence_repo, complete=lambda _prompt: _speaker_answer("c2"))
+
+    rows = sentence_repo.stamp_model_speakers.call_args.args[0]
+    assert [row["character_id"] for row in rows] == ["c2"]
+
+
+def test_a_model_speaker_who_is_the_chapters_point_of_view_is_kept() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_an_unnamed_john()
+    narrated = _chapter()
+    narrated.pov = "c2"
+    chapter_repo.load.return_value = narrated
+
+    _run(mentions_repo, chapter_repo, sentence_repo, complete=lambda _prompt: _speaker_answer("c2"))
+
+    rows = sentence_repo.stamp_model_speakers.call_args.args[0]
+    assert [row["character_id"] for row in rows] == ["c2"]
+
+
+def test_a_model_mention_does_not_count_as_naming_a_speaker() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_an_unnamed_john()
+    mentions_repo.paragraph_verdicts.return_value = {
+        "p1": [{"character_id": "c2", "method": "model", "confidence": 0.95}],
+        "p2": [],
+    }
+
+    _run(mentions_repo, chapter_repo, sentence_repo, complete=lambda _prompt: _speaker_answer("c2"))
+
+    sentence_repo.stamp_model_speakers.assert_not_called()
+
+
+def test_the_raw_model_answer_is_logged_at_debug_level(caplog) -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture()
+    answer = _complete_answer("")
+
+    with caplog.at_level(logging.DEBUG, logger="dockb.services.structured_attribution"):
+        _run(mentions_repo, chapter_repo, sentence_repo)
+
+    debug_lines = [record.getMessage() for record in caplog.records if record.levelno == logging.DEBUG]
+    assert any(answer in line for line in debug_lines)

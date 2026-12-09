@@ -182,7 +182,7 @@ it("opens the dialog again on the unsaved speaker, even after the caret has left
 
   expect(characterBox().value).toBe("Mary");
   expect(dialogLines()).toEqual(["Spoken by Mary — correction saved with the chapter"]);
-  expect(dialogButtons()).toEqual(["Cancel", "Use automatic", "Not dialogue", "Apply"]);
+  expect(dialogButtons()).toEqual(["Cancel", "Use automatic", "Not dialogue", "Unknown", "Apply"]);
 });
 
 it("opens the selected quote's dialog on its unsaved speaker", async () => {
@@ -212,7 +212,20 @@ it("opens the dialog again on an unsaved Not dialogue", async () => {
 
   expect(characterBox().value).toBe("");
   expect(dialogLines()).toEqual(["Not dialogue — correction saved with the chapter"]);
-  expect(dialogButtons()).toEqual(["Cancel", "Use automatic", "Apply"]);
+  expect(dialogButtons()).toEqual(["Cancel", "Use automatic", "Unknown", "Apply"]);
+});
+
+it("opens the dialog again on an unsaved Unknown", async () => {
+  const { editor } = await openChapter(JOHNS_QUOTE, verdict("John", "model"));
+  moveCaret(editor, 4);
+  await openDialogFromNote();
+  await choose("Unknown");
+
+  await openDialogFromNote();
+
+  expect(characterBox().value).toBe("");
+  expect(dialogLines()).toEqual(["Unknown speaker — correction saved with the chapter"]);
+  expect(dialogButtons()).toEqual(["Cancel", "Use automatic", "Not dialogue", "Apply"]);
 });
 
 it("opens the dialog again on an unsaved Use automatic", async () => {
@@ -226,7 +239,7 @@ it("opens the dialog again on an unsaved Use automatic", async () => {
 
   expect(characterBox().value).toBe("");
   expect(dialogLines()).toEqual(["Automatic speaker after the chapter is saved"]);
-  expect(dialogButtons()).toEqual(["Cancel", "Not dialogue", "Apply"]);
+  expect(dialogButtons()).toEqual(["Cancel", "Not dialogue", "Unknown", "Apply"]);
 });
 
 it("shows the server's speaker for a correction that is already saved", async () => {
@@ -249,6 +262,7 @@ it("shows the server's speaker for a correction that is already saved", async ()
 it.each([
   ["Apply", "Spoken by Mary — correction saved with the chapter"],
   ["Not dialogue", "Not dialogue — correction saved with the chapter"],
+  ["Unknown", "Unknown speaker — correction saved with the chapter"],
   ["Use automatic", "Automatic speaker after the chapter is saved"],
 ])("notes an unsaved %s again when the caret returns to the quote", async (label, note) => {
   const { editor } = await openChapter(JOHNS_CORRECTED_QUOTE, verdict("John", "manual"));

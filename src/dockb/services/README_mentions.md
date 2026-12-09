@@ -112,7 +112,12 @@ resolved this way stays for the dialogue pass's gender fallback or the model.
 **Structured attribution — whole chapter.** A separate pass sends the entire
 chapter as JSON: paragraphs in order with `id`, `text`, and the character ids
 of their valid `name` and `pronoun` MENTIONS, plus a character map keyed by id with
-`first_name`, `middle_names`, `surname`, `nicknames`, and `gender`. The instructions go in the system message and the
+`first_name`, `middle_names`, `surname`, `nicknames`, and `gender`, and `role` and
+`occupation` when the character chapter has them. Each is the text after the label of the
+first paragraph that starts with "Role in Story:" or "Occupation:", ignoring case
+(`ChapterRepository.character_descriptions`). The model needs them to resolve a description
+such as "the sergeant", because names and gender alone do not say who is a police officer.
+Only these two lines are sent, because a whole character chapter can be long. The instructions go in the system message and the
 input in the user message, ordered from what changes least to what changes
 most: the character map, then each paragraph's id, text and quotes (id and
 words), then one `hints` block with each paragraph's existing mentions and each
@@ -147,7 +152,8 @@ discards the answer for each paragraph, and its quotes, whose hash is no longer 
 the old text's name matches back and mark the paragraph checked, and no later
 pass removes a name match from a checked paragraph. The save that changed the
 paragraph has put the chapter back on the dirty list, so it is judged again. Whenever a paragraph is skipped, or the whole answer is
-rejected, the warning names the skipped ids and logs the raw answer. The speaker
+rejected, the warning names the skipped ids and logs the raw answer. Every raw answer is also
+logged at debug level, so an accepted but wrong answer can be traced. The speaker
 of each quote comes from the answer's separate `utterances` object, one per
 quote, as README_utterances.md specifies. A character
 already in the paragraph's MENTIONS gets confidence `0.5` when the model
@@ -175,7 +181,8 @@ a rejected or missing one is judged again by the next save. A paragraph still in
 judged as well, even with an unchanged hash: an edit that is undone restores the
 old hash but leaves the paragraph's verdicts stale. A pass with no
 paragraph to judge calls no model, which is why an unchanged save costs
-nothing. A change of attribution model, prompt or any character changes every hash, so the
+nothing. A change of attribution model, prompt or any character, its role and occupation lines
+included, changes every hash, so the
 next save judges the whole chapter. The sweep's `--full` judges every
 paragraph.
 

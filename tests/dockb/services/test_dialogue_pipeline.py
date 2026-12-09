@@ -172,7 +172,7 @@ def test_utterance_rows_carry_the_manual_correction_applied_to_each_utterance() 
 
     (row,) = dialogue_pipeline.utterance_rows([utterance], [verdict], manual, "t")
 
-    assert row["manual"] == {"character_id": "c-1", "text_changed": True}
+    assert row["manual"] == {"character_id": "c-1", "text_changed": True, "speaker_unknown": False}
 
 
 def test_the_pipeline_applies_the_paragraphs_manual_corrections() -> None:
@@ -184,7 +184,7 @@ def test_the_pipeline_applies_the_paragraphs_manual_corrections() -> None:
     dialogue_pipeline.evaluate_chapter_dialogue(_CHAPTER, owner=_OWNER, chapter_repo=chapter_repo, sentence_repo=sentence_repo)
 
     (row,) = sentence_repo.write_utterances.call_args.args[1]
-    assert row["manual"] == {"character_id": "c-7", "text_changed": False}
+    assert row["manual"] == {"character_id": "c-7", "text_changed": False, "speaker_unknown": False}
 
 
 def _expected_marks(records: list[UtteranceRecord]) -> dict[str, SpeakerMark]:

@@ -6,7 +6,7 @@ import hashlib
 import json
 import logging
 import os
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from functools import partial
@@ -80,6 +80,10 @@ Identify characters using:
 - Descriptive references to characters, such as "the old man", "the stranger", or "the prisoner".
 
 Use the supplied character database as the authoritative list of known characters.
+
+A character may have a `role` and an `occupation`, taken from the writer's notes. Use them
+to resolve descriptive references such as "the sergeant" or "the constable", and to tell
+which character a title such as "Sergeant Gary" names.
 
 Do not invent character IDs or introduce characters that are not in the supplied database.
 
@@ -229,16 +233,19 @@ def build_payload(
     characters: Sequence[Chapter],
     mentions_by_paragraph: dict[str, list[str]],
     utterances: Sequence[UtteranceRecord] = (),
+    descriptions: Mapping[str, Mapping[str, str]] | None = None,
 ) -> dict[str, Any]:
     """The whole-chapter JSON sent to the attribution model.
 
     Each paragraph lists the *utterances* starting in it, with the speakers the
     deterministic pass and the writer gave them. A quote the writer says is not
-    dialogue is left out, so the model is not asked who speaks it.
+    dialogue, or has an unknown speaker, is left out, so the model is not asked who speaks it.
+    Each character carries the ``role`` and ``occupation`` its *descriptions* entry gives.
     """
+    descriptions = descriptions or {}
     utterances_by_paragraph: dict[str, list[UtteranceRecord]] = {}
     for utterance in sorted(utterances, key=lambda utterance: utterance.ordinal):
-        if not any(edge.says_not_dialogue for edge in utterance.edges):
+        if not any(edge.withholds_speaker for edge in utterance.edges):
             utterances_by_paragraph.setdefault(utterance.paragraph_id, []).append(utterance)
     paragraph_payload = []
     for paragraph in chapter.paragraphs:
@@ -259,6 +266,7 @@ def build_payload(
             "surname": character.surname,
             "nicknames": list(character.nicknames),
             "gender": character.gender or "",
+            **descriptions.get(character.id, {}),
         }
         for character in characters
         if character.category == "Character"
@@ -299,6 +307,50 @@ def model_speaker_rows(payload: dict[str, Any], answers: dict[str, dict[str, Any
             }
         )
     return rows
+
+
+def split_unnamed_speakers(
+    answers: dict[str, dict[str, Any]], payload: dict[str, Any], *, pov: str
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    """The utterance answers whose speaker the chapter itself names, and those it does not.
+
+    A speaker is named when a name or pronoun mention anywhere in the chapter
+    resolves to them, when a rule or the writer already gave them the quote, or
+    when they are the chapter's point of view character. The model is told to
+    use only supplied characters, yet it still picks one for a quote by someone
+    the database lacks; a character the chapter never names is that guess. The
+    model's own mentions do not count, because the guess would confirm itself.
+    """
+    named = {character_id for paragraph in payload["paragraphs"] for character_id in paragraph["mentions"]}
+    if pov:
+        named.add(pov)
+    given: dict[str, set[str]] = {}
+    for paragraph in payload["paragraphs"]:
+        for utterance in paragraph.get("utterances", []):
+            given[str(utterance["id"])] = {
+                speaker for speaker in (utterance["deterministic_speaker"], utterance["manual_speaker"]) if speaker
+            }
+    kept: dict[str, dict[str, Any]] = {}
+    refused: dict[str, dict[str, Any]] = {}
+    for utterance_id, answer in answers.items():
+        speaker = answer["speaker_id"]
+        if speaker in named or speaker in given.get(utterance_id, set()):
+            kept[utterance_id] = answer
+        else:
+            refused[utterance_id] = answer
+    return kept, refused
+
+
+def _log_refused_speakers(refused: dict[str, dict[str, Any]], characters: Sequence[Chapter], chapter_title: str) -> None:
+    titles = {character.id: character.title for character in characters}
+    for utterance_id, answer in refused.items():
+        logger.info(
+            "Refused the model's speaker %s for utterance %s in chapter '%s': the chapter never names them; reason given: %s",
+            titles.get(answer["speaker_id"], answer["speaker_id"]),
+            utterance_id,
+            chapter_title,
+            answer.get("reason", ""),
+        )
 
 
 def _utterance_payload(utterance: UtteranceRecord) -> dict[str, Any]:
@@ -598,11 +650,13 @@ def _read_input(chapter_id: str, *, owner: str, mentions_repo: Any, chapter_repo
     if document_id is None or chapter is None:
         return None
     characters = chapter_repo.list_characters(document_id, owner)
+    descriptions = chapter_repo.character_descriptions(document_id, owner)
     existing_verdicts = _name_and_pronoun_verdicts(mentions_repo.paragraph_verdicts(owner, chapter_id=chapter_id))
     mentions_by_paragraph = {
         paragraph_id: [str(verdict["character_id"]) for verdict in verdicts] for paragraph_id, verdicts in existing_verdicts.items()
     }
-    payload = build_payload(chapter, characters, mentions_by_paragraph, sentence_repo.list_utterances(chapter_id, owner=owner))
+    utterances = sentence_repo.list_utterances(chapter_id, owner=owner)
+    payload = build_payload(chapter, characters, mentions_by_paragraph, utterances, descriptions)
     return _ChapterInput(document_id, chapter, characters, existing_verdicts, payload)
 
 
@@ -685,6 +739,7 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-return-
     except Exception:  # pylint: disable=broad-except; a failed model call leaves the chapter untouched
         logger.warning("The structured attribution model call failed", exc_info=True)
         return False
+    logger.debug("The structured attribution model answer for chapter '%s': %s", chapter.title, answer)
     parsed = parse_response(answer, payload, judged)
     if parsed is None:
         logger.warning(
@@ -713,7 +768,11 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-return-
         verdict_ids = {str(verdict["character_id"]) for verdict in stamp["verdicts"]}
         stamp["names"] = paragraph_names(paragraphs_by_id[stamp["paragraph_id"]], list(sent.characters), verdict_ids)
     mentions_repo.stamp_many(stamps, owner=owner)
-    model_speakers = model_speaker_rows(payload, parsed.utterances)
+    speakers, refused = split_unnamed_speakers(parsed.utterances, payload, pov=chapter.pov)
+    _log_refused_speakers(refused, sent.characters, chapter.title)
+    if refused:
+        sentence_repo.clear_model_speakers(list(refused), owner=owner)
+    model_speakers = model_speaker_rows(payload, speakers)
     if model_speakers:
         sentence_repo.stamp_model_speakers(model_speakers, owner=owner)
     refresh_chapter_rollup(

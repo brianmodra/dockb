@@ -4,7 +4,7 @@
 
 This note specifies how DockB records who speaks each line of dialogue. Every quote in a chapter is stored as its own graph node, an utterance, linked to the character who speaks it. A quote can carry several verdicts, one per way of deciding: a speech-tag rule, the model, and the writer's own correction. A fixed order of methods picks the speaker, and a confidence is kept beside each verdict. Attaching the speaker to the quote, rather than to the sentence or paragraph, means two people talking in one paragraph are not credited with each other's lines.
 
-The writer's corrections are kept in the chapter's markdown, as `data-speakers`, so rebuilding the graph from the files never loses them. Each correction records the words it was made on, which lets it follow its quote when quotes are added around it. The model may only override a correction once those words have changed; otherwise it can only mark the quote as disputed. The writer can also mark quoted text that nobody says as not dialogue, and the model then never gives it a speaker. Chapter files mark each quote with its speaker, and the editor uses that mark to show who speaks the quote at the caret, to open a dialog for correcting it, and to highlight a character's words while the chapter list is filtered to the chapters where that character speaks.
+The writer's corrections are kept in the chapter's markdown, as `data-speakers`, so rebuilding the graph from the files never loses them. Each correction records the words it was made on, which lets it follow its quote when quotes are added around it. The model may only override a correction once those words have changed; otherwise it can only mark the quote as disputed. The writer can also mark quoted text that nobody says as not dialogue, or a quote's speaker as unknown, and the model then never gives it a speaker. Chapter files mark each quote with its speaker, and the editor uses that mark to show who speaks the quote at the caret, to open a dialog for correcting it, and to highlight a character's words while the chapter list is filtered to the chapters where that character speaks.
 
 ## The utterance
 
@@ -67,7 +67,7 @@ Every dialogue pass works out afresh which utterance each entry of a paragraph a
 - **Current**: the nth utterance's text still has the entry's hash. The edge goes on that utterance, with `text_changed: false`.
 - **Re-homed**: the nth utterance's text no longer has the hash, but exactly one other utterance in the paragraph does, and no entry of that ordinal is current. The edge goes on that utterance, with `text_changed: false`. This repairs the common case of a quote added or removed earlier in the paragraph, with no model call.
 - **Stale**: no utterance in the paragraph has the hash. The edge goes on the nth utterance, with `text_changed: true`, which the model may override. An edited quote, a typo fix included, makes its correction stale.
-- Not applied: an entry whose ordinal the paragraph no longer has, and whose hash no utterance has, or whose title names no character and is not `-`. It stays in the file, so restoring the quote, renaming the character back, or correcting the title brings it back into force.
+- Not applied: an entry whose ordinal the paragraph no longer has, and whose hash no utterance has, or whose title names no character and is neither `-` nor `?`. It stays in the file, so restoring the quote, renaming the character back, or correcting the title brings it back into force.
 - When two entries resolve to the same utterance, the current or re-homed one wins over a stale one, and otherwise the later entry wins.
 
 ### Quoted text that nobody says
@@ -77,6 +77,10 @@ An entry whose title is `-`, such as `2:-@3fa2`, says that the quote is not dial
 - Its `manual` edge points at the `unresolved` sentinel, so the quote has no speaker and counts for nobody.
 - It is never superseded, even when its words have changed, and the utterance is never `disputed`. The structured attribution payload leaves the quote out, so the model is not asked who speaks it. A `model` edge from before the writer's choice stays, and takes effect again if the entry is removed.
 - The quote keeps its speaker span, with an empty `speaker`, so the writer can still open its dialog.
+
+### A speaker the writer says is unknown
+
+An entry whose title is `?`, such as `2:?@3fa2`, says that somebody speaks the quote but that the writer gives it no character. It follows every rule of a `-` entry above. Its `manual` edge also carries `speaker_unknown: true`, and so does its verdict in the dialog's record, so that the dialog can tell the two choices apart.
 
 ### When the model may override a correction
 
@@ -116,7 +120,7 @@ The editor shows the span's name for the quote at the caret, and asks for the re
 
 - `speaker` is the verdict chosen by method order. `superseded_manual` is null unless the model has overridden a correction of this quote. `other_verdicts` are the rest of its edges, in method order, leaving out the superseded correction, which `superseded_manual` already reports.
 - An `unresolved` verdict has `character_id` `unresolved` and `title` null, because the sentinel is not a character.
-- Each verdict carries `character_id`, `title`, `method` and `confidence`; `reference` only when the deterministic pass kept one, and `overrides_manual` and `reason` only when the model gave them. `superseded_manual` carries only `character_id` and `title`.
+- Each verdict carries `character_id`, `title`, `method` and `confidence`; `reference` only when the deterministic pass kept one, `overrides_manual` and `reason` only when the model gave them, and `speaker_unknown` only when the writer chose it. `superseded_manual` carries only `character_id` and `title`.
 - `text` lets the editor refuse a correction on a quote with unsaved edits, and `text_hash` is the hash it writes into a new correction.
 - An utterance the account does not own, or one that no longer exists, answers 404. `paragraph_id`, `ordinal` and `text_hash` are what a new `data-speakers` entry is written from.
 
@@ -126,6 +130,7 @@ Each row of the editor's chapter list (`GET /api/chapters?document=…`) carries
 
 - **The dialogue pass** (`dialogue_pipeline`) runs whenever a sentence of the chapter lacks `dialogue_checked_at`, and then writes every utterance of the chapter, not only those of the changed sentences: one added or removed quote mark changes how every later quote pairs, and re-split sentences change the `SPANS` of unchanged quotes. It deletes the chapter's utterances whose ids it no longer produces. When no sentence lacks the stamp, no text has changed since the last pass, so it does nothing.
 - **The structured attribution pass** sends each paragraph's quotes, in reading order, with their `id` and `text`, and in its trailing `hints` block each quote's `deterministic_speaker` (null when unresolved), `manual_speaker` and `changed_since_manual`, so the model confirms or corrects those verdicts rather than judging blind, and can follow who speaks in an exchange with no speech tags, which the deterministic pass cannot. The answer's top-level `utterances` object, `{id: {speaker_id, confidence, overrides_manual?, reason?}}`, sits beside the paragraphs' characters; each entry is accepted or refused on its own, and ids the payload did not supply are ignored. In the prompt, utterance and character ids are the short aliases `README_mentions.md` describes. It writes one `model` edge per answered utterance, replacing that utterance's previous one; an utterance the answer leaves out, or one outside the paragraphs the pass judges (README_mentions.md §2), keeps its `model` edge, as a paragraph the answer leaves out keeps its verdicts. A quote's speaker is listed among its paragraph's characters, so speaking counts as a mention.
+- **A model speaker the chapter never names is refused** (`split_unnamed_speakers`). A speaker is named when a `name` or `pronoun` mention anywhere in the chapter resolves to them, when a deterministic or `manual` edge of that quote already gives them the quote, or when they are the chapter's point-of-view character. Otherwise the model has given the quote to someone the character database lacks, such as an officer whose name is spelt differently in the chapter, and picked the nearest character it was offered. The model's own mentions do not count, because the guess would confirm itself on the next pass. A refused answer deletes the quote's previous `model` edge, because that edge is likely the same guess, and logs an INFO line naming the quote, the character and the model's reason. The quote then shows its deterministic speaker.
 - **Sentences carry no `SPOKEN_BY`.** A chapter reset deletes the chapter's utterances along with any sentence-level `SPOKEN_BY` edges written before utterances existed.
 
 ## Migration

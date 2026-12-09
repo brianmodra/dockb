@@ -125,6 +125,7 @@ def _repos(chapter: Chapter, characters: list[Chapter], states: list[dict]) -> t
     chapter_repo.find_document_id.return_value = "d1"
     chapter_repo.load.return_value = chapter
     chapter_repo.list_characters.return_value = characters
+    chapter_repo.character_descriptions.return_value = {}
     return mentions_repo, chapter_repo
 
 
