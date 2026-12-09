@@ -103,6 +103,23 @@ describe("EditPanel file cache", () => {
     expect(panel.isCacheDirty()).toBe(false);
   });
 
+  it("replaces the cached copy without asking when a locked chapter is shown again", async () => {
+    const bridge = cacheBridge();
+    const cache = new FileCache({ bridge, storage: memoryStorage() });
+    const api = fakeApi();
+    const panel = panelWith(api, cache);
+    await panel.load("c1");
+    const analysed = "---\ntitle: Opening\nact: I\n---\n\nAnalysed body.";
+    vi.mocked(bridge.cacheRead).mockResolvedValue(panel.content());
+    vi.mocked(api.getChapterDocument).mockResolvedValue({ content: analysed, summary: null });
+
+    await panel.lockWhile("c1", async () => undefined);
+
+    expect(document.querySelector("[data-testid='modal-button']")).toBeNull();
+    expect(bridge.cacheWrite).toHaveBeenLastCalledWith(PATH, analysed);
+    expect(panel.lastCanonical()).toBe(analysed);
+  });
+
   it("debounces cache writes without clearing backend-dirty state", async () => {
     vi.useFakeTimers();
     const bridge = cacheBridge();

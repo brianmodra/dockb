@@ -186,7 +186,14 @@ same width as the chapter list (240px) and shrinks back to its 10px floor.
   it via `ApiClient.sendPrompt` (`POST /api/ai/chat`, key held server-side),
   appending the model's reply to the same log (a reply in the response syntax is
   shown in the response area instead; see `src/renderer/layout/README_response_area.md`),
-  and reporting failures to it.
+  and reporting failures to it. A prompt starting with `/` is a command
+  (`promptCommands.ts`) and is never sent to the model; an unknown one lists the commands.
+  `/analyse-chapter` (`analyseChapter.ts`) saves the open chapter if it has local changes, and stops
+  if that save fails. It then keeps the chapter greyed out and read-only while
+  `POST /api/chapters/{id}/analyse` runs, and afterwards reads the chapter, the document's mentions
+  and the chapter list again. Other chapters stay editable meanwhile. A failed analysis unlocks the
+  chapter and is reported. The chapter is read again without the file cache's question, because the
+  cached copy differs only by what the analysis wrote.
 - `editPanel.ts` / `wysiwyg.ts` — CodeMirror raw and ProseMirror WYSIWYG views
   of the same canonical buffer; dirty = buffer vs last canonical, where the
   front matter (edited in the raw view, carried by both), paragraph layouts and `data-speakers` corrections count too (`layoutSignature`), so a

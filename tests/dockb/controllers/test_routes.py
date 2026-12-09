@@ -14,7 +14,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from dockb.exceptions import ChapterAfterNotFoundError, ChapterCategoryMismatchError, DuplicateTitleError
+from dockb.exceptions import ChapterAfterNotFoundError, ChapterAnalysisUnavailableError, ChapterCategoryMismatchError, DuplicateTitleError
 from dockb.models.base import DataState
 from dockb.models.chapter import Chapter
 from dockb.models.document import Document
@@ -818,6 +818,24 @@ class TestChapterRoutes:  # pylint: disable=too-many-public-methods
         assert resp.status_code == 200
         assert resp.json() == {"ok": True}
         assert mark_left.call_args.args == ("c1",)
+
+    def test_analysing_a_chapter_says_whether_every_paragraph_was_judged(self) -> None:
+        with patch.object(self.ch_svc, "analyse", create=True, return_value=False) as analyse:
+            resp = self.client.post("/api/chapters/c1/analyse")
+
+        assert resp.status_code == 200
+        assert resp.json() == {"complete": False}
+        assert analyse.call_args.args == ("c1",)
+
+    def test_an_analysis_that_cannot_run_says_why(self) -> None:
+        failures = [
+            (ChapterCategoryMismatchError("c1"), 409),
+            (ChapterAnalysisUnavailableError("OPENAI_API_KEY is not set"), 503),
+            (TimeoutError(), 504),
+        ]
+        for error, status in failures:
+            with patch.object(self.ch_svc, "analyse", create=True, side_effect=error):
+                assert self.client.post("/api/chapters/c1/analyse").status_code == status
 
     def test_set_pov_applies(self) -> None:
         self.ch_svc.create("c1", "Ch1", "d1")

@@ -10,7 +10,7 @@ from time import monotonic
 
 logger = logging.getLogger(__name__)
 
-AttributionJob = Callable[[], None]
+AttributionJob = Callable[[], object]
 
 
 def start_thread(target: Callable[[], None]) -> None:
@@ -71,6 +71,11 @@ class DelayedAttributionScheduler:
                 return
             chapter.ready_to_process = True
         self.wake()
+
+    def discard(self, chapter_id: str) -> None:
+        """Take *chapter_id* off the dirty list without running its job."""
+        with self._changed:
+            self._dirty.pop(chapter_id, None)
 
     def wake(self) -> None:
         """Make the worker look at the list again."""

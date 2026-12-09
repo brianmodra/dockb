@@ -149,6 +149,9 @@ class StubChapterService(_Recording):
         self._record("mark_left", owner=owner, chapter_id=chapter_id)
         return False
 
+    def analyse(self, chapter_id: str, owner: str = "") -> None:
+        self._record("analyse", owner=owner, chapter_id=chapter_id)
+
     def update(self, chapter_id: str, title: str, owner: str = "") -> None:
         self._record("update", owner=owner, chapter_id=chapter_id)
 
@@ -295,6 +298,7 @@ ROUTES = [
     Route("PUT", "/api/chapters/c1/character", json={"first_name": "Jael"}),
     Route("POST", "/api/chapters/c1/pov", json={"name": "Karakas"}),
     Route("POST", "/api/chapters/c1/left"),
+    Route("POST", "/api/chapters/c1/analyse"),
     Route("PUT", "/api/chapters/c1", json={"attrs": {"title": "Renamed"}}),
     Route("DELETE", "/api/chapters/c1"),
     Route("GET", "/api/paragraphs", params={"chapter": "ch1"}, expect=200, expect_json=[]),

@@ -624,7 +624,12 @@ def _discard_changed_paragraphs(
     )
 
 
-def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-locals
+def has_model_key() -> bool:
+    """Whether the environment holds the key the model calls need."""
+    return bool(os.environ.get(_KEY_ENV_VAR, "").strip())
+
+
+def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-return-statements,too-many-arguments,too-many-positional-arguments,too-many-locals
     chapter_id: str,
     *,
     owner: str,
@@ -634,11 +639,14 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
     complete: Any = None,
     refresh_markup: MarkupRefresh | None = None,
     force: bool = False,
-) -> None:
-    """Run one structured attribution pass over a whole chapter."""
-    if complete is None and not os.environ.get(_KEY_ENV_VAR, "").strip():
+) -> bool:
+    """Run one structured attribution pass over a whole chapter.
+
+    Answers whether every paragraph that needed judging now has the model's verdict.
+    """
+    if complete is None and not has_model_key():
         logger.warning("OPENAI_API_KEY is not set: structured attribution stays un-evaluated")
-        return
+        return False
 
     read_input = partial(
         _read_input,
@@ -650,7 +658,7 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
     )
     sent = read_input()
     if sent is None:
-        return
+        return False
     chapter, payload = sent.chapter, sent.payload
     if complete is None:
         complete = partial(
@@ -670,20 +678,20 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
         judged = [paragraph_id for paragraph_id in paragraph_ids if paragraph_id in to_judge]
     if not judged:
         logger.info("Structured attribution skipped for chapter '%s': every paragraph is unchanged and judged", chapter.title)
-        return
+        return True
 
     try:
         answer = complete(make_prompt(payload, judged))
     except Exception:  # pylint: disable=broad-except; a failed model call leaves the chapter untouched
         logger.warning("The structured attribution model call failed", exc_info=True)
-        return
+        return False
     parsed = parse_response(answer, payload, judged)
     if parsed is None:
         logger.warning(
             "The structured attribution model answer was not valid JSON in the required shape; raw answer: %s",
             answer,
         )
-        return
+        return False
     if parsed.rejected or parsed.missing:
         logger.warning(
             "The structured attribution answer for chapter '%s' skipped some paragraphs; "
@@ -697,7 +705,7 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
     current_hashes = {} if current is None else paragraph_hashes(current.payload, attribution_model())
     parsed = _discard_changed_paragraphs(parsed, payload, hashes, current_hashes)
     if not parsed.accepted and not parsed.utterances:
-        return
+        return False
 
     stamps = apply_response(payload, parsed.accepted, sent.existing_verdicts, list(chapter.paragraphs))
     paragraphs_by_id = {paragraph.id: paragraph for paragraph in chapter.paragraphs}
@@ -718,3 +726,4 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-argumen
     mentions_repo.stamp_attribution_hashes({paragraph_id: hashes[paragraph_id] for paragraph_id in parsed.accepted}, owner=owner)
     if refresh_markup is not None:
         refresh_markup(chapter_id)
+    return set(judged) <= set(parsed.accepted)

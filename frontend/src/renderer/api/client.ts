@@ -249,6 +249,11 @@ export class ApiClient {
     await request<{ ok: boolean }>(this.url(`/chapters/${encodeURIComponent(chapterId)}/left`), { method: "POST" });
   }
 
+  /** Judge a chapter's mentions and speakers afresh; `complete` says whether the model judged every paragraph. */
+  async analyseChapter(chapterId: string): Promise<{ complete: boolean }> {
+    return request<{ complete: boolean }>(this.url(`/chapters/${encodeURIComponent(chapterId)}/analyse`), { method: "POST" });
+  }
+
   async reorderChapter(chapterId: string, afterChapterId: string | null): Promise<MutationResponse> {
     return request<MutationResponse>(
       this.url(`/chapters/${encodeURIComponent(chapterId)}/reorder`),

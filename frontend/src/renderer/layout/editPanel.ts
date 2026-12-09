@@ -109,6 +109,8 @@ export class EditPanel {
   private lastDirty: boolean | null = null;
   private readonly readOnlyCompartment = new Compartment();
   private busy = false;
+  private frozen = false;
+  private readonly lockedChapters = new Set<string>();
   private readonly header: HTMLElement;
   private wordCountElement: HTMLElement | null = null;
   private rawProofreading = new Map<CodeMirrorDiagnostic, WysiwygDiagnostic>();
@@ -250,7 +252,7 @@ export class EditPanel {
   /** The views' own right-click handlers run first and prevent the default of a click they answer. */
   private requestAttributesMenu(event: MouseEvent): void {
     const textSelected = this.mode === "raw" ? !this.view.state.selection.main.empty : this.wysiwyg.hasSelection();
-    if (event.defaultPrevented || textSelected || this.busy || this.chapterId === null || !this.onAttributesMenu) {
+    if (event.defaultPrevented || textSelected || this.frozen || this.chapterId === null || !this.onAttributesMenu) {
       return;
     }
     event.preventDefault();
@@ -323,7 +325,7 @@ export class EditPanel {
 
   /** Set or remove one `data-speakers` entry in the WYSIWYG buffer; the next save carries it. */
   setSpeakerEntry(paragraphId: string, ordinal: number, entry: string | null): boolean {
-    return this.mode === "wysiwyg" && this.wysiwyg.setSpeakerEntry(paragraphId, ordinal, entry);
+    return this.mode === "wysiwyg" && !this.isLocked() && this.wysiwyg.setSpeakerEntry(paragraphId, ordinal, entry);
   }
 
   /**
@@ -608,6 +610,7 @@ export class EditPanel {
   clear(): void {
     this.resetSearch(false);
     this.chapterId = null;
+    this.refreshFrozen();
     this.cachePath = null;
     this.lastCanonicalText = null;
     this.replaceDoc("");
@@ -685,7 +688,7 @@ export class EditPanel {
     await this.fileCache.writeChapter(this.cachePath, text);
   }
 
-  private async syncCacheOnLoad(chapterId: string, backendText: string): Promise<string> {
+  private async syncCacheOnLoad(chapterId: string, backendText: string, replaceCache: boolean): Promise<string> {
     if (this.fileCache === undefined) {
       return backendText;
     }
@@ -697,7 +700,7 @@ export class EditPanel {
     const path = this.fileCache.chapterPath(context.documentTitle, context.chapter);
     this.cachePath = path;
     const cached = await this.fileCache.readChapter(path);
-    if (cached === null || cached === backendText) {
+    if (replaceCache || cached === null || cached === backendText) {
       await this.fileCache.writeChapter(path, backendText);
       return backendText;
     }
@@ -904,21 +907,23 @@ export class EditPanel {
    * panel reads as frozen rather than merely swallowing keys.
    */
   private editableExtensions(): Extension[] {
-    return [EditorState.readOnly.of(this.busy), EditorView.editable.of(!this.busy)];
+    return [EditorState.readOnly.of(this.frozen), EditorView.editable.of(!this.frozen)];
   }
 
   /**
-   * Freeze or release the whole panel while a save or load is in flight.
+   * Freeze the whole panel while a save or load is in flight or the open
+   * chapter is locked, and release it otherwise.
    *
    * The class greys the panel and turns clicks away; the editors' editable
    * facets stop typing; the focus leaves whatever the writer was typing into,
    * so a keystroke held over the change cannot land once the save completes.
    */
-  private setBusy(next: boolean): void {
-    if (next === this.busy) {
+  private refreshFrozen(): void {
+    const next = this.busy || this.isLocked();
+    if (next === this.frozen) {
       return;
     }
-    this.busy = next;
+    this.frozen = next;
     this.element.classList.toggle("is-busy", next);
     this.view.dispatch({ effects: this.readOnlyCompartment.reconfigure(this.editableExtensions()) });
     this.wysiwyg.setEditable(!next);
@@ -927,7 +932,41 @@ export class EditPanel {
     }
   }
 
-  async load(chapterId: string): Promise<void> {
+  private setBusy(next: boolean): void {
+    this.busy = next;
+    this.refreshFrozen();
+  }
+
+  /** Whether the open chapter is locked by `lockWhile`. */
+  isLocked(): boolean {
+    return this.chapterId !== null && this.lockedChapters.has(this.chapterId);
+  }
+
+  /**
+   * Keep *chapterId* read-only while *work* changes it on the server, then show
+   * the server's version. Other chapters stay editable. Nothing is read again
+   * when another chapter is open by then, or when the buffer holds an unsaved
+   * change made from outside the editor, such as a new point of view.
+   */
+  async lockWhile<Result>(chapterId: string, work: () => Promise<Result>): Promise<Result> {
+    this.lockedChapters.add(chapterId);
+    this.refreshFrozen();
+    try {
+      const result = await work();
+      if (this.chapterId === chapterId && !this.isDirty() && !this.isOffline()) {
+        this.rememberView();
+        await this.load(chapterId, { replaceCache: true });
+        this.restoreView();
+      }
+      return result;
+    } finally {
+      this.lockedChapters.delete(chapterId);
+      this.refreshFrozen();
+    }
+  }
+
+  /** Show *chapterId* from the server. *replaceCache* overwrites a differing cached copy without asking. */
+  async load(chapterId: string, { replaceCache = false }: { replaceCache?: boolean } = {}): Promise<void> {
     this.setBusy(true);
     try {
       let content: string;
@@ -941,7 +980,7 @@ export class EditPanel {
         content = cached;
       } else {
         const response = await this.api.getChapterDocument(chapterId);
-        content = await this.syncCacheOnLoad(chapterId, response.content);
+        content = await this.syncCacheOnLoad(chapterId, response.content, replaceCache);
         warnings.push(...(response.warnings ?? []));
       }
       if (this.chapterId !== chapterId) {

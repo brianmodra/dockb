@@ -110,7 +110,7 @@ WITH DISTINCT p
 OPTIONAL MATCH (p)<-[:PART_OF]-(:Sentence)<-[:PART_OF]-(:Token)-[n:NAMES]->()
 DELETE n
 WITH DISTINCT p
-SET p.mentions_checked_at = null
+SET p.mentions_checked_at = null, p.attribution_hash = null
 """
 
 _DOCUMENT_RESET_CYPHER = """
@@ -121,7 +121,7 @@ WITH DISTINCT p
 OPTIONAL MATCH (p)<-[:PART_OF]-(:Sentence)<-[:PART_OF]-(:Token)-[n:NAMES]->()
 DELETE n
 WITH DISTINCT p
-SET p.mentions_checked_at = null
+SET p.mentions_checked_at = null, p.attribution_hash = null
 """
 
 _CHAPTER_STAMP_CYPHER = """

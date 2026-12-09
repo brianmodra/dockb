@@ -361,6 +361,30 @@ def test_evaluate_writes_attribution_and_refreshes_the_rollup() -> None:
     mentions_repo.stamp_chapter.assert_called_once_with("c1", ["c1"], owner=_OWNER)
 
 
+@pytest.mark.parametrize(
+    ("answer", "complete"),
+    [
+        (_as_answer({"paragraphs": {"p1": {"c1": 0.9}, "p2": {}}}), True),
+        (_as_answer({"paragraphs": {"p1": {"c1": 0.9}}}), False),
+        ("not json", False),
+    ],
+)
+def test_evaluate_says_whether_every_paragraph_was_judged(answer: str, complete: bool) -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture()
+
+    judged_all = evaluate_chapter_structured_attribution(
+        "c1",
+        owner=_OWNER,
+        mentions_repo=mentions_repo,
+        chapter_repo=chapter_repo,
+        sentence_repo=sentence_repo,
+        complete=lambda _prompt: answer,
+        force=True,
+    )
+
+    assert judged_all is complete
+
+
 def test_evaluate_refreshes_markup_after_writing() -> None:
     mentions_repo, chapter_repo, sentence_repo = _fixture()
     answer = _as_answer({"paragraphs": {"p1": {"c1": 0.9}, "p2": {}}})

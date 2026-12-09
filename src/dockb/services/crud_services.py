@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 from dockb.exceptions import (
     ChapterAfterNotFoundError,
+    ChapterAnalysisUnavailableError,
     ChapterCategoryMismatchError,
     ChapterNotFoundError,
     DocumentNotFoundError,
@@ -44,6 +45,7 @@ from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.narrative_perspectives import validate_narrative_perspective
 from dockb.services.attribution_scheduler import DelayedAttributionScheduler
+from dockb.services.chapter_analysis import ChapterAnalysis
 from dockb.services.chapter_front_matter import (
     CharacterAttributes,
     replace_character_front_matter,
@@ -67,7 +69,7 @@ from dockb.services.mentions import (
 from dockb.services.mentions_scheduler import MentionsScheduler
 from dockb.services.semantics.async_reconstructor import AsyncReconstructor
 from dockb.services.semantics.commit_job import CommitJob
-from dockb.services.structured_attribution import evaluate_chapter_structured_attribution
+from dockb.services.structured_attribution import evaluate_chapter_structured_attribution, has_model_key
 from dockb.services.utterances import speaker_markup, spoken_by_chapter
 from dockb.services.word_frequency_report import word_frequency_report
 from dockb.services.word_match import word_pattern
@@ -494,6 +496,11 @@ def _crosses_category(members: list[dict[str, str | int]], mover: Chapter, after
         return False
     following = without_mover[after_index + 1] if after_index + 1 < len(without_mover) else None
     return following is None or _row_category(following) != mover_category
+
+
+# The editor stays locked while it waits. The model call itself stops after two
+# minutes; the rest allows for other chapters' work ahead of it in the queue.
+_ANALYSIS_TIMEOUT_SECONDS = 600.0
 
 
 class ChapterService:  # pylint: disable=too-many-instance-attributes
@@ -977,6 +984,37 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
             return False
         self._attribution_scheduler.mark_ready(chapter_id)
         return True
+
+    def analyse(self, chapter_id: str, *, owner: str) -> bool | None:
+        """Judge every mention and speaker of a manuscript chapter afresh, and wait for the result.
+
+        Answers whether the model judged every paragraph, or None when *owner*
+        has no such chapter. A missing model key is refused before anything is
+        forgotten. Raises ``TimeoutError`` when the result takes too long; the
+        analysis then still finishes in the background.
+        """
+        chapter = self._chapter_repo.load(chapter_id, owner)
+        if chapter is None:
+            return None
+        if chapter.category != "Chapter":
+            raise ChapterCategoryMismatchError(chapter_id)
+        if self._mentions_repo is None or self._mentions_sentence_repo is None:
+            raise ChapterAnalysisUnavailableError("the mention passes are not configured")
+        if not has_model_key():
+            raise ChapterAnalysisUnavailableError("OPENAI_API_KEY is not set")
+        analysis = ChapterAnalysis(
+            chapter_id,
+            owner=owner,
+            mentions_repo=self._mentions_repo,
+            chapter_repo=self._mentions_chapter_repo,
+            sentence_repo=self._mentions_sentence_repo,
+            nlp=self._nlp,
+            refresh_markup=partial(self._refresh_mentions_markup, owner=owner),
+            attribution_scheduler=self._attribution_scheduler,
+            schedule_retry=partial(self._schedule_attribution, chapter_id, owner=owner),
+        )
+        self._mentions_scheduler.schedule(analysis.key, lambda: analysis)
+        return analysis.outcome.result(timeout=_ANALYSIS_TIMEOUT_SECONDS)
 
     def open_document(self, chapter_id: str, *, owner: str, readonly: bool = False) -> str | None:
         """Read a chapter's owned file as canonical text, reconciling it first.

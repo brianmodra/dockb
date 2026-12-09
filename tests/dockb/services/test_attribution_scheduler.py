@@ -54,6 +54,18 @@ def test_a_saved_chapter_runs_once_five_minutes_after_its_save(scheduler, now) -
     job.assert_called_once_with()
 
 
+def test_a_discarded_chapter_never_runs(scheduler, now) -> None:
+    job = MagicMock()
+    scheduler.schedule("c1", job)
+
+    scheduler.discard("c1")
+    scheduler.discard("c2")
+    now[0] = 400.0
+
+    assert scheduler.run_due_chapters() is False
+    job.assert_not_called()
+
+
 def test_each_save_restarts_the_five_minutes_and_replaces_the_job(scheduler, now) -> None:
     first, second = MagicMock(), MagicMock()
     scheduler.schedule("c1", first)

@@ -161,6 +161,14 @@ def test_attribution_hashes_read_back_after_they_are_stamped(repo):
     assert repo.attribution_hashes(CHAPTER_ID, owner=OWNER) == {PARAGRAPH_ID: "abc"}
 
 
+def test_a_reset_forgets_the_attribution_hashes(repo):
+    repo.stamp_attribution_hashes({PARAGRAPH_ID: "abc"}, owner=OWNER)
+
+    repo.reset(OWNER, chapter_id=CHAPTER_ID)
+
+    assert not repo.attribution_hashes(CHAPTER_ID, owner=OWNER)
+
+
 def test_another_owner_neither_reads_nor_stamps_attribution_hashes(repo):
     repo.stamp_attribution_hashes({PARAGRAPH_ID: "abc"}, owner=OWNER)
 

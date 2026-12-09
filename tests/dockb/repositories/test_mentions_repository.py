@@ -216,6 +216,14 @@ def test_a_reset_deletes_the_scopes_name_links(repo, neo4j_session, scope):
     assert "DELETE n" in cypher
 
 
+@pytest.mark.parametrize("scope", [{"chapter_id": "c1"}, {"document_id": "d1"}])
+def test_a_reset_forgets_what_the_model_was_last_sent(repo, neo4j_session, scope):
+    repo.reset(_OWNER, **scope)
+
+    cypher, _params = extract_call(neo4j_session)
+    assert "p.attribution_hash = null" in cypher
+
+
 class TestMarkStale:
     """Invalidation marks relationships stale, and un-stamps the no-mention verdicts."""
 

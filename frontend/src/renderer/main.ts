@@ -20,6 +20,8 @@ import {
 } from "./layout/responseArea";
 import { choiceOfEntry, dialogAttribution, runChangeSpeaker, type SpeakerChange } from "./layout/speakerDialog";
 import { EditPanel } from "./layout/editPanel";
+import { analyseOpenChapter } from "./layout/analyseChapter";
+import { runPromptCommand, type PromptCommand } from "./promptCommands";
 import { ProofreadingController } from "./layout/proofreading";
 import { LeftPanel } from "./layout/leftPanel";
 import { editCharacterAttributes, ensureFrontMatterSaved } from "./layout/characterAttributes";
@@ -105,6 +107,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
   let chapterListFields: ChapterListField[] = DEFAULT_CHAPTER_LIST_FIELDS;
   let currentDocumentId: () => string | null = () => null;
   let currentDocumentTitle: string | null = null;
+  let runAnalyseChapter: () => void = () => {};
   let runHighlight: (rawArgs: unknown) => Promise<void> = async () => {};
   let runQuote: (rawArgs: unknown) => void = () => {};
   let runChangeSpeakerButton: (rawArgs: unknown) => void = () => {};
@@ -112,6 +115,12 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
   let runFormat: (rawArgs: unknown) => void = () => {};
   let runReadonlyScroll: (rawArgs: unknown) => void = () => {};
   let loadDocumentMentions: (documentId: string) => void = () => {};
+  const promptCommands: ReadonlyMap<string, PromptCommand> = new Map([
+    [
+      "/analyse-chapter",
+      { description: "find the open chapter's mentions and speakers again", run: () => runAnalyseChapter() },
+    ],
+  ]);
   let proofreading: ProofreadingController | null = null;
   let offerOffline: () => void = () => {};
   const signOut: SignOutFlow = { request: () => {} };
@@ -218,7 +227,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       }
     },
     onPrompt: (prompt) => {
-      if (!options.api) {
+      if (!options.api || runPromptCommand(prompt, promptCommands, (text) => layout.pushMessage(text))) {
         return;
       }
       if (!connectivity.isOnline()) {
@@ -667,6 +676,25 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         if (choice !== null && typeof utteranceId === "string") {
           showSpeakerNote(pendingSpeakerNoteObjects(choice, utteranceId));
         }
+      });
+    };
+
+    runAnalyseChapter = (): void => {
+      if (!connectivity.isOnline()) {
+        layout.pushMessage("Unavailable offline.");
+        return;
+      }
+      void analyseOpenChapter({
+        api,
+        editPanel,
+        onMessage: (text) => layout.pushMessage(text),
+        onAnalysed: () => {
+          const documentId = currentDocumentId();
+          if (documentId !== null) {
+            loadDocumentMentions(documentId);
+            void panel.reload();
+          }
+        },
       });
     };
 

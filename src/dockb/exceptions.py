@@ -71,4 +71,8 @@ class ChapterAfterNotFoundError(Exception):
 
 
 class ChapterCategoryMismatchError(Exception):
-    """Raised when a move would land a chapter outside its own category."""
+    """Raised when an operation does not suit the chapter's category."""
+
+
+class ChapterAnalysisUnavailableError(Exception):
+    """Raised when the server lacks something a chapter analysis needs."""

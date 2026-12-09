@@ -26,6 +26,7 @@ from dockb.controllers.schemas.chapters import (
 from dockb.controllers.serializers import serialize_chapter
 from dockb.exceptions import (
     ChapterAfterNotFoundError,
+    ChapterAnalysisUnavailableError,
     ChapterCategoryMismatchError,
     DocumentNotFoundError,
     DuplicateTitleError,
@@ -198,6 +199,26 @@ def mark_chapter_left(
     if not svc.mark_left(chapter_id, owner=owner):
         raise HTTPException(status_code=404, detail=f"chapter_not_found: {chapter_id}")
     return {"ok": True}
+
+
+@router.post("/{chapter_id}/analyse")
+def analyse_chapter(
+    chapter_id: str,
+    svc: Any = Depends(get_ch_service),
+    owner: str = Depends(get_owner),
+) -> dict[str, bool]:
+    """Judge every mention and speaker of the chapter afresh, answering once that is done."""
+    try:
+        complete = svc.analyse(chapter_id, owner=owner)
+    except ChapterCategoryMismatchError as exc:
+        raise HTTPException(status_code=409, detail="only a manuscript chapter can be analysed") from exc
+    except ChapterAnalysisUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=f"the analysis cannot run: {exc}") from exc
+    except TimeoutError as exc:
+        raise HTTPException(status_code=504, detail="the analysis is still running on the server") from exc
+    if complete is None:
+        raise HTTPException(status_code=404, detail=f"chapter_not_found: {chapter_id}")
+    return {"complete": complete}
 
 
 @router.put("/{chapter_id}/document")
