@@ -6,7 +6,7 @@ import hashlib
 import json
 import logging
 import os
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from functools import partial
@@ -209,6 +209,7 @@ Requirements:
 _DETERMINISTIC_METHODS = frozenset({"name", "pronoun", "gender", "unresolved"})
 _UTTERANCE_ANSWER_KEYS = frozenset({"speaker_id", "confidence", "overrides_manual", "reason"})
 _OVERRIDE_CONFIDENCE = 0.9
+_LOWEST_NEW_MENTION_CONFIDENCE = 0.5
 _CONTEXT_BEFORE = 1
 _CONTEXT_AFTER = 3
 
@@ -310,26 +311,43 @@ def model_speaker_rows(payload: dict[str, Any], answers: dict[str, dict[str, Any
 
 
 def split_unnamed_speakers(
-    answers: dict[str, dict[str, Any]], payload: dict[str, Any], *, pov: str
+    answers: dict[str, dict[str, Any]],
+    payload: dict[str, Any],
+    *,
+    pov: str,
+    model_mentions: Mapping[str, Iterable[str]],
 ) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
     """The utterance answers whose speaker the chapter itself names, and those it does not.
 
-    A speaker is named when a name or pronoun mention anywhere in the chapter
-    resolves to them, when a rule or the writer already gave them the quote, or
-    when they are the chapter's point of view character. The model is told to
-    use only supplied characters, yet it still picks one for a quote by someone
-    the database lacks; a character the chapter never names is that guess. The
-    model's own mentions do not count, because the guess would confirm itself.
+    A speaker is named when a mention in the chapter resolves to them, when a
+    rule or the writer already gave them the quote, or when they are the
+    chapter's point of view character. The model is told to use only supplied
+    characters, yet it still picks one for a quote by someone the database
+    lacks; a character the chapter never names is that guess. *model_mentions*
+    holds the model's mentions by paragraph, stored and newly answered. The
+    model lists a quote's speaker among its paragraph's characters, so a model
+    mention in a paragraph where *answers* have the character speak may be
+    there only because they speak, and does not count: the guess would
+    otherwise confirm itself.
     """
     named = {character_id for paragraph in payload["paragraphs"] for character_id in paragraph["mentions"]}
     if pov:
         named.add(pov)
     given: dict[str, set[str]] = {}
+    paragraph_of: dict[str, str] = {}
     for paragraph in payload["paragraphs"]:
         for utterance in paragraph.get("utterances", []):
+            paragraph_of[str(utterance["id"])] = str(paragraph["id"])
             given[str(utterance["id"])] = {
                 speaker for speaker in (utterance["deterministic_speaker"], utterance["manual_speaker"]) if speaker
             }
+    speaking = {(paragraph_of.get(utterance_id), answer["speaker_id"]) for utterance_id, answer in answers.items()}
+    named.update(
+        character_id
+        for paragraph_id, character_ids in model_mentions.items()
+        for character_id in character_ids
+        if (paragraph_id, character_id) not in speaking
+    )
     kept: dict[str, dict[str, Any]] = {}
     refused: dict[str, dict[str, Any]] = {}
     for utterance_id, answer in answers.items():
@@ -339,6 +357,47 @@ def split_unnamed_speakers(
         else:
             refused[utterance_id] = answer
     return kept, refused
+
+
+def _model_mentions(stored: Mapping[str, set[str]], accepted: Mapping[str, Mapping[str, float]]) -> dict[str, set[str]]:
+    """The model's mentions by paragraph: those stored, and those this answer gives with enough confidence to keep."""
+    mentions = {paragraph_id: set(character_ids) for paragraph_id, character_ids in stored.items()}
+    for paragraph_id, characters in accepted.items():
+        mentions.setdefault(paragraph_id, set()).update(
+            character_id for character_id, confidence in characters.items() if confidence >= _LOWEST_NEW_MENTION_CONFIDENCE
+        )
+    return mentions
+
+
+def _without_refused_speakers(
+    accepted: dict[str, dict[str, float]],
+    refused: Mapping[str, dict[str, Any]],
+    payload: dict[str, Any],
+    stored_model_mentions: Mapping[str, set[str]],
+) -> dict[str, dict[str, float]]:
+    """*accepted* without each refused speaker among the characters of the quote's paragraph.
+
+    A refused speaker listed there is most likely the same guess, and a stored
+    mention would let it name the speaker on a later pass. A character the
+    paragraph already mentioned stays.
+    """
+    paragraph_of = {
+        str(utterance["id"]): str(paragraph["id"]) for paragraph in payload["paragraphs"] for utterance in paragraph["utterances"]
+    }
+    already_mentioned = {str(paragraph["id"]): set(paragraph["mentions"]) for paragraph in payload["paragraphs"]}
+    for paragraph_id, character_ids in stored_model_mentions.items():
+        already_mentioned.setdefault(paragraph_id, set()).update(character_ids)
+    dropped = {
+        (paragraph_of.get(utterance_id), answer["speaker_id"])
+        for utterance_id, answer in refused.items()
+        if answer["speaker_id"] not in already_mentioned.get(paragraph_of.get(utterance_id, ""), set())
+    }
+    return {
+        paragraph_id: {
+            character_id: confidence for character_id, confidence in characters.items() if (paragraph_id, character_id) not in dropped
+        }
+        for paragraph_id, characters in accepted.items()
+    }
 
 
 def _log_refused_speakers(refused: dict[str, dict[str, Any]], characters: Sequence[Chapter], chapter_title: str) -> None:
@@ -602,7 +661,7 @@ def apply_response(  # pylint: disable=too-many-locals
                     confidence = 0.5
                 elif confidence < 0.75:
                     confidence = 0.75
-            elif confidence < 0.5:
+            elif confidence < _LOWEST_NEW_MENTION_CONFIDENCE:
                 continue
 
             verdicts[character_id] = {
@@ -641,6 +700,7 @@ class _ChapterInput:
     chapter: Chapter
     characters: Sequence[Chapter]
     existing_verdicts: dict[str, list[dict[str, Any]]]
+    model_mentions: dict[str, set[str]]
     payload: dict[str, Any]
 
 
@@ -651,13 +711,18 @@ def _read_input(chapter_id: str, *, owner: str, mentions_repo: Any, chapter_repo
         return None
     characters = chapter_repo.list_characters(document_id, owner)
     descriptions = chapter_repo.character_descriptions(document_id, owner)
-    existing_verdicts = _name_and_pronoun_verdicts(mentions_repo.paragraph_verdicts(owner, chapter_id=chapter_id))
+    stored_verdicts = mentions_repo.paragraph_verdicts(owner, chapter_id=chapter_id)
+    existing_verdicts = _name_and_pronoun_verdicts(stored_verdicts)
+    model_mentions = {
+        paragraph_id: {str(verdict["character_id"]) for verdict in verdicts if verdict["method"] == "model"}
+        for paragraph_id, verdicts in stored_verdicts.items()
+    }
     mentions_by_paragraph = {
         paragraph_id: [str(verdict["character_id"]) for verdict in verdicts] for paragraph_id, verdicts in existing_verdicts.items()
     }
     utterances = sentence_repo.list_utterances(chapter_id, owner=owner)
     payload = build_payload(chapter, characters, mentions_by_paragraph, utterances, descriptions)
-    return _ChapterInput(document_id, chapter, characters, existing_verdicts, payload)
+    return _ChapterInput(document_id, chapter, characters, existing_verdicts, model_mentions, payload)
 
 
 def _discard_changed_paragraphs(
@@ -762,13 +827,16 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-return-
     if not parsed.accepted and not parsed.utterances:
         return False
 
-    stamps = apply_response(payload, parsed.accepted, sent.existing_verdicts, list(chapter.paragraphs))
+    speakers, refused = split_unnamed_speakers(
+        parsed.utterances, payload, pov=chapter.pov, model_mentions=_model_mentions(sent.model_mentions, parsed.accepted)
+    )
+    accepted = _without_refused_speakers(parsed.accepted, refused, payload, sent.model_mentions)
+    stamps = apply_response(payload, accepted, sent.existing_verdicts, list(chapter.paragraphs))
     paragraphs_by_id = {paragraph.id: paragraph for paragraph in chapter.paragraphs}
     for stamp in stamps:
         verdict_ids = {str(verdict["character_id"]) for verdict in stamp["verdicts"]}
         stamp["names"] = paragraph_names(paragraphs_by_id[stamp["paragraph_id"]], list(sent.characters), verdict_ids)
     mentions_repo.stamp_many(stamps, owner=owner)
-    speakers, refused = split_unnamed_speakers(parsed.utterances, payload, pov=chapter.pov)
     _log_refused_speakers(refused, sent.characters, chapter.title)
     if refused:
         sentence_repo.clear_model_speakers(list(refused), owner=owner)

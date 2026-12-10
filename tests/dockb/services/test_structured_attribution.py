@@ -1228,7 +1228,30 @@ def test_a_model_speaker_who_is_the_chapters_point_of_view_is_kept() -> None:
     assert [row["character_id"] for row in rows] == ["c2"]
 
 
-def test_a_model_mention_does_not_count_as_naming_a_speaker() -> None:
+def _speaker_answer_with_mentions(speaker_id: str, mentions: dict[str, dict[str, float]]) -> str:
+    utterances = {"u-1": {"speaker_id": speaker_id, "confidence": 0.95}}
+    return _as_answer({"paragraphs": {"p1": {}, "p2": {}, **mentions}, "utterances": utterances})
+
+
+def _stamped_mentions(mentions_repo) -> dict[str, set[str]]:
+    stamps = mentions_repo.stamp_many.call_args.args[0]
+    return {stamp["paragraph_id"]: {verdict["character_id"] for verdict in stamp["verdicts"]} for stamp in stamps}
+
+
+def test_a_stored_model_mention_in_another_paragraph_names_the_speaker() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_an_unnamed_john()
+    mentions_repo.paragraph_verdicts.return_value = {
+        "p1": [],
+        "p2": [{"character_id": "c2", "method": "model", "confidence": 0.9}],
+    }
+
+    _run(mentions_repo, chapter_repo, sentence_repo, complete=lambda _prompt: _speaker_answer("c2"))
+
+    rows = sentence_repo.stamp_model_speakers.call_args.args[0]
+    assert [row["character_id"] for row in rows] == ["c2"]
+
+
+def test_a_stored_model_mention_in_the_paragraph_where_the_answer_has_them_speak_does_not_name_them() -> None:
     mentions_repo, chapter_repo, sentence_repo = _fixture_with_an_unnamed_john()
     mentions_repo.paragraph_verdicts.return_value = {
         "p1": [{"character_id": "c2", "method": "model", "confidence": 0.95}],
@@ -1238,6 +1261,65 @@ def test_a_model_mention_does_not_count_as_naming_a_speaker() -> None:
     _run(mentions_repo, chapter_repo, sentence_repo, complete=lambda _prompt: _speaker_answer("c2"))
 
     sentence_repo.stamp_model_speakers.assert_not_called()
+
+
+def test_a_name_mention_in_the_paragraph_where_the_answer_has_them_speak_names_them() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_an_unnamed_john()
+    mentions_repo.paragraph_verdicts.return_value = {
+        "p1": [{"character_id": "c2", "method": "name", "confidence": 1.0}],
+        "p2": [],
+    }
+
+    _run(mentions_repo, chapter_repo, sentence_repo, complete=lambda _prompt: _speaker_answer("c2"))
+
+    rows = sentence_repo.stamp_model_speakers.call_args.args[0]
+    assert [row["character_id"] for row in rows] == ["c2"]
+
+
+def test_the_answers_own_mention_in_another_paragraph_names_the_speaker() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_an_unnamed_john()
+
+    _run(
+        mentions_repo,
+        chapter_repo,
+        sentence_repo,
+        complete=lambda _prompt: _speaker_answer_with_mentions("c2", {"p2": {"c2": 0.9}}),
+    )
+
+    rows = sentence_repo.stamp_model_speakers.call_args.args[0]
+    assert [row["character_id"] for row in rows] == ["c2"]
+
+
+def test_the_answers_own_mention_where_it_has_them_speak_does_not_name_them_and_is_not_stamped() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_an_unnamed_john()
+
+    _run(
+        mentions_repo,
+        chapter_repo,
+        sentence_repo,
+        complete=lambda _prompt: _speaker_answer_with_mentions("c2", {"p1": {"c2": 0.9, "c1": 0.9}}),
+    )
+
+    sentence_repo.stamp_model_speakers.assert_not_called()
+    assert _stamped_mentions(mentions_repo)["p1"] == {"c1"}
+
+
+def test_a_refused_speaker_keeps_a_mention_the_paragraph_already_had() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_an_unnamed_john()
+    mentions_repo.paragraph_verdicts.return_value = {
+        "p1": [{"character_id": "c2", "method": "model", "confidence": 0.95}],
+        "p2": [],
+    }
+
+    _run(
+        mentions_repo,
+        chapter_repo,
+        sentence_repo,
+        complete=lambda _prompt: _speaker_answer_with_mentions("c2", {"p1": {"c2": 0.9}}),
+    )
+
+    sentence_repo.stamp_model_speakers.assert_not_called()
+    assert _stamped_mentions(mentions_repo)["p1"] == {"c2"}
 
 
 def test_the_raw_model_answer_is_logged_at_debug_level(caplog) -> None:
