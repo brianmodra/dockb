@@ -10,8 +10,10 @@
 const WORD_START = "(?<![\\p{L}\\p{N}])";
 const REST_OF_WORD = "[\\p{L}\\p{N}]*";
 
+// The pattern carries the `u` flag, which rejects an escape before any character that is not regex
+// syntax, so "-" stays bare: outside a character class it is already literal.
 function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&");
+  return text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 }
 
 export interface WordRange {

@@ -35,6 +35,17 @@ describe("wordRanges", () => {
     expect(matched("a.b( and axb(", "a.b(")).toEqual(["a.b("]);
   });
 
+  it("finds a hyphenated word, whole or by its start", () => {
+    expect(matched("It was a well-known fact.", "well-known")).toEqual(["well-known"]);
+    expect(matched("It was a well-known fact.", "well-kn")).toEqual(["well-known"]);
+  });
+
+  it("treats every ASCII punctuation mark as plain text", () => {
+    for (const mark of "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~") {
+      expect(matched(`x a${mark}b y`, `a${mark}b`), mark).toEqual([`a${mark}b`]);
+    }
+  });
+
   it("finds nothing for blank words", () => {
     expect(wordRanges("anything", "   ")).toEqual([]);
   });
@@ -181,5 +192,15 @@ describe("WysiwygView.highlightFilteredWords", () => {
 
     view.highlightFilteredWords(null);
     expect(marked(view)).toEqual([]);
+  });
+
+  it("marks a hyphenated word", () => {
+    const view = new WysiwygView();
+    document.body.append(view.element);
+    view.setContent("It was a well-known fact.");
+
+    view.highlightFilteredWords("well-known");
+
+    expect(marked(view)).toEqual(["well-known"]);
   });
 });
