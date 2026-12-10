@@ -62,6 +62,12 @@ describe("wordRanges", () => {
     expect(matched("She waited ... then left.", "waited … then")).toEqual(["waited ... then"]);
     expect(matched("She waited…\nthen left.", "...then")).toEqual(["…\nthen"]);
     expect(matched("So … and so", "...")).toEqual(["…"]);
+    for (const text of ["waited…then", "waited...then", "waited… then", "waited …then", "waited … then"]) {
+      for (const typed of ["waited ... then", "waited... then", "waited ...then", "waited…then", "wait ... then"]) {
+        expect(matched(text, typed), `${typed} in ${text}`).toEqual([text]);
+      }
+      expect(matched(text, "waited ..."), `waited ... in ${text}`).toHaveLength(1);
+    }
   });
 
   it("finds words beginning with punctuation inside a longer word", () => {

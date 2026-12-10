@@ -25,7 +25,9 @@ def test_any_apostrophe_matches_a_straight_curly_or_opening_quote_apostrophe() -
 
 
 def test_an_ellipsis_matches_either_form_with_optional_space_where_the_typed_word_goes_on() -> None:
-    assert word_pattern("wait...then") == word_pattern("wait…then") == r"(?isu).*(?<![\p{L}\p{N}])wait\s*(?:…|\.{3})\s*then.*"
+    expected = r"(?isu).*(?<![\p{L}\p{N}])wait[\p{L}\p{N}]*\s*(?:…|\.{3})\s*then.*"
+    assert word_pattern("wait...then") == word_pattern("wait…then") == word_pattern("wait ... then") == expected
+    assert word_pattern("wait... then") == word_pattern("wait ...then") == expected
     assert word_pattern("...") == r"(?isu).*(?:…|\.{3}).*"
 
 
