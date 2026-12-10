@@ -1389,7 +1389,7 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
             return [f"{document_id}|{pattern}|{owner}"]
 
         self.repo.find_chapters_matching = find  # type: ignore[attr-defined]
-        expected = r"d1|(?is).*(?<![\p{L}\p{N}])the[\p{L}\p{N}]*\s+cat.*|acct-1"
+        expected = r"d1|(?isu).*(?<![\p{L}\p{N}])the[\p{L}\p{N}]*\s+cat.*|acct-1"
         assert self.svc.chapters_with_words("d1", "the  cat", owner=self._OWNER) == [expected]
 
     def test_chapters_with_blank_words_is_none(self) -> None:

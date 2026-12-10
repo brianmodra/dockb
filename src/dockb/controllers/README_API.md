@@ -565,8 +565,8 @@ the paragraph's text (the character before is not a letter or digit); typed word
 punctuation, such as `-known` or `'s`, may start inside one. Each typed word may run on into a
 longer word, whichever word of the phrase it is; the typed words must follow one another in order,
 separated in the text by any run of whitespace, however many spaces were typed between them. Case
-is ignored and regex characters are literal. Because saving a chapter turns typed punctuation into
-its typographic form, a typed apostrophe (`'`, `’` or `‘`) finds any of the three, and a typed
+is ignored, for accented letters too, and regex characters are literal. Because saving a chapter turns typed punctuation into
+its typographic form, a typed apostrophe (`'`, `’` or `‘`) finds any of the three, a typed double quote (`"`, `“` or `”`) finds any of those three, and a typed
 ellipsis (`...` or `…`) finds either form, with or without the spaces around it. A paragraph's
 text joins its sentences with a newline, so a phrase may cross sentences but not paragraphs.
 Character chapters are not searched; another account's document matches nothing.

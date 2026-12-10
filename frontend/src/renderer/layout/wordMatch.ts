@@ -3,7 +3,7 @@
  * rule `dockb.services.word_match` gives the server: typed words that begin with a letter or digit start a word
  * of the text, typed words that begin with punctuation may start inside one, each typed word may run on into a
  * longer word, the typed words follow one another separated by any run of whitespace, and case is ignored. A
- * typed apostrophe finds any of `'‘’`, and a typed ellipsis finds `...` or `…`, with or without the spaces around
+ * typed apostrophe finds any of `'‘’`, a typed double quote any of `"“”`, and a typed ellipsis finds `...` or `…`, with or without the spaces around
  * it. A match here runs on to the end of its last word, so the highlight covers whole words.
  */
 
@@ -11,7 +11,8 @@ const WORD_START = "(?<![\\p{L}\\p{N}])";
 const REST_OF_WORD = "[\\p{L}\\p{N}]*";
 const ANY_APOSTROPHE = "['‘’]";
 const ANY_ELLIPSIS = "(?:…|\\.{3})";
-const TYPED_APOSTROPHE = /['‘’]/g;
+const ANY_DOUBLE_QUOTE = '["“”]';
+const TYPED_QUOTE = /['‘’"“”]/g;
 const TYPED_ELLIPSIS = /\.{3}|…/;
 
 // The pattern carries the `u` flag, which rejects an escape before any character that is not regex
@@ -21,7 +22,7 @@ function escapeRegExp(text: string): string {
 }
 
 function literal(text: string): string {
-  return escapeRegExp(text).replace(TYPED_APOSTROPHE, ANY_APOSTROPHE);
+  return escapeRegExp(text).replace(TYPED_QUOTE, (quote) => ('"“”'.includes(quote) ? ANY_DOUBLE_QUOTE : ANY_APOSTROPHE));
 }
 
 /** The pattern for one typed *word*; an ellipsis may have space on whichever side the word has more text. */

@@ -51,6 +51,11 @@ describe("wordRanges", () => {
     expect(matched("don't stop", "don’t")).toEqual(["don't"]);
   });
 
+  it("finds a straight or curly double quote by any of the three", () => {
+    expect(matched("“No,” he said. \"No.\"", '"no')).toEqual(["“No", '"No']);
+    expect(matched("He said “no”.", "no”")).toEqual(["no”"]);
+  });
+
   it("finds an ellipsis typed as three full stops or one character, with or without the spaces around it", () => {
     expect(matched("She waited … then left.", "waited...")).toEqual(["waited …"]);
     expect(matched("She waited … then left.", "waited...then")).toEqual(["waited … then"]);

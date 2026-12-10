@@ -65,6 +65,7 @@ def repo(neo4j_session):
     _add(neo4j_session, "longer", [[_sentence("Then", "catalogues", "came")]], index=5)
     _add(neo4j_session, "apostrophe", [[[["O’Donnell", " "], ["did", ""], ["n’t", " "], ["come", ""], [".", ""]]]], index=6)
     _add(neo4j_session, "ellipsis", [[_sentence("She", "waited", "…", "then", "left", ".")]], index=7)
+    _add(neo4j_session, "quoted", [[[["“", ""], ["Élan", ""], ["”", " "], ["she", " "], ["said", ""], [".", ""]]]], index=8)
     _add(neo4j_session, "person", [[_sentence("The", "cat", "lover", ".")]], index=4, category="Character")
     yield ChapterRepository(neo4j_session)
     neo4j_session.run(_CLEANUP_CYPHER, document_id=DOCUMENT_ID)
@@ -109,3 +110,11 @@ def test_three_full_stops_find_a_spaced_ellipsis_character(repo) -> None:
 
 def test_words_beginning_with_punctuation_are_found_inside_a_word(repo) -> None:
     assert _ids(repo, "’t come") == ["apostrophe"]
+
+
+def test_case_is_ignored_for_accented_letters(repo) -> None:
+    assert _ids(repo, "élan") == ["quoted"]
+
+
+def test_a_straight_double_quote_finds_a_curly_one(repo) -> None:
+    assert _ids(repo, '"élan" she') == ["quoted"]

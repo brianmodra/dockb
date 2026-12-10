@@ -4,8 +4,9 @@ Typed words that begin with a letter or digit must start a word of the text
 (the character before is not a letter or digit); typed words that begin with
 punctuation may start inside one. Each typed word may run on into a longer
 word, the words follow one another separated by any run of whitespace, and
-case is ignored. A typed apostrophe finds a straight, curly or opening-quote
-one, and a typed ellipsis finds three full stops or the ellipsis character,
+case is ignored, accented letters included. A typed apostrophe finds a
+straight, curly or opening-quote one, a typed double quote finds a straight or
+curly one, and a typed ellipsis finds three full stops or the ellipsis character,
 with or without the spaces around it, because saving a chapter turns typed
 punctuation into its typographic form. The
 pattern is a Java regular expression for Cypher's ``=~``, which must match
@@ -24,8 +25,9 @@ _WORD_START = r"(?<![\p{L}\p{N}])"
 # skipped before the whitespace that leads to the next typed word.
 _REST_OF_WORD_THEN_SPACE = r"[\p{L}\p{N}]*\s+"
 _ANY_APOSTROPHE = "['‘’]"
+_ANY_DOUBLE_QUOTE = '["“”]'
 _ANY_ELLIPSIS = r"(?:…|\.{3})"
-_TYPED_APOSTROPHE = re.compile(_ANY_APOSTROPHE)
+_TYPED_QUOTE = re.compile("['‘’\"“”]")
 _TYPED_ELLIPSIS = re.compile(r"\.{3}|…")
 
 
@@ -35,7 +37,7 @@ def word_pattern(words: str) -> str | None:
     if not typed:
         return None
     word_start = _WORD_START if typed[0][0].isalnum() else ""
-    return rf"(?is).*{word_start}" + _REST_OF_WORD_THEN_SPACE.join(_typed_word_pattern(word) for word in typed) + ".*"
+    return rf"(?isu).*{word_start}" + _REST_OF_WORD_THEN_SPACE.join(_typed_word_pattern(word) for word in typed) + ".*"
 
 
 def _typed_word_pattern(word: str) -> str:
@@ -50,4 +52,4 @@ def _typed_word_pattern(word: str) -> str:
 
 
 def _literal(text: str) -> str:
-    return _TYPED_APOSTROPHE.sub(lambda _: _ANY_APOSTROPHE, re.escape(text))
+    return _TYPED_QUOTE.sub(lambda quote: _ANY_DOUBLE_QUOTE if quote[0] in '"“”' else _ANY_APOSTROPHE, re.escape(text))
