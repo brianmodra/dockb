@@ -46,6 +46,24 @@ describe("wordRanges", () => {
     }
   });
 
+  it("finds a straight, curly or opening-quote apostrophe by any of the three", () => {
+    expect(matched("O’Donnell, O'Neill and O‘Hara.", "o'")).toEqual(["O’Donnell", "O'Neill", "O‘Hara"]);
+    expect(matched("don't stop", "don’t")).toEqual(["don't"]);
+  });
+
+  it("finds an ellipsis typed as three full stops or one character, with or without the spaces around it", () => {
+    expect(matched("She waited … then left.", "waited...")).toEqual(["waited …"]);
+    expect(matched("She waited … then left.", "waited...then")).toEqual(["waited … then"]);
+    expect(matched("She waited ... then left.", "waited … then")).toEqual(["waited ... then"]);
+    expect(matched("She waited…\nthen left.", "...then")).toEqual(["…\nthen"]);
+    expect(matched("So … and so", "...")).toEqual(["…"]);
+  });
+
+  it("finds words beginning with punctuation inside a longer word", () => {
+    expect(matched("John’s well-known hat", "'s")).toEqual(["’s"]);
+    expect(matched("John’s well-known hat", "-known")).toEqual(["-known"]);
+  });
+
   it("finds nothing for blank words", () => {
     expect(wordRanges("anything", "   ")).toEqual([]);
   });

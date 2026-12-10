@@ -18,3 +18,16 @@ def test_words_are_joined_by_any_run_of_whitespace_however_they_were_typed() -> 
 
 def test_regex_characters_in_a_word_are_matched_literally() -> None:
     assert word_pattern("a.b(") == r"(?is).*(?<![\p{L}\p{N}])a\.b\(.*"
+
+
+def test_any_apostrophe_matches_a_straight_curly_or_opening_quote_apostrophe() -> None:
+    assert word_pattern("o'") == word_pattern("o’") == word_pattern("o‘") == r"(?is).*(?<![\p{L}\p{N}])o['‘’].*"
+
+
+def test_an_ellipsis_matches_either_form_with_optional_space_where_the_typed_word_goes_on() -> None:
+    assert word_pattern("wait...then") == word_pattern("wait…then") == r"(?is).*(?<![\p{L}\p{N}])wait\s*(?:…|\.{3})\s*then.*"
+    assert word_pattern("...") == r"(?is).*(?:…|\.{3}).*"
+
+
+def test_words_beginning_with_punctuation_need_not_start_a_word() -> None:
+    assert word_pattern("-known") == r"(?is).*\-known.*"

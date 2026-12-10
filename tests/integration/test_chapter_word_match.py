@@ -63,6 +63,8 @@ def repo(neo4j_session):
     _add(neo4j_session, "inside", [[_sentence("Bathe", "cat", "now", ".")]], index=2)
     _add(neo4j_session, "apart", [[_sentence("Only", "the")], [_sentence("cat")]], index=3)
     _add(neo4j_session, "longer", [[_sentence("Then", "catalogues", "came")]], index=5)
+    _add(neo4j_session, "apostrophe", [[[["O’Donnell", " "], ["did", ""], ["n’t", " "], ["come", ""], [".", ""]]]], index=6)
+    _add(neo4j_session, "ellipsis", [[_sentence("She", "waited", "…", "then", "left", ".")]], index=7)
     _add(neo4j_session, "person", [[_sentence("The", "cat", "lover", ".")]], index=4, category="Character")
     yield ChapterRepository(neo4j_session)
     neo4j_session.run(_CLEANUP_CYPHER, document_id=DOCUMENT_ID)
@@ -94,3 +96,16 @@ def test_character_chapters_are_not_searched(repo) -> None:
 
 def test_another_owners_document_matches_nothing(repo) -> None:
     assert not _ids(repo, "cat", owner="someone-else")
+
+
+def test_a_straight_apostrophe_finds_a_curly_one(repo) -> None:
+    assert _ids(repo, "o'donnell didn't") == ["apostrophe"]
+
+
+def test_three_full_stops_find_a_spaced_ellipsis_character(repo) -> None:
+    assert _ids(repo, "waited...then") == ["ellipsis"]
+    assert _ids(repo, "waited...") == ["ellipsis"]
+
+
+def test_words_beginning_with_punctuation_are_found_inside_a_word(repo) -> None:
+    assert _ids(repo, "’t come") == ["apostrophe"]

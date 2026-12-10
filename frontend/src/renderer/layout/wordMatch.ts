@@ -1,19 +1,39 @@
 /**
  * The rule of the chapter list's Word filter and the editor's search, applied to text in the editor. It is the
- * rule `dockb.services.word_match` gives the server: each typed word starts a
- * word of the text and may run on into a longer word, the typed words follow
- * one another separated by any run of whitespace, and case is ignored. A
- * match here runs on to the end of its last word, so the highlight covers
- * whole words.
+ * rule `dockb.services.word_match` gives the server: typed words that begin with a letter or digit start a word
+ * of the text, typed words that begin with punctuation may start inside one, each typed word may run on into a
+ * longer word, the typed words follow one another separated by any run of whitespace, and case is ignored. A
+ * typed apostrophe finds any of `'‘’`, and a typed ellipsis finds `...` or `…`, with or without the spaces around
+ * it. A match here runs on to the end of its last word, so the highlight covers whole words.
  */
 
 const WORD_START = "(?<![\\p{L}\\p{N}])";
 const REST_OF_WORD = "[\\p{L}\\p{N}]*";
+const ANY_APOSTROPHE = "['‘’]";
+const ANY_ELLIPSIS = "(?:…|\\.{3})";
+const TYPED_APOSTROPHE = /['‘’]/g;
+const TYPED_ELLIPSIS = /\.{3}|…/;
 
 // The pattern carries the `u` flag, which rejects an escape before any character that is not regex
 // syntax, so "-" stays bare: outside a character class it is already literal.
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+}
+
+function literal(text: string): string {
+  return escapeRegExp(text).replace(TYPED_APOSTROPHE, ANY_APOSTROPHE);
+}
+
+/** The pattern for one typed *word*; an ellipsis may have space on whichever side the word has more text. */
+function typedWordPattern(word: string): string {
+  const parts = word.split(TYPED_ELLIPSIS);
+  let pattern = literal(parts[0]);
+  for (let index = 1; index < parts.length; index += 1) {
+    const spaceBefore = parts[index - 1] ? "\\s*" : "";
+    const spaceAfter = parts[index] ? "\\s*" : "";
+    pattern += spaceBefore + ANY_ELLIPSIS + spaceAfter + literal(parts[index]);
+  }
+  return pattern;
 }
 
 export interface WordRange {
@@ -27,7 +47,8 @@ export function wordRanges(text: string, words: string): WordRange[] {
   if (typed.length === 0) {
     return [];
   }
-  const pattern = new RegExp(WORD_START + typed.map(escapeRegExp).join(`${REST_OF_WORD}\\s+`) + REST_OF_WORD, "giu");
+  const wordStart = /^[\p{L}\p{N}]/u.test(typed[0]) ? WORD_START : "";
+  const pattern = new RegExp(wordStart + typed.map(typedWordPattern).join(`${REST_OF_WORD}\\s+`) + REST_OF_WORD, "giu");
   return Array.from(text.matchAll(pattern), (match) => ({ from: match.index, to: match.index + match[0].length }));
 }
 
