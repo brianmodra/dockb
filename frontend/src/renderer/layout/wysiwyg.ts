@@ -609,12 +609,16 @@ function serializeParagraph(paragraph: Node, escapeText = true, emitFormatting =
   const flush = (suffix = ""): void => {
     const trimmed = trimSegmentsEnd(pending);
     if (suffix) appendSegment(trimmed, suffix, null);
-    sentences.push(segmentsToMarkdown(trimmed, escapeText, emitFormatting));
     pending = [];
+    // A blank line would end the paragraph, and deleting a sentence leaves its sentence break behind.
+    if (trimmed.some((segment) => segment.text.trim() !== "")) {
+      sentences.push(segmentsToMarkdown(trimmed, escapeText, emitFormatting));
+    }
   };
   paragraph.forEach((node) => {
     if (node.isText && node.text) {
-      if (node.text === " " && node.marks.some((mark) => mark.type.name === SENTENCE_BREAK)) {
+      // Deleting the sentence between two breaks merges them into one text node.
+      if (/^ +$/.test(node.text) && node.marks.some((mark) => mark.type.name === SENTENCE_BREAK)) {
         flush();
       } else {
         appendSegment(pending, node.text, formatOfNode(node));
@@ -640,7 +644,8 @@ export function docToString(doc: Node): string {
 }
 
 /**
- * The canonical span form of *doc*. Each paragraph listed in *mentions* keeps
+ * The canonical span form of *doc*, without the paragraphs whose text has all
+ * been deleted. Each paragraph listed in *mentions* keeps
  * its `data-mentions` attribute, so a switch to the raw view and back still
  * knows which characters the paragraphs mention.
  */
@@ -652,6 +657,9 @@ export function docToCanonical(doc: Node, mentions: ReadonlyMap<string, string[]
     const blanks = paragraph.attrs.blanksBefore ?? 0;
     const separator = !isFirst && paragraph.childCount > 0 ? (blanks > 0 ? blanks + 1 : 2) : blanks;
     let id: string | null = paragraph.attrs.id ?? null;
+    if (id !== null && serializeParagraph(paragraph) === "") {
+      return;
+    }
     if (id !== null) {
       if (seen.has(id)) {
         id = null;

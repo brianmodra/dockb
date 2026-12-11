@@ -202,8 +202,10 @@ same width as the chapter list (240px) and shrinks back to its 10px floor.
   `data-speakers`; `speakerDialog.ts` is the speaker dialog the response strip opens (see
   `src/renderer/layout/README_response_area.md`). The canonical side's signature is read from the same paragraphs the
   loaded doc has — a file's trailing newline shows as an empty final paragraph
-  there too — so a freshly loaded writer-canonical file is clean and switching
-  chapters does not save it. Right-clicking a proofreading squiggle (or pressing
+  there too, so a freshly loaded writer-canonical file is clean and switching
+  chapters does not save it. Inside a paragraph's span the saved text never holds a blank line, which the server
+  would read as the paragraph's end, and a paragraph whose text is all deleted is not saved.
+  Right-clicking a proofreading squiggle (or pressing
   Enter with the caret inside one) hands the diagnostic to the response strip to
   offer its corrections; opening the menu over selected text (right-click, or
   Enter with a selection) hands the selection's context to the same strip to
