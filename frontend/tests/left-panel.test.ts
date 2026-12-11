@@ -62,6 +62,120 @@ describe("LeftPanel", () => {
     expect(listRows()[0].textContent).toBe("Opening 1 (Jael, 2314)");
   });
 
+  describe("after a chapter is saved", () => {
+    const savedText = (frontMatter: string, body: string): string =>
+      `---\n${frontMatter}\n---\n\n<span data-par-id="p1">\n${body}\n</span>\n`;
+
+    async function panelWithTwoChapters(): Promise<{ panel: LeftPanel; api: LeftPanelApi }> {
+      const api = fakeApi({
+        listChapters: vi.fn(async (): Promise<ChapterListRow[]> => [
+          { id: "a", title: "Opening 1", act: "I", index: 0, pov: "Jael", pov_id: "j", word_count: 2314 },
+          { id: "b", title: "Opening 2", act: "I", index: 1, pov: "Jael", pov_id: "j", word_count: 99 },
+        ]),
+        matchCharacter: vi.fn(async () => ({ id: "j", title: "Jael" })),
+      });
+      const panel = new LeftPanel({ api });
+      document.body.append(panel.element);
+      await panel.load("d1");
+      panel.setChapterListFields(["pov", "word_count"]);
+      return { panel, api };
+    }
+
+    it("shows the saved text's POV and word count, without asking the server", async () => {
+      const { panel, api } = await panelWithTwoChapters();
+
+      panel.showSavedChapter("a", savedText("title: Opening 1\npov: Karakas", 'One <span speaker="Jael" utterance="u1">two three</span>.'));
+
+      expect(listRows().map((row) => row.textContent)).toEqual(["Opening 1 (Karakas, 3)", "Opening 2 (Jael, 99)"]);
+      expect(api.listChapters).toHaveBeenCalledTimes(1);
+    });
+
+    it("drops a POV the saved front matter no longer has", async () => {
+      const { panel } = await panelWithTwoChapters();
+
+      panel.showSavedChapter("a", savedText("title: Opening 1", "One two."));
+
+      expect(listRows()[0].textContent).toBe("Opening 1 (2)");
+    });
+
+    it("keeps the new values when the rows are drawn again", async () => {
+      const { panel } = await panelWithTwoChapters();
+
+      panel.showSavedChapter("a", savedText("pov: Karakas", "One two."));
+      panel.setChapterListFields(["word_count"]);
+
+      expect(listRows()[0].textContent).toBe("Opening 1 (2)");
+    });
+
+    it("keeps the selected row and the collapsed acts", async () => {
+      const { panel } = await panelWithTwoChapters();
+      panel.select("a");
+      document.querySelector<HTMLElement>("[data-testid='act-header']")!.click();
+
+      panel.showSavedChapter("a", savedText("pov: Karakas", "One two."));
+
+      expect(panel.selectedChapter()?.id).toBe("a");
+      expect(document.querySelector(".act-run")!.classList.contains("is-collapsed")).toBe(true);
+    });
+
+    it("keeps a chapter in a POV filter's list until the filter is applied again", async () => {
+      const { panel } = await panelWithTwoChapters();
+      const pulldown = panel.element.querySelector("select")!;
+      pulldown.value = "pov";
+      pulldown.dispatchEvent(new Event("change"));
+      const name = panel.element.querySelector("input")!;
+      name.value = "jael";
+      name.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await vi.waitFor(() => expect(panel.element.querySelector("input")!.value).toBe("Jael"));
+
+      panel.showSavedChapter("a", savedText("pov: Karakas", "One two."));
+
+      expect(listRows().map((row) => row.textContent)).toEqual(["Opening 1 (Karakas, 2)", "Opening 2 (Jael, 99)"]);
+    });
+
+    it("updates a chapter the filter hides, for when the filter is cleared", async () => {
+      const { panel, api } = await panelWithTwoChapters();
+      api.matchWords = vi.fn(async () => ["b"]);
+      panel.filterByWords("word");
+      await vi.waitFor(() => expect(listRows()).toHaveLength(1));
+
+      panel.showSavedChapter("a", savedText("pov: Karakas", "One two."));
+      panel.filterByWords("");
+
+      expect(listRows()[0].textContent).toBe("Opening 1 (Karakas, 2)");
+    });
+
+    it("totals the words of the manuscript chapters, hidden by a filter or not, but not the characters", async () => {
+      const api = fakeApi({
+        listChapters: vi.fn(async (): Promise<ChapterListRow[]> => [
+          { id: "a", title: "Opening 1", act: "I", index: 0, category: "Chapter", word_count: 2314 },
+          { id: "b", title: "Opening 2", act: "I", index: 1, word_count: 99 },
+          { id: "c", title: "Uncounted", act: "I", index: 2 },
+          { id: "j", title: "Jael", act: "", index: 3, category: "Character", word_count: 5000 },
+        ]),
+        matchWords: vi.fn(async () => ["b"]),
+      });
+      const panel = new LeftPanel({ api });
+      document.body.append(panel.element);
+      await panel.load("d1");
+      panel.filterByWords("word");
+      await vi.waitFor(() => expect(listRows()).toHaveLength(1));
+      expect(panel.manuscriptWordCount()).toBe(2413);
+
+      expect(panel.showSavedChapter("a", savedText("title: Opening 1", "One two."))).toBe(true);
+
+      expect(panel.manuscriptWordCount()).toBe(101);
+    });
+
+    it("ignores a chapter that is not in the list", async () => {
+      const { panel } = await panelWithTwoChapters();
+
+      expect(panel.showSavedChapter("zzz", savedText("pov: Karakas", "One two."))).toBe(false);
+
+      expect(listRows().map((row) => row.textContent)).toEqual(["Opening 1 (Jael, 2314)", "Opening 2 (Jael, 99)"]);
+    });
+  });
+
   it("loads and renders chapters grouped by act", async () => {
     const api = fakeApi({
       listChapters: vi.fn(

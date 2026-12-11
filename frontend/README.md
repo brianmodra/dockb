@@ -297,7 +297,9 @@ DOM as HTML.
   The chosen chapter list fields follow each title in parentheses in amber,
   comma-separated and always POV first, then word count: `Opening 1 (Jael, 2314)`.
   A row with nothing to show has no parentheses; POV only ever exists on
-  manuscript chapters. The selected row draws its title and number in green on pastel blue.
+  manuscript chapters. A save updates them in place from the saved text (`chapterText.ts`),
+  without fetching the list, so collapsed acts stay collapsed.
+  The selected row draws its title and number in green on pastel blue.
   Clicking a
   chapter selects it **and** loads its text into the editor (via `onEdit` →
   `editPanel.open` → the `.../document` GET); a dirty buffer is saved first, and

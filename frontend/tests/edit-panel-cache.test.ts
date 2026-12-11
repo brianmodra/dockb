@@ -163,7 +163,10 @@ describe("EditPanel file cache", () => {
     const saveChapterDocument = vi.fn(async (_id: string, content: string) => doc(`${content}\n\nSaved.`));
     const api = fakeApi({ saveChapterDocument });
 
-    const pending = panelWith(api, cache).load("c1");
+    const panel = panelWith(api, cache);
+    const onSaved = vi.fn();
+    panel.onSaved = onSaved;
+    const pending = panel.load("c1");
     await tick();
     expect(document.querySelector("[data-testid='modal-title']")?.textContent).toBe(
       "File cache has changes",
@@ -173,6 +176,7 @@ describe("EditPanel file cache", () => {
 
     expect(saveChapterDocument).toHaveBeenCalledWith("c1", cached);
     expect(bridge.cacheWrite).toHaveBeenCalledWith(PATH, `${cached}\n\nSaved.`);
+    expect(onSaved.mock.calls).toEqual([["c1", `${cached}\n\nSaved.`]]);
   });
 
   it("offers overwrite and discards the cached edits", async () => {

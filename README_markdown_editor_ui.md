@@ -175,6 +175,12 @@ turns the mode toggle on, and the choice is stored per user, so it holds in late
   chapter does not have is left out, and a row with nothing to show has no parentheses; only
   manuscript chapters have a POV. A word is a word or number token, or an untyped token holding a
   letter (`O’Donnell`), but not a contraction piece split off the word before it (`n’t`, `’s`).
+  A save, whether to the server or to the file cache, updates the chapter's row at once from the
+  saved text alone: the POV its front matter names, and the word count the editor's header shows.
+  That count splits the text at spaces, so it can differ a little from the server's, which returns
+  when the list is next fetched. A filter in place keeps the chapters it lists until it is applied again.
+  The message log then shows the sum of the list's word counts, Character chapters left out: `The
+  document contains 81,204 words.` Uploading several cached chapters logs it once.
   The selected row draws its title and number in green on a pastel-blue background.
 - A **filter bar** spans the top of the column and stays in view as the list scrolls: a pulldown
   (blank, **POV**, **Mentions**, **Spoken**, **Word**), a character name box (the words to find, for

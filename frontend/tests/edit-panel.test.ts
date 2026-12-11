@@ -745,6 +745,54 @@ describe("EditPanel", () => {
     expect(panel.isDirty()).toBe(false);
   });
 
+  it("reports the saved chapter and the text the server stored", async () => {
+    const onSaved = vi.fn();
+    const api = fakeApi({
+      getChapterDocument: vi.fn(async () => doc("Body")),
+      saveChapterDocument: vi.fn(async () => doc("Canonical body")),
+    });
+    const panel = new EditPanel({ api, onSaved });
+    document.body.append(panel.element);
+    await panel.load("c1");
+    expect(onSaved).not.toHaveBeenCalled();
+
+    await panel.save();
+
+    expect(onSaved.mock.calls).toEqual([["c1", "Canonical body"]]);
+  });
+
+  it("reports the editor's text when the save goes to the file cache offline", async () => {
+    const onSaved = vi.fn();
+    let offline = false;
+    const api = fakeApi({ getChapterDocument: vi.fn(async () => doc("Body")) });
+    const panel = new EditPanel({ api, onSaved, offline: () => offline });
+    document.body.append(panel.element);
+    await panel.load("c1");
+    offline = true;
+    typeInPanel(panel, " more");
+
+    await panel.save();
+
+    expect(onSaved.mock.calls).toEqual([["c1", panel.content()]]);
+  });
+
+  it("reports nothing saved when the save fails", async () => {
+    const onSaved = vi.fn();
+    const api = fakeApi({
+      getChapterDocument: vi.fn(async () => doc("Body")),
+      saveChapterDocument: vi.fn(async () => {
+        throw new Error("backend down");
+      }),
+    });
+    const panel = new EditPanel({ api, onSaved });
+    document.body.append(panel.element);
+    await panel.load("c1");
+
+    await panel.save();
+
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
   it("writes a save-result message to the console on success", async () => {
     const onMessage = vi.fn();
     const summary = { created: false, changed: 2, added: 1, deleted: 0 };

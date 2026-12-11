@@ -893,6 +893,51 @@ describe("renderer shell", () => {
 
     expect(saveChapterDocument).toHaveBeenCalledWith("c1", expect.stringContaining("Some text."));
   });
+
+  it("logs the document's words after a save's own message", async () => {
+    const { api, bridge } = localModeApi({
+      getAppState: vi.fn(async () => ({ last_document_id: "d1", panel_widths: null, edit_mode: null })),
+      listChapters: vi.fn(async () => [
+        { id: "c1", title: "Opening 1", act: "", index: 0, word_count: 70 },
+        { id: "c2", title: "Opening 2", act: "", index: 1, word_count: 1000 },
+        { id: "k", title: "Jael", act: "", index: 2, category: "Character", word_count: 500 },
+      ]),
+      getChapterDocument: vi.fn(async () => ({ content: "Some text.", summary: null })),
+      saveChapterDocument: vi.fn(async () => ({ content: "Some text.", summary: null })),
+    });
+    mountShell(document.body, { api: api as never, bridge: bridge as never });
+    await new Promise((r) => setTimeout(r, 0));
+    document.querySelector<HTMLElement>("[data-testid='chapter-row']")!.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    document.querySelector<HTMLElement>("[aria-label='Save the chapter']")!.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    const lines = Array.from(document.querySelectorAll("[data-testid='message-log'] .message-line"));
+    expect(lines.map((line) => line.textContent).slice(-2)).toEqual([
+      "Saved.",
+      "The document contains 1,002 words.",
+    ]);
+  });
+
+  it("shows the saved chapter's POV in the chapter list", async () => {
+    const content = "---\ntitle: Opening 1\npov: Karakas\n---\n\nSome text.";
+    const { api, bridge } = localModeApi({
+      getAppState: vi.fn(async () => ({ last_document_id: "d1", panel_widths: null, edit_mode: null })),
+      listChapters: vi.fn(async () => [{ id: "c1", title: "Opening 1", act: "", index: 0, pov: "Jael" }]),
+      getChapterDocument: vi.fn(async () => ({ content, summary: null })),
+      saveChapterDocument: vi.fn(async () => ({ content, summary: null })),
+    });
+    mountShell(document.body, { api: api as never, bridge: bridge as never });
+    await new Promise((r) => setTimeout(r, 0));
+    document.querySelector<HTMLElement>("[data-testid='chapter-row']")!.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    document.querySelector<HTMLElement>("[aria-label='Save the chapter']")!.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(document.querySelector("[data-testid='chapter-row']")!.textContent).toBe("Opening 1 (Karakas)");
+  });
 });
 
 /** An editor with a live session, so boot skips straight past the gate. */
@@ -1110,7 +1155,7 @@ describe("offline mode", () => {
   it("asks before going back online and uploads backend-dirty cached chapters", async () => {
     window.localStorage.setItem("dockb.fileCacheDirectory", "/cache");
     const serverText = "# Opening 1\n\nServer body.";
-    const dirtyText = "# Opening 1\n\nEdited while offline.";
+    const dirtyText = "---\ntitle: Opening 1\npov: Karakas\n---\n\nEdited while offline.";
     const saveChapterDocument = vi.fn(async (_id: string, content: string) => ({
       content,
       summary: null,
@@ -1143,6 +1188,11 @@ describe("offline mode", () => {
     await tick();
 
     expect(saveChapterDocument).toHaveBeenCalledWith("c1", dirtyText);
+    expect(document.querySelector("[data-testid='chapter-row']")!.textContent).toBe("Opening 1 (Karakas)");
+    const logged = Array.from(document.querySelectorAll(".message-line"), (line) => line.textContent);
+    expect(logged.filter((line) => line?.startsWith("The document contains"))).toEqual([
+      "The document contains 3 words.",
+    ]);
     expect(connectivityToggle().dataset.online).toBe("true");
     expect(
       document.querySelector<HTMLButtonElement>('[data-testid="menu-item-import"]')!.disabled,

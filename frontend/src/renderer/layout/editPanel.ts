@@ -17,6 +17,7 @@ import {
   frontMatterFields,
   manuscriptHeaderParts,
 } from "./characterHeader";
+import { countWords } from "./chapterText";
 import type { ProofreadingDiagnostic } from "../api/types";
 import {
   mapRawProofreadingDiagnostics,
@@ -59,6 +60,8 @@ export interface EditPanelOptions {
   offline?: () => boolean;
   onMessage?: (text: string) => void;
   onWarning?: (text: string) => void;
+  /** Hears a chapter just saved, and its saved text. */
+  onSaved?: (chapterId: string, savedText: string) => void;
   onDirtyChange?: (dirty: boolean) => void;
   onChangeCount?: (count: number) => void;
   onSelectionActions?: (context: SelectionContext) => void;
@@ -84,6 +87,8 @@ export class EditPanel {
   offline?: () => boolean;
   onMessage?: (text: string) => void;
   onWarning?: (text: string) => void;
+  /** Hears a chapter just saved, and its saved text. */
+  onSaved?: (chapterId: string, savedText: string) => void;
   onDirtyChange?: (dirty: boolean) => void;
   onChangeCount?: (count: number) => void;
   onSelectionActions?: (context: SelectionContext) => void;
@@ -125,6 +130,7 @@ export class EditPanel {
     this.offline = options.offline;
     this.onMessage = options.onMessage;
     this.onWarning = options.onWarning;
+    this.onSaved = options.onSaved;
     this.onDirtyChange = options.onDirtyChange;
     this.onChangeCount = options.onChangeCount;
     this.onSelectionActions = options.onSelectionActions;
@@ -716,6 +722,7 @@ export class EditPanel {
     });
     if (choice === "save") {
       const response = await this.api.saveChapterDocument(chapterId, cached);
+      this.onSaved?.(chapterId, response.content);
       await this.fileCache.writeChapter(path, response.content);
       return response.content;
     }
@@ -1020,7 +1027,8 @@ export class EditPanel {
   }
 
   async save(): Promise<DocumentContentResponse | null> {
-    if (this.chapterId === null) {
+    const chapterId = this.chapterId;
+    if (chapterId === null) {
       return null;
     }
     this.setBusy(true);
@@ -1029,9 +1037,10 @@ export class EditPanel {
         const text = this.content();
         await this.writeCache(text);
         this.onMessage?.("Saved to the file cache.");
+        this.onSaved?.(chapterId, text);
         return { content: text, summary: null, warnings: [] };
       }
-      const response = await this.api.saveChapterDocument(this.chapterId, this.content());
+      const response = await this.api.saveChapterDocument(chapterId, this.content());
       await this.writeCache(response.content);
       this.rememberView();
       this.lastCanonicalText = response.content;
@@ -1040,6 +1049,7 @@ export class EditPanel {
       this.resetChangeCount(true);
       this.updateHeader();
       this.onMessage?.(saveMessage(response));
+      this.onSaved?.(chapterId, response.content);
       for (const warning of response.warnings ?? []) {
         this.onWarning?.(warning);
       }
@@ -1200,11 +1210,6 @@ function lintSeverity(severity: string): "error" | "warning" | "info" | "hint" {
     return "hint";
   }
   return "warning";
-}
-
-function countWords(text: string): number {
-  const trimmed = text.trim();
-  return trimmed === "" ? 0 : trimmed.split(/\s+/).length;
 }
 
 function wordCountMessage(count: number): string {

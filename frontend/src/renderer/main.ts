@@ -334,6 +334,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       const rows = await api.listChapters(documentId);
       const activeChapter = editPanel.currentChapter();
       let syncedActiveChapter = false;
+      let updatedChapterList = false;
       for (const row of rows) {
         const path = fileCache.chapterPath(currentDocumentTitle, row);
         const cached = await fileCache.readChapter(path);
@@ -345,10 +346,14 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
           continue;
         }
         const response = await api.saveChapterDocument(row.id, cached);
+        updatedChapterList = panel.showSavedChapter(row.id, response.content) || updatedChapterList;
         await fileCache.writeChapter(path, response.content);
         if (row.id === activeChapter) {
           syncedActiveChapter = true;
         }
+      }
+      if (updatedChapterList) {
+        logManuscriptWordCount();
       }
       if (syncedActiveChapter && activeChapter !== null) {
         await editPanel.load(activeChapter);
@@ -495,6 +500,13 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       },
     });
     layout.leftPanelEl().append(panel.element);
+    const logManuscriptWordCount = (): void =>
+      layout.pushMessage(`The document contains ${panel.manuscriptWordCount().toLocaleString("en-US")} words.`);
+    editPanel.onSaved = (chapterId, savedText) => {
+      if (panel.showSavedChapter(chapterId, savedText)) {
+        logManuscriptWordCount();
+      }
+    };
 
     const editChapterAttributes = async (chapterId: string): Promise<void> => {
       if (!(await ensureFrontMatterSaved(editPanel)) || !(await panel.editAttributes(chapterId))) {

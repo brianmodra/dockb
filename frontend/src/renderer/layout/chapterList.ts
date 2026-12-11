@@ -42,6 +42,15 @@ export class ChapterList {
     );
   }
 
+  /** Change *chapter*'s row in place, leaving the selection and the collapsed acts alone. */
+  redrawRow(chapter: ChapterListRow): void {
+    for (const row of this.element.querySelectorAll<HTMLElement>(".chapter-row")) {
+      if (row.dataset.chapterId === chapter.id) {
+        this.fillRow(row, chapter);
+      }
+    }
+  }
+
   select(chapterId: string | null): void {
     this.setSelection(chapterId);
   }
@@ -91,15 +100,7 @@ export class ChapterList {
     row.className = "chapter-row";
     row.dataset.testid = "chapter-row";
     row.dataset.chapterId = chapter.id;
-    row.textContent = chapter.title;
-
-    const details = chapterDetails(chapter, this.fields);
-    if (details.length > 0) {
-      const label = document.createElement("span");
-      label.className = "chapter-details";
-      label.textContent = `(${details.join(", ")})`;
-      row.append(document.createTextNode(" "), label);
-    }
+    this.fillRow(row, chapter);
 
     row.addEventListener("click", () => {
       this.select(chapter.id);
@@ -112,6 +113,17 @@ export class ChapterList {
     });
 
     return row;
+  }
+
+  private fillRow(row: HTMLElement, chapter: ChapterListRow): void {
+    row.textContent = chapter.title;
+    const details = chapterDetails(chapter, this.fields);
+    if (details.length > 0) {
+      const label = document.createElement("span");
+      label.className = "chapter-details";
+      label.textContent = `(${details.join(", ")})`;
+      row.append(document.createTextNode(" "), label);
+    }
   }
 
   private setSelection(chapterId: string | null): void {

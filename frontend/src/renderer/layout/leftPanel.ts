@@ -1,6 +1,7 @@
 import type { ChapterAttrs, ChapterListField, ChapterListRow } from "../api/types";
 import { ChapterFilterBar, type ChapterFilterMethod } from "./chapterFilterBar";
 import { ChapterList, orderedForDisplay } from "./chapterList";
+import { chapterListValues } from "./chapterText";
 import { openContextMenu, type ContextMenuItem } from "./contextMenu";
 import { confirmCheckboxModal, confirmModal, povModal, promptModal } from "./modals";
 import { MoveMode } from "./moveMode";
@@ -127,6 +128,27 @@ export class LeftPanel {
 
   select(chapterId: string | null): void {
     this.chapterList.select(chapterId);
+  }
+
+  /**
+   * Show the POV and word count of *savedText*, the chapter's text as just saved,
+   * beside its title; false when the chapter is not in the loaded document.
+   */
+  showSavedChapter(chapterId: string, savedText: string): boolean {
+    const chapter = this.chapters.find((candidate) => candidate.id === chapterId);
+    if (chapter === undefined) {
+      return false;
+    }
+    Object.assign(chapter, chapterListValues(savedText));
+    this.chapterList.redrawRow(chapter);
+    return true;
+  }
+
+  /** The words of the loaded document's chapters, leaving out its Character chapters. */
+  manuscriptWordCount(): number {
+    return this.chapters
+      .filter((chapter) => chapter.category !== "Character")
+      .reduce((total, chapter) => total + (chapter.word_count ?? 0), 0);
   }
 
   setChapterListFields(fields: ChapterListField[]): void {
