@@ -177,7 +177,7 @@ describe("modals", () => {
   });
 
   it("userSettingsModal starts with the session value and answers the new one on Done", async () => {
-    const promise = userSettingsModal(false);
+    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00" });
     const box = modal()!.querySelector<HTMLInputElement>("[data-testid='raw-markdown-checkbox']")!;
     expect(box).not.toBeNull();
     expect(box.checked).toBe(false);
@@ -186,13 +186,31 @@ describe("modals", () => {
     const buttons = modal()!.querySelectorAll("[data-testid='modal-button']");
     expect(Array.from(buttons).map((b) => b.textContent)).toEqual(["Cancel", "Done"]);
     buttons[1].dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(await promise).toBe(true);
+    expect(await promise).toEqual({ rawMarkdownEnabled: true, afterHoursStart: "22:00" });
     expect(modal()).toBeNull();
+  });
+
+  it("userSettingsModal shows when AI work runs and answers the time chosen", async () => {
+    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00" });
+    const start = modal()!.querySelector<HTMLInputElement>("[data-testid='after-hours-start']")!;
+    expect(start.type).toBe("time");
+    expect(start.value).toBe("22:00");
+    expect(modal()!.textContent).toContain("Run AI work after");
+    start.value = "20:30";
+    modal()!.querySelectorAll<HTMLElement>("[data-testid='modal-button']")[1].click();
+    expect(await promise).toEqual({ rawMarkdownEnabled: false, afterHoursStart: "20:30" });
+  });
+
+  it("userSettingsModal keeps the time it started with when the box is cleared", async () => {
+    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "21:00" });
+    modal()!.querySelector<HTMLInputElement>("[data-testid='after-hours-start']")!.value = "";
+    modal()!.querySelectorAll<HTMLElement>("[data-testid='modal-button']")[1].click();
+    expect(await promise).toEqual({ rawMarkdownEnabled: false, afterHoursStart: "21:00" });
   });
 
   it("userSettingsModal offers to remove two-factor once it is known to be on", async () => {
     const onRemoveTwoFactor = vi.fn(async () => true);
-    const promise = userSettingsModal(false, { twoFactorMethod: Promise.resolve("totp"), onRemoveTwoFactor });
+    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00" }, { twoFactorMethod: Promise.resolve("totp"), onRemoveTwoFactor });
     await Promise.resolve();
     await Promise.resolve();
 
@@ -212,7 +230,7 @@ describe("modals", () => {
   });
 
   it("userSettingsModal keeps the remove button when the removal is cancelled", async () => {
-    const promise = userSettingsModal(false, {
+    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00" }, {
       twoFactorMethod: Promise.resolve("email"),
       onRemoveTwoFactor: async () => false,
     });
@@ -228,7 +246,7 @@ describe("modals", () => {
   });
 
   it("userSettingsModal shows no remove button without two-factor", async () => {
-    const promise = userSettingsModal(false, {
+    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00" }, {
       twoFactorMethod: Promise.resolve(null),
       onRemoveTwoFactor: async () => true,
     });
@@ -241,7 +259,7 @@ describe("modals", () => {
   });
 
   it("userSettingsModal returns null on cancel and starts checked when it was enabled", async () => {
-    const promise = userSettingsModal(true);
+    const promise = userSettingsModal({ rawMarkdownEnabled: true, afterHoursStart: "22:00" });
     const box = modal()!.querySelector<HTMLInputElement>("[data-testid='raw-markdown-checkbox']")!;
     expect(box.checked).toBe(true);
     const buttons = modal()!.querySelectorAll("[data-testid='modal-button']");

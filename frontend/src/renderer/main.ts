@@ -39,7 +39,7 @@ import { ensureSignedIn, signInAgain } from "./layout/signInFlow";
 import { SessionKeeper } from "./state/sessionKeeper";
 import { openPasswordResetDialog } from "./layout/passwordReset";
 import { openTwoFactorRemoval } from "./layout/twoFactor";
-import { AppStateController } from "./state/appState";
+import { AppStateController, DEFAULT_AFTER_HOURS_START } from "./state/appState";
 import { Connectivity } from "./state/connectivity";
 import { FileCache } from "./state/fileCache";
 import { runStartup } from "./state/startup";
@@ -105,6 +105,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
   let runUserSettings: () => void = () => {};
   let runChapterListSettings: () => void = () => {};
   let chapterListFields: ChapterListField[] = DEFAULT_CHAPTER_LIST_FIELDS;
+  let afterHoursStart = DEFAULT_AFTER_HOURS_START;
   let currentDocumentId: () => string | null = () => null;
   let currentDocumentTitle: string | null = null;
   let runAnalyseChapter: () => void = () => {};
@@ -945,15 +946,24 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       const twoFactorMethod = connectivity.isOnline()
         ? api.getMe().then((session) => (session.twoFactorEnabled ? session.twoFactorMethod : null))
         : Promise.resolve(null);
-      void userSettingsModal(layout.rawMarkdownEnabled, {
+      const initial = { rawMarkdownEnabled: layout.rawMarkdownEnabled, afterHoursStart };
+      void userSettingsModal(initial, {
         twoFactorMethod,
         onRemoveTwoFactor: (method) => openTwoFactorRemoval(api, method),
-      }).then((value) => {
-        if (value !== null) {
-          layout.setRawMarkdownEnabled(value);
-          if (connectivity.isOnline()) {
-            void stateController?.saveRawMarkdownEnabled(value);
-          }
+      }).then((chosen) => {
+        if (chosen === null) {
+          return;
+        }
+        layout.setRawMarkdownEnabled(chosen.rawMarkdownEnabled);
+        if (!connectivity.isOnline()) {
+          return;
+        }
+        if (chosen.rawMarkdownEnabled !== initial.rawMarkdownEnabled) {
+          void stateController?.saveRawMarkdownEnabled(chosen.rawMarkdownEnabled);
+        }
+        if (chosen.afterHoursStart !== initial.afterHoursStart) {
+          afterHoursStart = chosen.afterHoursStart;
+          void stateController?.saveAfterHoursStart(chosen.afterHoursStart);
         }
       });
     };
@@ -1015,6 +1025,9 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         chapterListFields = fields;
         panel.setChapterListFields(fields);
       },
+      restoreAfterHoursStart: (start) => {
+        afterHoursStart = start;
+      },
     });
   }
 
@@ -1032,6 +1045,7 @@ interface BootContext {
   signOut: SignOutFlow;
   loadDocumentMentions: (documentId: string) => void;
   restoreChapterListFields: (fields: ChapterListField[]) => void;
+  restoreAfterHoursStart: (start: string) => void;
 }
 
 async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
@@ -1046,6 +1060,7 @@ async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
     signOut: signOutFlow,
     loadDocumentMentions,
     restoreChapterListFields,
+    restoreAfterHoursStart,
   } = ctx;
   const onMessage = (text: string): void => layout.pushMessage(text);
   const showSignedIn = (username: string): void => {
@@ -1201,6 +1216,8 @@ async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
     restoreChapterListFields(savedState.chapter_list_fields ?? DEFAULT_CHAPTER_LIST_FIELDS);
     // Raw markdown must be enabled before the view is restored, or a stored raw edit mode falls back to WYSIWYG.
     layout.setRawMarkdownEnabled(savedState.raw_markdown_enabled === true);
+    restoreAfterHoursStart(savedState.after_hours_start ?? DEFAULT_AFTER_HOURS_START);
+    void controller.syncTimeZone(savedState);
     const language = await defaultProofreadingLanguage(api);
     if (language !== null) {
       editPanel.setLanguage(language);

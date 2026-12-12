@@ -64,6 +64,30 @@ describe("AppStateController", () => {
     expect(api.putAppState).toHaveBeenCalledWith({ raw_markdown_enabled: true });
   });
 
+  it("saves the after-hours start with the time zone it is read in", async () => {
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ timeZone: "Australia/Brisbane" } as Intl.ResolvedDateTimeFormatOptions);
+    const api = fakeApi();
+    const controller = new AppStateController(api);
+    await controller.saveAfterHoursStart("20:30");
+    expect(api.putAppState).toHaveBeenCalledWith({ after_hours_start: "20:30", time_zone: "Australia/Brisbane" });
+  });
+
+  it("tells the server the writer's time zone when it differs from the stored one", async () => {
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ timeZone: "Europe/London" } as Intl.ResolvedDateTimeFormatOptions);
+    const api = fakeApi();
+    const controller = new AppStateController(api);
+    await controller.syncTimeZone(state({ time_zone: "Australia/Brisbane" }));
+    expect(api.putAppState).toHaveBeenCalledWith({ time_zone: "Europe/London" });
+  });
+
+  it("leaves a stored time zone that matches the writer's alone", async () => {
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ timeZone: "Europe/London" } as Intl.ResolvedDateTimeFormatOptions);
+    const api = fakeApi();
+    const controller = new AppStateController(api);
+    await controller.syncTimeZone(state({ time_zone: "Europe/London" }));
+    expect(api.putAppState).not.toHaveBeenCalled();
+  });
+
   it("persists panel widths", async () => {
     const api = fakeApi();
     const controller = new AppStateController(api);

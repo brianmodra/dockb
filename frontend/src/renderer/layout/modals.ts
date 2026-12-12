@@ -134,6 +134,12 @@ export interface EditDocumentResult {
   narrative_perspective: string;
 }
 
+export interface UserSettings {
+  rawMarkdownEnabled: boolean;
+  /** HH:MM: when the server may start the writer's waiting AI work each day. */
+  afterHoursStart: string;
+}
+
 export interface UserSettingsOptions {
   /** The account's two-factor method, or null when it has none. */
   twoFactorMethod?: Promise<TwoFactorMethod | null>;
@@ -142,14 +148,15 @@ export interface UserSettingsOptions {
 }
 
 /**
- * The user's settings modal: a checkbox, "Enable raw markdown mode", that
- * starts at the current session value and answers the new value on Done.
+ * The user's settings modal: a checkbox, "Enable raw markdown mode", and a time,
+ * "Run AI work after", that start at *initial* and answer the new values on Done.
+ * A cleared time answers the one it started with.
  *
  * Once the account's two-factor method is known to be set, it also offers a
  * button that removes it. The removal takes effect on the server straight away,
  * so Cancel does not undo it.
  */
-export function userSettingsModal(initial: boolean, options: UserSettingsOptions = {}): Promise<boolean | null> {
+export function userSettingsModal(initial: UserSettings, options: UserSettingsOptions = {}): Promise<UserSettings | null> {
   return new Promise((resolve) => {
     const overlay = makeOverlay();
     const dialog = document.createElement("div");
@@ -158,15 +165,24 @@ export function userSettingsModal(initial: boolean, options: UserSettingsOptions
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
     checkbox.dataset.testid = "raw-markdown-checkbox";
-    checkbox.checked = initial;
+    checkbox.checked = initial.rawMarkdownEnabled;
 
     const fieldLabel = document.createElement("label");
     fieldLabel.className = "modal-field-label";
     fieldLabel.append(checkbox, document.createTextNode("Enable raw markdown mode"));
 
+    const afterHoursStart = document.createElement("input");
+    afterHoursStart.type = "time";
+    afterHoursStart.dataset.testid = "after-hours-start";
+    afterHoursStart.value = initial.afterHoursStart;
+
+    const afterHoursLabel = document.createElement("label");
+    afterHoursLabel.className = "modal-field-label";
+    afterHoursLabel.append(document.createTextNode("Run AI work after "), afterHoursStart);
+
     const body = document.createElement("div");
     body.className = "modal-fields";
-    body.append(fieldLabel);
+    body.append(fieldLabel, afterHoursLabel);
     const { twoFactorMethod, onRemoveTwoFactor } = options;
     if (twoFactorMethod && onRemoveTwoFactor) {
       void twoFactorMethod.then(
@@ -197,12 +213,14 @@ export function userSettingsModal(initial: boolean, options: UserSettingsOptions
     buttons.append(cancel, done);
     dialog.append(buttons);
 
-    const close = (value: boolean | null): void => {
+    const close = (value: UserSettings | null): void => {
       overlay.remove();
       resolve(value);
     };
     cancel.addEventListener("click", () => close(null));
-    done.addEventListener("click", () => close(checkbox.checked));
+    done.addEventListener("click", () =>
+      close({ rawMarkdownEnabled: checkbox.checked, afterHoursStart: afterHoursStart.value || initial.afterHoursStart }),
+    );
 
     overlay.append(dialog);
     document.body.append(overlay);

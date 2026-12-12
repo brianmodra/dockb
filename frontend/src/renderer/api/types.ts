@@ -353,6 +353,10 @@ export interface AppState {
   chapter_list_fields: ChapterListField[] | null;
   /** Whether the writer has enabled raw markdown mode in Settings; null until the first choice. */
   raw_markdown_enabled?: boolean | null;
+  /** The HH:MM time the writer's waiting AI work may start each day; null for the default. */
+  after_hours_start?: string | null;
+  /** The IANA time zone after_hours_start is read in, as the editor last reported it. */
+  time_zone?: string | null;
 }
 
 export interface AppStatePatch {
@@ -361,6 +365,8 @@ export interface AppStatePatch {
   edit_mode?: string | null;
   chapter_list_fields?: ChapterListField[] | null;
   raw_markdown_enabled?: boolean | null;
+  after_hours_start?: string | null;
+  time_zone?: string | null;
 }
 /** One speaker verdict on a quote, as the speaker dialog shows it. */
 export interface UtteranceVerdict {

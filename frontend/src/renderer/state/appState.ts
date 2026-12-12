@@ -2,6 +2,13 @@ import type { ApiClient } from "../api/client";
 import type { AppState, AppStatePatch, ChapterListField } from "../api/types";
 import { reportError } from "../log";
 
+/** The time the server starts waiting AI work when the writer has chosen none. */
+export const DEFAULT_AFTER_HOURS_START = "22:00";
+
+function browserTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
 export interface AppStateControllerOptions {
   onMessage?: (text: string) => void;
 }
@@ -31,6 +38,18 @@ export class AppStateController {
 
   async saveRawMarkdownEnabled(enabled: boolean): Promise<void> {
     await this.persist({ raw_markdown_enabled: enabled });
+  }
+
+  async saveAfterHoursStart(start: string): Promise<void> {
+    await this.persist({ after_hours_start: start, time_zone: browserTimeZone() });
+  }
+
+  /** Stores the writer's current time zone when it is not the one *saved* holds, so after hours follow the writer when they travel. */
+  async syncTimeZone(saved: AppState): Promise<void> {
+    const zone = browserTimeZone();
+    if (saved.time_zone !== zone) {
+      await this.persist({ time_zone: zone });
+    }
   }
 
   async savePanelWidths(panelWidths: Record<string, number>): Promise<void> {

@@ -1057,6 +1057,53 @@ describe("user settings", () => {
     expect(api.putAppState).toHaveBeenCalledWith({ raw_markdown_enabled: true });
   });
 
+  it("stores the time AI work runs after, chosen in the settings dialog, and shows the stored one", async () => {
+    const { api, bridge } = localModeApi({
+      getAppState: vi.fn(async () => ({
+        last_document_id: null,
+        panel_widths: null,
+        edit_mode: null,
+        chapter_list_fields: null,
+        raw_markdown_enabled: null,
+        after_hours_start: "21:15",
+      })),
+    });
+    mountShell(document.body, { api: api as never, bridge: bridge as never });
+    await tick();
+    await tick();
+
+    chooseUserAction("Settings");
+    const start = document.querySelector<HTMLInputElement>("[data-testid='after-hours-start']")!;
+    expect(start.value).toBe("21:15");
+    start.value = "20:00";
+    Array.from(document.querySelectorAll<HTMLButtonElement>("[data-testid='modal-button']"))
+      .find((el) => el.textContent === "Done")!
+      .click();
+    await tick();
+
+    expect(api.putAppState).toHaveBeenCalledWith(expect.objectContaining({ after_hours_start: "20:00" }));
+    expect(api.putAppState).not.toHaveBeenCalledWith(expect.objectContaining({ raw_markdown_enabled: false }));
+  });
+
+  it("tells the server the writer's time zone at start-up, so after hours follow their clock", async () => {
+    const { api, bridge } = localModeApi();
+    mountShell(document.body, { api: api as never, bridge: bridge as never });
+    await tick();
+    await tick();
+
+    expect(api.putAppState).toHaveBeenCalledWith({ time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  });
+
+  it("offers 22:00 as the time AI work runs after when none is stored", async () => {
+    const { api, bridge } = localModeApi();
+    mountShell(document.body, { api: api as never, bridge: bridge as never });
+    await tick();
+
+    chooseUserAction("Settings");
+
+    expect(document.querySelector<HTMLInputElement>("[data-testid='after-hours-start']")!.value).toBe("22:00");
+  });
+
   it("restores raw markdown mode at start-up when the stored choice enables it", async () => {
     const { api, bridge } = localModeApi({
       getAppState: vi.fn(async () => ({
