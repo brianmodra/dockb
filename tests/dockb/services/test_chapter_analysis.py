@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from dockb.exceptions import ChapterAnalysisUnavailableError, ChapterCategoryMismatchError
+from dockb.infrastructure.accounts.pending_work import CHAPTER_ATTRIBUTION
 from dockb.models.chapter import Chapter
 from dockb.services import chapter_analysis
 from dockb.services.attribution_scheduler import AfterHoursScheduler
@@ -50,7 +51,7 @@ def setup(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Setup]:
         attribution_scheduler=attribution,
     )
     saved_chapter_job = MagicMock()
-    attribution.schedule("c1", saved_chapter_job, owner=_OWNER)
+    attribution.schedule("c1", saved_chapter_job, owner=_OWNER, kind=CHAPTER_ATTRIBUTION)
     yield _Setup(service, chapter_repo, steps, attribution, saved_chapter_job)
     attribution.shutdown()
 

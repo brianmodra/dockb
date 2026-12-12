@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from functools import partial
@@ -32,6 +32,7 @@ from dockb.exceptions import (
     DuplicateTitleError,
     ParagraphNotFoundError,
 )
+from dockb.infrastructure.accounts.pending_work import CHAPTER_ATTRIBUTION, DOCUMENT_JUDGE, PendingWork
 from dockb.infrastructure.document_store.journal import JournalRecord
 from dockb.infrastructure.document_store.store import ChapterRename, DocumentMetadata
 from dockb.infrastructure.markdown import front_matter
@@ -932,16 +933,10 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
             )
             self._attribution_scheduler.schedule(
                 ch.id,
-                partial(
-                    judge_document_mentions,
-                    document_id,
-                    owner=owner,
-                    mentions_repo=self._mentions_repo,
-                    chapter_repo=self._mentions_chapter_repo,
-                    refresh_markup=partial(self._refresh_mentions_markup, owner=owner),
-                    nlp=self._nlp,
-                ),
+                self._document_judge_job(document_id, owner=owner),
                 owner=owner,
+                kind=DOCUMENT_JUDGE,
+                document_id=document_id,
             )
         else:
             self._mentions_scheduler.schedule(
@@ -968,7 +963,12 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         """
         if self._mentions_repo is None or self._mentions_sentence_repo is None:
             return
-        make_job = partial(
+        self._attribution_scheduler.schedule(
+            chapter_id, self._chapter_attribution_job(chapter_id, owner=owner), owner=owner, kind=CHAPTER_ATTRIBUTION
+        )
+
+    def _chapter_attribution_job(self, chapter_id: str, *, owner: str) -> Callable[[], object]:
+        return partial(
             evaluate_chapter_structured_attribution,
             chapter_id,
             owner=owner,
@@ -977,7 +977,33 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
             sentence_repo=self._mentions_sentence_repo,
             refresh_markup=partial(self._refresh_mentions_markup, owner=owner),
         )
-        self._attribution_scheduler.schedule(chapter_id, make_job, owner=owner)
+
+    def _document_judge_job(self, document_id: str, *, owner: str) -> Callable[[], object]:
+        return partial(
+            judge_document_mentions,
+            document_id,
+            owner=owner,
+            mentions_repo=self._mentions_repo,
+            chapter_repo=self._mentions_chapter_repo,
+            refresh_markup=partial(self._refresh_mentions_markup, owner=owner),
+            nlp=self._nlp,
+        )
+
+    def restore_pending_work(self, works: Iterable[PendingWork]) -> None:
+        """Put the model work a previous run of the server left waiting back on the list.
+
+        A row this server cannot rebuild is dropped, so it is not met again on every start.
+        """
+        if self._mentions_repo is None or self._mentions_sentence_repo is None:
+            return
+        for work in works:
+            if work.kind == CHAPTER_ATTRIBUTION:
+                self._attribution_scheduler.restore(work, self._chapter_attribution_job(work.key, owner=work.owner))
+            elif work.kind == DOCUMENT_JUDGE and work.document_id is not None:
+                self._attribution_scheduler.restore(work, self._document_judge_job(work.document_id, owner=work.owner))
+            else:
+                logger.warning("Dropping stored model work for %s: it cannot be rebuilt (kind %r)", work.key, work.kind)
+                self._attribution_scheduler.discard(work.key)
 
     def mark_left(self, chapter_id: str, *, owner: str) -> bool:
         """Say whether *owner* has the chapter the editor has left; its model work still waits for after hours."""

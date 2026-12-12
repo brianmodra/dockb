@@ -251,7 +251,10 @@ def wire(  # pylint: disable=too-many-locals
     nlp = spacy.load("en_core_web_sm") if (document_base_dir is not None or snapshot_base_dir is not None) else None
     document_locks = DocumentLocks()
     mentions_scheduler = MentionsScheduler()
-    _attribution_scheduler = AfterHoursScheduler(may_run=mentions_scheduler.is_idle)
+    auth_base_dir = accounts_base_dir if accounts_base_dir is not None else document_base_dir
+    secret = _secret_key() if auth_base_dir is not None else ""
+    account_store = AccountStore(base_dir=auth_base_dir, secret=secret) if auth_base_dir is not None else None
+    _attribution_scheduler = AfterHoursScheduler(may_run=mentions_scheduler.is_idle, store=account_store)
     mentions_scheduler.on_idle = _attribution_scheduler.wake
     ch_svc = ChapterService(
         uow_factory=uow_factory,
@@ -313,12 +316,10 @@ def wire(  # pylint: disable=too-many-locals
         history_svc = HistoryService(reader=reader, chapter_repo=repos[Chapter], uow_factory=uow_factory)
         set_history_service(history_svc)
 
-    auth_base_dir = accounts_base_dir if accounts_base_dir is not None else document_base_dir
-    if auth_base_dir is not None:
-        secret = _secret_key()
-        account_store = AccountStore(base_dir=auth_base_dir, secret=secret)
+    if account_store is not None:
         set_auth_service(_build_auth_service(account_store, secret))
         set_glossary_service(GlossaryService(account_store, repos[Document], repos[Chapter]))
+        ch_svc.restore_pending_work(account_store.list_pending_work())
 
     doc_svc.recover()
     return ctx

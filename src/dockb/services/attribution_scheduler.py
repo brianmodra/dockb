@@ -7,7 +7,9 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from typing import Protocol
 
+from dockb.infrastructure.accounts.pending_work import PendingWork
 from dockb.services.after_hours import AfterHours, next_after_hours_start, server_after_hours
 
 logger = logging.getLogger(__name__)
@@ -15,6 +17,16 @@ logger = logging.getLogger(__name__)
 AttributionJob = Callable[[], object]
 
 MAX_SLEEP_SECONDS = 3600.0
+
+
+class PendingWorkStore(Protocol):
+    """Where the waiting work is kept between restarts."""
+
+    def put_pending_work(self, work: PendingWork) -> None:
+        """Store *work*, replacing any row with the same key."""
+
+    def delete_pending_work(self, key: str) -> None:
+        """Remove the row for *key*."""
 
 
 def start_thread(target: Callable[[], None]) -> None:
@@ -52,7 +64,9 @@ class AfterHoursScheduler:
         clock: Callable[[], datetime] = utc_now,
         after_hours_for: Callable[[str], AfterHours] = lambda _owner: server_after_hours(),
         may_run: Callable[[], bool] = lambda: True,
+        store: PendingWorkStore | None = None,
     ) -> None:
+        self._store = store
         self._clock = clock
         self._after_hours_for = after_hours_for
         self._may_run = may_run
@@ -62,18 +76,30 @@ class AfterHoursScheduler:
         self._worker_started = False
         self._stopped = False
 
-    def schedule(self, key: str, run_job: AttributionJob, *, owner: str) -> None:
-        """Put *key* on the dirty list as saved now by *owner*, replacing its entry."""
-        self._put(key, _DirtyChapter(run_job=run_job, owner=owner, saved_at=self._clock()))
+    def schedule(  # pylint: disable=too-many-arguments
+        self, key: str, run_job: AttributionJob, *, owner: str, kind: str, document_id: str | None = None
+    ) -> None:
+        """Put *key* on the dirty list as saved now by *owner*, replacing its entry and its stored row.
+
+        *kind* and *document_id* are what the stored row needs to rebuild *run_job* after a restart.
+        """
+        saved_at = self._clock()
+        work = PendingWork(key=key, kind=kind, owner=owner, saved_at=saved_at, document_id=document_id)
+        self._put(key, _DirtyChapter(run_job=run_job, owner=owner, saved_at=saved_at), work_to_store=work)
+
+    def restore(self, work: PendingWork, run_job: AttributionJob) -> None:
+        """Put stored *work* back on the list as it was saved, without writing it again."""
+        self._put(work.key, _DirtyChapter(run_job=run_job, owner=work.owner, saved_at=work.saved_at))
 
     def run_now(self, key: str, run_job: AttributionJob) -> None:
         """Put *key* on the list due at once, replacing its entry."""
         self._put(key, _DirtyChapter(run_job=run_job, owner=None, saved_at=self._clock()))
 
     def discard(self, key: str) -> None:
-        """Take *key* off the dirty list without running its job."""
+        """Take *key* off the dirty list and out of the store without running its job."""
         with self._changed:
             self._dirty.pop(key, None)
+            self._forget_work(key)
 
     def wake(self) -> None:
         """Make the worker look at the list again."""
@@ -110,16 +136,39 @@ class AfterHoursScheduler:
             self._dirty.clear()
         self.wake()
 
-    def _put(self, key: str, chapter: _DirtyChapter) -> None:
+    def _put(self, key: str, chapter: _DirtyChapter, *, work_to_store: PendingWork | None = None) -> None:
+        """Put *chapter* on the list under *key*, and store *work_to_store* with it.
+
+        The list and the store change under one lock, so a save that lands while
+        the worker takes the same key cannot have its row removed by that take.
+        """
         with self._changed:
             if self._stopped:
                 return
             self._dirty[key] = chapter
+            if work_to_store is not None:
+                self._store_work(work_to_store)
             start_worker = not self._worker_started
             self._worker_started = True
         if start_worker:
             start_thread(self._worker_loop)
         self.wake()
+
+    def _store_work(self, work: PendingWork) -> None:
+        if self._store is None:
+            return
+        try:
+            self._store.put_pending_work(work)
+        except Exception:  # pylint: disable=broad-exception-caught
+            logger.exception("Could not store the model work waiting for %s; it waits in memory only", work.key)
+
+    def _forget_work(self, key: str) -> None:
+        if self._store is None:
+            return
+        try:
+            self._store.delete_pending_work(key)
+        except Exception:  # pylint: disable=broad-exception-caught
+            logger.exception("Could not remove the stored model work for %s", key)
 
     def _seconds_until_due(self, chapter: _DirtyChapter) -> float:
         if chapter.owner is None:
@@ -132,7 +181,10 @@ class AfterHoursScheduler:
             chapter = self._dirty.get(key)
             if chapter is None or self._seconds_until_due(chapter) > 0:
                 return None
-            return self._dirty.pop(key)
+            taken = self._dirty.pop(key)
+            if taken.owner is not None:
+                self._forget_work(key)
+            return taken
 
     def _worker_loop(self) -> None:
         while True:

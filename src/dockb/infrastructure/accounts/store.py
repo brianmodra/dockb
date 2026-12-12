@@ -37,6 +37,7 @@ from .common import (
 from .common import (
     reject_unknown_user as _reject_unknown_user,
 )
+from .pending_work import PENDING_WORK_SCHEMA_SQL, PendingWorkStoreMixin, add_pending_model_work
 from .two_factor import (
     TWO_FACTOR_KEY_CONTEXT,
     TWO_FACTOR_SCHEMA_SQL,
@@ -58,7 +59,7 @@ _DB_FILENAME = "dockb_app.db"
 logger = logging.getLogger(__name__)
 
 
-class AccountStore(TwoFactorStoreMixin):  # pylint: disable=too-many-public-methods
+class AccountStore(TwoFactorStoreMixin, PendingWorkStoreMixin):  # pylint: disable=too-many-public-methods
     """SQLite store for users, oauth accounts, and per-user app state.
 
     Identities are usernames. ``users`` keeps an internal numeric-style UUID
@@ -629,7 +630,7 @@ class AccountStore(TwoFactorStoreMixin):  # pylint: disable=too-many-public-meth
             connection.close()
 
 
-_SCHEMA_VERSION = 7
+_SCHEMA_VERSION = 8
 
 # The app-state columns the editor writes through ``set_app_state``.
 APP_STATE_FIELDS = ("last_document_id", "panel_widths", "edit_mode", "chapter_list_fields", "raw_markdown_enabled")
@@ -778,6 +779,7 @@ _MIGRATIONS: tuple[tuple[int, Callable[[sqlite3.Connection], None]], ...] = (
     (5, add_two_factor),
     (6, _add_chapter_list_fields),
     (7, _add_raw_markdown_enabled),
+    (8, add_pending_model_work),
 )
 
 _BASE_SCHEMA = """
@@ -829,4 +831,4 @@ CREATE TABLE IF NOT EXISTS document_glossary (
 );
 """
 
-_SCHEMA = _BASE_SCHEMA + TWO_FACTOR_SCHEMA_SQL
+_SCHEMA = _BASE_SCHEMA + TWO_FACTOR_SCHEMA_SQL + PENDING_WORK_SCHEMA_SQL

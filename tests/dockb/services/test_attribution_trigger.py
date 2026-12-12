@@ -1,7 +1,11 @@
 """Tests for the structured attribution a chapter save schedules on ChapterService."""
 
+from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
+import pytest
+
+from dockb.infrastructure.accounts.pending_work import CHAPTER_ATTRIBUTION, DOCUMENT_JUDGE, PendingWork
 from dockb.models.chapter import Chapter
 from dockb.services.crud_services import ChapterService
 
@@ -34,6 +38,7 @@ def test_a_manuscript_chapter_save_schedules_attribution_for_that_chapter() -> N
         scheduler.schedule.assert_called_once()
         assert scheduler.schedule.call_args.args[0] == "c1"
         assert scheduler.schedule.call_args.kwargs["owner"] == _OWNER
+        assert scheduler.schedule.call_args.kwargs["kind"] == CHAPTER_ATTRIBUTION
 
         make_job = scheduler.schedule.call_args.args[1]
         make_job()
@@ -56,6 +61,8 @@ def test_a_character_identity_change_schedules_the_judge_for_the_document_under_
         scheduler.schedule.assert_called_once()
         assert scheduler.schedule.call_args.args[0] == "k1"
         assert scheduler.schedule.call_args.kwargs["owner"] == _OWNER
+        assert scheduler.schedule.call_args.kwargs["kind"] == DOCUMENT_JUDGE
+        assert scheduler.schedule.call_args.kwargs["document_id"] == "d1"
         scheduler.schedule.call_args.args[1]()
 
     judge.assert_called_once()
@@ -101,3 +108,62 @@ def test_leaving_another_accounts_chapter_changes_nothing() -> None:
     assert service.mark_left("c1", owner=_OWNER) is False
 
     scheduler.run_now.assert_not_called()
+
+
+_SAVED = datetime(2026, 12, 13, 15, 0, tzinfo=timezone.utc)
+
+
+def test_stored_chapter_work_is_rebuilt_as_that_chapters_attribution_pass() -> None:
+    sentence_repo = MagicMock()
+    service, chapter_repo, mentions_repo, scheduler = _service(sentence_repo=sentence_repo)
+    work = PendingWork(key="c1", kind=CHAPTER_ATTRIBUTION, owner=_OWNER, saved_at=_SAVED)
+
+    with patch("dockb.services.crud_services.evaluate_chapter_structured_attribution") as evaluate:
+        service.restore_pending_work([work])
+        scheduler.restore.assert_called_once()
+        assert scheduler.restore.call_args.args[0] == work
+        scheduler.restore.call_args.args[1]()
+
+    assert evaluate.call_args.args == ("c1",)
+    assert evaluate.call_args.kwargs["owner"] == _OWNER
+    assert evaluate.call_args.kwargs["mentions_repo"] is mentions_repo
+    assert evaluate.call_args.kwargs["chapter_repo"] is chapter_repo
+    assert evaluate.call_args.kwargs["sentence_repo"] is sentence_repo
+
+
+def test_stored_character_work_is_rebuilt_as_the_judge_of_its_document() -> None:
+    service, _chapter_repo, _mentions_repo, scheduler = _service(sentence_repo=MagicMock())
+    work = PendingWork(key="k1", kind=DOCUMENT_JUDGE, owner=_OWNER, saved_at=_SAVED, document_id="d1")
+
+    with patch("dockb.services.crud_services.judge_document_mentions") as judge:
+        service.restore_pending_work([work])
+        assert scheduler.restore.call_args.args[0] == work
+        scheduler.restore.call_args.args[1]()
+
+    assert judge.call_args.args == ("d1",)
+    assert judge.call_args.kwargs["owner"] == _OWNER
+
+
+@pytest.mark.parametrize(
+    "work",
+    [
+        PendingWork(key="x1", kind="something_else", owner=_OWNER, saved_at=_SAVED),
+        PendingWork(key="k1", kind=DOCUMENT_JUDGE, owner=_OWNER, saved_at=_SAVED, document_id=None),
+    ],
+)
+def test_stored_work_that_cannot_be_rebuilt_is_dropped_with_a_warning(work: PendingWork, caplog) -> None:
+    service, _chapter_repo, _mentions_repo, scheduler = _service(sentence_repo=MagicMock())
+
+    service.restore_pending_work([work])
+
+    scheduler.restore.assert_not_called()
+    scheduler.discard.assert_called_once_with(work.key)
+    assert work.key in caplog.text
+
+
+def test_stored_work_is_not_restored_without_the_mention_passes() -> None:
+    service, _chapter_repo, _mentions_repo, scheduler = _service(sentence_repo=None)
+
+    service.restore_pending_work([PendingWork(key="c1", kind=CHAPTER_ATTRIBUTION, owner=_OWNER, saved_at=_SAVED)])
+
+    scheduler.restore.assert_not_called()

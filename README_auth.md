@@ -68,7 +68,8 @@ enforced (`PRAGMA foreign_keys=ON`), so deleting a user cascades to its OAuth li
 The store's core tables (`src/dockb/infrastructure/accounts/store.py` owns the exact schema) are
 `users`, `oauth_accounts` (per provider account, holding the encrypted refresh `token` and its
 `expires_at`), `app_state` (per user, holding the editor state the UI record keeps open and
-the proofreading language the writer last chose), and `document_glossary`. Schema version 5 adds
+the proofreading language the writer last chose), `document_glossary`, and `pending_model_work` (the model work
+waiting for after hours). Schema version 5 adds
 2FA columns to `users` and three credential-state tables in
 `src/dockb/infrastructure/accounts/two_factor.py`: `password_reset_tokens`, `login_challenges`,
 and `email_otps`. Reset tokens, login challenges, and one-time codes are stored only as hashes;

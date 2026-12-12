@@ -245,6 +245,46 @@ class TestWireServices:
     @patch("dockb.composition.ParagraphRepository")
     @patch("dockb.composition.SentenceRepository")
     @patch("dockb.composition.UnitOfWorkFactory")
+    def test_wire_puts_the_stored_model_work_back_on_the_list_and_keeps_new_work(  # pylint: disable=too-many-locals
+        self,
+        mock_uow_factory: MagicMock,
+        mock_sent_repo: MagicMock,
+        mock_para_repo: MagicMock,
+        mock_ch_repo: MagicMock,
+        mock_doc_repo: MagicMock,
+        tmp_path,
+        monkeypatch,
+    ) -> None:
+        from datetime import datetime, timezone
+
+        from dockb.composition import unwire, wire
+        from dockb.controllers.chapters import get_ch_service
+        from dockb.infrastructure.accounts.pending_work import CHAPTER_ATTRIBUTION, PendingWork
+        from dockb.infrastructure.accounts.store import AccountStore
+
+        monkeypatch.setenv("DOCKB_SECRET_KEY", "test-secret")
+        saved_at = datetime(2026, 12, 13, 15, 0, tzinfo=timezone.utc)
+        waiting = PendingWork(key="c1", kind=CHAPTER_ATTRIBUTION, owner="acct-1", saved_at=saved_at)
+        AccountStore(base_dir=tmp_path, secret="test-secret").put_pending_work(waiting)
+        mock_sf = MagicMock()
+        mock_sf.session.return_value.__enter__ = MagicMock(return_value=MagicMock())
+
+        wire(mock_sf, accounts_base_dir=tmp_path)
+        try:
+            service = get_ch_service()
+            scheduler = service._attribution_scheduler
+            assert "c1" in scheduler._dirty
+            service._schedule_attribution("c2", owner="acct-1")
+            stored = {work.key for work in AccountStore(base_dir=tmp_path, secret="test-secret").list_pending_work()}
+            assert stored == {"c1", "c2"}
+        finally:
+            unwire()
+
+    @patch("dockb.composition.DocumentRepository")
+    @patch("dockb.composition.ChapterRepository")
+    @patch("dockb.composition.ParagraphRepository")
+    @patch("dockb.composition.SentenceRepository")
+    @patch("dockb.composition.UnitOfWorkFactory")
     def test_wire_holds_attribution_until_the_mentions_work_ends(
         self,
         mock_uow_factory: MagicMock,

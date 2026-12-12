@@ -141,6 +141,8 @@ database does not try to add columns that `_SCHEMA` already declared.
 Version 6 added `app_state.chapter_list_fields`, and version 7 `app_state.raw_markdown_enabled`,
 each with the same `PRAGMA table_info` check.
 
+Version 8 added `pending_model_work`, with `IF NOT EXISTS` as in version 3.
+
 ### `app_state`
 
 | Column | Type | Notes |
@@ -174,6 +176,20 @@ document. `get_glossary` returns the rows in case-insensitive order; `set_glossa
 document's rows and inserts the replacement set in one transaction. The service normalizes blanks
 and case-insensitive duplicates before calling the store. Deleting an account cascades its
 glossary rows away with its `users` row.
+
+### `pending_model_work`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `key` | TEXT | Primary key: the chapter the job belongs to. |
+| `kind` | TEXT | `chapter_attribution` (the saved chapter's speaker pass) or `document_judge` (a changed character's mention judge); any other value is refused by a `CHECK`. |
+| `owner` | TEXT | The account id the job runs for. |
+| `document_id` | TEXT | The document a `document_judge` judges; `NULL` otherwise. |
+| `saved_at` | TEXT | ISO-8601 UTC time of the chapter's last save, which decides the after-hours run the job waits for. |
+
+The model work waiting for after hours (`services/attribution_scheduler.py`), so a restart keeps a
+day's saves. `owner` has no foreign key, because a write that failed on it would fail the save
+that caused it. A row is removed when its job is taken to run.
 
 ### `password_reset_tokens`
 
