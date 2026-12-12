@@ -244,11 +244,6 @@ export class ApiClient {
     );
   }
 
-  /** Say that the editor has stopped showing a chapter, so the model work its saves scheduled can run now. */
-  async markChapterLeft(chapterId: string): Promise<void> {
-    await request<{ ok: boolean }>(this.url(`/chapters/${encodeURIComponent(chapterId)}/left`), { method: "POST" });
-  }
-
   /** Judge a chapter's mentions and speakers afresh; `complete` says whether the model judged every paragraph. */
   async analyseChapter(chapterId: string): Promise<{ complete: boolean }> {
     return request<{ complete: boolean }>(this.url(`/chapters/${encodeURIComponent(chapterId)}/analyse`), { method: "POST" });

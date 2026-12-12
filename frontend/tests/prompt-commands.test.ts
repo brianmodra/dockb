@@ -39,7 +39,6 @@ async function openShell(openFirstChapter = true) {
     getDocumentMentions: vi.fn(async () => ({ mentions: {} })),
     getChapterDocument: vi.fn(async () => ({ content: CHAPTER, summary: null })),
     saveChapterDocument: vi.fn(async () => ({ content: CHAPTER, summary: null })),
-    markChapterLeft: vi.fn(async () => undefined),
     sendPrompt: vi.fn(async () => ({ reply: "hello" })),
     analyseChapter: vi.fn(
       () =>

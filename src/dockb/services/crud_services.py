@@ -1005,10 +1005,6 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
                 logger.warning("Dropping stored model work for %s: it cannot be rebuilt (kind %r)", work.key, work.kind)
                 self._attribution_scheduler.discard(work.key)
 
-    def mark_left(self, chapter_id: str, *, owner: str) -> bool:
-        """Say whether *owner* has the chapter the editor has left; its model work still waits for after hours."""
-        return self._chapter_repo.find_document_id(chapter_id, owner) is not None
-
     def analyse(self, chapter_id: str, *, owner: str) -> bool | None:
         """Judge every mention and speaker of a manuscript chapter afresh, and wait for the result.
 

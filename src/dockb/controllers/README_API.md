@@ -512,7 +512,6 @@ spaCy splits off (`n’t`, `’s`, `’ll`).
 | `POST` | `/api/chapters/renumber` | Renumber every act chapter of a document, from a requested start (See **POST Renumber Data**) |
 | `POST` | `/api/chapters/{id}/pov` | Set, suggest, or clear the chapter's point-of-view character (See **POST POV Data**) |
 | `GET`, `PUT` | `/api/chapters/{id}/character` | Read or replace who a character is (See **Character Attributes**) |
-| `POST` | `/api/chapters/{id}/left` | Say that the editor has stopped showing the chapter (See **POST Left**) |
 | `POST` | `/api/chapters/{id}/analyse` | Judge the chapter's mentions and speakers afresh (See **POST Analyse**) |
 | `DELETE` | `/api/chapters/{id}` | Delete chapter + all children |
 
@@ -624,14 +623,6 @@ the number replaced in place in its title, any letter suffix dropped, a title wi
 gaining one at the end. `Character` chapters are untouched but count for the duplicate-title
 check, which is case-insensitive and rejects the whole renumber (409) before anything is
 written. The response carries `renames`: `{id, old_title, new_title}` per changed chapter.
-
-#### POST Left
-
-A POST to `/api/chapters/{id}/left` has no body and answers `{ "ok": true }`. It makes the model
-work that the chapter's saves scheduled due now instead of 5 minutes after the last save
-(`services/README_mentions.md`). A chapter with no work waiting is left as it is, so the editor
-sends this without knowing whether the chapter was saved. The editor has to say so because a
-read of another chapter does not mean the writer moved: the file cache reads chapters too.
 
 #### POST Analyse
 

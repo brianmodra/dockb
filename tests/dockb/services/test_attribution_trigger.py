@@ -91,25 +91,6 @@ def test_attribution_without_the_sentence_repository_is_not_scheduled() -> None:
     scheduler.schedule.assert_not_called()
 
 
-def test_leaving_an_owned_chapter_leaves_its_model_work_waiting_for_after_hours() -> None:
-    service, chapter_repo, _mentions_repo, scheduler = _service(sentence_repo=MagicMock())
-    chapter_repo.find_document_id.return_value = "d1"
-
-    assert service.mark_left("c1", owner=_OWNER) is True
-
-    chapter_repo.find_document_id.assert_called_once_with("c1", _OWNER)
-    scheduler.run_now.assert_not_called()
-
-
-def test_leaving_another_accounts_chapter_changes_nothing() -> None:
-    service, chapter_repo, _mentions_repo, scheduler = _service(sentence_repo=MagicMock())
-    chapter_repo.find_document_id.return_value = None
-
-    assert service.mark_left("c1", owner=_OWNER) is False
-
-    scheduler.run_now.assert_not_called()
-
-
 _SAVED = datetime(2026, 12, 13, 15, 0, tzinfo=timezone.utc)
 
 

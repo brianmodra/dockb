@@ -811,13 +811,10 @@ class TestChapterRoutes:  # pylint: disable=too-many-public-methods
             )
         assert resp.status_code == 409
 
-    def test_leaving_a_chapter_tells_the_service(self) -> None:
-        with patch.object(self.ch_svc, "mark_left", create=True, return_value=True) as mark_left:
-            resp = self.client.post("/api/chapters/c1/left")
+    def test_leaving_a_chapter_has_no_route_because_model_work_waits_for_after_hours(self) -> None:
+        resp = self.client.post("/api/chapters/c1/left")
 
-        assert resp.status_code == 200
-        assert resp.json() == {"ok": True}
-        assert mark_left.call_args.args == ("c1",)
+        assert resp.status_code in (404, 405)
 
     def test_analysing_a_chapter_says_whether_every_paragraph_was_judged(self) -> None:
         with patch.object(self.ch_svc, "analyse", create=True, return_value=False) as analyse:

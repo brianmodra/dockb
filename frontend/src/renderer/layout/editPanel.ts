@@ -46,7 +46,7 @@ import { EditorSearchBar } from "./editorSearchBar";
 import { rawSearchField, rawSearchMatches, setRawSearchWords } from "./rawSearch";
 import { type SearchSteps, type WordRange, searchSteps } from "./wordMatch";
 
-export type EditPanelApi = Pick<ApiClient, "getChapterDocument" | "saveChapterDocument" | "markChapterLeft">;
+export type EditPanelApi = Pick<ApiClient, "getChapterDocument" | "saveChapterDocument">;
 
 export interface CacheContext {
   documentTitle: string;
@@ -991,7 +991,6 @@ export class EditPanel {
         warnings.push(...(response.warnings ?? []));
       }
       if (this.chapterId !== chapterId) {
-        void this.reportChapterLeft();
         this.resetSearch(true);
       }
       this.chapterId = chapterId;
@@ -1008,21 +1007,6 @@ export class EditPanel {
       reportError("Load chapter", error, this.onMessage);
     } finally {
       this.setBusy(false);
-    }
-  }
-
-  /**
-   * Tell the server the writer is leaving the open chapter. A failure is
-   * ignored: the server runs the chapter's model work after a delay anyway.
-   */
-  async reportChapterLeft(): Promise<void> {
-    if (this.chapterId === null || this.isOffline()) {
-      return;
-    }
-    try {
-      await this.api.markChapterLeft(this.chapterId);
-    } catch {
-      return;
     }
   }
 

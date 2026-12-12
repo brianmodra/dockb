@@ -292,14 +292,6 @@ describe("ApiClient chapters and lifecycle", () => {
     expect(JSON.parse(call.init.body as string)).toEqual(attributes);
   });
 
-  it("tells the server which chapter the writer left", async () => {
-    mockFetch(200, { ok: true });
-    await new ApiClient().markChapterLeft("ch 1");
-    const call = fetchCalls()[0];
-    expect(call.url).toBe("/api/chapters/ch%201/left");
-    expect(call.init.method).toBe("POST");
-  });
-
   it("matches a character name in a document without setting anything", async () => {
     mockFetch(200, { character: { id: "k1", title: "Karakas" } });
     const client = new ApiClient();

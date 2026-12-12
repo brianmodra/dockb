@@ -22,7 +22,6 @@ async function openPanel(): Promise<EditPanel> {
     api: {
       getChapterDocument: vi.fn(async (id: string) => response(id === "c1" ? CHAPTER : OTHER_CHAPTER)),
       saveChapterDocument: vi.fn(async (_id: string, content: string) => response(content)),
-      markChapterLeft: vi.fn(async () => {}),
     },
   });
   document.body.append(panel.element);

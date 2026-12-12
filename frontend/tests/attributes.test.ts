@@ -33,7 +33,6 @@ function panelApi(content: string): EditPanelApi {
   return {
     getChapterDocument: vi.fn(async () => ({ content, summary: null })),
     saveChapterDocument: vi.fn(async (_id: string, text: string) => ({ content: text, summary: null })),
-    markChapterLeft: vi.fn(async () => undefined),
   } as unknown as EditPanelApi;
 }
 

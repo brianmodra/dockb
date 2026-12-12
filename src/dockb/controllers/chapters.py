@@ -189,18 +189,6 @@ def set_pov(
     return PovResponse(**result).model_dump()
 
 
-@router.post("/{chapter_id}/left")
-def mark_chapter_left(
-    chapter_id: str,
-    svc: Any = Depends(get_ch_service),
-    owner: str = Depends(get_owner),
-) -> dict[str, bool]:
-    """Say that the editor has stopped showing the chapter."""
-    if not svc.mark_left(chapter_id, owner=owner):
-        raise HTTPException(status_code=404, detail=f"chapter_not_found: {chapter_id}")
-    return {"ok": True}
-
-
 @router.post("/{chapter_id}/analyse")
 def analyse_chapter(
     chapter_id: str,

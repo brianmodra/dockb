@@ -303,13 +303,7 @@ DOM as HTML.
   chapter selects it **and** loads its text into the editor (via `onEdit` →
   `editPanel.open` → the `.../document` GET); a dirty buffer is saved first, and
   a failed save keeps the editor on the open chapter rather than losing the
-  text. Once another chapter has replaced the open one, and just before signing
-  out, the editor posts `markChapterLeft` for the chapter it was showing, so the
-  server runs that chapter's model work without waiting out its delay. It is sent
-  for a clean chapter too, because an earlier save may still be waiting. It is not
-  sent offline, when the new chapter fails to load, or when another document is
-  opened, which leaves the chapter in the editor. A failed post is ignored,
-  because the server's delay covers it. Re-clicking the
+  text. Re-clicking the
   chapter already shown saves and reads nothing. Above the text (in the same scroll) sits the chapter's identity line
   (`characterHeader.ts`, read-only): a character's name parts as one prose
   line, or the title in green and its point of view in pastel amber, with the
