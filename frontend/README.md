@@ -2,21 +2,20 @@
 
 ## Executive Summary
 
-This is the implementation guide to DockB's editor: how to build and run it, which module owns each
-part of the window, and why the window is built that way. The browser build talks to the server
-through a typed API client for sign-in, two-factor verification, password reset, document and
-chapter editing, telling the server which chapter the writer has left, import, and proofreading. The desktop build, in
-Electron, adds a local Markdown file cache and an offline mode. The server owns the manuscript, its
-git history and the import, and it serves the editor from the same origin as the API so that the
-session cookie reaches the routes that need a session.
+This is the guide for anyone working on DockB's editor: how to build and run it, which module owns
+each part of the window, and why it is built that way. The editor runs in a browser or as an
+Electron desktop app. Both talk to the server for signing in, editing documents and chapters,
+import, and proofreading, whose warnings appear as squiggles the writer can right-click for
+corrections. The desktop app adds a local copy of the chapters on disk and can carry on working
+offline. The server keeps the manuscript and its history, and serves the editor from the same
+address as its API so the sign-in cookie reaches every request.
 
-The guide also records what a screenshot does not show: context menus and dialogs, the chapter
-list's fields and its character filter by POV, mentions or speech, the read-only reference shelf, the response strip and the
-speaker dialog it opens for the quote at the caret or a selected quote, the one canonical buffer behind the raw and
-WYSIWYG views and the `data-speakers` corrections it keeps, file-cache conflicts, offline switching,
-and sign-out. It ends with the commands and a file map. Writer-facing design is in
-`../README_markdown_editor_ui.md`, and the wire contract is in
-`../src/dockb/controllers/README_API.md`.
+The guide also records what a screenshot does not show: the menus and dialogs, the chapter list's
+fields and its filters by point of view, mentions or speech, the read-only reference shelf, the
+response strip and its speaker dialog, how the raw and WYSIWYG views share one text, what happens
+when the local copy and the server disagree, going offline, and signing out. It ends with the
+commands and a map of the files. The writer-facing design is in `../README_markdown_editor_ui.md`,
+and the server's side of each request is in `../src/dockb/controllers/README_API.md`.
 
 ## API client and session
 
@@ -258,8 +257,6 @@ same width as the chapter list (240px) and shrinks back to its 10px floor.
   *this document's* glossary (`POST /api/documents/{id}/glossary`)
   and re-checks immediately. A quote diagnostic whose partner sits in the same paragraph also
   offers **Fix “ … ”**, which rewrites both quotes to matching curly quotes in one transaction.
-  The server's `NESTED_DOUBLE_QUOTE` warning, a double quote opening inside an open quotation,
-  offers no **Add to dictionary**, because it names quotes rather than a word.
   The dictionary view (`Settings → Dictionary…`) is
   where the whole list is seen and edited; no word reaches LanguageTool's shared dictionary.
 - `characterAttributes.ts` / `attributesDialogs.ts` — the editor's right-click attributes forms

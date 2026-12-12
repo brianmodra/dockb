@@ -2,17 +2,18 @@
 
 ## Executive Summary
 
-This note is the contract between DockB's editor and its server: what the editor may send, what the
-server answers, and what it refuses. Manuscripts travel as ProseMirror JSON trees plus plain
-document attributes, and tokens stay on the server. Every manuscript route is scoped to the
-signed-in account, and another account's resource answers as absent, not forbidden, so an id cannot
-reveal that someone else's document exists.
+This note is the agreement between DockB's editor and its server: what the editor may ask for,
+what the server answers, and what it refuses. Chapters, paragraphs and sentences travel as
+ProseMirror JSON trees and documents as plain attributes; the words' tokens never leave the
+server. Every manuscript request is limited to the signed-in account, and another account's
+document answers as if it did not exist, so an id cannot reveal that someone else's work is there.
 
-It covers the life cycle of documents, chapters, paragraphs, and sentences, reordering and
-renumbering, point of view, leaving a chapter, the chapter list's word counts, mentions and speakers, matching a typed name to a
-character, reading the speaker records of one quote or of a paragraph's quotes, history, notifications, and the editor shell. It
-also covers sign-in, two-factor authentication, password recovery, proofreading, glossaries, AI
-chat, import, and the error codes. Read it before changing either side of the HTTP boundary.
+It describes creating, reading, changing, reordering, renumbering and deleting documents and
+chapters, a chapter's point of view, word counts, mentions and the speakers of quotes, history, and
+notifications. It also covers signing in, two-factor authentication, password recovery,
+proofreading (spelling, grammar, style, and a warning for a quote opened inside another), glossaries,
+AI chat, import, the editor shell and the error codes. Read it before changing either side of the
+connection between editor and server.
 
 ## Core Principle
 

@@ -2,19 +2,20 @@
 
 ## Executive Summary
 
-This note explains how DockB's services edit a document once its text is saved: queued tokenization
-and sentence splits, deletion of a model and everything beneath it (its utterances included),
-chapter front matter for character identity and point of view, and whole-document chapter operations
-such as renumbering. Renames and renumbering move both the git tree and the graph, which cannot
-share a transaction, so they are written to a journal first and replayed on boot; per-document locks
-keep structural edits from interleaving with saves. Every service method names the account it acts
-for as a required `owner` argument.
+This note is for anyone changing DockB's services, the layer between the editor's requests and the
+stored manuscript. It explains what happens after a chapter is saved: sentences are split and
+tokenized in a background queue, deleting a chapter, paragraph or sentence removes everything
+beneath it, and a chapter's front matter keeps a character's identity and a chapter's point of
+view in step with the graph. Renaming and renumbering move both the files and the graph, which
+cannot share a transaction, so each move is written to a journal first and finished on the next
+start if it was interrupted; a lock per document stops these moves from overlapping a save. Every
+service method is told which account it acts for.
 
-Proofreading and the glossary live here too: one shared LanguageTool server checks a paragraph in
-the writer's chosen language, and each document's accepted words are merged with its character names
-only at check time. Character mentions and the speakers of quotes have their own notes,
-[README_mentions.md](README_mentions.md) and [README_utterances.md](README_utterances.md). This note
-is for changing the services, not the files on disk.
+The services also check the writer's spelling, grammar and style, one paragraph at a time, through
+a shared LanguageTool server in the writer's chosen language. Each document's accepted words and
+character names are not flagged, and a double quote that opens inside a quotation still open is
+reported as a warning. How character mentions and the speakers of quotes are worked out is in
+[README_mentions.md](README_mentions.md) and [README_utterances.md](README_utterances.md).
 
 ### Publishing
 
@@ -129,15 +130,9 @@ re-found by a same-paragraph scan (apostrophes are skipped), so it is best-effor
 no partner exists.
 
 Every check also adds a `NESTED_DOUBLE_QUOTE` warning (`services/nested_quotes.py`) over each
-double quote that opens inside a quotation that is still open, from that quote to the one that
-closes it. A quote's role comes from its neighbours, not its shape: a space, the paragraph's start
-or an opening bracket before it and a letter after it open; anything but a space before it and
-anything but a letter after it close; any other quote closes an open quotation and otherwise opens
-one. The shape is not trusted because the dialogue pass pairs quotes by position, so it can turn
-the quotes of a quote within a quote, or the quotes after a quotation left open, the wrong way
-round. The warning has no replacement: the same text is either a quote within a quote, to be
-written with single quotes, or an earlier quote that was never closed, and only the writer can
-say which.
+double quote that opens inside a quotation that is still open. It judges a quote by the characters
+beside it rather than its shape, because the dialogue pass pairs quotes by position and can turn
+the quotes after a quote within a quote, or after a quotation left open, the wrong way round.
 
 ### Glossary
 
