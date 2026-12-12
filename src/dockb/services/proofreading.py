@@ -24,6 +24,8 @@ from typing import Any, cast
 
 from cachetools import TTLCache
 
+from dockb.services.nested_quotes import NESTED_DOUBLE_QUOTE_MESSAGE, NESTED_DOUBLE_QUOTE_RULE, nested_double_quotes
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_LANGUAGE = "en-US"
@@ -163,6 +165,7 @@ class ProofreadingService:  # pylint: disable=too-few-public-methods
             )
             is not None
         ]
+        diagnostics.extend(_nested_quote_diagnostics(text, focus_start, focus_end))
         self._cache[key] = diagnostics
         return diagnostics
 
@@ -255,7 +258,7 @@ def _to_diagnostic(
         return None
     replacements = tuple(str(replacement) for replacement in (getattr(match, "replacements", ()) or ()))
     message = str(getattr(match, "message", "") or "")
-    in_focus = focus_start is not None and focus_end is not None and offset < focus_end and end > focus_start
+    in_focus = _overlaps_focus(offset, end, focus_start, focus_end)
     return Diagnostic(
         rule_id=rule_id,
         category=category,
@@ -267,6 +270,25 @@ def _to_diagnostic(
         pair=_find_quote_pair(text, offset, end, rule_id, message),
         in_focus=in_focus,
     )
+
+
+def _nested_quote_diagnostics(text: str, focus_start: int | None, focus_end: int | None) -> list[Diagnostic]:
+    return [
+        Diagnostic(
+            rule_id=NESTED_DOUBLE_QUOTE_RULE,
+            category="TYPOGRAPHY",
+            severity="warning",
+            message=NESTED_DOUBLE_QUOTE_MESSAGE,
+            start=start,
+            end=end,
+            in_focus=_overlaps_focus(start, end, focus_start, focus_end),
+        )
+        for start, end in nested_double_quotes(text)
+    ]
+
+
+def _overlaps_focus(start: int, end: int, focus_start: int | None, focus_end: int | None) -> bool:
+    return focus_start is not None and focus_end is not None and start < focus_end and end > focus_start
 
 
 _INFORMATIONAL_ISSUES = frozenset({"style", "uncategorized"})

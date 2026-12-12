@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 import pytest
 
 from dockb.services import proofreading as proofreading_module
+from dockb.services.nested_quotes import NESTED_DOUBLE_QUOTE_MESSAGE, NESTED_DOUBLE_QUOTE_RULE
 from dockb.services.proofreading import (
     DEFAULT_LANGUAGE,
     MAX_TEXT_CHARS,
@@ -422,3 +423,45 @@ class TestQuotePair:
         )
 
         assert pair == QuotePair(self.OPEN_SINGLE, 6, 7, self.CLOSE_SINGLE)
+
+
+class TestNestedDoubleQuote:
+    TEXT = "“I am too. There is a place called “Caffè Della Fede” near the Uni.”"
+    INNER_START = TEXT.index("“Caffè")
+    INNER_END = TEXT.index("” near") + 1
+
+    def test_a_quote_inside_a_quotation_is_a_warning_over_the_inner_quote(self) -> None:
+        service, _ = _service(_FakeTool([]))
+
+        [diagnostic] = service.check(self.TEXT, "en-US")
+
+        assert diagnostic.rule_id == NESTED_DOUBLE_QUOTE_RULE
+        assert diagnostic.severity == "warning"
+        assert diagnostic.message == NESTED_DOUBLE_QUOTE_MESSAGE
+        assert (diagnostic.start, diagnostic.end) == (self.INNER_START, self.INNER_END)
+        assert diagnostic.replacements == ()
+        assert diagnostic.pair is None
+
+    def test_the_warning_is_added_to_the_engine_diagnostics(self) -> None:
+        service, _ = _service(_FakeTool([_Match(offset=1, error_length=1)]))
+
+        rule_ids = [diagnostic.rule_id for diagnostic in service.check(self.TEXT, "en-US")]
+
+        assert sorted(rule_ids) == sorted(["MORFOLOGIK_RULE_EN_US", NESTED_DOUBLE_QUOTE_RULE])
+
+    def test_the_warning_is_in_focus_when_it_overlaps_the_focused_sentence(self) -> None:
+        service, _ = _service(_FakeTool([]))
+        sentence_break = self.TEXT.index(" There")
+
+        [inside] = service.check(self.TEXT, "en-US", focus_start=sentence_break, focus_end=len(self.TEXT))
+        [outside] = service.check(self.TEXT, "en-US", focus_start=0, focus_end=sentence_break)
+
+        assert inside.in_focus is True
+        assert outside.in_focus is False
+
+    def test_accepted_words_do_not_hide_the_warning(self) -> None:
+        service, _ = _service(_FakeTool([]))
+
+        diagnostics = service.check(self.TEXT, "en-US", accepted_words=("caffè", "della", "fede"))
+
+        assert [diagnostic.rule_id for diagnostic in diagnostics] == [NESTED_DOUBLE_QUOTE_RULE]

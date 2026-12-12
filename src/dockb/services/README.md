@@ -128,6 +128,17 @@ single click that turns a mismatched or straight pair into matching curly quotes
 re-found by a same-paragraph scan (apostrophes are skipped), so it is best-effort and absent when
 no partner exists.
 
+Every check also adds a `NESTED_DOUBLE_QUOTE` warning (`services/nested_quotes.py`) over each
+double quote that opens inside a quotation that is still open, from that quote to the one that
+closes it. A quote's role comes from its neighbours, not its shape: a space, the paragraph's start
+or an opening bracket before it and a letter after it open; anything but a space before it and
+anything but a letter after it close; any other quote closes an open quotation and otherwise opens
+one. The shape is not trusted because the dialogue pass pairs quotes by position, so it can turn
+the quotes of a quote within a quote, or the quotes after a quotation left open, the wrong way
+round. The warning has no replacement: the same text is either a quote within a quote, to be
+written with single quotes, or an earlier quote that was never closed, and only the writer can
+say which.
+
 ### Glossary
 
 `GlossaryService` (`services/glossary_service.py`) owns the per-document accepted-word list and
