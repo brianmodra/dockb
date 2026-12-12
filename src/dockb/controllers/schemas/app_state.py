@@ -4,14 +4,18 @@ The fields are opaque storage from the backend's point of view:
 ``panel_widths`` is a free-form JSON object, ``edit_mode`` an open string,
 ``last_document_id`` a document id, ``chapter_list_fields`` the values the
 chapter list shows after a title, ``raw_markdown_enabled`` whether the writer
-has enabled the raw markdown mode in Settings. See ``README_auth.md`` §3.
+has enabled the raw markdown mode in Settings, ``after_hours_start`` the
+``HH:MM`` time model work may start, and ``time_zone`` the IANA zone that time
+is read in. See ``README_auth.md`` §3.
 """
 
 from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
+
+from dockb.services.after_hours import parse_after_hours_start, parse_time_zone
 
 ChapterListField = Literal["pov", "word_count"]
 
@@ -24,6 +28,22 @@ class AppStateRequest(BaseModel):
     edit_mode: str | None = None
     chapter_list_fields: list[ChapterListField] | None = None
     raw_markdown_enabled: bool | None = None
+    after_hours_start: str | None = None
+    time_zone: str | None = None
+
+    @field_validator("after_hours_start")
+    @classmethod
+    def _is_a_time(cls, value: str | None) -> str | None:
+        if value is not None:
+            parse_after_hours_start(value)
+        return value
+
+    @field_validator("time_zone")
+    @classmethod
+    def _is_a_time_zone(cls, value: str | None) -> str | None:
+        if value is not None:
+            parse_time_zone(value)
+        return value
 
 
 class AppStateResponse(BaseModel):
@@ -34,3 +54,5 @@ class AppStateResponse(BaseModel):
     edit_mode: str | None = None
     chapter_list_fields: list[ChapterListField] | None = None
     raw_markdown_enabled: bool | None = None
+    after_hours_start: str | None = None
+    time_zone: str | None = None

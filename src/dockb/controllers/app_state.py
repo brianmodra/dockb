@@ -11,6 +11,7 @@ object and serialized to the TEXT column. See ``README_auth.md`` §6 step 5 and
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any, cast
 
 from fastapi import APIRouter, Depends
@@ -21,6 +22,20 @@ from dockb.controllers.schemas.app_state import AppStateRequest, AppStateRespons
 router = APIRouter(prefix="/api/app", tags=["app-state"])
 
 _JSON_FIELDS = {"panel_widths", "chapter_list_fields", "raw_markdown_enabled"}
+_AFTER_HOURS_FIELDS = {"after_hours_start", "time_zone"}
+
+
+def _no_listener() -> None:
+    return None
+
+
+_after_hours_changed: Callable[[], None] = _no_listener
+
+
+def set_after_hours_listener(listener: Callable[[], None]) -> None:
+    """Have *listener* called whenever a writer's after hours change, so waiting work is judged afresh."""
+    global _after_hours_changed  # noqa: PLW0603  # pylint: disable=global-statement
+    _after_hours_changed = listener
 
 
 def _to_response(row: dict[str, object] | None) -> AppStateResponse:
@@ -32,6 +47,8 @@ def _to_response(row: dict[str, object] | None) -> AppStateResponse:
         edit_mode=cast(str | None, row.get("edit_mode")),
         chapter_list_fields=_decoded(row.get("chapter_list_fields")),
         raw_markdown_enabled=_decoded(row.get("raw_markdown_enabled")),
+        after_hours_start=cast(str | None, row.get("after_hours_start")),
+        time_zone=cast(str | None, row.get("time_zone")),
     )
 
 
@@ -60,6 +77,8 @@ def put_app_state(
     svc: Any = Depends(get_auth_service),
 ) -> AppStateResponse:
     svc.set_app_state(user_id, _stored_fields(body))
+    if body.model_fields_set & _AFTER_HOURS_FIELDS:
+        _after_hours_changed()
     return _to_response(svc.get_app_state(user_id))
 
 

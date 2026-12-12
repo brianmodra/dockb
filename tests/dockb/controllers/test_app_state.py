@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from dockb.controllers.app_state import get_app_state, put_app_state
+from dockb.controllers.app_state import get_app_state, put_app_state, set_after_hours_listener
 from dockb.controllers.auth import auth_callback, auth_login, set_auth_service
 from dockb.infrastructure.accounts.store import AccountStore
 from dockb.infrastructure.oauth.fake import FakeOAuthProvider
@@ -70,6 +70,8 @@ class TestAppState:
             "edit_mode": None,
             "chapter_list_fields": None,
             "raw_markdown_enabled": None,
+            "after_hours_start": None,
+            "time_zone": None,
         }
 
     def test_put_then_get_round_trips(self, tmp_path) -> None:
@@ -152,3 +154,45 @@ class TestAppState:
         self._sign_in(tmp_path)
         resp = self.client.put("/api/app/state", json={"panel_widths": "not-an-object"})
         assert resp.status_code == 422
+
+    def test_put_then_get_round_trips_the_after_hours_settings(self, tmp_path) -> None:
+        self._sign_in(tmp_path)
+        put = self.client.put("/api/app/state", json={"after_hours_start": "21:30", "time_zone": "Australia/Brisbane"})
+        assert put.status_code == 200
+        assert put.json()["after_hours_start"] == "21:30"
+        self.client.put("/api/app/state", json={"edit_mode": "raw"})
+        got = self.client.get("/api/app/state").json()
+        assert got["after_hours_start"] == "21:30"
+        assert got["time_zone"] == "Australia/Brisbane"
+
+    def test_after_hours_settings_that_cannot_be_read_are_refused(self, tmp_path) -> None:
+        self._sign_in(tmp_path)
+        refused = (
+            {"after_hours_start": "24:00"},
+            {"after_hours_start": "9pm"},
+            {"time_zone": "Mars/Olympus"},
+            {"time_zone": "../../etc/passwd"},
+        )
+        for body in refused:
+            assert self.client.put("/api/app/state", json=body).status_code == 422, body
+        assert self.client.get("/api/app/state").json()["after_hours_start"] is None
+
+    def test_changing_the_after_hours_settings_tells_the_listener_and_other_fields_do_not(self, tmp_path) -> None:
+        calls: list[str] = []
+        set_after_hours_listener(lambda: calls.append("changed"))
+        try:
+            self._sign_in(tmp_path)
+            self.client.put("/api/app/state", json={"edit_mode": "raw"})
+            assert not calls
+            self.client.put("/api/app/state", json={"time_zone": "Europe/London"})
+            assert calls == ["changed"]
+        finally:
+            set_after_hours_listener(lambda: None)
+
+    def test_put_null_clears_an_after_hours_setting(self, tmp_path) -> None:
+        self._sign_in(tmp_path)
+        self.client.put("/api/app/state", json={"after_hours_start": "21:30"})
+
+        assert self.client.put("/api/app/state", json={"after_hours_start": None}).status_code == 200
+
+        assert self.client.get("/api/app/state").json()["after_hours_start"] is None

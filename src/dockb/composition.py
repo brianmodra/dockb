@@ -17,6 +17,7 @@ import spacy
 from dotenv import load_dotenv
 
 from dockb.controllers.ai import set_ai_service
+from dockb.controllers.app_state import set_after_hours_listener
 from dockb.controllers.auth import set_auth_service
 from dockb.controllers.chapters import set_ch_service
 from dockb.controllers.documents import set_doc_service
@@ -52,6 +53,7 @@ from dockb.repositories.mentions_repository import MentionsRepository
 from dockb.repositories.paragraph_repository import ParagraphRepository
 from dockb.repositories.paragraph_search_repository import ParagraphSearchRepository
 from dockb.repositories.sentence_repository import SentenceRepository
+from dockb.services.after_hours import AccountAfterHours
 from dockb.services.ai_chat import AiChatService
 from dockb.services.attribution_scheduler import AfterHoursScheduler
 from dockb.services.auth_service import AuthService
@@ -254,7 +256,12 @@ def wire(  # pylint: disable=too-many-locals
     auth_base_dir = accounts_base_dir if accounts_base_dir is not None else document_base_dir
     secret = _secret_key() if auth_base_dir is not None else ""
     account_store = AccountStore(base_dir=auth_base_dir, secret=secret) if auth_base_dir is not None else None
-    _attribution_scheduler = AfterHoursScheduler(may_run=mentions_scheduler.is_idle, store=account_store)
+    _attribution_scheduler = (
+        AfterHoursScheduler(may_run=mentions_scheduler.is_idle, store=account_store, after_hours_for=AccountAfterHours(account_store))
+        if account_store is not None
+        else AfterHoursScheduler(may_run=mentions_scheduler.is_idle)
+    )
+    set_after_hours_listener(_attribution_scheduler.wake)
     mentions_scheduler.on_idle = _attribution_scheduler.wake
     ch_svc = ChapterService(
         uow_factory=uow_factory,
@@ -328,6 +335,7 @@ def wire(  # pylint: disable=too-many-locals
 def unwire() -> None:
     """Clear all route-level DI globals and release resources."""
     global _ctx, _stack, _wired_factory, _attribution_scheduler  # noqa: PLW0603
+    set_after_hours_listener(lambda: None)
     if _attribution_scheduler is not None:
         _attribution_scheduler.shutdown()
         _attribution_scheduler = None

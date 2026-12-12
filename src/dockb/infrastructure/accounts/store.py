@@ -630,10 +630,18 @@ class AccountStore(TwoFactorStoreMixin, PendingWorkStoreMixin):  # pylint: disab
             connection.close()
 
 
-_SCHEMA_VERSION = 8
+_SCHEMA_VERSION = 9
 
 # The app-state columns the editor writes through ``set_app_state``.
-APP_STATE_FIELDS = ("last_document_id", "panel_widths", "edit_mode", "chapter_list_fields", "raw_markdown_enabled")
+APP_STATE_FIELDS = (
+    "last_document_id",
+    "panel_widths",
+    "edit_mode",
+    "chapter_list_fields",
+    "raw_markdown_enabled",
+    "after_hours_start",
+    "time_zone",
+)
 
 # Created by name rather than as an inline UNIQUE on the column, so a fresh database and
 # a migrated one hold it under the same name. SQLite cannot add a constraint with ALTER
@@ -745,6 +753,18 @@ def _add_chapter_list_fields(connection: sqlite3.Connection) -> None:
 _RAW_MARKDOWN_ENABLED_MIGRATION = "ALTER TABLE app_state ADD COLUMN raw_markdown_enabled TEXT;"
 
 
+def _add_after_hours(connection: sqlite3.Connection) -> None:
+    """Add when the writer's after hours start, and the time zone that clock is read in, to app state.
+
+    ``_SCHEMA`` creates ``app_state`` with the columns already in place when the
+    table was missing entirely, so each ``ALTER`` is skipped there.
+    """
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(app_state)")}
+    for column in ("after_hours_start", "time_zone"):
+        if column not in columns:
+            connection.execute(f"ALTER TABLE app_state ADD COLUMN {column} TEXT")
+
+
 def _add_raw_markdown_enabled(connection: sqlite3.Connection) -> None:
     """Add whether the writer has enabled raw markdown mode to app state.
 
@@ -780,6 +800,7 @@ _MIGRATIONS: tuple[tuple[int, Callable[[sqlite3.Connection], None]], ...] = (
     (6, _add_chapter_list_fields),
     (7, _add_raw_markdown_enabled),
     (8, add_pending_model_work),
+    (9, _add_after_hours),
 )
 
 _BASE_SCHEMA = """
@@ -818,6 +839,8 @@ CREATE TABLE IF NOT EXISTS app_state (
     proofreading_language  TEXT,
     chapter_list_fields    TEXT,
     raw_markdown_enabled   TEXT,
+    after_hours_start      TEXT,
+    time_zone              TEXT,
     updated_at             TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (username) REFERENCES users (username) ON DELETE CASCADE
 );

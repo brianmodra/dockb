@@ -87,6 +87,6 @@ def test_migration_from_v7_adds_the_waiting_work_table(tmp_path) -> None:
     assert migrated.get_user("abby") is not None
     connection = sqlite3.connect(tmp_path / "dockb_app.db")
     try:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == _SCHEMA_VERSION == 8
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == _SCHEMA_VERSION
     finally:
         connection.close()

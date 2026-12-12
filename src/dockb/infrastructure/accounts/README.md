@@ -141,7 +141,8 @@ database does not try to add columns that `_SCHEMA` already declared.
 Version 6 added `app_state.chapter_list_fields`, and version 7 `app_state.raw_markdown_enabled`,
 each with the same `PRAGMA table_info` check.
 
-Version 8 added `pending_model_work`, with `IF NOT EXISTS` as in version 3.
+Version 8 added `pending_model_work`, with `IF NOT EXISTS` as in version 3, and version 9
+`app_state.after_hours_start` and `app_state.time_zone`, with the `PRAGMA table_info` check.
 
 ### `app_state`
 
@@ -154,12 +155,17 @@ Version 8 added `pending_model_work`, with `IF NOT EXISTS` as in version 3.
 | `proofreading_language` | TEXT | The LanguageTool code the writer last chose, or `NULL`. |
 | `chapter_list_fields` | TEXT | JSON list of what the chapter list shows after a title (`"pov"`, `"word_count"`), or `NULL` before the writer first chooses. |
 | `raw_markdown_enabled` | TEXT | JSON boolean: whether the writer has enabled raw markdown mode in Settings, or `NULL` before the first choice. |
+| `after_hours_start` | TEXT | `HH:MM`, 24-hour: when the writer's waiting model work may start each day, or `NULL` for 22:00. |
+| `time_zone` | TEXT | IANA name the start is read in, as the editor reports it, or `NULL` for the server's zone. |
 | `updated_at` | TEXT | `CURRENT_TIMESTAMP` default. |
 
 `set_app_state` writes only the fields it is given — the ones in `APP_STATE_FIELDS` — and
 leaves the rest as stored, because the editor saves one field at a time; a field given as
 `None` is cleared. The keys become column names, so any other key raises `ValueError`
-instead of reaching the SQL. `set_proofreading_language` writes only its own column — first inserting the
+instead of reaching the SQL. `PUT /api/app/state` refuses a start or zone that
+`services/after_hours.py` cannot read, with 422, and changing either wakes the after-hours scheduler so
+waiting work is judged by the new time; a value that is unreadable anyway, from an older zone database,
+falls back to the default. `set_proofreading_language` writes only its own column — first inserting the
 row when absent — so saving the editor state afterwards cannot erase the writer's language,
 and choosing a language cannot disturb the rest of the state.
 

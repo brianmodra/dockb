@@ -934,3 +934,38 @@ def test_cascade_delete_removes_the_glossary(tmp_path) -> None:
     store._connect().execute("DELETE FROM users WHERE username = ?", (_USERNAME,)).connection.commit()
 
     assert store.get_glossary(_USERNAME, "doc-1") == []
+
+
+def test_app_state_keeps_the_after_hours_settings(tmp_path) -> None:
+    store = _store(tmp_path)
+    store.create_user(_USERNAME, email=_EMAIL, display_name="Abby")
+
+    store.set_app_state(_USERNAME, {"after_hours_start": "21:30", "time_zone": "Australia/Brisbane"})
+    store.set_app_state(_USERNAME, {"edit_mode": "raw"})
+
+    state = store.get_app_state(_USERNAME)
+    assert state is not None
+    assert (state["after_hours_start"], state["time_zone"]) == ("21:30", "Australia/Brisbane")
+
+
+def test_migration_from_v8_adds_the_after_hours_settings(tmp_path) -> None:
+    store = _store(tmp_path)
+    store.create_user(_USERNAME, email=_EMAIL, display_name="Abby")
+    store.set_app_state(_USERNAME, {"edit_mode": "raw"})
+    connection = sqlite3.connect(tmp_path / "dockb_app.db")
+    try:
+        connection.execute("ALTER TABLE app_state DROP COLUMN after_hours_start")
+        connection.execute("ALTER TABLE app_state DROP COLUMN time_zone")
+        connection.execute("PRAGMA user_version = 8")
+        connection.commit()
+    finally:
+        connection.close()
+
+    migrated = _store(tmp_path)
+    state = migrated.get_app_state(_USERNAME)
+
+    assert state is not None
+    assert state["edit_mode"] == "raw"
+    assert state["after_hours_start"] is None
+    assert state["time_zone"] is None
+    assert _user_version(tmp_path) == _SCHEMA_VERSION == 9

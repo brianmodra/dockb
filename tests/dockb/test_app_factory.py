@@ -285,6 +285,48 @@ class TestWireServices:
     @patch("dockb.composition.ParagraphRepository")
     @patch("dockb.composition.SentenceRepository")
     @patch("dockb.composition.UnitOfWorkFactory")
+    def test_wire_reads_each_accounts_after_hours_and_wakes_the_scheduler_when_they_change(  # pylint: disable=too-many-locals
+        self,
+        mock_uow_factory: MagicMock,
+        mock_sent_repo: MagicMock,
+        mock_para_repo: MagicMock,
+        mock_ch_repo: MagicMock,
+        mock_doc_repo: MagicMock,
+        tmp_path,
+        monkeypatch,
+    ) -> None:
+        from datetime import time
+        from zoneinfo import ZoneInfo
+
+        from dockb.composition import unwire, wire
+        from dockb.controllers import app_state
+        from dockb.controllers.chapters import get_ch_service
+        from dockb.infrastructure.accounts.store import AccountStore
+
+        monkeypatch.setenv("DOCKB_SECRET_KEY", "test-secret")
+        store = AccountStore(base_dir=tmp_path, secret="test-secret")
+        store.create_user("abby", email="abby@example.com", display_name="Abby")
+        account_id = store.get_user("abby")["id"]
+        store.set_app_state("abby", {"after_hours_start": "21:30", "time_zone": "Australia/Brisbane"})
+        mock_sf = MagicMock()
+        mock_sf.session.return_value.__enter__ = MagicMock(return_value=MagicMock())
+
+        wire(mock_sf, accounts_base_dir=tmp_path)
+        try:
+            scheduler = get_ch_service()._attribution_scheduler
+            after_hours = scheduler._after_hours_for(account_id)
+            assert (after_hours.start, after_hours.time_zone) == (time(21, 30), ZoneInfo("Australia/Brisbane"))
+            scheduler._woken = False
+            app_state._after_hours_changed()
+            assert scheduler._woken is True
+        finally:
+            unwire()
+
+    @patch("dockb.composition.DocumentRepository")
+    @patch("dockb.composition.ChapterRepository")
+    @patch("dockb.composition.ParagraphRepository")
+    @patch("dockb.composition.SentenceRepository")
+    @patch("dockb.composition.UnitOfWorkFactory")
     def test_wire_holds_attribution_until_the_mentions_work_ends(
         self,
         mock_uow_factory: MagicMock,
