@@ -3,6 +3,7 @@ import {
   ResponseArea,
   parseResponseReply,
   proofreadingActionObjects,
+  NESTED_DOUBLE_QUOTE_RULE,
   selectionActionObjects,
   unsavedChangesObjects,
 } from "../src/renderer/layout/responseArea";
@@ -377,6 +378,21 @@ describe("proofreadingActionObjects", () => {
     expect(objects).toEqual([
       { text: '"teh" — Possible spelling mistake found.' },
       { button: { label: "Add to dictionary", function: "proofreading-add-word", args: { word: "teh" } } },
+    ]);
+  });
+
+  it("offers no Add to dictionary for a quote inside a quotation, which names no word", () => {
+    const objects = proofreadingActionObjects(
+      sampleDiagnostic({
+        rule_id: NESTED_DOUBLE_QUOTE_RULE,
+        message: "A double quote opens inside a quotation that is still open.",
+        replacements: [],
+        word: "\u201cPNR\u201d",
+      }),
+    );
+
+    expect(objects).toEqual([
+      { text: '"\u201cPNR\u201d" — A double quote opens inside a quotation that is still open.' },
     ]);
   });
 

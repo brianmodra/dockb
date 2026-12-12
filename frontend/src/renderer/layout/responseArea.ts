@@ -182,10 +182,14 @@ export function selectionActionObjects(context: SelectionContext): ResponseObjec
   ];
 }
 
+/** The server's rule for a double quote that opens inside an open quotation, in `services/nested_quotes.py`. */
+export const NESTED_DOUBLE_QUOTE_RULE = "NESTED_DOUBLE_QUOTE";
+
 /**
  * Build the response-area objects for a right-clicked diagnostic: a line naming
  * the word and its message, then the replacement buttons, a quote-pair fix when
- * the diagnostic carries one, and Add to dictionary.
+ * the diagnostic carries one, and Add to dictionary unless the diagnostic is
+ * about quotes rather than a word.
  */
 export function proofreadingActionObjects(diagnostic: WysiwygDiagnostic): ResponseObject[] {
   const replacements = diagnostic.replacements.slice(0, 5).map((replacement) => ({
@@ -198,18 +202,19 @@ export function proofreadingActionObjects(diagnostic: WysiwygDiagnostic): Respon
   const pair = diagnostic.pair
     ? [{ button: { label: "Fix \u201c \u2026 \u201d", function: PROOFREADING_FIX_PAIR_FUNCTION } }]
     : [];
-  return [
-    { text: `"${diagnostic.word}" — ${diagnostic.message}` },
-    ...replacements,
-    ...pair,
-    {
-      button: {
-        label: "Add to dictionary",
-        function: PROOFREADING_ADD_WORD_FUNCTION,
-        args: { word: diagnostic.word },
-      },
-    },
-  ];
+  const addWord =
+    diagnostic.rule_id === NESTED_DOUBLE_QUOTE_RULE
+      ? []
+      : [
+          {
+            button: {
+              label: "Add to dictionary",
+              function: PROOFREADING_ADD_WORD_FUNCTION,
+              args: { word: diagnostic.word },
+            },
+          },
+        ];
+  return [{ text: `"${diagnostic.word}" — ${diagnostic.message}` }, ...replacements, ...pair, ...addWord];
 }
 
 /**

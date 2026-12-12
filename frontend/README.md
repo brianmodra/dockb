@@ -258,6 +258,8 @@ same width as the chapter list (240px) and shrinks back to its 10px floor.
   *this document's* glossary (`POST /api/documents/{id}/glossary`)
   and re-checks immediately. A quote diagnostic whose partner sits in the same paragraph also
   offers **Fix “ … ”**, which rewrites both quotes to matching curly quotes in one transaction.
+  The server's `NESTED_DOUBLE_QUOTE` warning, a double quote opening inside an open quotation,
+  offers no **Add to dictionary**, because it names quotes rather than a word.
   The dictionary view (`Settings → Dictionary…`) is
   where the whole list is seen and edited; no word reaches LanguageTool's shared dictionary.
 - `characterAttributes.ts` / `attributesDialogs.ts` — the editor's right-click attributes forms
