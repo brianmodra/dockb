@@ -3,8 +3,9 @@
 ## Executive Summary
 
 This note describes the backend's server-owned account data, kept in one SQLite file: users,
-linked OAuth accounts, editor state including the chosen proofreading language and what the
-chapter list shows, and each document's accepted words. Editor state is saved one field at a
+linked OAuth accounts, editor state including the chosen proofreading language, what the
+chapter list shows and when the writer's AI work may run, each document's accepted words, and
+the AI work waiting for that time, so a restart does not lose a day's saves. Editor state is saved one field at a
 time, so saving one setting never erases another. Accounts are not part of the document graph, so they live in a
 relational store rather than in Neo4j. Glossary rows are keyed by username and document id, so one
 writer's words cannot leak into another's manuscript.
