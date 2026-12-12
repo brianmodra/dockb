@@ -11,7 +11,7 @@ import pytest
 from dockb.exceptions import ChapterAnalysisUnavailableError, ChapterCategoryMismatchError
 from dockb.models.chapter import Chapter
 from dockb.services import chapter_analysis
-from dockb.services.attribution_scheduler import DelayedAttributionScheduler
+from dockb.services.attribution_scheduler import AfterHoursScheduler
 from dockb.services.crud_services import ChapterService
 from dockb.services.mentions_scheduler import MentionsScheduler
 
@@ -23,7 +23,7 @@ class _Setup:
     service: ChapterService
     chapter_repo: MagicMock
     steps: MagicMock
-    attribution: DelayedAttributionScheduler
+    attribution: AfterHoursScheduler
     saved_chapter_job: MagicMock
 
 
@@ -37,7 +37,7 @@ def setup(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Setup]:
     monkeypatch.setattr(chapter_analysis, "MentionsJob", steps.mentions_job)
     monkeypatch.setattr(chapter_analysis, "evaluate_chapter_structured_attribution", steps.attribute)
     mentions = MentionsScheduler()
-    attribution = DelayedAttributionScheduler(may_run=mentions.is_idle)
+    attribution = AfterHoursScheduler(may_run=mentions.is_idle)
     mentions.on_idle = attribution.wake
     chapter_repo = MagicMock()
     chapter_repo.load.return_value = Chapter(id="c1", title="Opening 1", category="Chapter")
@@ -50,12 +50,12 @@ def setup(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Setup]:
         attribution_scheduler=attribution,
     )
     saved_chapter_job = MagicMock()
-    attribution.schedule("c1", saved_chapter_job)
+    attribution.schedule("c1", saved_chapter_job, owner=_OWNER)
     yield _Setup(service, chapter_repo, steps, attribution, saved_chapter_job)
     attribution.shutdown()
 
 
-def _waiting(attribution: DelayedAttributionScheduler) -> list[str]:
+def _waiting(attribution: AfterHoursScheduler) -> list[str]:
     return list(attribution._dirty)  # pylint: disable=protected-access
 
 
@@ -78,12 +78,13 @@ def test_it_replaces_the_model_work_the_chapters_save_left_waiting(setup: _Setup
     setup.saved_chapter_job.assert_not_called()
 
 
-def test_an_unfinished_model_pass_is_reported_and_retried_later(setup: _Setup) -> None:
+def test_an_unfinished_model_pass_is_retried_in_the_next_after_hours_run(setup: _Setup) -> None:
     setup.steps.attribute.return_value = False
 
     assert setup.service.analyse("c1", owner=_OWNER) is False
 
     assert _waiting(setup.attribution) == ["c1"]
+    assert setup.attribution.seconds_to_sleep() > 0
 
 
 @pytest.mark.parametrize(

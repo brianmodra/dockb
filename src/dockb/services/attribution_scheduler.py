@@ -6,11 +6,15 @@ import logging
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from time import monotonic
+from datetime import datetime, timezone
+
+from dockb.services.after_hours import AfterHours, next_after_hours_start, server_after_hours
 
 logger = logging.getLogger(__name__)
 
 AttributionJob = Callable[[], object]
+
+MAX_SLEEP_SECONDS = 3600.0
 
 
 def start_thread(target: Callable[[], None]) -> None:
@@ -18,32 +22,39 @@ def start_thread(target: Callable[[], None]) -> None:
     threading.Thread(target=target, name="attribution-worker", daemon=True).start()
 
 
+def utc_now() -> datetime:
+    """The current time as an aware UTC datetime."""
+    return datetime.now(timezone.utc)
+
+
 @dataclass
 class _DirtyChapter:
-    saved_at: float
+    """One entry of the list; an entry with no owner is work to run at once."""
+
     run_job: AttributionJob
-    ready_to_process: bool = False
+    owner: str | None
+    saved_at: datetime
 
 
-class DelayedAttributionScheduler:
-    """Run each saved chapter's model work once the writer has finished with it.
+class AfterHoursScheduler:
+    """Run each saved chapter's model work after hours, once per chapter.
 
-    A chapter on the dirty list is due when it is ready to process, or *delay*
-    seconds after its last save. One worker runs the due chapters one at a
-    time, and only while *may_run* allows it. Whatever makes *may_run* turn
-    true must call :meth:`wake`. Nothing is written to disk; a restart clears
-    the list.
+    A saved chapter's entry is due once the clock passes the first after-hours
+    start following its last save, by its account's own setting. A job given
+    to :meth:`run_now` is due at once. One worker runs the due entries one at a
+    time, and only while *may_run* allows it. Whatever makes *may_run* turn true
+    must call :meth:`wake`, and so must a change to an account's after hours.
     """
 
     def __init__(
         self,
         *,
-        delay: float = 300.0,
-        clock: Callable[[], float] = monotonic,
+        clock: Callable[[], datetime] = utc_now,
+        after_hours_for: Callable[[str], AfterHours] = lambda _owner: server_after_hours(),
         may_run: Callable[[], bool] = lambda: True,
     ) -> None:
-        self._delay = delay
         self._clock = clock
+        self._after_hours_for = after_hours_for
         self._may_run = may_run
         self._dirty: dict[str, _DirtyChapter] = {}
         self._changed = threading.Condition()
@@ -51,31 +62,18 @@ class DelayedAttributionScheduler:
         self._worker_started = False
         self._stopped = False
 
-    def schedule(self, chapter_id: str, run_job: AttributionJob) -> None:
-        """Put *chapter_id* on the dirty list as saved now, replacing its entry."""
-        with self._changed:
-            if self._stopped:
-                return
-            self._dirty[chapter_id] = _DirtyChapter(saved_at=self._clock(), run_job=run_job)
-            start_worker = not self._worker_started
-            self._worker_started = True
-        if start_worker:
-            start_thread(self._worker_loop)
-        self.wake()
+    def schedule(self, key: str, run_job: AttributionJob, *, owner: str) -> None:
+        """Put *key* on the dirty list as saved now by *owner*, replacing its entry."""
+        self._put(key, _DirtyChapter(run_job=run_job, owner=owner, saved_at=self._clock()))
 
-    def mark_ready(self, chapter_id: str) -> None:
-        """Make *chapter_id* due now; a chapter that is not on the list is ignored."""
-        with self._changed:
-            chapter = self._dirty.get(chapter_id)
-            if chapter is None:
-                return
-            chapter.ready_to_process = True
-        self.wake()
+    def run_now(self, key: str, run_job: AttributionJob) -> None:
+        """Put *key* on the list due at once, replacing its entry."""
+        self._put(key, _DirtyChapter(run_job=run_job, owner=None, saved_at=self._clock()))
 
-    def discard(self, chapter_id: str) -> None:
-        """Take *chapter_id* off the dirty list without running its job."""
+    def discard(self, key: str) -> None:
+        """Take *key* off the dirty list without running its job."""
         with self._changed:
-            self._dirty.pop(chapter_id, None)
+            self._dirty.pop(key, None)
 
     def wake(self) -> None:
         """Make the worker look at the list again."""
@@ -84,25 +82,26 @@ class DelayedAttributionScheduler:
             self._changed.notify_all()
 
     def run_due_chapters(self) -> bool:
-        """Make one pass over the list, running each due chapter; say whether any ran."""
+        """Make one pass over the list, running each due entry; say whether any ran."""
         with self._changed:
-            chapter_ids = list(self._dirty)
+            keys = list(self._dirty)
         any_ran = False
-        for chapter_id in chapter_ids:
+        for key in keys:
             if not self._may_run():
                 break
-            chapter = self._take_if_due(chapter_id)
+            chapter = self._take_if_due(key)
             if chapter is not None:
-                self._run(chapter_id, chapter.run_job)
+                self._run(key, chapter.run_job)
                 any_ran = True
         return any_ran
 
     def seconds_to_sleep(self) -> float:
-        """How long the worker may sleep when nothing wakes it."""
+        """How long the worker may sleep when nothing wakes it, at most ``MAX_SLEEP_SECONDS``."""
         if not self._may_run():
-            return self._delay
+            return MAX_SLEEP_SECONDS
         with self._changed:
-            return min((self._seconds_until_due(chapter) for chapter in self._dirty.values()), default=self._delay)
+            chapters = list(self._dirty.values())
+        return min([MAX_SLEEP_SECONDS, *(self._seconds_until_due(chapter) for chapter in chapters)])
 
     def shutdown(self) -> None:
         """Drop every entry and stop the worker, without waiting for a job that is running."""
@@ -111,17 +110,29 @@ class DelayedAttributionScheduler:
             self._dirty.clear()
         self.wake()
 
-    def _seconds_until_due(self, chapter: _DirtyChapter) -> float:
-        if chapter.ready_to_process:
-            return 0.0
-        return max(0.0, chapter.saved_at + self._delay - self._clock())
-
-    def _take_if_due(self, chapter_id: str) -> _DirtyChapter | None:
+    def _put(self, key: str, chapter: _DirtyChapter) -> None:
         with self._changed:
-            chapter = self._dirty.get(chapter_id)
+            if self._stopped:
+                return
+            self._dirty[key] = chapter
+            start_worker = not self._worker_started
+            self._worker_started = True
+        if start_worker:
+            start_thread(self._worker_loop)
+        self.wake()
+
+    def _seconds_until_due(self, chapter: _DirtyChapter) -> float:
+        if chapter.owner is None:
+            return 0.0
+        due_at = next_after_hours_start(chapter.saved_at, self._after_hours_for(chapter.owner))
+        return max(0.0, (due_at - self._clock()).total_seconds())
+
+    def _take_if_due(self, key: str) -> _DirtyChapter | None:
+        with self._changed:
+            chapter = self._dirty.get(key)
             if chapter is None or self._seconds_until_due(chapter) > 0:
                 return None
-            return self._dirty.pop(chapter_id)
+            return self._dirty.pop(key)
 
     def _worker_loop(self) -> None:
         while True:
@@ -137,8 +148,8 @@ class DelayedAttributionScheduler:
                 self._changed.wait_for(lambda: self._woken, timeout)
 
     @staticmethod
-    def _run(chapter_id: str, run_job: AttributionJob) -> None:
+    def _run(key: str, run_job: AttributionJob) -> None:
         try:
             run_job()
         except Exception:  # pylint: disable=broad-exception-caught
-            logger.exception("Structured attribution failed for chapter %s", chapter_id)
+            logger.exception("Model work failed for %s", key)

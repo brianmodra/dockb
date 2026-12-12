@@ -266,8 +266,7 @@ class TestWireServices:
 
         try:
             service._mentions_scheduler.schedule("c1", lambda: mentions_job)
-            service._attribution_scheduler.schedule("c1", attributed.set)
-            service._attribution_scheduler.mark_ready("c1")
+            service._attribution_scheduler.run_now("c1", attributed.set)
             assert not attributed.wait(0.2)
             release.set()
             assert attributed.wait(5)

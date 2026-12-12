@@ -53,7 +53,7 @@ from dockb.repositories.paragraph_repository import ParagraphRepository
 from dockb.repositories.paragraph_search_repository import ParagraphSearchRepository
 from dockb.repositories.sentence_repository import SentenceRepository
 from dockb.services.ai_chat import AiChatService
-from dockb.services.attribution_scheduler import DelayedAttributionScheduler
+from dockb.services.attribution_scheduler import AfterHoursScheduler
 from dockb.services.auth_service import AuthService
 from dockb.services.crud_services import ChapterService, DocumentService, ParagraphService, SentenceService
 from dockb.services.document_locks import DocumentLocks
@@ -70,7 +70,7 @@ _ctx: SessionContext | None = None
 
 _wired_factory: Any | None = None
 
-_attribution_scheduler: DelayedAttributionScheduler | None = None
+_attribution_scheduler: AfterHoursScheduler | None = None
 
 _mcp_issuer: PromptTokenIssuer | None = None
 
@@ -251,7 +251,7 @@ def wire(  # pylint: disable=too-many-locals
     nlp = spacy.load("en_core_web_sm") if (document_base_dir is not None or snapshot_base_dir is not None) else None
     document_locks = DocumentLocks()
     mentions_scheduler = MentionsScheduler()
-    _attribution_scheduler = DelayedAttributionScheduler(may_run=mentions_scheduler.is_idle)
+    _attribution_scheduler = AfterHoursScheduler(may_run=mentions_scheduler.is_idle)
     mentions_scheduler.on_idle = _attribution_scheduler.wake
     ch_svc = ChapterService(
         uow_factory=uow_factory,

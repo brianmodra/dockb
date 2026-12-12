@@ -15,7 +15,7 @@ from concurrent.futures import Future
 from functools import partial
 from typing import Any
 
-from dockb.services.attribution_scheduler import DelayedAttributionScheduler
+from dockb.services.attribution_scheduler import AfterHoursScheduler
 from dockb.services.mentions import MarkupRefresh, MentionsJob
 from dockb.services.structured_attribution import evaluate_chapter_structured_attribution
 
@@ -43,7 +43,7 @@ class ChapterAnalysis:  # pylint: disable=too-few-public-methods,too-many-instan
         sentence_repo: Any,
         nlp: Any,
         refresh_markup: MarkupRefresh,
-        attribution_scheduler: DelayedAttributionScheduler,
+        attribution_scheduler: AfterHoursScheduler,
         schedule_retry: Callable[[], None],
     ) -> None:
         self.key = f"analysis:{uuid.uuid4()}"
@@ -72,8 +72,7 @@ class ChapterAnalysis:  # pylint: disable=too-few-public-methods,too-many-instan
             self._mentions_repo.reset(self._owner, chapter_id=self._chapter_id)
             self._sentence_repo.reset_dialogue(self._chapter_id, owner=self._owner)
             self._make_mentions_job().run()
-            self._attribution_scheduler.schedule(self.key, self._run_model_pass)
-            self._attribution_scheduler.mark_ready(self.key)
+            self._attribution_scheduler.run_now(self.key, self._run_model_pass)
         except Exception as error:
             self._fail(error)
             raise

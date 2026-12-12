@@ -44,7 +44,7 @@ from dockb.models.formatting import FormatRun, LayoutKind, LayoutVariant, valida
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.narrative_perspectives import validate_narrative_perspective
-from dockb.services.attribution_scheduler import DelayedAttributionScheduler
+from dockb.services.attribution_scheduler import AfterHoursScheduler
 from dockb.services.chapter_analysis import ChapterAnalysis
 from dockb.services.chapter_front_matter import (
     CharacterAttributes,
@@ -518,7 +518,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         mentions_scheduler: MentionsScheduler | None = None,
         mentions_chapter_repo: ChapterRepository | None = None,
         mentions_sentence_repo: Any | None = None,
-        attribution_scheduler: DelayedAttributionScheduler | None = None,
+        attribution_scheduler: AfterHoursScheduler | None = None,
         document_locks: DocumentLocks | None = None,
     ) -> None:
         self._uow_factory = uow_factory
@@ -533,7 +533,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         self._mentions_chapter_repo = mentions_chapter_repo if mentions_chapter_repo is not None else chapter_repo
         self._mentions_sentence_repo = mentions_sentence_repo
         self._mentions_scheduler = mentions_scheduler or MentionsScheduler()
-        self._attribution_scheduler = attribution_scheduler or DelayedAttributionScheduler()
+        self._attribution_scheduler = attribution_scheduler or AfterHoursScheduler()
         self._session_context = session_context
         self._document_locks = document_locks or DocumentLocks()
         self._save_locks: dict[str, threading.Lock] = {}
@@ -941,6 +941,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
                     refresh_markup=partial(self._refresh_mentions_markup, owner=owner),
                     nlp=self._nlp,
                 ),
+                owner=owner,
             )
         else:
             self._mentions_scheduler.schedule(
@@ -959,10 +960,10 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
             self._schedule_attribution(ch.id, owner=owner)
 
     def _schedule_attribution(self, chapter_id: str, *, owner: str) -> None:
-        """Schedule delayed structured attribution for a saved manuscript chapter.
+        """Schedule structured attribution for a saved manuscript chapter, to run after hours.
 
-        Further saves of the chapter restart its delay, so an editing session
-        ends in one model call. It needs the
+        Further saves of the chapter replace its entry, so a day's editing ends
+        in one model call. It needs the
         sentence repository, because the pass reads utterances and writes their model speakers.
         """
         if self._mentions_repo is None or self._mentions_sentence_repo is None:
@@ -976,14 +977,11 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
             sentence_repo=self._mentions_sentence_repo,
             refresh_markup=partial(self._refresh_mentions_markup, owner=owner),
         )
-        self._attribution_scheduler.schedule(chapter_id, make_job)
+        self._attribution_scheduler.schedule(chapter_id, make_job, owner=owner)
 
     def mark_left(self, chapter_id: str, *, owner: str) -> bool:
-        """Make the model work waiting for a chapter due now; False when *owner* has no such chapter."""
-        if self._chapter_repo.find_document_id(chapter_id, owner) is None:
-            return False
-        self._attribution_scheduler.mark_ready(chapter_id)
-        return True
+        """Say whether *owner* has the chapter the editor has left; its model work still waits for after hours."""
+        return self._chapter_repo.find_document_id(chapter_id, owner) is not None
 
     def analyse(self, chapter_id: str, *, owner: str) -> bool | None:
         """Judge every mention and speaker of a manuscript chapter afresh, and wait for the result.
