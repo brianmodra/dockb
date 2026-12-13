@@ -226,6 +226,14 @@ turns the mode toggle on, and the choice is stored per user, so it holds in late
   match gets the filter's amber background, the caret goes to the start of the first match, which is
   scrolled into view, and the focus returns to the editor. With no match the focus stays in the box and a red "Not found."
   follows the buttons. The search button is disabled while the box is blank.
+- A single word that is, ignoring case, a character's title, first name, surname or nickname searches
+  for that character instead (every character it names, when several share it). It marks the text the
+  server marked as naming them, `<span character="Title">`, and every occurrence of any of their names
+  as a whole word, so a name typed since the chapter's last mention pass is found too. Names are
+  matched whole because a short name such as "Jay" would otherwise mark "Jaybird". The names come from
+  the chapter list the editor already holds, so the search makes no request. In the raw view, text
+  inside a tag is never marked, so the titles in `character` and `data-mentions` attributes are not
+  found.
 - X empties the box, removes the search's marks and disables the other three buttons, leaving the
   focus in the box. Enter in a blank box clears the marks too.
 - Up and down go to the nearest match before and after the caret, and each is disabled when there is

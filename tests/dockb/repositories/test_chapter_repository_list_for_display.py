@@ -32,6 +32,9 @@ class TestListForDisplay:
                 "pov_id": "k-1",
                 "word_count": 2314,
                 "mentions": ["k-1", "k-2"],
+                "first_name": "",
+                "surname": "",
+                "nicknames": [],
             }
         ]
 
@@ -48,6 +51,9 @@ class TestListForDisplay:
                 "pov_id": "k-1",
                 "word_count": 2314,
                 "mentions": ["k-1", "k-2"],
+                "first_name": "",
+                "surname": "",
+                "nicknames": [],
             }
         ]
 
@@ -66,6 +72,9 @@ class TestListForDisplay:
             "pov_id": "",
             "word_count": 0,
             "mentions": [],
+            "first_name": "",
+            "surname": "",
+            "nicknames": [],
         }
 
     def test_reads_only_the_owners_document_in_chapter_order(self, chapter_repo, neo4j_session):
@@ -77,3 +86,21 @@ class TestListForDisplay:
         assert "(d:Document {id: $document_id, owner: $owner})" in cypher
         assert "ORDER BY r.index" in cypher
         assert params == {"document_id": "d-1", "owner": _OWNER}
+
+    def test_a_character_row_carries_the_names_the_editor_search_recognises(self, chapter_repo, neo4j_session):
+        neo4j_session.run.return_value = [
+            {
+                "id": "k-1",
+                "title": "Jael Karakas",
+                "category": "Character",
+                "first_name": "Jael",
+                "surname": "Karakas",
+                "nicknames": ["Jay"],
+            }
+        ]
+
+        row = chapter_repo.list_for_display("d-1", _OWNER)[0]
+
+        assert (row["first_name"], row["surname"], row["nicknames"]) == ("Jael", "Karakas", ["Jay"])
+        cypher, _params = extract_call(neo4j_session)
+        assert "c.nicknames AS nicknames" in cypher

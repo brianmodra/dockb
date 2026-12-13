@@ -500,6 +500,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         }
       },
     });
+    editPanel.searchCharacters = () => panel.characters();
     layout.leftPanelEl().append(panel.element);
     const logManuscriptWordCount = (): void =>
       layout.pushMessage(`The document contains ${panel.manuscriptWordCount().toLocaleString("en-US")} words.`);

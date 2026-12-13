@@ -497,7 +497,9 @@ what the chapter list can show and filter on: `pov` (the POV character's title) 
 `word_count`, and `mentions` — the character chapter ids of the chapter's mentions rollup, so a
 chapter whose mentions have not been evaluated yet mentions nobody; and `spoken` — the ids of the
 characters chosen as the speaker of at least one of its quotes (see
-[`README_utterances.md`](../services/README_utterances.md)). A word is a word or number
+[`README_utterances.md`](../services/README_utterances.md)). A character row also carries
+`first_name`, `surname` and `nicknames`, so the editor's search can tell that a typed word names
+that character; they are empty on a manuscript chapter. A word is a word or number
 token, or an untyped token holding a letter (such as `O’Donnell`), except the contraction pieces
 spaCy splits off (`n’t`, `’s`, `’ll`).
 

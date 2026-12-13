@@ -9,7 +9,7 @@ import {
   type Diagnostic as CodeMirrorDiagnostic,
 } from "@codemirror/lint";
 import type { ApiClient } from "../api/client";
-import type { DocumentContentResponse } from "../api/types";
+import type { ChapterListRow, DocumentContentResponse } from "../api/types";
 import { reportError } from "../log";
 import type { CacheChapter, FileCache } from "../state/fileCache";
 import {
@@ -43,6 +43,7 @@ import type { ChapterView, ChapterViewStore } from "../state/chapterViewStore";
 import { rawPointAt, rawPosOf } from "./chapterViewPoints";
 import { openModal } from "./modals";
 import { EditorSearchBar } from "./editorSearchBar";
+import { characterQueryFor, type SearchQuery } from "./characterSearch";
 import { rawSearchField, rawSearchMatches, setRawSearchWords } from "./rawSearch";
 import { type SearchSteps, type WordRange, searchSteps } from "./wordMatch";
 
@@ -415,8 +416,11 @@ export class EditPanel {
     return true;
   }
 
+  /** The open document's character rows, whose names a one-word search recognises. */
+  searchCharacters: () => ChapterListRow[] = () => [];
+
   private search(words: string): boolean {
-    this.markSearchWords(words.trim() === "" ? null : words);
+    this.markSearchWords(words.trim() === "" ? null : (characterQueryFor(words, this.searchCharacters()) ?? words));
     const first = this.searchMatches().at(0) ?? null;
     this.goToMatch(first);
     if (first === null) {
@@ -425,7 +429,7 @@ export class EditPanel {
     return first !== null;
   }
 
-  private markSearchWords(words: string | null): void {
+  private markSearchWords(words: SearchQuery | null): void {
     this.view.dispatch({ effects: setRawSearchWords.of(words) });
     this.wysiwyg.highlightSearchWords(words);
     this.refreshSearchSteps();

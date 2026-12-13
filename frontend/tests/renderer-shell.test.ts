@@ -1597,3 +1597,31 @@ describe("structural cache mirroring", () => {
     expect(api.confirmPasswordReset).not.toHaveBeenCalled();
   });
 });
+
+describe("editor search for a character's name", () => {
+  it("knows the open document's characters, so a nickname finds that character's spans", async () => {
+    const { api, bridge } = signedInApi({
+      listChapters: vi.fn(async () => [
+        { id: "c1", title: "Opening 1", act: "", index: 0 },
+        { id: "k1", title: "Jael Karakas", act: "", index: 1, category: "Character", first_name: "Jael", surname: "Karakas", nicknames: ["Jay"] },
+      ]),
+      getChapterDocument: vi.fn(async () => ({
+        content: '<span data-par-id="p1">\nHe saw <span character="Jael Karakas">the captain</span>.\n</span>',
+        summary: null,
+      })),
+    });
+    mountShell(document.body, { api: api as never, bridge: bridge as never });
+    await tick();
+    (document.querySelector<HTMLElement>("[data-testid='chapter-row']")!).click();
+    await tick();
+    await tick();
+
+    const input = document.querySelector<HTMLInputElement>("[data-testid='editor-search-input']")!;
+    input.value = "Jay";
+    input.dispatchEvent(new Event("input"));
+    document.querySelector<HTMLButtonElement>("[data-testid='editor-search-apply']")!.click();
+
+    const marked = Array.from(document.querySelectorAll("[data-testid='edit-wysiwyg'] .search-words"), (node) => node.textContent);
+    expect(marked).toEqual(["the captain"]);
+  });
+});

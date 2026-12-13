@@ -155,6 +155,11 @@ export class LeftPanel {
     this.chapterList.setFields(fields);
   }
 
+  /** The loaded document's Character chapters. */
+  characters(): ChapterListRow[] {
+    return this.chapters.filter((chapter) => chapter.category === "Character");
+  }
+
   currentDocumentId(): string | null {
     return this.documentId;
   }

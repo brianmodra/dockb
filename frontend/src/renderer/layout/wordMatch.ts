@@ -8,6 +8,7 @@
  */
 
 const WORD_START = "(?<![\\p{L}\\p{N}])";
+const WORD_END = "(?![\\p{L}\\p{N}])";
 const REST_OF_WORD = "[\\p{L}\\p{N}]*";
 const ANY_APOSTROPHE = "['‘’]";
 const ANY_ELLIPSIS = "(?:…|\\.{3})";
@@ -46,15 +47,51 @@ export interface WordRange {
   to: number;
 }
 
+function typedWords(words: string): string[] {
+  return words.replace(TYPED_SPACED_ELLIPSIS, "$1").split(/\s+/).filter(Boolean);
+}
+
+function startsWithWordCharacter(word: string): boolean {
+  return /^[\p{L}\p{N}]/u.test(word);
+}
+
+function rangesOf(text: string, pattern: string): WordRange[] {
+  return Array.from(text.matchAll(new RegExp(pattern, "giu")), (match) => ({ from: match.index, to: match.index + match[0].length }));
+}
+
 /** The stretches of *text* the typed *words* match, in order; none when no word was typed. */
 export function wordRanges(text: string, words: string): WordRange[] {
-  const typed = words.replace(TYPED_SPACED_ELLIPSIS, "$1").split(/\s+/).filter(Boolean);
+  const typed = typedWords(words);
   if (typed.length === 0) {
     return [];
   }
-  const wordStart = /^[\p{L}\p{N}]/u.test(typed[0]) ? WORD_START : "";
-  const pattern = new RegExp(wordStart + typed.map(typedWordPattern).join(`${REST_OF_WORD}\\s+`) + REST_OF_WORD, "giu");
-  return Array.from(text.matchAll(pattern), (match) => ({ from: match.index, to: match.index + match[0].length }));
+  const wordStart = startsWithWordCharacter(typed[0]) ? WORD_START : "";
+  return rangesOf(text, wordStart + typed.map(typedWordPattern).join(`${REST_OF_WORD}\\s+`) + REST_OF_WORD);
+}
+
+/** As {@link wordRanges}, except that the typed words match only whole words of the text: none runs on into a longer one. */
+export function wholeWordRanges(text: string, words: string): WordRange[] {
+  const typed = typedWords(words);
+  if (typed.length === 0) {
+    return [];
+  }
+  const wordStart = startsWithWordCharacter(typed[0]) ? WORD_START : "";
+  const wordEnd = /[\p{L}\p{N}]$/u.test(typed[typed.length - 1]) ? WORD_END : "";
+  return rangesOf(text, wordStart + typed.map(typedWordPattern).join("\\s+") + wordEnd);
+}
+
+/** *ranges* in text order, with any that overlap or touch joined into one. */
+export function mergedRanges(ranges: WordRange[]): WordRange[] {
+  const merged: WordRange[] = [];
+  for (const range of [...ranges].sort((a, b) => a.from - b.from || a.to - b.to)) {
+    const last = merged[merged.length - 1];
+    if (last !== undefined && range.from <= last.to) {
+      last.to = Math.max(last.to, range.to);
+    } else {
+      merged.push({ ...range });
+    }
+  }
+  return merged;
 }
 
 export interface SearchSteps {

@@ -352,7 +352,8 @@ DOM as HTML.
   fresh five-minute code. **Not now** skips enrollment without gating the editor.
 - `editorSearchBar.ts` — the search bar under the editor's text. `EditPanel` runs the search and the
   steps on whichever view is showing: `rawSearch.ts` marks the raw view and `wysiwyg.ts` the other,
-  both by `wordMatch.ts`. `main.ts` handles Ctrl+F.
+  both by `wordMatch.ts`, or by `characterSearch.ts` when the one typed word names a character in
+  `LeftPanel.characters()`. `main.ts` handles Ctrl+F.
 - `wordFrequencyDialog.ts` — the Word frequency dialog and the menubar button that brings it back.
   Hiding it takes it off the page, so Ctrl+F and other checks for an open dialog do not see it.
   `LeftPanel` runs the Word filter for a clicked entry and says when the document changes.

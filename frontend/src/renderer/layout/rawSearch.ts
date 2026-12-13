@@ -1,20 +1,28 @@
 import { StateEffect, StateField, type EditorState } from "@codemirror/state";
 import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
+import { rawCharacterRanges, type SearchQuery } from "./characterSearch";
 import { wordRanges, type WordRange } from "./wordMatch";
 
-/** Set the words marked in the raw view; null clears them. */
-export const setRawSearchWords = StateEffect.define<string | null>();
+/** Set what the raw view's search marks; null clears it. */
+export const setRawSearchWords = StateEffect.define<SearchQuery | null>();
 
 interface RawSearch {
-  words: string | null;
+  words: SearchQuery | null;
   matches: WordRange[];
   decorations: DecorationSet;
 }
 
 const mark = Decoration.mark({ class: "search-words" });
 
-function searchIn(text: string, words: string | null): RawSearch {
-  const matches = words === null ? [] : wordRanges(text, words);
+function rangesFor(text: string, words: SearchQuery | null): WordRange[] {
+  if (words === null) {
+    return [];
+  }
+  return typeof words === "string" ? wordRanges(text, words) : rawCharacterRanges(text, words);
+}
+
+function searchIn(text: string, words: SearchQuery | null): RawSearch {
+  const matches = rangesFor(text, words);
   return { words, matches, decorations: Decoration.set(matches.map(({ from, to }) => mark.range(from, to))) };
 }
 

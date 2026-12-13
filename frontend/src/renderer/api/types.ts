@@ -200,6 +200,10 @@ export interface ChapterListRow {
   mentions?: string[];
   /** The ids of the characters chosen as the speaker of at least one of this chapter's quotes. */
   spoken?: string[];
+  /** A character chapter's names, which the editor's search recognises; empty for a manuscript chapter. */
+  first_name?: string;
+  surname?: string;
+  nicknames?: string[];
 }
 
 export interface ChapterRelations {

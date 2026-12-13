@@ -209,6 +209,7 @@ MATCH (c:Chapter)-[r:PART_OF]->(d:Document {id: $document_id, owner: $owner})
 OPTIONAL MATCH (pov:Chapter {id: c.pov})
 RETURN c.id AS id, c.title AS title, c.act AS act, c.category AS category, r.index AS index,
   pov.title AS pov, pov.id AS pov_id,
+  c.first_name AS first_name, c.surname AS surname, c.nicknames AS nicknames,
   COLLECT { MATCH (c)-[:MENTIONS]->(mentioned:Chapter {category: 'Character'}) RETURN mentioned.id } AS mentions,
   COUNT {
     MATCH (t:Token)-[:PART_OF]->(:Sentence)-[:PART_OF]->(:Paragraph)-[:PART_OF]->(c)
@@ -328,6 +329,9 @@ class ChapterRepository(BaseRepository[Chapter]):
     def list_for_display(self, document_id: str, owner: str) -> list[dict[str, object]]:
         """Return the editor's chapter list rows: the summary plus ``pov_id``, ``word_count`` and ``mentions``.
 
+        A character row also carries ``first_name``, ``surname`` and ``nicknames``, so the
+        editor's search can tell that a typed word names that character.
+
         ``mentions`` holds the character chapter ids of the chapter's MENTIONS rollup.
         Counting words reads every token of the document, which is why the other
         callers of :meth:`list_by_document` do not use this.
@@ -344,6 +348,9 @@ class ChapterRepository(BaseRepository[Chapter]):
                 "pov_id": r.get("pov_id") or "",
                 "word_count": r.get("word_count") or 0,
                 "mentions": list(r.get("mentions") or []),
+                "first_name": r.get("first_name") or "",
+                "surname": r.get("surname") or "",
+                "nicknames": list(r.get("nicknames") or []),
             }
             for r in records
         ]

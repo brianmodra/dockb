@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EditorView } from "@codemirror/view";
 import { TextSelection } from "prosemirror-state";
-import type { DocumentContentResponse } from "../src/renderer/api/types";
+import type { ChapterListRow, DocumentContentResponse } from "../src/renderer/api/types";
 import { EditPanel } from "../src/renderer/layout/editPanel";
 import type { WysiwygView } from "../src/renderer/layout/wysiwyg";
 
@@ -319,6 +319,68 @@ describe("editor search", () => {
     expect(caretText()).toBe("catalogue and a bobcat.");
     up().click();
     expect(steps()).toEqual([false, true]);
+  });
+
+  describe("for a character's name", () => {
+    const NAMED_CHAPTER = [
+      '<span data-par-id="p1" data-mentions="Jael Karakas">\nHe saw <span character="Jael Karakas">the captain</span> at the gate.\n</span>',
+      '<span data-par-id="p2">\nJael waved from Jaeltown to Jay.\n</span>',
+      '<span data-par-id="p3">\n<span character="Mira Stone">Mira</span> stayed.\n</span>',
+    ].join("\n\n");
+    const CHARACTERS: ChapterListRow[] = [
+      { id: "k1", title: "Jael Karakas", act: "", index: 0, category: "Character", first_name: "Jael", surname: "Karakas", nicknames: ["Jay"] },
+      { id: "k2", title: "Mira Stone", act: "", index: 1, category: "Character", first_name: "Mira", surname: "Stone", nicknames: [] },
+    ];
+
+    async function openNamedPanel(): Promise<EditPanel> {
+      const panel = new EditPanel({
+        api: {
+          getChapterDocument: vi.fn(async () => response(NAMED_CHAPTER)),
+          saveChapterDocument: vi.fn(async (_id: string, content: string) => response(content)),
+        },
+      });
+      panel.searchCharacters = () => CHARACTERS;
+      document.body.append(panel.element);
+      await panel.load("c1");
+      return panel;
+    }
+
+    it("marks the character's spans and every whole word of their names", async () => {
+      await openNamedPanel();
+
+      search("jay");
+
+      expect(marked()).toEqual(["the captain", "Jael", "Jay"]);
+      expect(byId("editor-search-message").textContent).toBe("");
+    });
+
+    it("searches as before for a word that names no character", async () => {
+      await openNamedPanel();
+
+      search("jae");
+
+      expect(marked()).toEqual(["Jael", "Jaeltown"]);
+    });
+
+    it("searches as before for more than one word", async () => {
+      await openNamedPanel();
+
+      search("Jael waved");
+
+      expect(marked()).toEqual(["Jael waved"]);
+    });
+
+    it("marks the spans and names in the raw view, but not the markup", async () => {
+      Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+      const panel = await openNamedPanel();
+      panel.setMode("raw");
+
+      search("Karakas");
+
+      const raw = EditorView.findFromDOM(byId("edit-raw"))!;
+      const rawMarked = Array.from(raw.dom.querySelectorAll(".search-words"), (node) => node.textContent);
+      expect(rawMarked).toEqual(["the captain", "Jael", "Jay"]);
+    });
   });
 
   it("is disabled while no chapter is open", async () => {

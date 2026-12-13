@@ -7,7 +7,8 @@ import { history, redo, undo } from "prosemirror-history";
 import MarkdownIt from "markdown-it";
 import type { ProofreadingDiagnostic } from "../api/types";
 import type { TextPoint } from "../state/chapterViewStore";
-import { type WordRange, wordRanges } from "./wordMatch";
+import { characterMarkRanges, characterTextRanges, type SearchQuery } from "./characterSearch";
+import { mergedRanges, type WordRange, wordRanges } from "./wordMatch";
 
 const insertHardBreak: Command = (state, dispatch) => {
   const br = state.schema.nodes.hardBreak;
@@ -807,14 +808,14 @@ const filteredWordsKey = new PluginKey<MarkedWords>("filtered-words");
 const searchWordsKey = new PluginKey<MarkedWords>("search-words");
 
 interface MarkedWords {
-  words: string | null;
+  words: SearchQuery | null;
   matches: WordRange[];
   decorations: DecorationSet;
 }
 
 /** Give the words of each paragraph that match the plugin's words the class *className*. */
 function markedWordsPlugin(key: PluginKey<MarkedWords>, className: string): Plugin<MarkedWords> {
-  const markWords = (doc: Node, words: string | null): MarkedWords => {
+  const markWords = (doc: Node, words: SearchQuery | null): MarkedWords => {
     if (words === null) {
       return { words, matches: [], decorations: DecorationSet.empty };
     }
@@ -824,19 +825,28 @@ function markedWordsPlugin(key: PluginKey<MarkedWords>, className: string): Plug
       // break reads as a newline, so words either side of it are still separated.
       let text = "";
       const positions: number[] = [];
+      const characterTitles: Array<string | null> = [];
       paragraph.descendants((node, offset) => {
         const pos = paragraphPos + 1 + offset;
         if (node.isText) {
           text += node.text ?? "";
+          const nameMark = node.marks.find((mark) => mark.type.name === "characterName");
+          const title = nameMark ? String(nameMark.attrs.title) : null;
           for (let index = 0; index < (node.text ?? "").length; index += 1) {
             positions.push(pos + index);
+            characterTitles.push(title);
           }
         } else if (node.isLeaf) {
           text += "\n";
           positions.push(pos);
+          characterTitles.push(null);
         }
       });
-      for (const { from, to } of wordRanges(text, words)) {
+      const ranges =
+        typeof words === "string"
+          ? wordRanges(text, words)
+          : mergedRanges([...characterMarkRanges(characterTitles, words.titles), ...characterTextRanges(text, words)]);
+      for (const { from, to } of ranges) {
         matches.push({ from: positions[from], to: positions[to - 1] + 1 });
       }
     });
@@ -848,7 +858,7 @@ function markedWordsPlugin(key: PluginKey<MarkedWords>, className: string): Plug
     state: {
       init: (): MarkedWords => ({ words: null, matches: [], decorations: DecorationSet.empty }),
       apply: (tr, marked, _oldState, newState) => {
-        const words = tr.getMeta(key) as string | null | undefined;
+        const words = tr.getMeta(key) as SearchQuery | null | undefined;
         if (words !== undefined) {
           return markWords(newState.doc, words);
         }
@@ -1600,13 +1610,13 @@ export class WysiwygView {
 
   private filteredWords: string | null = null;
 
-  /** Mark the words the editor's search looks for, in this text and any text set after it; null clears them. */
-  highlightSearchWords(words: string | null): void {
+  /** Mark what the editor's search looks for, in this text and any text set after it; null clears it. */
+  highlightSearchWords(words: SearchQuery | null): void {
     this.searchWords = words;
     this.applySearchWords();
   }
 
-  private searchWords: string | null = null;
+  private searchWords: SearchQuery | null = null;
 
   private applySearchWords(): void {
     this.innerView?.dispatch(this.innerView.state.tr.setMeta(searchWordsKey, this.searchWords));
