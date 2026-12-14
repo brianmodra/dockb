@@ -187,6 +187,12 @@ same width as the chapter list (240px) and shrinks back to its 10px floor.
   shown in the response area instead; see `src/renderer/layout/README_response_area.md`),
   and reporting failures to it. A prompt starting with `/` is a command
   (`promptCommands.ts`) and is never sent to the model; an unknown one lists the commands.
+  While a word starting with `/` at the start of a line is typed, the response area lists up to
+  five commands it could become (`promptCompletion.ts`), in the order the commands are listed,
+  ignoring case, the first highlighted in blue. Focus stays in the chat box: the up and down
+  arrows move the highlight, wrapping round, and Enter puts the highlighted command in place of
+  the typed word without running it, so a second Enter runs it. Typing narrows the list; Escape,
+  leaving the box, or a word that matches nothing or is already a whole command closes it.
   `/analyse-chapter` (`analyseChapter.ts`) saves the open chapter if it has local changes, and stops
   if that save fails. It then keeps the chapter greyed out and read-only while
   `POST /api/chapters/{id}/analyse` runs, and afterwards reads the chapter, the document's mentions

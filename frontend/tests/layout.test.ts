@@ -498,3 +498,101 @@ describe("AppLayout", () => {
     expect(onMode).toHaveBeenLastCalledWith("wysiwyg");
   });
 });
+
+describe("command completion in the chat box", () => {
+  function setUp(names = ["/analyse-chapter", "/alpha", "/beta"]) {
+    const onPrompt = vi.fn();
+    const layout = new AppLayout({ onPrompt, promptCommandNames: names });
+    document.body.append(layout.element);
+    const chat = layout.element.querySelector<HTMLTextAreaElement>('[data-testid="chat-line"]')!;
+    chat.focus();
+    return { layout, chat, onPrompt };
+  }
+
+  function type(chat: HTMLTextAreaElement, text: string): void {
+    chat.value = text;
+    chat.setSelectionRange(text.length, text.length);
+    chat.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  function press(chat: HTMLTextAreaElement, key: string): KeyboardEvent {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    chat.dispatchEvent(event);
+    return event;
+  }
+
+  function shown(layout: AppLayout): { names: string[]; highlighted: string[] } {
+    const items = Array.from(layout.element.querySelectorAll<HTMLElement>('[data-testid="command-completion"]'));
+    return {
+      names: items.map((item) => item.textContent ?? ""),
+      highlighted: items.filter((item) => item.classList.contains("is-highlighted")).map((item) => item.textContent ?? ""),
+    };
+  }
+
+  it("lists the matching commands in the response area with the first highlighted", () => {
+    const { layout, chat } = setUp();
+    type(chat, "/a");
+    expect(shown(layout)).toEqual({ names: ["/analyse-chapter", "/alpha"], highlighted: ["/analyse-chapter"] });
+    expect(layout.element.querySelector<HTMLElement>('[data-testid="panel-response"]')!.hidden).toBe(false);
+  });
+
+  it("narrows the list as more of the command is typed, and closes it when nothing matches", () => {
+    const { layout, chat } = setUp();
+    type(chat, "/a");
+    type(chat, "/al");
+    expect(shown(layout).names).toEqual(["/alpha"]);
+    type(chat, "/alz");
+    expect(shown(layout).names).toEqual([]);
+    expect(layout.element.querySelector<HTMLElement>('[data-testid="panel-response"]')!.hidden).toBe(true);
+  });
+
+  it("moves the highlight with the arrow keys, wrapping round, while the caret stays in the chat box", () => {
+    const { layout, chat } = setUp();
+    type(chat, "/");
+    expect(press(chat, "ArrowDown").defaultPrevented).toBe(true);
+    expect(shown(layout).highlighted).toEqual(["/alpha"]);
+    press(chat, "ArrowDown");
+    press(chat, "ArrowDown");
+    expect(shown(layout).highlighted).toEqual(["/analyse-chapter"]);
+    press(chat, "ArrowUp");
+    expect(shown(layout).highlighted).toEqual(["/beta"]);
+    expect(document.activeElement).toBe(chat);
+  });
+
+  it("puts the highlighted command into the chat box on Enter without running it", () => {
+    const { layout, chat, onPrompt } = setUp();
+    type(chat, "/a");
+    press(chat, "ArrowDown");
+    expect(press(chat, "Enter").defaultPrevented).toBe(true);
+    expect(chat.value).toBe("/alpha");
+    expect(chat.selectionStart).toBe(6);
+    expect(onPrompt).not.toHaveBeenCalled();
+    expect(shown(layout).names).toEqual([]);
+    expect(document.activeElement).toBe(chat);
+
+    press(chat, "Enter");
+    expect(onPrompt).toHaveBeenCalledWith("/alpha");
+  });
+
+  it("closes the list on Escape and leaves the typed text alone", () => {
+    const { layout, chat, onPrompt } = setUp();
+    type(chat, "/a");
+    press(chat, "Escape");
+    expect(shown(layout).names).toEqual([]);
+    expect(chat.value).toBe("/a");
+    expect(onPrompt).not.toHaveBeenCalled();
+  });
+
+  it("leaves the arrow keys alone while no list is shown", () => {
+    const { chat } = setUp();
+    type(chat, "hello");
+    expect(press(chat, "ArrowDown").defaultPrevented).toBe(false);
+  });
+
+  it("does not take over a reply already in the response area when no command is being typed", () => {
+    const { layout, chat } = setUp();
+    layout.showResponse([{ text: "a reply" }]);
+    type(chat, "hello");
+    expect(layout.element.querySelector('[data-testid="panel-response"]')!.textContent).toBe("a reply");
+  });
+});

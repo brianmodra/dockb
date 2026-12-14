@@ -275,6 +275,26 @@ export class ResponseArea {
     this.element.querySelector<HTMLButtonElement>("button")?.focus();
   }
 
+  /**
+   * List the commands that the word typed in the chat box could complete to,
+   * with the one at *highlighted* marked. Focus stays in the chat box, which
+   * moves the highlight and takes the choice.
+   */
+  showCompletions(names: readonly string[], highlighted: number): void {
+    this.menuActive = false;
+    this.onDismiss = null;
+    this.element.replaceChildren(
+      ...names.map((name, index) => {
+        const line = document.createElement("div");
+        line.className = index === highlighted ? "response-line command-completion is-highlighted" : "response-line command-completion";
+        line.dataset.testid = "command-completion";
+        line.textContent = name;
+        return line;
+      }),
+    );
+    this.element.hidden = false;
+  }
+
   clear(): void {
     this.menuActive = false;
     this.onDismiss = null;

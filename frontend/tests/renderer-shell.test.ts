@@ -94,6 +94,20 @@ describe("renderer shell", () => {
     expect(document.querySelector("[data-testid='chapter-row'].is-selected")).toBeNull();
   });
 
+  it("offers the prompt commands as the writer types one in the chat box", async () => {
+    const { api, bridge } = localModeApi();
+    mountShell(document.body, { api: api as never, bridge: bridge as never });
+    await new Promise((r) => setTimeout(r, 0));
+    const chat = document.querySelector<HTMLTextAreaElement>("[data-testid='chat-line']")!;
+    chat.focus();
+    chat.value = "/an";
+    chat.setSelectionRange(3, 3);
+    chat.dispatchEvent(new Event("input", { bubbles: true }));
+
+    const names = Array.from(document.querySelectorAll("[data-testid='command-completion']")).map((n) => n.textContent);
+    expect(names).toEqual(["/analyse-chapter"]);
+  });
+
   it("mounts an empty shell window with a menubar placeholder", () => {
     mountShell(document.body);
     const shell = document.querySelector("[data-testid='app-shell']");

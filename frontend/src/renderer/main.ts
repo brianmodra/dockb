@@ -127,6 +127,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
   const signOut: SignOutFlow = { request: () => {} };
 
   const layout = new AppLayout({
+    promptCommandNames: Array.from(promptCommands.keys()),
     onOpen: () => {
       if (!connectivity.isOnline()) {
         layout.pushMessage("Unavailable offline.");

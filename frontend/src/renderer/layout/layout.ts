@@ -3,6 +3,7 @@ import { ResponseArea, type ResponseFunctions, type ResponseObject } from "./res
 import { buildMenubar, type Menubar, type Mode } from "./menubar";
 import { createSaveIcon } from "./saveIcon";
 import { createSparklesIcon } from "./sparklesIcon";
+import { acceptCompletion, commandCompletion, type CommandCompletion } from "../promptCompletion";
 
 export interface AppLayoutOptions {
   initialMode?: Mode;
@@ -29,6 +30,8 @@ export interface AppLayoutOptions {
   onFocusEditor?: () => void;
   onWidthsChange?: (widths: Record<string, number>) => void;
   onPrompt?: (prompt: string) => void;
+  /** The prompt commands the chat box offers to complete, in the order to list them. */
+  promptCommandNames?: readonly string[];
   responseFunctions?: ResponseFunctions;
 }
 
@@ -73,6 +76,8 @@ export class AppLayout {
   private readonly chatLine: HTMLTextAreaElement;
   private readonly chatWrap: HTMLElement;
   private lastPromptLines = 1;
+  private completion: CommandCompletion | null = null;
+  private completionIndex = 0;
   private leftWidth = DEFAULT_LEFT_WIDTH;
   private rightWidth = DEFAULT_RIGHT_WIDTH;
   private messageHeight = MIN_MESSAGE_HEIGHT;
@@ -123,8 +128,14 @@ export class AppLayout {
     chat.spellcheck = false;
     chat.addEventListener("input", () => {
       this.setChatHeight();
+      this.updateCompletion();
     });
+    chat.addEventListener("blur", () => this.closeCompletion());
     chat.addEventListener("keydown", (event: KeyboardEvent) => {
+      if (this.handleCompletionKey(event)) {
+        event.preventDefault();
+        return;
+      }
       const text = chat.value.trim();
       if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
@@ -387,6 +398,66 @@ export class AppLayout {
     this.menuOpen = false;
     this.cancelResponse();
     this.options.onFocusEditor?.();
+  }
+
+  /** List the commands the word being typed at the caret could complete to, or close the list. */
+  private updateCompletion(): void {
+    const names = this.options.promptCommandNames ?? [];
+    const caret = this.chatLine.selectionStart ?? this.chatLine.value.length;
+    const completion = commandCompletion(this.chatLine.value, caret, names);
+    if (completion === null) {
+      this.closeCompletion();
+      return;
+    }
+    this.completion = completion;
+    this.completionIndex = 0;
+    this.showCompletions();
+  }
+
+  private showCompletions(): void {
+    if (this.completion === null) {
+      return;
+    }
+    this.caretNoteShown = false;
+    this.responseArea.showCompletions(this.completion.names, this.completionIndex);
+    this.sizeResponse(this.completion.names.map((name) => ({ text: name })));
+  }
+
+  private closeCompletion(): void {
+    if (this.completion === null) {
+      return;
+    }
+    this.completion = null;
+    this.cancelResponse();
+  }
+
+  /** Handle *event* for the open command list; true when the list used it. */
+  private handleCompletionKey(event: KeyboardEvent): boolean {
+    const completion = this.completion;
+    if (completion === null) {
+      return false;
+    }
+    const count = completion.names.length;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      const step = event.key === "ArrowDown" ? 1 : count - 1;
+      this.completionIndex = (this.completionIndex + step) % count;
+      this.showCompletions();
+      return true;
+    }
+    if (event.key === "Enter" && !event.shiftKey) {
+      const accepted = acceptCompletion(this.chatLine.value, completion, completion.names[this.completionIndex]);
+      this.chatLine.value = accepted.text;
+      this.chatLine.setSelectionRange(accepted.caret, accepted.caret);
+      this.closeCompletion();
+      this.setChatHeight();
+      this.chatLine.focus();
+      return true;
+    }
+    if (event.key === "Escape") {
+      this.closeCompletion();
+      return true;
+    }
+    return false;
   }
 
   cancelResponse(): void {

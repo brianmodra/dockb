@@ -1099,6 +1099,14 @@ body {
   white-space: normal;
 }
 
+.command-completion {
+  color: var(--ink-strong);
+}
+
+.command-completion.is-highlighted {
+  color: var(--accent-bright-blue);
+}
+
 .response-spinner {
   display: inline-flex;
   align-items: center;

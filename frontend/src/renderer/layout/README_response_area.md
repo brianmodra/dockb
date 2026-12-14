@@ -12,7 +12,8 @@ registered:
   quote layout, and for a quote opens the speaker dialog;
 - the corrections offered for a proofreading squiggle;
 - the unsaved-changes notice;
-- a note naming who speaks the quote at the caret, with a button that opens the speaker dialog.
+- a note naming who speaks the quote at the caret, with a button that opens the speaker dialog;
+- the prompt commands a word typed after `/` in the chat box could complete to.
 
 Menus are keyboard-navigable, and every new editor menu belongs in the strip rather than in a
 floating popover. The speaker dialog is the one modal, because it takes a typed name. Text from
@@ -79,6 +80,13 @@ changes` — followed by a **Save chapter** button, in the response area. The li
 `unsavedChangesObjects(count)` in `responseArea.ts`, and the button names `save-chapter`, which
 runs `EditPanel.save()`. It is shown with `AppLayout.showResponse`, so it renders like a reply
 without moving focus; saving drops the count to zero, which clears the strip.
+
+## Command completion
+
+`ResponseArea.showCompletions` lists the commands the chat box offers, as lines rather than
+buttons, the highlighted one in blue. Unlike a menu it never takes focus, because the writer is
+still typing: the chat box handles the arrows, Enter and Escape, and the frontend README
+specifies the keys. The list replaces whatever the strip held, and closing it clears the strip.
 
 ## Menu keyboard navigation
 
