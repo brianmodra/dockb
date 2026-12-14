@@ -347,7 +347,7 @@ export interface GlossaryResponse {
 }
 
 /** A value the chapter list can show in the parentheses after a chapter's title. */
-export type ChapterListField = "pov" | "word_count";
+export type ChapterListField = "pov" | "word_count" | "percentage";
 
 export interface AppState {
   last_document_id: string | null;

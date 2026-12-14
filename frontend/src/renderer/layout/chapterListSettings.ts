@@ -4,6 +4,7 @@ import { openModal } from "./modals";
 const FIELD_LABELS: Array<[ChapterListField, string]> = [
   ["pov", "POV"],
   ["word_count", "Word count"],
+  ["percentage", "Percentage"],
 ];
 
 /** Ask which values the chapter list shows after each title; null when cancelled. */

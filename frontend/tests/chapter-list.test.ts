@@ -144,6 +144,93 @@ describe("ChapterList", () => {
     expect(list.element.querySelector("[data-testid='chapter-row']")!.textContent).toBe("Opening 1");
   });
 
+  it("shows the share of the manuscript's words before each chapter as a two-digit percentage", () => {
+    const list = new ChapterList();
+    list.setFields(["percentage"]);
+    list.setChapters([
+      { ...chapters(["a", "One 1", "I"])[0], word_count: 50 },
+      { ...chapters(["b", "Two 2", "I"])[0], word_count: 450 },
+      { ...chapters(["c", "Three 3", "II"])[0], word_count: 500 },
+    ]);
+
+    const texts = Array.from(list.element.querySelectorAll("[data-testid='chapter-row']")).map((row) => row.textContent);
+    expect(texts).toEqual(["One 1 (00%)", "Two 2 (05%)", "Three 3 (50%)"]);
+  });
+
+  it("rounds the percentage down, so no chapter shows 100%", () => {
+    const list = new ChapterList();
+    list.setFields(["percentage"]);
+    list.setChapters([
+      { ...chapters(["a", "One 1", "I"])[0], word_count: 999 },
+      { ...chapters(["b", "Two 2", "I"])[0], word_count: 1 },
+    ]);
+
+    expect(list.element.querySelectorAll("[data-testid='chapter-row']")[1].textContent).toBe("Two 2 (99%)");
+  });
+
+  it("leaves character chapters out of the percentage and shows none for them", () => {
+    const list = new ChapterList();
+    list.setFields(["percentage"]);
+    list.setChapters([
+      { ...chapters(["a", "One 1", "I"])[0], word_count: 100 },
+      { ...chapters(["k", "Jael", "", "Character"])[0], word_count: 5000 },
+      { ...chapters(["b", "Two 2", "I"])[0], word_count: 100 },
+    ]);
+
+    const texts = Array.from(list.element.querySelectorAll("[data-testid='chapter-row']")).map((row) => row.textContent);
+    expect(texts).toEqual(["One 1 (00%)", "Two 2 (50%)", "Jael"]);
+  });
+
+  it("shows the percentage after the POV and the word count", () => {
+    const list = new ChapterList();
+    list.setFields(["percentage", "word_count", "pov"]);
+    list.setChapters([
+      { ...chapters(["a", "One 1", "I", "Chapter", "Jael"])[0], word_count: 100 },
+      { ...chapters(["b", "Two 2", "I", "Chapter", "Tobi"])[0], word_count: 300 },
+    ]);
+
+    expect(list.element.querySelectorAll("[data-testid='chapter-row']")[1].textContent).toBe("Two 2 (Tobi, 300, 25%)");
+  });
+
+  it("shows 00% for every chapter of a manuscript with no words", () => {
+    const list = new ChapterList();
+    list.setFields(["percentage"]);
+    list.setChapters([chapters(["a", "One 1", "I"])[0], chapters(["b", "Two 2", "I"])[0]]);
+
+    const texts = Array.from(list.element.querySelectorAll("[data-testid='chapter-row']")).map((row) => row.textContent);
+    expect(texts).toEqual(["One 1 (00%)", "Two 2 (00%)"]);
+  });
+
+  it("measures the percentage against the whole document while a filter shows only some chapters", () => {
+    const list = new ChapterList();
+    list.setFields(["percentage"]);
+    const all = [
+      { ...chapters(["a", "One 1", "I"])[0], word_count: 300 },
+      { ...chapters(["b", "Two 2", "I"])[0], word_count: 100 },
+    ];
+
+    list.setChapters([all[1]], all);
+
+    expect(list.element.querySelector("[data-testid='chapter-row']")!.textContent).toBe("Two 2 (75%)");
+  });
+
+  it("updates the later chapters' percentages when a chapter's word count changes", () => {
+    const list = new ChapterList();
+    list.setFields(["percentage"]);
+    const rows = [
+      { ...chapters(["a", "One 1", "I"])[0], word_count: 100 },
+      { ...chapters(["b", "Two 2", "I"])[0], word_count: 100 },
+    ];
+    list.setChapters(rows);
+    list.select("b");
+
+    rows[0].word_count = 300;
+    list.redrawRow(rows[0]);
+
+    expect(list.element.querySelectorAll("[data-testid='chapter-row']")[1].textContent).toBe("Two 2 (75%)");
+    expect(list.selectedId()).toBe("b");
+  });
+
   it("re-renders the rows when the fields change, keeping the selection", () => {
     const list = new ChapterList();
     list.setChapters([{ ...chapters(["a", "Opening 1", "I", "Chapter", "Jael"])[0], word_count: 2314 }]);

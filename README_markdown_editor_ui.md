@@ -116,8 +116,8 @@ message console at 24px minimum height), and the right panel starts at its 10px 
   scrollable, current one marked, Cancel/Apply; choosing one sets the language used for backend
   spelling and grammar checks and the WYSIWYG editable's `lang` attribute, and saves it per account
    with `PUT /api/check/language` so the next startup restores it. **Dictionary…** opens
-   the document's glossary. **Chapter list…** opens a dialog with two checkboxes, **POV** and
-   **Word count**, choosing what follows each chapter title (§4); the choice is saved per account
+   the document's glossary. **Chapter list…** opens a dialog with three checkboxes, **POV**,
+   **Word count** and **Percentage**, choosing what follows each chapter title (§4); the choice is saved per account
    in app state, and before the first choice only POV is shown. **File Cache…** (Electron only) chooses the local markdown mirror (§10).
    The browser's own spellchecker is turned off, so the `lang` attribute no longer selects a native
    dictionary.
@@ -171,9 +171,13 @@ turns the mode toggle on, and the choice is stored per user, so it holds in late
   **Move**, **Renumber**, or **POV** keeps the selected row, while loading another document — or
   deleting the chapter — leaves nothing selected.
 - After each title, in parentheses and in amber, come the values chosen under **Settings ⚙ →
-  Chapter list…**, comma-separated and always POV first: `Opening 1 (Jael, 2314)`. A value the
+  Chapter list…**, comma-separated and always POV first, then word count, then percentage:
+  `Opening 1 (Jael, 2314, 07%)`. The percentage is the share of the manuscript's words that come
+  before the chapter, in list order, rounded down to two digits, so the first chapter shows `00%`
+  and none shows `100%`. It counts the whole document even while a filter hides some chapters,
+  and a save that changes a chapter's word count updates the percentages after it. A value the
   chapter does not have is left out, and a row with nothing to show has no parentheses; only
-  manuscript chapters have a POV. A word is a word or number token, or an untyped token holding a
+  manuscript chapters have a POV or a percentage. A word is a word or number token, or an untyped token holding a
   letter (`O’Donnell`), but not a contraction piece split off the word before it (`n’t`, `’s`).
   A save, whether to the server or to the file cache, updates the chapter's row at once from the
   saved text alone: the POV its front matter names, and the word count the editor's header shows.

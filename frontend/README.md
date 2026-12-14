@@ -300,7 +300,8 @@ DOM as HTML.
   (after a rename, move, renumber, or POV change) keeps the selected chapter
   selected; another document, or a deleted chapter, leaves nothing selected.
   The chosen chapter list fields follow each title in parentheses in amber,
-  comma-separated and always POV first, then word count: `Opening 1 (Jael, 2314)`.
+  comma-separated and always POV first, then word count, then the percentage of the manuscript
+  before the chapter: `Opening 1 (Jael, 2314, 07%)`.
   A row with nothing to show has no parentheses; POV only ever exists on
   manuscript chapters. A save updates them in place from the saved text (`chapterText.ts`),
   without fetching the list, so collapsed acts stay collapsed.

@@ -104,10 +104,11 @@ class TestAppState:
 
     def test_put_then_get_round_trips_the_chapter_list_fields(self, tmp_path) -> None:
         self._sign_in(tmp_path)
-        put = self.client.put("/api/app/state", json={"chapter_list_fields": ["pov", "word_count"]})
-        assert put.json()["chapter_list_fields"] == ["pov", "word_count"]
+        fields = ["pov", "word_count", "percentage"]
+        put = self.client.put("/api/app/state", json={"chapter_list_fields": fields})
+        assert put.json()["chapter_list_fields"] == fields
         self.client.put("/api/app/state", json={"edit_mode": "raw"})
-        assert self.client.get("/api/app/state").json()["chapter_list_fields"] == ["pov", "word_count"]
+        assert self.client.get("/api/app/state").json()["chapter_list_fields"] == fields
 
     def test_put_then_get_round_trips_raw_markdown_enabled(self, tmp_path) -> None:
         self._sign_in(tmp_path)

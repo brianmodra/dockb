@@ -17,7 +17,7 @@ from pydantic import BaseModel, field_validator
 
 from dockb.services.after_hours import parse_after_hours_start, parse_time_zone
 
-ChapterListField = Literal["pov", "word_count"]
+ChapterListField = Literal["pov", "word_count", "percentage"]
 
 
 class AppStateRequest(BaseModel):

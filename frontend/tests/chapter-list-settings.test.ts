@@ -20,10 +20,11 @@ function press(label: string): void {
 }
 
 describe("chapter list settings dialog", () => {
-  it("offers POV and Word count, ticked as currently chosen", () => {
-    void openChapterListSettings(["pov"]);
+  it("offers POV, Word count and Percentage, ticked as currently chosen", () => {
+    void openChapterListSettings(["pov", "percentage"]);
 
-    expect(labels()).toEqual(["POV", "Word count"]);
+    expect(labels()).toEqual(["POV", "Word count", "Percentage"]);
+    expect(checkbox("percentage").checked).toBe(true);
     expect(checkbox("pov").checked).toBe(true);
     expect(checkbox("word_count").checked).toBe(false);
   });

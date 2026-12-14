@@ -299,6 +299,7 @@ export class LeftPanel {
         : this.chapters.filter(
             (chapter) => (chapter.category ?? "Chapter") === "Chapter" && matchesFilter(chapter, filter),
           ),
+      this.chapters,
     );
     this.chapterList.select(selectedId);
   }
