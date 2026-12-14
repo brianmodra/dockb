@@ -263,7 +263,7 @@ class TestWireServices:
         from dockb.infrastructure.accounts.store import AccountStore
 
         monkeypatch.setenv("DOCKB_SECRET_KEY", "test-secret")
-        saved_at = datetime(2026, 12, 13, 15, 0, tzinfo=timezone.utc)
+        saved_at = datetime.now(timezone.utc)
         waiting = PendingWork(key="c1", kind=CHAPTER_ATTRIBUTION, owner="acct-1", saved_at=saved_at)
         AccountStore(base_dir=tmp_path, secret="test-secret").put_pending_work(waiting)
         mock_sf = MagicMock()
