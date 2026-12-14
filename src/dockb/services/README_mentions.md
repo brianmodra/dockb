@@ -155,13 +155,14 @@ paragraph has put the chapter back on the dirty list, so it is judged again. Whe
 rejected, the warning names the skipped ids and logs the raw answer. Every raw answer is also
 logged at debug level, so an accepted but wrong answer can be traced. The speaker
 of each quote comes from the answer's separate `utterances` object, one per
-quote, as README_utterances.md specifies. A character
-already in the paragraph's MENTIONS gets confidence `0.5` when the model
-returned below `0.5`, `0.75` when it returned between `0.5` and `0.75`, and is
-otherwise left as returned. Below `0.5` with no incoming mention is omitted.
-An accepted paragraph keeps its `name` and `pronoun` verdicts and takes the
-answer's mentions in place of every earlier `model` verdict, tier 3's included,
-so a character the answer no longer names loses the mention. An earlier guess
+quote, as README_utterances.md specifies. A character the answer gives below
+`0.5` is omitted. An accepted paragraph keeps its `name` and `pronoun` verdicts
+unchanged, whatever the answer says about those characters, and takes the
+answer's other mentions in place of every earlier `model` verdict, tier 3's
+included, so a character the answer no longer names loses the mention. A name
+or pronoun verdict never becomes a `model` one, because a later answer that
+omitted the character would then remove it, and the name rules re-check a
+paragraph only when its text changes. An earlier guess
 is never sent back as an existing mention, because the prompt calls those
 explicit and the guess would confirm itself on every later pass.
 The pass refreshes the chapter rollup after writing.

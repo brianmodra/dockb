@@ -638,15 +638,18 @@ def _is_confidence(value: object) -> bool:
     return not isinstance(value, bool) and isinstance(value, (int, float)) and 0.0 <= float(value) <= 1.0
 
 
-def apply_response(  # pylint: disable=too-many-locals
-    payload: dict[str, Any],
+def apply_response(
     response: dict[str, dict[str, float]],
     existing_verdicts: dict[str, list[dict[str, Any]]],
     paragraphs: Sequence[Paragraph],
 ) -> list[dict[str, Any]]:
-    """Fold the model's characters into MENTIONS stamps, flooring the confidence of an existing mention."""
+    """Fold the model's characters into MENTIONS stamps beside the paragraph's name and pronoun verdicts.
+
+    A name or pronoun verdict is never replaced by the model's, because a later
+    pass drops every model verdict its answer omits, and the name rules do not
+    re-check a paragraph until its text changes.
+    """
     now = datetime.now(timezone.utc).isoformat()
-    mentions_by_id = {str(item["id"]): set(item["mentions"]) for item in payload["paragraphs"]}
     stamps: list[dict[str, Any]] = []
 
     for paragraph in paragraphs:
@@ -654,14 +657,8 @@ def apply_response(  # pylint: disable=too-many-locals
         if paragraph_id not in response:
             continue
         verdicts = {str(verdict["character_id"]): dict(verdict) for verdict in existing_verdicts.get(paragraph_id, [])}
-        already_mentioned = mentions_by_id.get(paragraph_id, set())
         for character_id, confidence in response[paragraph_id].items():
-            if character_id in already_mentioned:
-                if confidence < 0.5:
-                    confidence = 0.5
-                elif confidence < 0.75:
-                    confidence = 0.75
-            elif confidence < _LOWEST_NEW_MENTION_CONFIDENCE:
+            if character_id in verdicts or confidence < _LOWEST_NEW_MENTION_CONFIDENCE:
                 continue
 
             verdicts[character_id] = {
@@ -831,7 +828,7 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-return-
         parsed.utterances, payload, pov=chapter.pov, model_mentions=_model_mentions(sent.model_mentions, parsed.accepted)
     )
     accepted = _without_refused_speakers(parsed.accepted, refused, payload, sent.model_mentions)
-    stamps = apply_response(payload, accepted, sent.existing_verdicts, list(chapter.paragraphs))
+    stamps = apply_response(accepted, sent.existing_verdicts, list(chapter.paragraphs))
     paragraphs_by_id = {paragraph.id: paragraph for paragraph in chapter.paragraphs}
     for stamp in stamps:
         verdict_ids = {str(verdict["character_id"]) for verdict in stamp["verdicts"]}

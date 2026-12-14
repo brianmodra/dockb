@@ -281,38 +281,66 @@ def test_parse_response_ignores_invented_paragraph_ids_and_extra_top_level_keys(
 def test_apply_response_leaves_a_paragraph_without_an_accepted_answer_unstamped() -> None:
     response = {"p2": {"c2": 0.9}}
 
-    stamps = apply_response(_payload(), response, {"p1": [], "p2": []}, _chapter().paragraphs)
+    stamps = apply_response(response, {"p1": [], "p2": []}, _chapter().paragraphs)
 
     assert [stamp["paragraph_id"] for stamp in stamps] == ["p2"]
 
 
-def test_apply_response_floors_the_confidence_of_an_existing_mention() -> None:
-    payload = _payload()
-    payload["paragraphs"][1]["mentions"] = ["c1"]
+def test_apply_response_keeps_a_name_or_pronoun_verdict_whatever_the_model_answers_for_it() -> None:
     response = {
         "p1": {"c1": 0.6, "c2": 0.9},
         "p2": {"c2": 0.4, "c1": 0.3},
     }
     existing = {
         "p1": [{"character_id": "c1", "method": "name", "confidence": 1.0}],
-        "p2": [{"character_id": "c1", "method": "model", "confidence": 0.8}],
+        "p2": [{"character_id": "c1", "method": "pronoun", "confidence": 0.8}],
     }
 
-    stamps = apply_response(payload, response, existing, _chapter().paragraphs)
+    stamps = apply_response(response, existing, _chapter().paragraphs)
 
     assert stamps[0]["paragraph_id"] == "p1"
     assert stamps[0]["verdicts"] == [
-        {"character_id": "c1", "method": "model", "confidence": 0.75},
+        {"character_id": "c1", "method": "name", "confidence": 1.0},
         {"character_id": "c2", "method": "model", "confidence": 0.9},
     ]
     assert stamps[1]["paragraph_id"] == "p2"
-    assert stamps[1]["verdicts"] == [{"character_id": "c1", "method": "model", "confidence": 0.5}]
+    assert stamps[1]["verdicts"] == [{"character_id": "c1", "method": "pronoun", "confidence": 0.8}]
+
+
+def test_a_name_verdict_the_model_also_gives_survives_a_later_pass_that_omits_it() -> None:
+    mentions_repo, chapter_repo, sentence_repo = _fixture()
+    mentions_repo.paragraph_verdicts.return_value = {"p1": [{"character_id": "c1", "method": "name", "confidence": 1.0}], "p2": []}
+    first = _as_answer({"paragraphs": {"p1": {"c1": 0.9}, "p2": {}}})
+    evaluate_chapter_structured_attribution(
+        "c1",
+        owner=_OWNER,
+        mentions_repo=mentions_repo,
+        chapter_repo=chapter_repo,
+        sentence_repo=sentence_repo,
+        complete=lambda _prompt: first,
+    )
+    written = {stamp["paragraph_id"]: stamp["verdicts"] for stamp in mentions_repo.stamp_many.call_args.args[0]}
+    mentions_repo.paragraph_verdicts.return_value = written
+    second = _as_answer({"paragraphs": {"p1": {}, "p2": {}}})
+
+    evaluate_chapter_structured_attribution(
+        "c1",
+        owner=_OWNER,
+        mentions_repo=mentions_repo,
+        chapter_repo=chapter_repo,
+        sentence_repo=sentence_repo,
+        complete=lambda _prompt: second,
+        force=True,
+    )
+
+    stamps = {stamp["paragraph_id"]: stamp["verdicts"] for stamp in mentions_repo.stamp_many.call_args.args[0]}
+    assert stamps["p1"] == [{"character_id": "c1", "method": "name", "confidence": 1.0}]
 
 
 def test_every_character_the_answer_lists_becomes_a_model_mention() -> None:
     response = {"p1": {}, "p2": {"c2": 0.8}}
 
-    stamps = apply_response(_payload(), response, {"p1": [], "p2": []}, _chapter().paragraphs)
+    stamps = apply_response(response, {"p1": [], "p2": []}, _chapter().paragraphs)
 
     assert stamps[1]["verdicts"] == [{"character_id": "c2", "method": "model", "confidence": 0.8}]
 
