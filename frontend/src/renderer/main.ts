@@ -501,6 +501,12 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       },
     });
     editPanel.searchCharacters = () => panel.characters();
+    editPanel.onOpened = (chapterId) => {
+      const documentId = panel.currentDocumentId();
+      if (documentId !== null) {
+        editPanel.viewStore?.setLastChapter(documentId, chapterId);
+      }
+    };
     layout.leftPanelEl().append(panel.element);
     const logManuscriptWordCount = (): void =>
       layout.pushMessage(`The document contains ${panel.manuscriptWordCount().toLocaleString("en-US")} words.`);
@@ -878,6 +884,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
           if (connectivity.isOnline()) {
             await controller.saveLastDocument(documentId);
           }
+          await reopenLastChapter(panel, editPanel, documentId);
         })();
       });
     };
@@ -1033,6 +1040,16 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
   }
 
   return layout;
+}
+
+/** Open the chapter of *documentId* the writer had open last, when it is still in the document. */
+async function reopenLastChapter(panel: LeftPanel, editPanel: EditPanel, documentId: string): Promise<void> {
+  const chapterId = editPanel.viewStore?.lastChapter(documentId) ?? null;
+  if (chapterId === null || panel.titleOf(chapterId) === null) {
+    return;
+  }
+  panel.select(chapterId);
+  await editPanel.open(chapterId);
 }
 
 interface BootContext {
@@ -1234,6 +1251,7 @@ async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
         if (connectivity.isOnline()) {
           await controller.saveLastDocument(documentId);
         }
+        await reopenLastChapter(panel, editPanel, documentId);
       },
     });
   }

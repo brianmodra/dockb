@@ -55,6 +55,45 @@ describe("renderer shell", () => {
     expect(getChapterDocument).toHaveBeenCalledWith("c1");
   });
 
+  it("reopens the chapter that was open when the page is loaded again", async () => {
+    const getChapterDocument = vi.fn(async () => ({ content: "# Opening 1\n\nSome text.", summary: null }));
+    const { api, bridge } = localModeApi({
+      getAppState: vi.fn(async () => ({ last_document_id: "d1", panel_widths: null, edit_mode: null })),
+      listChapters: vi.fn(async () => [
+        { id: "c1", title: "Opening 1", act: "", index: 0 },
+        { id: "c2", title: "Second 2", act: "", index: 1 },
+      ]),
+      getChapterDocument,
+    });
+    mountShell(document.body, { api: api as never, bridge: bridge as never });
+    await new Promise((r) => setTimeout(r, 0));
+    (document.querySelectorAll<HTMLElement>("[data-testid='chapter-row']")[1]).click();
+    await new Promise((r) => setTimeout(r, 0));
+    getChapterDocument.mockClear();
+
+    mountShell(document.body, { api: api as never, bridge: bridge as never });
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(getChapterDocument).toHaveBeenCalledWith("c2");
+    const selected = document.querySelector<HTMLElement>("[data-testid='chapter-row'].is-selected");
+    expect(selected?.dataset.chapterId).toBe("c2");
+  });
+
+  it("opens no chapter on loading when the last one open is no longer in the document", async () => {
+    window.localStorage.setItem("dockb.lastChapters.brian", JSON.stringify({ d1: "gone" }));
+    const getChapterDocument = vi.fn(async () => ({ content: "# Opening 1", summary: null }));
+    const { api, bridge } = localModeApi({
+      getAppState: vi.fn(async () => ({ last_document_id: "d1", panel_widths: null, edit_mode: null })),
+      listChapters: vi.fn(async () => [{ id: "c1", title: "Opening 1", act: "", index: 0 }]),
+      getChapterDocument,
+    });
+    mountShell(document.body, { api: api as never, bridge: bridge as never });
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(getChapterDocument).not.toHaveBeenCalled();
+    expect(document.querySelector("[data-testid='chapter-row'].is-selected")).toBeNull();
+  });
+
   it("mounts an empty shell window with a menubar placeholder", () => {
     mountShell(document.body);
     const shell = document.querySelector("[data-testid='app-shell']");
@@ -1361,6 +1400,7 @@ describe("Ctrl+F", () => {
     document.body.append(dialog);
     expect(pressCtrlF(document.body).defaultPrevented).toBe(false);
     document.body.replaceChildren();
+    window.localStorage.clear();
 
     const { api, bridge } = signedInApi();
     mountShell(document.body, { api: api as never, bridge: bridge as never });

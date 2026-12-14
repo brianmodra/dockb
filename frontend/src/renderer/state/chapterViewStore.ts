@@ -1,6 +1,7 @@
 /**
- * Where each chapter was left: its selection and scroll position, kept per
- * user in this browser's localStorage. The rules are specified in
+ * Where each chapter was left: its selection and scroll position, and which
+ * chapter of each document was open last, kept per user in this browser's
+ * localStorage. The rules are specified in
  * `README_markdown_editor_ui.md` under "Remembered position".
  */
 
@@ -36,6 +37,7 @@ const DEFAULT_LIMIT = 500;
 export class ChapterViewStore {
   private readonly storage: Pick<Storage, "getItem" | "setItem">;
   private readonly key: string;
+  private readonly lastChaptersKey: string;
   private readonly limit: number;
   private readonly now: () => number;
 
@@ -43,6 +45,7 @@ export class ChapterViewStore {
     const storage = options.storage ?? (typeof window === "undefined" ? undefined : window.localStorage);
     this.storage = storage ?? { getItem: () => null, setItem: () => {} };
     this.key = `dockb.chapterViews.${options.user}`;
+    this.lastChaptersKey = `dockb.lastChapters.${options.user}`;
     this.limit = options.limit ?? DEFAULT_LIMIT;
     this.now = options.now ?? Date.now;
   }
@@ -63,22 +66,45 @@ export class ChapterViewStore {
     this.write(Object.fromEntries(newestFirst.slice(0, this.limit)));
   }
 
+  /** Forget *chapterId*'s view, and forget it as the last chapter open in its document. */
   remove(chapterId: string): void {
     const views = this.read();
     delete views[chapterId];
     this.write(views);
+    const lastChapters = this.readLastChapters();
+    const remaining = Object.entries(lastChapters).filter(([, lastChapterId]) => lastChapterId !== chapterId);
+    this.storage.setItem(this.lastChaptersKey, JSON.stringify(Object.fromEntries(remaining)));
+  }
+
+  lastChapter(documentId: string): string | null {
+    const chapterId = this.readLastChapters()[documentId];
+    return typeof chapterId === "string" ? chapterId : null;
+  }
+
+  setLastChapter(documentId: string, chapterId: string): void {
+    const lastChapters = this.readLastChapters();
+    lastChapters[documentId] = chapterId;
+    this.storage.setItem(this.lastChaptersKey, JSON.stringify(lastChapters));
   }
 
   private read(): Record<string, StoredView> {
-    try {
-      const parsed: unknown = JSON.parse(this.storage.getItem(this.key) ?? "{}");
-      return parsed !== null && typeof parsed === "object" ? (parsed as Record<string, StoredView>) : {};
-    } catch {
-      return {};
-    }
+    return readObject<StoredView>(this.storage, this.key);
+  }
+
+  private readLastChapters(): Record<string, string> {
+    return readObject<string>(this.storage, this.lastChaptersKey);
   }
 
   private write(views: Record<string, StoredView>): void {
     this.storage.setItem(this.key, JSON.stringify(views));
+  }
+}
+
+function readObject<T>(storage: Pick<Storage, "getItem">, key: string): Record<string, T> {
+  try {
+    const parsed: unknown = JSON.parse(storage.getItem(key) ?? "{}");
+    return parsed !== null && typeof parsed === "object" ? (parsed as Record<string, T>) : {};
+  } catch {
+    return {};
   }
 }

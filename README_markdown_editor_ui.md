@@ -328,6 +328,9 @@ it restructures the document or the knowledge graph.
   Recording it never marks the chapter unsaved.
 - On opening, the selection is put back at once and the scroll a frame later, once the text is
   laid out; a jump to a chosen place (a speaker's quote) made meanwhile wins over the scroll.
+- The chapter last opened in each document is kept in the same place, so reloading the page, or
+  opening the document again, selects that chapter and reopens it where it was left. A chapter
+  that has been deleted, or is no longer in the document, opens nothing.
 
 ### Editor implementation (decided)
 

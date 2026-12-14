@@ -75,4 +75,36 @@ describe("ChapterViewStore", () => {
     store.set("c1", view());
     expect(store.get("c1")).toEqual(view());
   });
+
+  it("answers the chapter last opened in each document", () => {
+    const store = new ChapterViewStore({ storage: memoryStorage(), user: "u1" });
+    store.setLastChapter("d1", "c1");
+    store.setLastChapter("d2", "c7");
+    store.setLastChapter("d1", "c2");
+    expect(store.lastChapter("d1")).toBe("c2");
+    expect(store.lastChapter("d2")).toBe("c7");
+    expect(store.lastChapter("d3")).toBeNull();
+  });
+
+  it("keeps the last opened chapter per user across store instances", () => {
+    const storage = memoryStorage();
+    new ChapterViewStore({ storage, user: "u1" }).setLastChapter("d1", "c1");
+    expect(new ChapterViewStore({ storage, user: "u1" }).lastChapter("d1")).toBe("c1");
+    expect(new ChapterViewStore({ storage, user: "u2" }).lastChapter("d1")).toBeNull();
+  });
+
+  it("forgets a removed chapter as the last opened one", () => {
+    const store = new ChapterViewStore({ storage: memoryStorage(), user: "u1" });
+    store.setLastChapter("d1", "c1");
+    store.setLastChapter("d2", "c2");
+    store.remove("c1");
+    expect(store.lastChapter("d1")).toBeNull();
+    expect(store.lastChapter("d2")).toBe("c2");
+  });
+
+  it("answers no last chapter when the stored value is not readable", () => {
+    const storage = memoryStorage();
+    storage.setItem("dockb.lastChapters.u1", "not json");
+    expect(new ChapterViewStore({ storage, user: "u1" }).lastChapter("d1")).toBeNull();
+  });
 });

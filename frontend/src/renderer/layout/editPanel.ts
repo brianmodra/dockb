@@ -100,6 +100,8 @@ export class EditPanel {
   onEditActivity?: () => void;
   /** Where each chapter's position is remembered; null keeps nothing. */
   viewStore: ChapterViewStore | null = null;
+  /** Called with each chapter the writer opens, once its text is loaded. */
+  onOpened: (chapterId: string) => void = () => {};
   private view: EditorView;
   private readonly scroller: HTMLElement;
   private viewTimer: ReturnType<typeof setTimeout> | null = null;
@@ -508,6 +510,9 @@ export class EditPanel {
     this.rememberView();
     await this.load(chapterId);
     this.restoreView();
+    if (this.chapterId === chapterId) {
+      this.onOpened(chapterId);
+    }
   }
 
   /** Record where the open chapter is: its selection and scroll position. */
