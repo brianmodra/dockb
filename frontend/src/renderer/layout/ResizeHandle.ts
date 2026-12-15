@@ -1,3 +1,5 @@
+import { createGripIcon } from "./gripIcons";
+
 export type Orientation = "vertical" | "horizontal";
 
 export interface ResizeHandleOptions {
@@ -18,13 +20,11 @@ export class ResizeHandle {
     this.element.dataset.testid = `resize-handle-${options.orientation}`;
     this.element.className = `resize-handle resize-handle--${options.orientation}`;
 
-    const grip = document.createElement("div");
+    const grip = document.createElement("button");
+    grip.type = "button";
     grip.className = "resize-grip";
-    for (let i = 0; i < 3; i += 1) {
-      const bar = document.createElement("span");
-      bar.className = "resize-bar";
-      grip.append(bar);
-    }
+    grip.setAttribute("aria-label", "Resize panels");
+    grip.append(createGripIcon(options.orientation));
     this.element.append(grip);
 
     this.element.addEventListener("mousedown", (event: MouseEvent) => {

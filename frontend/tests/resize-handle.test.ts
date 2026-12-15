@@ -19,19 +19,24 @@ function mouseup(): void {
 }
 
 describe("ResizeHandle", () => {
-  it("renders a vertical seam with a grip and three bars", () => {
-    const handle = new ResizeHandle({ orientation: "vertical" });
+  it.each(["vertical", "horizontal"] as const)("renders a %s seam with its grip icon in a button", (orientation) => {
+    const handle = new ResizeHandle({ orientation });
     document.body.append(handle.element);
-    expect(handle.element.getAttribute("data-testid")).toBe("resize-handle-vertical");
-    expect(handle.element.querySelector(".resize-grip")).not.toBeNull();
-    expect(handle.element.querySelectorAll(".resize-bar")).toHaveLength(3);
+    expect(handle.element.getAttribute("data-testid")).toBe(`resize-handle-${orientation}`);
+    const grip = handle.element.querySelector<HTMLButtonElement>("button.resize-grip")!;
+    expect(grip.type).toBe("button");
+    expect(grip.getAttribute("aria-label")).toBe("Resize panels");
+    expect(grip.querySelector(`svg.grip-${orientation}-icon`)).not.toBeNull();
   });
 
-  it("renders a horizontal seam with the same parametric shape", () => {
-    const handle = new ResizeHandle({ orientation: "horizontal" });
+  it("drags when the press lands on the grip button", () => {
+    const onDrag = vi.fn();
+    const handle = new ResizeHandle({ orientation: "vertical", onDrag });
     document.body.append(handle.element);
-    expect(handle.element.getAttribute("data-testid")).toBe("resize-handle-horizontal");
-    expect(handle.element.querySelectorAll(".resize-bar")).toHaveLength(3);
+    mousedown(handle.element.querySelector<HTMLElement>(".resize-grip")!, 100, 100);
+    expect(handle.element.classList.contains("is-dragging")).toBe(true);
+    mousemove(140, 100);
+    expect(onDrag).toHaveBeenCalledWith(40);
   });
 
   it("reports horizontal drag deltas as the pointer moves", () => {

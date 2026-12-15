@@ -171,6 +171,14 @@ Panels keep the dividers grippable: `layout.ts` clamps every panel to a 10px
 minimum (left panel 120px, message console 24px); the right panel starts at the
 same width as the chapter list (240px) and shrinks back to its 10px floor.
 
+A divider rests slightly whiter than the panels on either side, so it does not read as a
+scrollbar, and turns green only while it is dragged. Its Lucide grip icon (`gripIcons.ts`) sits in a
+button whose outline and fill appear only on hover or keyboard focus. The divider is 12px wide to
+grab and to fit that button, but only its middle third is painted.
+
+The edit area shows `assets/stain_halftone_tile_25.jpg` tiled at 30% opacity over `--color-edit-bg`.
+The picture stays still while the text scrolls.
+
 - `layout.ts` — window chrome, panel seams, mode, the menubar save button (shown
   while the buffer is dirty), menubar username button (user menu, raw-markdown gating), message sink, and the AI chat line: a textarea at the bottom of the
   message panel (greyed "Prompt AI here" placeholder, a sparkles icon in its top-right corner) that is a whole number of

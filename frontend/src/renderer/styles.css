@@ -361,10 +361,22 @@ body {
 
 /* ---- main row and panels ---- */
 
+/*
+ * The edit area's halftone picture is painted here, not on the edit panel, so it also shows
+ * through the transparent edges of the resize handles. The gradient lays the edit colour over
+ * the picture at 70%, which leaves the picture 30% opaque without fading the text.
+ * I downloaded it from the free site:
+ *  https://www.magnific.com/free-vector/stain-halftone-background_27884380.htm#fromView=keyword&page=3&position=7&uuid=42ed20a1-41a7-414e-bcb4-6273fa655890&track=ais_hybrid&query=Parchment+texture+tileable
+ */
 .main-row {
   display: flex;
   flex: 1;
   min-height: 0;
+  background-color: var(--color-edit-bg);
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--color-edit-bg) 70%, transparent) 0 100%),
+    url("./assets/stain_halftone_tile_25.jpg");
+  background-repeat: repeat;
 }
 
 .panel {
@@ -843,14 +855,12 @@ body {
 
 [data-testid="panel-edit"] {
   flex: 1;
-  background: var(--color-edit-bg);
 }
 
 .edit-panel {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--color-edit-bg);
   font-family: var(--font-prose);
   font-size: 18px;
 }
@@ -1151,73 +1161,87 @@ body {
 
 /* ---- resize handles ---- */
 
+/*
+ * The whole handle can be grabbed, but its borders blend into the panels on either side, so the
+ * divider looks a third as wide as it is.
+ */
 .resize-handle {
-  position: relative;
-  flex: none;
-  background: transparent;
-  transition: background 0.15s;
-}
-
-.resize-handle--vertical {
-  width: 6px;
-  cursor: ew-resize;
-}
-
-.resize-handle--horizontal {
-  height: 6px;
-  cursor: ns-resize;
-}
-
-.resize-handle:hover {
-  background: var(--handle-hover-tint);
-}
-
-.resize-handle.is-dragging {
-  background: var(--surface-handle-active);
-}
-
-.resize-grip {
-  position: absolute;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  background: var(--surface-grip);
-  border-radius: 2px;
+  flex: none;
+  box-sizing: border-box;
+  border: 0 solid transparent;
+  background-color: var(--surface-seam);
+  background-clip: padding-box;
+  transition: background-color 0.15s;
+}
+
+.resize-handle--vertical {
+  width: 12px;
+  border-width: 0 4px;
+  cursor: ew-resize;
+}
+
+[data-testid="resize-handle-v-left"] {
+  border-left-color: var(--surface-panel);
+}
+
+[data-testid="resize-handle-v-right"] {
+  border-right-color: var(--surface-panel);
+}
+
+/*
+ * The horizontal handle runs beneath panels of different colours, so it overlaps its neighbours
+ * and lets them show through. A vertical handle must not overlap: it would cover a scrollbar.
+ */
+.resize-handle--horizontal {
+  z-index: 1;
+  height: 12px;
+  margin: -4px 0;
+  border-width: 4px 0;
+  cursor: ns-resize;
+}
+
+.resize-handle.is-dragging {
+  background-color: var(--surface-handle-active);
+}
+
+.resize-grip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--neutral-light);
+  font-size: 16px;
+  cursor: inherit;
+}
+
+.resize-grip:hover,
+.resize-grip:focus-visible {
+  border-color: var(--accent-dark-stone);
+  background: var(--handle-hover-tint);
+  outline: none;
+}
+
+/* The icon is wider than the button, so only its empty margin overhangs the seam. */
+.resize-grip svg {
+  flex: none;
 }
 
 .resize-handle--vertical .resize-grip {
-  flex-direction: column;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 4px;
+  width: 12px;
   height: 28px;
 }
 
 .resize-handle--horizontal .resize-grip {
-  flex-direction: row;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
   width: 28px;
-  height: 4px;
-}
-
-.resize-bar {
-  display: block;
-  background: var(--surface-handle);
-  border-radius: 1px;
-}
-
-.resize-handle--vertical .resize-bar {
-  width: 1px;
-  height: 6px;
-}
-
-.resize-handle--horizontal .resize-bar {
-  width: 6px;
-  height: 1px;
+  height: 12px;
 }
 
 /* ---- connectivity icon ---- */

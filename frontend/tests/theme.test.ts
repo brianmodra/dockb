@@ -45,12 +45,61 @@ describe("theme colours", () => {
     expect(resolvedRuleBody(".resize-handle.is-dragging")).toContain("#a5d4bc");
   });
 
-  it("colours the resize grip #a0c9b9", () => {
-    expect(resolvedRuleBody(".resize-grip")).toContain("#a0c9b9");
+  it("rests a resize handle slightly whiter than the panels it divides", () => {
+    expect(resolvedRuleBody(".resize-handle")).toContain("background-color: #fcfbf9");
+    expect(css).not.toContain(".resize-handle:hover");
   });
 
-  it("colours the resize grip bars #c7d3c0", () => {
-    expect(resolvedRuleBody(".resize-bar")).toContain("#c7d3c0");
+  it("paints only the middle third of a 12px resize handle, at rest and while dragged", () => {
+    expect(ruleBody(".resize-handle")).toContain("box-sizing: border-box");
+    expect(ruleBody(".resize-handle")).toContain("background-clip: padding-box");
+    expect(ruleBody(".resize-handle.is-dragging")).toContain("background-color:");
+
+    const vertical = ruleBody(".resize-handle--vertical");
+    expect(vertical).toContain("width: 12px");
+    expect(vertical).toContain("border-width: 0 4px");
+
+    const horizontal = ruleBody(".resize-handle--horizontal");
+    expect(horizontal).toContain("height: 12px");
+    expect(horizontal).toContain("border-width: 4px 0");
+  });
+
+  it("blends each side of a vertical resize handle into the panel beside it", () => {
+    const panelSide = resolvedRuleBody('[data-testid="panel-left"]').match(/background: ([^;]+);/)![1];
+    const left = resolvedRuleBody('[data-testid="resize-handle-v-left"]');
+    expect(left).toContain(`border-left-color: ${panelSide}`);
+    expect(left).not.toContain("border-right-color");
+    const right = resolvedRuleBody('[data-testid="resize-handle-v-right"]');
+    expect(right).not.toContain("border-left-color");
+    expect(right).toContain(`border-right-color: ${panelSide}`);
+  });
+
+  it("tiles the halftone picture behind the edit area, 30% opaque over the edit colour", () => {
+    const row = ruleBody(".main-row");
+    expect(row).toContain("background-color: var(--color-edit-bg)");
+    expect(row).toContain("color-mix(in srgb, var(--color-edit-bg) 70%, transparent)");
+    expect(row).toContain('url("./assets/stain_halftone_tile_25.jpg")');
+    expect(row).toContain("background-repeat: repeat");
+    expect(ruleBody('[data-testid="panel-edit"]')).not.toContain("background");
+    expect(ruleBody(".edit-panel")).not.toContain("background");
+  });
+
+  it("lets the panels above and below show through the sides of the horizontal resize handle", () => {
+    const horizontal = ruleBody(".resize-handle--horizontal");
+    expect(horizontal).toContain("margin: -4px 0");
+    expect(horizontal).toContain("z-index: 1");
+    expect(ruleBody(".resize-handle")).toContain("border: 0 solid transparent");
+  });
+
+  it("outlines and fills the resize grip only when hovered or focused from the keyboard", () => {
+    const resting = ruleBody(".resize-grip");
+    expect(resting).toContain("border: 1px solid transparent");
+    expect(resting).toContain("border-radius: 4px");
+    expect(resting).toContain("background: transparent");
+
+    const revealed = ruleBody(".resize-grip:hover,\n.resize-grip:focus-visible");
+    expect(revealed).toContain("border-color: var(--accent-dark-stone)");
+    expect(revealed).toContain("background: var(--handle-hover-tint)");
   });
 
   it("colours the chat box background #d0e0dd", () => {
