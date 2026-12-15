@@ -630,7 +630,7 @@ class AccountStore(TwoFactorStoreMixin, PendingWorkStoreMixin):  # pylint: disab
             connection.close()
 
 
-_SCHEMA_VERSION = 9
+_SCHEMA_VERSION = 11
 
 # The app-state columns the editor writes through ``set_app_state``.
 APP_STATE_FIELDS = (
@@ -641,6 +641,8 @@ APP_STATE_FIELDS = (
     "raw_markdown_enabled",
     "after_hours_start",
     "time_zone",
+    "editor_font",
+    "editor_font_size",
 )
 
 # Created by name rather than as an inline UNIQUE on the column, so a fresh database and
@@ -765,6 +767,28 @@ def _add_after_hours(connection: sqlite3.Connection) -> None:
             connection.execute(f"ALTER TABLE app_state ADD COLUMN {column} TEXT")
 
 
+def _add_editor_font(connection: sqlite3.Connection) -> None:
+    """Add the font the writer chose for WYSIWYG text to app state.
+
+    ``_SCHEMA`` creates ``app_state`` with the column already in place when the
+    table was missing entirely, so the ``ALTER`` is skipped there.
+    """
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(app_state)")}
+    if "editor_font" not in columns:
+        connection.execute("ALTER TABLE app_state ADD COLUMN editor_font TEXT")
+
+
+def _add_editor_font_size(connection: sqlite3.Connection) -> None:
+    """Add the size the writer chose for the editor's text to app state.
+
+    ``_SCHEMA`` creates ``app_state`` with the column already in place when the
+    table was missing entirely, so the ``ALTER`` is skipped there.
+    """
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(app_state)")}
+    if "editor_font_size" not in columns:
+        connection.execute("ALTER TABLE app_state ADD COLUMN editor_font_size INTEGER")
+
+
 def _add_raw_markdown_enabled(connection: sqlite3.Connection) -> None:
     """Add whether the writer has enabled raw markdown mode to app state.
 
@@ -801,6 +825,8 @@ _MIGRATIONS: tuple[tuple[int, Callable[[sqlite3.Connection], None]], ...] = (
     (7, _add_raw_markdown_enabled),
     (8, add_pending_model_work),
     (9, _add_after_hours),
+    (10, _add_editor_font),
+    (11, _add_editor_font_size),
 )
 
 _BASE_SCHEMA = """
@@ -841,6 +867,8 @@ CREATE TABLE IF NOT EXISTS app_state (
     raw_markdown_enabled   TEXT,
     after_hours_start      TEXT,
     time_zone              TEXT,
+    editor_font            TEXT,
+    editor_font_size       INTEGER,
     updated_at             TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (username) REFERENCES users (username) ON DELETE CASCADE
 );

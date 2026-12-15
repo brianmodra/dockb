@@ -1,3 +1,4 @@
+import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountShell } from "../src/renderer/main";
 import { ApiClient } from "../src/renderer/api/client";
@@ -1136,6 +1137,91 @@ describe("user settings", () => {
 
     expect(api.putAppState).toHaveBeenCalledWith(expect.objectContaining({ after_hours_start: "20:00" }));
     expect(api.putAppState).not.toHaveBeenCalledWith(expect.objectContaining({ raw_markdown_enabled: false }));
+  });
+
+  it("shows the stored editor font, and applies and stores the one chosen in the settings dialog", async () => {
+    const { api, bridge } = localModeApi({
+      getAppState: vi.fn(async () => ({
+        last_document_id: null,
+        panel_widths: null,
+        edit_mode: null,
+        chapter_list_fields: null,
+        editor_font: "victoria",
+      })),
+    });
+    mountShell(document.body, { api: api as never, bridge: bridge as never });
+    await tick();
+    await tick();
+    const editArea = document.querySelector<HTMLElement>("[data-testid='panel-edit']")!;
+    expect(editArea.dataset.editorFont).toBe("victoria");
+
+    chooseUserAction("Settings");
+    const font = document.querySelector<HTMLSelectElement>("[data-testid='editor-font']")!;
+    expect(font.value).toBe("victoria");
+    font.value = "courier";
+    clickModalButton("Done");
+    await tick();
+
+    expect(editArea.dataset.editorFont).toBe("courier");
+    expect(api.putAppState).toHaveBeenCalledWith({ editor_font: "courier" });
+  });
+
+  it("uses Andrea Typed when no editor font is stored, and stores nothing when it is left alone", async () => {
+    const { api, bridge } = localModeApi();
+    mountShell(document.body, { api: api as never, bridge: bridge as never });
+    await tick();
+    await tick();
+
+    chooseUserAction("Settings");
+    expect(document.querySelector<HTMLSelectElement>("[data-testid='editor-font']")!.value).toBe("andrea-typed");
+    clickModalButton("Done");
+    await tick();
+
+    expect(document.querySelector<HTMLElement>("[data-testid='panel-edit']")!.dataset.editorFont).toBe("andrea-typed");
+    expect(api.putAppState).not.toHaveBeenCalledWith(expect.objectContaining({ editor_font: expect.anything() }));
+  });
+
+  it("shows the stored editor font size, and applies and stores the one chosen in the settings dialog", async () => {
+    const { api, bridge } = localModeApi({
+      getAppState: vi.fn(async () => ({
+        last_document_id: null,
+        panel_widths: null,
+        edit_mode: null,
+        chapter_list_fields: null,
+        editor_font_size: 24,
+      })),
+    });
+    mountShell(document.body, { api: api as never, bridge: bridge as never });
+    await tick();
+    await tick();
+    const editArea = document.querySelector<HTMLElement>("[data-testid='panel-edit']")!;
+    expect(editArea.style.getPropertyValue("--editor-font-size")).toBe("24px");
+
+    chooseUserAction("Settings");
+    const size = document.querySelector<HTMLInputElement>("[data-testid='editor-font-size']")!;
+    expect(size.value).toBe("24");
+    size.value = "15";
+    const requestMeasure = vi.spyOn(EditorView.prototype, "requestMeasure");
+    clickModalButton("Done");
+    await tick();
+
+    expect(editArea.style.getPropertyValue("--editor-font-size")).toBe("15px");
+    expect(requestMeasure).toHaveBeenCalled();
+    expect(api.putAppState).toHaveBeenCalledWith({ editor_font_size: 15 });
+  });
+
+  it("uses 18px when no editor font size is stored, and stores nothing when it is left alone", async () => {
+    const { api, bridge } = localModeApi();
+    mountShell(document.body, { api: api as never, bridge: bridge as never });
+    await tick();
+    await tick();
+
+    chooseUserAction("Settings");
+    expect(document.querySelector<HTMLInputElement>("[data-testid='editor-font-size']")!.value).toBe("18");
+    clickModalButton("Done");
+    await tick();
+
+    expect(api.putAppState).not.toHaveBeenCalledWith(expect.objectContaining({ editor_font_size: expect.anything() }));
   });
 
   it("tells the server the writer's time zone at start-up, so after hours follow their clock", async () => {

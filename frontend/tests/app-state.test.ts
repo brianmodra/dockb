@@ -64,6 +64,20 @@ describe("AppStateController", () => {
     expect(api.putAppState).toHaveBeenCalledWith({ raw_markdown_enabled: true });
   });
 
+  it("persists the editor font", async () => {
+    const api = fakeApi();
+    const controller = new AppStateController(api as never);
+    await controller.saveEditorFont("victoria");
+    expect(api.putAppState).toHaveBeenCalledWith({ editor_font: "victoria" });
+  });
+
+  it("persists the editor font size", async () => {
+    const api = fakeApi();
+    const controller = new AppStateController(api as never);
+    await controller.saveEditorFontSize(20);
+    expect(api.putAppState).toHaveBeenCalledWith({ editor_font_size: 20 });
+  });
+
   it("saves the after-hours start with the time zone it is read in", async () => {
     vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ timeZone: "Australia/Brisbane" } as Intl.ResolvedDateTimeFormatOptions);
     const api = fakeApi();

@@ -72,6 +72,8 @@ class TestAppState:
             "raw_markdown_enabled": None,
             "after_hours_start": None,
             "time_zone": None,
+            "editor_font": None,
+            "editor_font_size": None,
         }
 
     def test_put_then_get_round_trips(self, tmp_path) -> None:
@@ -118,6 +120,22 @@ class TestAppState:
         assert self.client.get("/api/app/state").json()["raw_markdown_enabled"] is True
         self.client.put("/api/app/state", json={"raw_markdown_enabled": False})
         assert self.client.get("/api/app/state").json()["raw_markdown_enabled"] is False
+
+    def test_put_then_get_round_trips_the_editor_font_settings(self, tmp_path) -> None:
+        self._sign_in(tmp_path)
+        fonts = [{"editor_font": font} for font in ("courier", "andrea-typed", "victoria", "splendid")]
+        sizes = [{"editor_font_size": size} for size in (8, 21, 72)]
+        for setting in (*fonts, *sizes):
+            put = self.client.put("/api/app/state", json=setting)
+            assert put.json().items() >= setting.items()
+            self.client.put("/api/app/state", json={"edit_mode": "raw"})
+            assert self.client.get("/api/app/state").json().items() >= setting.items()
+
+    def test_editor_font_settings_that_are_not_offered_are_refused(self, tmp_path) -> None:
+        self._sign_in(tmp_path)
+        refused = ({"editor_font": "comic-sans"}, {"editor_font_size": 7}, {"editor_font_size": 73}, {"editor_font_size": "large"})
+        for setting in refused:
+            assert self.client.put("/api/app/state", json=setting).status_code == 422, setting
 
     def test_an_empty_chapter_list_field_list_is_kept_as_empty(self, tmp_path) -> None:
         self._sign_in(tmp_path)

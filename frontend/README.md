@@ -327,9 +327,13 @@ DOM as HTML.
   raw mode, where the front matter is visible as text. **File ▸ Info** opens a
   modal showing the whole document's word count, read from
   `GET /api/documents/{id}/info`. The panel is warm white
-  (`#f8f6f0`) and its text is 18px: Andrea Typed (`assets/andrea-typed-*.otf`) in WYSIWYG mode and Courier
-  Prime, loaded in `index.html`, in raw mode. Courier Prime also draws the accented letters and
-  dashes that Andrea Typed lacks, and the browser slants Andrea Typed for italics. When a POV is set on the open chapter the
+  (`--color-edit-bg`) and its text is 18px unless the user settings say otherwise
+  (`Layout.setEditorFontSize`). Raw mode uses Courier Prime, loaded in `index.html`. WYSIWYG mode uses
+  the font chosen in the user settings: Courier Prime, Andrea Typed (the default), Victoria
+  Typewriter or Splendid 66, the last three from `assets/`. `Layout.setEditorFont` puts the choice on the edit area
+  as `data-editor-font`, and `styles.css` maps that to `--font-wysiwyg`. Courier Prime also draws
+  the characters a chosen font lacks, such as Andrea Typed's accented letters and Splendid's
+  hyphen, and the browser slants a font that has no italic. When a POV is set on the open chapter the
   shell refreshes the buffer's pov line in place, so the next save carries it.
   **POV** (manuscript chapters only) opens a name modal: Enter applies a
   match, or — when only part of a name matched — replaces the typed text with
@@ -352,7 +356,7 @@ DOM as HTML.
   The
   document-edit modal carries title, author, and a narrative-perspective select built from
   `getNarrativePerspectives()`; Settings → Document is its only entry point. The user-settings
-  modal (`userSettingsModal`) carries the "Enable raw markdown mode" checkbox, which gates the
+  modal (`userSettingsModal`) carries the editor font and its size, saved as `editor_font` and `editor_font_size` in app state, and the "Enable raw markdown mode" checkbox, which gates the
   mode toggle. Its value is saved as `raw_markdown_enabled` in app state (when online) and
   restored at start-up before the stored edit mode, which a disabled raw mode would refuse. When `getMe()` reports two-factor on (and the editor
   is online), it also shows **Remove two-factor authentication**, which opens

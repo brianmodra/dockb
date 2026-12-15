@@ -144,6 +144,8 @@ each with the same `PRAGMA table_info` check.
 
 Version 8 added `pending_model_work`, with `IF NOT EXISTS` as in version 3, and version 9
 `app_state.after_hours_start` and `app_state.time_zone`, with the `PRAGMA table_info` check.
+Version 10 added `app_state.editor_font`, and version 11 `app_state.editor_font_size`, each with
+the same check.
 
 ### `app_state`
 
@@ -158,6 +160,8 @@ Version 8 added `pending_model_work`, with `IF NOT EXISTS` as in version 3, and 
 | `raw_markdown_enabled` | TEXT | JSON boolean: whether the writer has enabled raw markdown mode in Settings, or `NULL` before the first choice. |
 | `after_hours_start` | TEXT | `HH:MM`, 24-hour: when the writer's waiting model work may start each day, or `NULL` for 22:00. |
 | `time_zone` | TEXT | IANA name the start is read in, as the editor reports it, or `NULL` for the server's zone. |
+| `editor_font` | TEXT | The font WYSIWYG text is shown in (`courier`, `andrea-typed`, `victoria` or `splendid`), or `NULL` for Andrea Typed. |
+| `editor_font_size` | INTEGER | The size of the editor's text in pixels, 8 to 72, or `NULL` for 18. |
 | `updated_at` | TEXT | `CURRENT_TIMESTAMP` default. |
 
 `set_app_state` writes only the fields it is given — the ones in `APP_STATE_FIELDS` — and

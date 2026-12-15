@@ -32,6 +32,21 @@ function resolvedRuleBody(selector: string): string {
     .toLowerCase();
 }
 
+/** The `unicode-range` of each `@font-face` rule for *family*. */
+function unicodeRanges(family: string): string[] {
+  return Array.from(css.matchAll(/@font-face\s*\{([\s\S]*?)\}/g), (match) => match[1])
+    .filter((face) => face.includes(`font-family: "${family}"`))
+    .flatMap((face) => face.match(/unicode-range: ([^;]+);/)?.[1] ?? []);
+}
+
+function rangeCovers(range: string, character: string): boolean {
+  const code = character.codePointAt(0)!;
+  return range.split(",").some((part) => {
+    const [first, last = first] = part.trim().replace("U+", "").split("-");
+    return code >= parseInt(first, 16) && code <= parseInt(last, 16);
+  });
+}
+
 describe("theme colours", () => {
   it("colours the scrollbar thumb #c7d3c0", () => {
     expect(resolvedRuleBody("::-webkit-scrollbar-thumb")).toContain("#c7d3c0");
@@ -74,40 +89,63 @@ describe("theme colours", () => {
     expect(right).toContain(`border-right-color: ${panelSide}`);
   });
 
-  it("loads the regular and bold Andrea Typed fonts", () => {
+  it("loads the fonts the writer can choose", () => {
     const faces = Array.from(css.matchAll(/@font-face\s*\{([\s\S]*?)\}/g), (match) => match[1]);
-    const fileByWeight = faces.map((face) => [
+    const fonts = faces.map((face) => [
+      face.match(/font-family: "([^"]+)"/)![1],
       face.match(/font-weight: (\w+)/)![1],
+      face.match(/font-style: (\w+)/)?.[1] ?? "normal",
       face.match(/url\("([^"]+)"\)/)![1],
     ]);
-    expect(fileByWeight).toEqual([
-      ["normal", "./assets/andrea-typed-demo.otf"],
-      ["bold", "./assets/andrea-typed-bold-demo.otf"],
+    expect(fonts).toEqual([
+      ["Andrea Typed", "normal", "normal", "./assets/andrea-typed-demo.otf"],
+      ["Andrea Typed", "bold", "normal", "./assets/andrea-typed-bold-demo.otf"],
+      ["Victoria Typewriter", "normal", "normal", "./assets/victoria-typewriter-regular.ttf"],
+      ["Victoria Typewriter", "bold", "normal", "./assets/victoria-typewriter-bold.ttf"],
+      ["Victoria Typewriter", "normal", "italic", "./assets/victoria-typewriter-italic.ttf"],
+      ["Splendid 66", "normal", "normal", "./assets/splendid-66-regular.ttf"],
+      ["Splendid 66", "bold", "normal", "./assets/splendid-66-bold.ttf"],
     ]);
-    for (const [, file] of fileByWeight) {
+    for (const [, , , file] of fonts) {
       expect(existsSync(fileURLToPath(new URL(`../src/renderer/${file}`, import.meta.url)))).toBe(true);
     }
   });
 
   it("leaves accented letters to the fallback font, because Andrea Typed draws them without accents", () => {
-    const ranges = Array.from(css.matchAll(/unicode-range: ([^;]+);/g), (match) => match[1]);
+    const ranges = unicodeRanges("Andrea Typed");
     expect(ranges).toHaveLength(2);
     for (const range of ranges) {
-      const covers = (character: string): boolean =>
-        range.split(",").some((part) => {
-          const [first, last = first] = part.trim().replace("U+", "").split("-");
-          const code = character.codePointAt(0)!;
-          return code >= parseInt(first, 16) && code <= parseInt(last, 16);
-        });
-      expect(Array.from("aZ9.“”‘’").every(covers)).toBe(true);
-      expect(Array.from("éÉñüçøÿ").some(covers)).toBe(false);
+      expect(Array.from("aZ9.“”‘’").every((character) => rangeCovers(range, character))).toBe(true);
+      expect(Array.from("éÉñüçøÿ").some((character) => rangeCovers(range, character))).toBe(false);
     }
   });
 
-  it("sets WYSIWYG text in Andrea Typed and raw text in the prose font", () => {
+  it("leaves both curly double quotes to the fallback font, because Splendid 66 has only the closing one", () => {
+    const ranges = unicodeRanges("Splendid 66");
+    expect(ranges).toHaveLength(2);
+    for (const range of ranges) {
+      expect(Array.from("aZ9.’öå").every((character) => rangeCovers(range, character))).toBe(true);
+      expect(Array.from("“”").some((character) => rangeCovers(range, character))).toBe(false);
+    }
+  });
+
+  it("sets WYSIWYG text in the font the writer chose", () => {
+    expect(ruleBody('[data-editor-font="courier"]')).toContain("--font-wysiwyg: var(--font-prose);");
+    expect(ruleBody('[data-editor-font="victoria"]')).toContain(
+      '--font-wysiwyg: "Victoria Typewriter", var(--font-prose);',
+    );
+    expect(ruleBody('[data-editor-font="splendid"]')).toContain('--font-wysiwyg: "Splendid 66", var(--font-prose);');
+  });
+
+  it("sets WYSIWYG text in Andrea Typed by default and raw text in the prose font", () => {
     expect(css).toContain('--font-wysiwyg: "Andrea Typed", var(--font-prose);');
     expect(ruleBody(".edit-panel .ProseMirror")).toContain("font-family: var(--font-wysiwyg)");
     expect(ruleBody(".edit-panel .cm-scroller")).toContain("font-family: var(--font-prose)");
+  });
+
+  it("sizes the text of both editor modes by the writer's font size", () => {
+    expect(ruleBody(".edit-panel .ProseMirror")).toContain("font-size: var(--editor-font-size)");
+    expect(ruleBody(".edit-panel .cm-scroller")).toContain("font-size: var(--editor-font-size)");
   });
 
   it("tiles the halftone picture behind the edit area, 50% opaque over the edit colour", () => {

@@ -1,9 +1,15 @@
 import type { ApiClient } from "../api/client";
-import type { AppState, AppStatePatch, ChapterListField } from "../api/types";
+import type { AppState, AppStatePatch, ChapterListField, EditorFont } from "../api/types";
 import { reportError } from "../log";
 
 /** The time the server starts waiting AI work when the writer has chosen none. */
 export const DEFAULT_AFTER_HOURS_START = "22:00";
+
+/** The font WYSIWYG text is shown in when the writer has chosen none. */
+export const DEFAULT_EDITOR_FONT: EditorFont = "andrea-typed";
+
+/** The size of the editor's text, in pixels, when the writer has chosen none. */
+export const DEFAULT_EDITOR_FONT_SIZE = 18;
 
 function browserTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -38,6 +44,14 @@ export class AppStateController {
 
   async saveRawMarkdownEnabled(enabled: boolean): Promise<void> {
     await this.persist({ raw_markdown_enabled: enabled });
+  }
+
+  async saveEditorFont(font: EditorFont): Promise<void> {
+    await this.persist({ editor_font: font });
+  }
+
+  async saveEditorFontSize(size: number): Promise<void> {
+    await this.persist({ editor_font_size: size });
   }
 
   async saveAfterHoursStart(start: string): Promise<void> {

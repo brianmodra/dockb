@@ -349,6 +349,9 @@ export interface GlossaryResponse {
 /** A value the chapter list can show in the parentheses after a chapter's title. */
 export type ChapterListField = "pov" | "word_count" | "percentage";
 
+/** A font the writer can choose for WYSIWYG text. */
+export type EditorFont = "courier" | "andrea-typed" | "victoria" | "splendid";
+
 export interface AppState {
   last_document_id: string | null;
   panel_widths: Record<string, number> | null;
@@ -361,6 +364,10 @@ export interface AppState {
   after_hours_start?: string | null;
   /** The IANA time zone after_hours_start is read in, as the editor last reported it. */
   time_zone?: string | null;
+  /** The font WYSIWYG text is shown in; null for the default. */
+  editor_font?: EditorFont | null;
+  /** The size of the editor's text in pixels; null for the default. */
+  editor_font_size?: number | null;
 }
 
 export interface AppStatePatch {
@@ -371,6 +378,8 @@ export interface AppStatePatch {
   raw_markdown_enabled?: boolean | null;
   after_hours_start?: string | null;
   time_zone?: string | null;
+  editor_font?: EditorFont | null;
+  editor_font_size?: number | null;
 }
 /** One speaker verdict on a quote, as the speaker dialog shows it. */
 export interface UtteranceVerdict {

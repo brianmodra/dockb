@@ -39,7 +39,7 @@ import { ensureSignedIn, signInAgain } from "./layout/signInFlow";
 import { SessionKeeper } from "./state/sessionKeeper";
 import { openPasswordResetDialog } from "./layout/passwordReset";
 import { openTwoFactorRemoval } from "./layout/twoFactor";
-import { AppStateController, DEFAULT_AFTER_HOURS_START } from "./state/appState";
+import { AppStateController, DEFAULT_AFTER_HOURS_START, DEFAULT_EDITOR_FONT, DEFAULT_EDITOR_FONT_SIZE } from "./state/appState";
 import { Connectivity } from "./state/connectivity";
 import { FileCache } from "./state/fileCache";
 import { runStartup } from "./state/startup";
@@ -955,7 +955,12 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       const twoFactorMethod = connectivity.isOnline()
         ? api.getMe().then((session) => (session.twoFactorEnabled ? session.twoFactorMethod : null))
         : Promise.resolve(null);
-      const initial = { rawMarkdownEnabled: layout.rawMarkdownEnabled, afterHoursStart };
+      const initial = {
+        rawMarkdownEnabled: layout.rawMarkdownEnabled,
+        afterHoursStart,
+        editorFont: layout.editorFont,
+        editorFontSize: layout.editorFontSize,
+      };
       void userSettingsModal(initial, {
         twoFactorMethod,
         onRemoveTwoFactor: (method) => openTwoFactorRemoval(api, method),
@@ -964,11 +969,20 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
           return;
         }
         layout.setRawMarkdownEnabled(chosen.rawMarkdownEnabled);
+        layout.setEditorFont(chosen.editorFont);
+        layout.setEditorFontSize(chosen.editorFontSize);
+        editPanel.remeasureRawText();
         if (!connectivity.isOnline()) {
           return;
         }
         if (chosen.rawMarkdownEnabled !== initial.rawMarkdownEnabled) {
           void stateController?.saveRawMarkdownEnabled(chosen.rawMarkdownEnabled);
+        }
+        if (chosen.editorFont !== initial.editorFont) {
+          void stateController?.saveEditorFont(chosen.editorFont);
+        }
+        if (chosen.editorFontSize !== initial.editorFontSize) {
+          void stateController?.saveEditorFontSize(chosen.editorFontSize);
         }
         if (chosen.afterHoursStart !== initial.afterHoursStart) {
           afterHoursStart = chosen.afterHoursStart;
@@ -1234,6 +1248,8 @@ async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
     restoreChapterListFields(savedState.chapter_list_fields ?? DEFAULT_CHAPTER_LIST_FIELDS);
     // Raw markdown must be enabled before the view is restored, or a stored raw edit mode falls back to WYSIWYG.
     layout.setRawMarkdownEnabled(savedState.raw_markdown_enabled === true);
+    layout.setEditorFont(savedState.editor_font ?? DEFAULT_EDITOR_FONT);
+    layout.setEditorFontSize(savedState.editor_font_size ?? DEFAULT_EDITOR_FONT_SIZE);
     restoreAfterHoursStart(savedState.after_hours_start ?? DEFAULT_AFTER_HOURS_START);
     void controller.syncTimeZone(savedState);
     const language = await defaultProofreadingLanguage(api);

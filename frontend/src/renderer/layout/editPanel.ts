@@ -881,6 +881,11 @@ export class EditPanel {
     return this.wysiwyg.getLanguage();
   }
 
+  /** Have CodeMirror measure its lines again, which it needs after their font size changes. */
+  remeasureRawText(): void {
+    this.view.requestMeasure();
+  }
+
   setLanguage(lang: string): void {
     this.wysiwyg.setLanguage(lang);
     this.onEditActivity?.();

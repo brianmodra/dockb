@@ -17,7 +17,7 @@ from typing import Any, cast
 from fastapi import APIRouter, Depends
 
 from dockb.controllers.auth import get_auth_service, get_current_user
-from dockb.controllers.schemas.app_state import AppStateRequest, AppStateResponse
+from dockb.controllers.schemas.app_state import AppStateRequest, AppStateResponse, EditorFont
 
 router = APIRouter(prefix="/api/app", tags=["app-state"])
 
@@ -49,6 +49,8 @@ def _to_response(row: dict[str, object] | None) -> AppStateResponse:
         raw_markdown_enabled=_decoded(row.get("raw_markdown_enabled")),
         after_hours_start=cast(str | None, row.get("after_hours_start")),
         time_zone=cast(str | None, row.get("time_zone")),
+        editor_font=cast(EditorFont | None, row.get("editor_font")),
+        editor_font_size=cast(int | None, row.get("editor_font_size")),
     )
 
 

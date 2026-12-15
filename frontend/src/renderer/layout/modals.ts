@@ -1,4 +1,4 @@
-import type { NarrativePerspective, TwoFactorMethod } from "../api/types";
+import type { EditorFont, NarrativePerspective, TwoFactorMethod } from "../api/types";
 
 export interface ModalButton {
   label: string;
@@ -134,10 +134,26 @@ export interface EditDocumentResult {
   narrative_perspective: string;
 }
 
+const EDITOR_FONT_LABELS: Array<[EditorFont, string]> = [
+  ["courier", "Courier"],
+  ["andrea-typed", "Andrea Typed"],
+  ["victoria", "Victoria"],
+  ["splendid", "Splendid"],
+];
+
+const TYPICAL_FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 36];
+/** The server refuses a size outside these limits. */
+const MIN_FONT_SIZE = 8;
+const MAX_FONT_SIZE = 72;
+
 export interface UserSettings {
   rawMarkdownEnabled: boolean;
   /** HH:MM: when the server may start the writer's waiting AI work each day. */
   afterHoursStart: string;
+  /** The font WYSIWYG text is shown in. */
+  editorFont: EditorFont;
+  /** The size of the editor's text, in pixels. */
+  editorFontSize: number;
 }
 
 export interface UserSettingsOptions {
@@ -148,9 +164,10 @@ export interface UserSettingsOptions {
 }
 
 /**
- * The user's settings modal: a checkbox, "Enable raw markdown mode", and a time,
- * "Run AI work after", that start at *initial* and answer the new values on Done.
- * A cleared time answers the one it started with.
+ * The user's settings modal: a checkbox, "Enable raw markdown mode", a time, "Run AI work
+ * after", a choice of "Editor font", and an "Editor font size", that start at *initial* and answer
+ * the new values on Done. A cleared time or size answers the one it started with, and a size out of
+ * range answers the nearest one allowed.
  *
  * Once the account's two-factor method is known to be set, it also offers a
  * button that removes it. The removal takes effect on the server straight away,
@@ -180,9 +197,21 @@ export function userSettingsModal(initial: UserSettings, options: UserSettingsOp
     afterHoursLabel.className = "modal-field-label";
     afterHoursLabel.append(document.createTextNode("Run AI work after "), afterHoursStart);
 
+    const editorFont = document.createElement("select");
+    editorFont.className = "modal-input";
+    editorFont.dataset.testid = "editor-font";
+    editorFont.append(...EDITOR_FONT_LABELS.map(([font, text]) => new Option(text, font)));
+    editorFont.value = initial.editorFont;
+
+    const editorFontLabel = document.createElement("label");
+    editorFontLabel.className = "modal-field-label";
+    editorFontLabel.append(document.createTextNode("Editor font"), editorFont);
+
+    const fontSize = fontSizeField(initial.editorFontSize);
+
     const body = document.createElement("div");
     body.className = "modal-fields";
-    body.append(fieldLabel, afterHoursLabel);
+    body.append(fieldLabel, afterHoursLabel, editorFontLabel, fontSize.label);
     const { twoFactorMethod, onRemoveTwoFactor } = options;
     if (twoFactorMethod && onRemoveTwoFactor) {
       void twoFactorMethod.then(
@@ -219,13 +248,63 @@ export function userSettingsModal(initial: UserSettings, options: UserSettingsOp
     };
     cancel.addEventListener("click", () => close(null));
     done.addEventListener("click", () =>
-      close({ rawMarkdownEnabled: checkbox.checked, afterHoursStart: afterHoursStart.value || initial.afterHoursStart }),
+      close({
+        rawMarkdownEnabled: checkbox.checked,
+        afterHoursStart: afterHoursStart.value || initial.afterHoursStart,
+        editorFont: editorFont.value as EditorFont,
+        editorFontSize: fontSize.chosen(),
+      }),
     );
 
     overlay.append(dialog);
     document.body.append(overlay);
     queueMicrotask(() => checkbox.focus());
   });
+}
+
+/** A number box for the editor's font size, beside a pulldown that fills it with a typical size. */
+function fontSizeField(initial: number): { label: HTMLElement; chosen: () => number } {
+  const size = document.createElement("input");
+  size.type = "number";
+  size.className = "modal-input";
+  size.dataset.testid = "editor-font-size";
+  size.min = String(MIN_FONT_SIZE);
+  size.max = String(MAX_FONT_SIZE);
+  size.value = String(initial);
+
+  const typical = document.createElement("select");
+  typical.className = "modal-input";
+  typical.dataset.testid = "editor-font-size-typical";
+  typical.setAttribute("aria-label", "Typical font sizes");
+  typical.append(
+    new Option("Typical sizes", ""),
+    ...TYPICAL_FONT_SIZES.map((pixels) => new Option(String(pixels), String(pixels))),
+  );
+  const showTypedSize = (): void => {
+    typical.value = TYPICAL_FONT_SIZES.includes(size.valueAsNumber) ? String(size.valueAsNumber) : "";
+  };
+  showTypedSize();
+  size.addEventListener("input", showTypedSize);
+  typical.addEventListener("change", () => {
+    if (typical.value !== "") {
+      size.value = typical.value;
+    }
+  });
+
+  const row = document.createElement("div");
+  row.className = "editor-font-size";
+  row.append(size, typical);
+  const label = document.createElement("label");
+  label.className = "modal-field-label";
+  label.append(document.createTextNode("Editor font size (pixels)"), row);
+
+  return {
+    label,
+    chosen: () =>
+      size.value === ""
+        ? initial
+        : Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(size.valueAsNumber))),
+  };
 }
 
 function removeTwoFactorButton(

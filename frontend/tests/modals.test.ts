@@ -177,7 +177,7 @@ describe("modals", () => {
   });
 
   it("userSettingsModal starts with the session value and answers the new one on Done", async () => {
-    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00" });
+    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "andrea-typed", editorFontSize: 18 });
     const box = modal()!.querySelector<HTMLInputElement>("[data-testid='raw-markdown-checkbox']")!;
     expect(box).not.toBeNull();
     expect(box.checked).toBe(false);
@@ -186,31 +186,97 @@ describe("modals", () => {
     const buttons = modal()!.querySelectorAll("[data-testid='modal-button']");
     expect(Array.from(buttons).map((b) => b.textContent)).toEqual(["Cancel", "Done"]);
     buttons[1].dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(await promise).toEqual({ rawMarkdownEnabled: true, afterHoursStart: "22:00" });
+    expect(await promise).toEqual({ rawMarkdownEnabled: true, afterHoursStart: "22:00", editorFont: "andrea-typed", editorFontSize: 18 });
     expect(modal()).toBeNull();
   });
 
   it("userSettingsModal shows when AI work runs and answers the time chosen", async () => {
-    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00" });
+    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "andrea-typed", editorFontSize: 18 });
     const start = modal()!.querySelector<HTMLInputElement>("[data-testid='after-hours-start']")!;
     expect(start.type).toBe("time");
     expect(start.value).toBe("22:00");
     expect(modal()!.textContent).toContain("Run AI work after");
     start.value = "20:30";
     modal()!.querySelectorAll<HTMLElement>("[data-testid='modal-button']")[1].click();
-    expect(await promise).toEqual({ rawMarkdownEnabled: false, afterHoursStart: "20:30" });
+    expect(await promise).toEqual({ rawMarkdownEnabled: false, afterHoursStart: "20:30", editorFont: "andrea-typed", editorFontSize: 18 });
   });
 
   it("userSettingsModal keeps the time it started with when the box is cleared", async () => {
-    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "21:00" });
+    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "21:00", editorFont: "andrea-typed", editorFontSize: 18 });
     modal()!.querySelector<HTMLInputElement>("[data-testid='after-hours-start']")!.value = "";
     modal()!.querySelectorAll<HTMLElement>("[data-testid='modal-button']")[1].click();
-    expect(await promise).toEqual({ rawMarkdownEnabled: false, afterHoursStart: "21:00" });
+    expect(await promise).toEqual({ rawMarkdownEnabled: false, afterHoursStart: "21:00", editorFont: "andrea-typed", editorFontSize: 18 });
+  });
+
+  it("userSettingsModal offers the editor fonts and answers the one chosen", async () => {
+    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "victoria", editorFontSize: 18 });
+    const font = modal()!.querySelector<HTMLSelectElement>("[data-testid='editor-font']")!;
+    expect(font.closest("label")!.textContent).toContain("Editor font");
+    expect(Array.from(font.options, (option) => option.text)).toEqual(["Courier", "Andrea Typed", "Victoria", "Splendid"]);
+    expect(font.value).toBe("victoria");
+    font.value = "courier";
+    modal()!.querySelectorAll<HTMLElement>("[data-testid='modal-button']")[1].click();
+    expect(await promise).toEqual({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "courier", editorFontSize: 18 });
+  });
+
+  describe("userSettingsModal editor font size", () => {
+    const initial = { rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "courier", editorFontSize: 17 } as const;
+    const sizeBox = (): HTMLInputElement => modal()!.querySelector<HTMLInputElement>("[data-testid='editor-font-size']")!;
+    const typicalSizes = (): HTMLSelectElement =>
+      modal()!.querySelector<HTMLSelectElement>("[data-testid='editor-font-size-typical']")!;
+    const clickDone = (): void => modal()!.querySelectorAll<HTMLElement>("[data-testid='modal-button']")[1].click();
+
+    it("starts at the current size and answers the number typed", async () => {
+      const promise = userSettingsModal(initial);
+      expect(sizeBox().type).toBe("number");
+      expect(sizeBox().value).toBe("17");
+      expect(sizeBox().closest("label")!.textContent).toContain("Editor font size");
+      sizeBox().value = "21";
+      clickDone();
+      expect((await promise)!.editorFontSize).toBe(21);
+    });
+
+    it("puts a typical size chosen from the pulldown in the number box", async () => {
+      const promise = userSettingsModal(initial);
+      expect(Array.from(typicalSizes().options, (option) => option.value)).toEqual(
+        ["", "10", "12", "14", "16", "18", "20", "24", "28", "32", "36"],
+      );
+      typicalSizes().value = "24";
+      typicalSizes().dispatchEvent(new Event("change", { bubbles: true }));
+      expect(sizeBox().value).toBe("24");
+      clickDone();
+      expect((await promise)!.editorFontSize).toBe(24);
+    });
+
+    it("shows the typed size in the pulldown only when it is a typical one", async () => {
+      const promise = userSettingsModal(initial);
+      expect(typicalSizes().value).toBe("");
+      sizeBox().value = "18";
+      sizeBox().dispatchEvent(new Event("input", { bubbles: true }));
+      expect(typicalSizes().value).toBe("18");
+      sizeBox().value = "19";
+      sizeBox().dispatchEvent(new Event("input", { bubbles: true }));
+      expect(typicalSizes().value).toBe("");
+      clickDone();
+      await promise;
+    });
+
+    it.each([
+      ["", 17],
+      ["2", 8],
+      ["500", 72],
+      ["18.6", 19],
+    ])("answers a whole size in range when the box holds '%s'", async (typed, expected) => {
+      const promise = userSettingsModal(initial);
+      sizeBox().value = typed;
+      clickDone();
+      expect((await promise)!.editorFontSize).toBe(expected);
+    });
   });
 
   it("userSettingsModal offers to remove two-factor once it is known to be on", async () => {
     const onRemoveTwoFactor = vi.fn(async () => true);
-    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00" }, { twoFactorMethod: Promise.resolve("totp"), onRemoveTwoFactor });
+    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "andrea-typed", editorFontSize: 18 }, { twoFactorMethod: Promise.resolve("totp"), onRemoveTwoFactor });
     await Promise.resolve();
     await Promise.resolve();
 
@@ -230,7 +296,7 @@ describe("modals", () => {
   });
 
   it("userSettingsModal keeps the remove button when the removal is cancelled", async () => {
-    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00" }, {
+    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "andrea-typed", editorFontSize: 18 }, {
       twoFactorMethod: Promise.resolve("email"),
       onRemoveTwoFactor: async () => false,
     });
@@ -246,7 +312,7 @@ describe("modals", () => {
   });
 
   it("userSettingsModal shows no remove button without two-factor", async () => {
-    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00" }, {
+    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "andrea-typed", editorFontSize: 18 }, {
       twoFactorMethod: Promise.resolve(null),
       onRemoveTwoFactor: async () => true,
     });
@@ -259,7 +325,7 @@ describe("modals", () => {
   });
 
   it("userSettingsModal returns null on cancel and starts checked when it was enabled", async () => {
-    const promise = userSettingsModal({ rawMarkdownEnabled: true, afterHoursStart: "22:00" });
+    const promise = userSettingsModal({ rawMarkdownEnabled: true, afterHoursStart: "22:00", editorFont: "andrea-typed", editorFontSize: 18 });
     const box = modal()!.querySelector<HTMLInputElement>("[data-testid='raw-markdown-checkbox']")!;
     expect(box.checked).toBe(true);
     const buttons = modal()!.querySelectorAll("[data-testid='modal-button']");

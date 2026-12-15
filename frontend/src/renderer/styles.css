@@ -20,6 +20,48 @@
   unicode-range: U+0020-007E, U+00A0, U+00A2-00A3, U+00A5, U+2018-201F, U+2022, U+2026, U+20AC;
 }
 
+@font-face {
+  font-family: "Victoria Typewriter";
+  font-weight: normal;
+  src: url("./assets/victoria-typewriter-regular.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Victoria Typewriter";
+  font-weight: bold;
+  src: url("./assets/victoria-typewriter-bold.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Victoria Typewriter";
+  font-weight: normal;
+  font-style: italic;
+  src: url("./assets/victoria-typewriter-italic.ttf") format("truetype");
+  font-display: swap;
+}
+
+/*
+ * Splendid 66 has a closing curly double quote but no opening one, so `unicode-range` leaves both
+ * to the next font and the pair matches.
+ */
+@font-face {
+  font-family: "Splendid 66";
+  font-weight: normal;
+  src: url("./assets/splendid-66-regular.ttf") format("truetype");
+  font-display: swap;
+  unicode-range: U+0020-007E, U+00A0-00FF, U+2019;
+}
+
+@font-face {
+  font-family: "Splendid 66";
+  font-weight: bold;
+  src: url("./assets/splendid-66-bold.ttf") format("truetype");
+  font-display: swap;
+  unicode-range: U+0020-007E, U+00A0-00FF, U+2019;
+}
+
 :root {
   font-family: system-ui, sans-serif;
   --radius: 6px;
@@ -27,6 +69,20 @@
   --font-display: Georgia, "Times New Roman", serif;
   --font-prose: "Courier Prime", "Courier New", Courier, monospace;
   --font-wysiwyg: "Andrea Typed", var(--font-prose);
+  --editor-font-size: 18px;
+}
+
+/* The edit area carries the writer's font choice; Andrea Typed is the default above. */
+[data-editor-font="courier"] {
+  --font-wysiwyg: var(--font-prose);
+}
+
+[data-editor-font="victoria"] {
+  --font-wysiwyg: "Victoria Typewriter", var(--font-prose);
+}
+
+[data-editor-font="splendid"] {
+  --font-wysiwyg: "Splendid 66", var(--font-prose);
 }
 
 body {
@@ -642,6 +698,11 @@ body {
   font-size: 12px;
 }
 
+.editor-font-size {
+  display: flex;
+  gap: 8px;
+}
+
 .modal-buttons {
   display: flex;
   flex-wrap: wrap;
@@ -883,7 +944,7 @@ body {
   flex-direction: column;
   height: 100%;
   font-family: var(--font-prose);
-  font-size: 18px;
+  font-size: var(--editor-font-size);
 }
 
 .edit-panel .filtered-mention,
@@ -1002,7 +1063,7 @@ body {
   box-sizing: border-box;
   padding: 8px 12px;
   font-family: var(--font-wysiwyg);
-  font-size: 18px;
+  font-size: var(--editor-font-size);
   line-height: 1.5;
   outline: none;
 }
@@ -1037,7 +1098,7 @@ body {
 .edit-panel .cm-scroller {
   overflow: auto;
   font-family: var(--font-prose);
-  font-size: 18px;
+  font-size: var(--editor-font-size);
   line-height: 1.5;
 }
 

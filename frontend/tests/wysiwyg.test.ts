@@ -843,6 +843,19 @@ describe("inline formatting", () => {
     expect(view.content()).toContain(underlined);
   });
 
+  it("shows a normal font family in the editor's font, and still saves it as normal", () => {
+    const view = new WysiwygView();
+    document.body.append(view.element);
+    const normal = '<span style="font-family: normal">Hello</span>';
+    view.setContent(`<span data-par-id="p1">\n${normal} world.\n</span>`);
+
+    const shown = Array.from(view.element.querySelectorAll<HTMLElement>("p span")).find(
+      (span) => span.textContent === "Hello",
+    )!;
+    expect(shown.getAttribute("style")).toContain("font-family: var(--font-wysiwyg)");
+    expect(view.content()).toContain(normal);
+  });
+
   it("applies a formatting patch to the current selection", () => {
     const view = new WysiwygView();
     document.body.append(view.element);

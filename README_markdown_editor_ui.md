@@ -80,15 +80,13 @@ ten-pixel floor so the divider never vanishes.
 
 All seams use one parametric `ResizeHandle` component, orientation-parameterised:
 
-- **Vertical seam** (left panel ↔ edit; edit ↔ right panel): a thin vertical line; in its centre a
-  grip bulge holding **three vertical bars**. Dragging resizes both neighbours (one wider, the other
+- **Vertical seam** (left panel ↔ edit; edit ↔ right panel): a thin vertical line with a
+  six-dot grip icon at its centre. Dragging resizes both neighbours (one wider, the other
   narrower); cursor `ew-resize`.
-- **Horizontal seam** (edit ⇕ message panel): the same component rotated 90° — a thin horizontal
-  line, central 13-wide × 7-tall grip with **three horizontal bars**; cursor `ns-resize`.
+- **Horizontal seam** (edit ⇕ message panel): the same component rotated 90°; cursor `ns-resize`.
 
-Handles are always faintly visible, gain contrast on hover, and highlight while a drag is held. The
-figure's numbers (~3px seam, ~7×13px grip) are **illustrative only**; real values come from the
-visual spec. Every panel enforces a minimum size so no divider becomes impossible to grab:
+A seam rests slightly whiter than the panels it divides and turns green only while it is dragged.
+The grip shows its outline on hover or keyboard focus. Every panel enforces a minimum size so no divider becomes impossible to grab:
 `AppLayout` clamps each panel to at least 10px (the left chapter list stays at 120px minimum and the
 message console at 24px minimum height), and the right panel starts at its 10px floor.
 
@@ -133,7 +131,7 @@ the name. Clicking it shows **Sign out** and **Settings** in the response area a
 there; Escape closes the menu and returns focus to the editor, matching the other response-area
 menus. **Sign out** is the old File → Sign out: offer to save an unsaved buffer, end the session
 with `POST /api/auth/logout`, clear what the session owned, and show the gate again. **Settings**
-opens a modal with one checkbox, **"Enable raw markdown mode"**, off by default; once ticked it
+opens the user settings modal (§8). Its **"Enable raw markdown mode"** checkbox is off by default; once ticked it
 turns the mode toggle on, and the choice is stored per user, so it holds in later sessions too.
 
 ## 4. Left panel: document and chapter selector (decided)
@@ -306,8 +304,10 @@ the selected Mode (WYSIWYG | Raw MD) and is where the interactive syntax checkin
 LanguageTool diagnostics, anchored to the sentence text as displayed, in both views, never part of
 a save.
 
-The panel is warm white (`#f8f6f0`) and its text is Courier Prime at 18px, falling back to the
-system monospace face when the web font is unavailable. The identity line above the text keeps
+The panel is warm white (`--color-edit-bg`) with a faint halftone picture behind the text. Raw
+markdown is Courier Prime, falling back to the system monospace face when the web font is
+unavailable; WYSIWYG text is in the font chosen in the user settings (§8), which also set
+the text size of both. The identity line above the text keeps
 the chapter's title in green and, for a manuscript chapter, the "from the point of view of …"
 phrase in pastel amber.
 
@@ -460,6 +460,10 @@ response-area function that opens a chapter scrolled to a paragraph, is in
   A changed time is stored as `after_hours_start`, with the browser's IANA zone as `time_zone`; the
   server holds the AI passes a chapter save causes until that time. At start-up the editor also stores
   the browser's zone when it differs from the stored one, so the time follows a writer who travels.
+  **"Editor font"** chooses Courier, Andrea Typed (the default), Victoria or Splendid for WYSIWYG text; raw
+  markdown is always Courier. The choice is stored per user as `editor_font`.
+  **"Editor font size"** is a number box, 18 pixels by default and limited to 8–72, beside a
+  pulldown of typical sizes. It sizes the text in both modes and is stored as `editor_font_size`.
 - **Sign in** — always: `GET /api/auth/config` always reports `login_required: true`, so there
   is no mode in which the gate is skipped. The gate carries a **username / password form**, which
   posts to `POST /api/auth/login/password`, and a **Forgot password?** button. It is password-only:

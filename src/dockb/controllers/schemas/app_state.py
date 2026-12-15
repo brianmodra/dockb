@@ -5,19 +5,21 @@ The fields are opaque storage from the backend's point of view:
 ``last_document_id`` a document id, ``chapter_list_fields`` the values the
 chapter list shows after a title, ``raw_markdown_enabled`` whether the writer
 has enabled the raw markdown mode in Settings, ``after_hours_start`` the
-``HH:MM`` time model work may start, and ``time_zone`` the IANA zone that time
-is read in. See ``README_auth.md`` §3.
+``HH:MM`` time model work may start, ``time_zone`` the IANA zone that time is
+read in, ``editor_font`` the font WYSIWYG text is shown in, and
+``editor_font_size`` the size of the editor's text in pixels. See ``README_auth.md`` §3.
 """
 
 from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from dockb.services.after_hours import parse_after_hours_start, parse_time_zone
 
 ChapterListField = Literal["pov", "word_count", "percentage"]
+EditorFont = Literal["courier", "andrea-typed", "victoria", "splendid"]
 
 
 class AppStateRequest(BaseModel):
@@ -30,6 +32,8 @@ class AppStateRequest(BaseModel):
     raw_markdown_enabled: bool | None = None
     after_hours_start: str | None = None
     time_zone: str | None = None
+    editor_font: EditorFont | None = None
+    editor_font_size: int | None = Field(default=None, ge=8, le=72)
 
     @field_validator("after_hours_start")
     @classmethod
@@ -56,3 +60,5 @@ class AppStateResponse(BaseModel):
     raw_markdown_enabled: bool | None = None
     after_hours_start: str | None = None
     time_zone: str | None = None
+    editor_font: EditorFont | None = None
+    editor_font_size: int | None = None

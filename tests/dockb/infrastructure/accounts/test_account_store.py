@@ -287,6 +287,30 @@ def test_migration_from_v6_adds_raw_markdown_enabled(tmp_path) -> None:
     assert state["raw_markdown_enabled"] is None
 
 
+@pytest.mark.parametrize(("version", "column"), [(9, "editor_font"), (10, "editor_font_size")])
+def test_migration_adds_the_editor_font_settings(tmp_path, version: int, column: str) -> None:
+    store = _store(tmp_path)
+    store.create_user(_USERNAME, email=_EMAIL, display_name="Abby")
+    store.set_app_state(_USERNAME, {"edit_mode": "raw"})
+    connection = sqlite3.connect(tmp_path / "dockb_app.db")
+    try:
+        connection.execute(f"ALTER TABLE app_state DROP COLUMN {column}")
+        connection.execute(f"PRAGMA user_version = {version}")
+        connection.commit()
+    finally:
+        connection.close()
+
+    migrated = _store(tmp_path)
+    migrated.get_user(_USERNAME)
+
+    assert column in _app_state_columns(tmp_path)
+    assert _user_version(tmp_path) == _SCHEMA_VERSION
+    state = migrated.get_app_state(_USERNAME)
+    assert state is not None
+    assert state["edit_mode"] == "raw"
+    assert state[column] is None
+
+
 def _app_state_columns(tmp_path) -> set[str]:
     connection = sqlite3.connect(tmp_path / "dockb_app.db")
     try:
@@ -968,4 +992,4 @@ def test_migration_from_v8_adds_the_after_hours_settings(tmp_path) -> None:
     assert state["edit_mode"] == "raw"
     assert state["after_hours_start"] is None
     assert state["time_zone"] is None
-    assert _user_version(tmp_path) == _SCHEMA_VERSION == 9
+    assert _user_version(tmp_path) == _SCHEMA_VERSION

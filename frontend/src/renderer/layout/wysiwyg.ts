@@ -154,11 +154,13 @@ function formatCss(attrs: FormatAttrs): string {
 }
 
 /**
- * The CSS that shows a format on screen. The markdown stores an underline as
- * `font-style: underline`, which browsers ignore.
+ * The CSS that shows a format on screen. Two stored values do not work as CSS: browsers ignore
+ * `font-style: underline`, and read `font-family: normal` as a font called "normal".
  */
 function displayedFormatCss(attrs: FormatAttrs): string {
-  return formatCss(attrs).replace("font-style: underline", "text-decoration: underline");
+  return formatCss(attrs)
+    .replace("font-style: underline", "text-decoration: underline")
+    .replace("font-family: normal", "font-family: var(--font-wysiwyg)");
 }
 
 function formatKey(attrs: FormatAttrs): string {

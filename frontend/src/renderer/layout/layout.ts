@@ -1,3 +1,5 @@
+import type { EditorFont } from "../api/types";
+import { DEFAULT_EDITOR_FONT, DEFAULT_EDITOR_FONT_SIZE } from "../state/appState";
 import { ResizeHandle } from "./ResizeHandle";
 import { ResponseArea, type ResponseFunctions, type ResponseObject } from "./responseArea";
 import { buildMenubar, type Menubar, type Mode } from "./menubar";
@@ -58,6 +60,8 @@ export class AppLayout {
   private readonly saveButton: HTMLButtonElement;
   private readonly menubar: Menubar;
   private rawMarkdownEnabledFlag = false;
+  private currentEditorFont: EditorFont = DEFAULT_EDITOR_FONT;
+  private currentEditorFontSize = DEFAULT_EDITOR_FONT_SIZE;
   private menuOpen = false;
   private caretNoteShown = false;
   leftPanelEl(): HTMLElement {
@@ -173,6 +177,7 @@ export class AppLayout {
 
     const editPanel = this.panel("panel-edit");
     this.editPanel = editPanel;
+    this.setEditorFont(this.currentEditorFont);
     this.rightPanel = this.panel("panel-right");
     this.messagePanel = this.panel("panel-message");
     const messageLog = document.createElement("div");
@@ -242,6 +247,25 @@ export class AppLayout {
     this.mode = mode;
     this.applyMode();
     this.options.onMode?.(mode);
+  }
+
+  get editorFont(): EditorFont {
+    return this.currentEditorFont;
+  }
+
+  setEditorFont(font: EditorFont): void {
+    this.currentEditorFont = font;
+    this.editPanel.dataset.editorFont = font;
+  }
+
+  /** The size of the editor's text, in pixels. */
+  get editorFontSize(): number {
+    return this.currentEditorFontSize;
+  }
+
+  setEditorFontSize(size: number): void {
+    this.currentEditorFontSize = size;
+    this.editPanel.style.setProperty("--editor-font-size", `${size}px`);
   }
 
   /** Whether the raw-markdown view is available this session (off until the user enables it). */
