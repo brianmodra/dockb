@@ -829,6 +829,20 @@ describe("inline formatting", () => {
     expect(view.plainContent()).toBe(chapterBody(buffer));
   });
 
+  it("shows underlined text underlined, and still saves it as a font-style", () => {
+    const view = new WysiwygView();
+    document.body.append(view.element);
+    const underlined = '<span style="font-style: underline; font-weight: bold">Hello</span>';
+    view.setContent(`<span data-par-id="p1">\n${underlined} world.\n</span>`);
+
+    const shown = Array.from(view.element.querySelectorAll<HTMLElement>("p span")).find(
+      (span) => span.textContent === "Hello",
+    )!;
+    expect(shown.style.textDecoration).toBe("underline");
+    expect(shown.style.fontWeight).toBe("bold");
+    expect(view.content()).toContain(underlined);
+  });
+
   it("applies a formatting patch to the current selection", () => {
     const view = new WysiwygView();
     document.body.append(view.element);

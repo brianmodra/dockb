@@ -95,7 +95,7 @@ const schema = new Schema({
         family: { default: "" },
         size: { default: "" },
       },
-      toDOM: (mark) => ["span", { style: formatCss(mark.attrs as FormatAttrs) }],
+      toDOM: (mark) => ["span", { style: displayedFormatCss(mark.attrs as FormatAttrs) }],
     },
     // A character's name, read from the backend's write-only
     // `<span character="Title">`. It is never serialized, and typing at its
@@ -151,6 +151,14 @@ function formatCss(attrs: FormatAttrs): string {
   if (attrs.family) declarations.push(`font-family: ${attrs.family}`);
   if (attrs.size) declarations.push(`font-size: ${attrs.size}`);
   return declarations.join("; ");
+}
+
+/**
+ * The CSS that shows a format on screen. The markdown stores an underline as
+ * `font-style: underline`, which browsers ignore.
+ */
+function displayedFormatCss(attrs: FormatAttrs): string {
+  return formatCss(attrs).replace("font-style: underline", "text-decoration: underline");
 }
 
 function formatKey(attrs: FormatAttrs): string {

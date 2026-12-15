@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const css = readFileSync(
@@ -74,10 +74,46 @@ describe("theme colours", () => {
     expect(right).toContain(`border-right-color: ${panelSide}`);
   });
 
-  it("tiles the halftone picture behind the edit area, 30% opaque over the edit colour", () => {
+  it("loads the regular and bold Andrea Typed fonts", () => {
+    const faces = Array.from(css.matchAll(/@font-face\s*\{([\s\S]*?)\}/g), (match) => match[1]);
+    const fileByWeight = faces.map((face) => [
+      face.match(/font-weight: (\w+)/)![1],
+      face.match(/url\("([^"]+)"\)/)![1],
+    ]);
+    expect(fileByWeight).toEqual([
+      ["normal", "./assets/andrea-typed-demo.otf"],
+      ["bold", "./assets/andrea-typed-bold-demo.otf"],
+    ]);
+    for (const [, file] of fileByWeight) {
+      expect(existsSync(fileURLToPath(new URL(`../src/renderer/${file}`, import.meta.url)))).toBe(true);
+    }
+  });
+
+  it("leaves accented letters to the fallback font, because Andrea Typed draws them without accents", () => {
+    const ranges = Array.from(css.matchAll(/unicode-range: ([^;]+);/g), (match) => match[1]);
+    expect(ranges).toHaveLength(2);
+    for (const range of ranges) {
+      const covers = (character: string): boolean =>
+        range.split(",").some((part) => {
+          const [first, last = first] = part.trim().replace("U+", "").split("-");
+          const code = character.codePointAt(0)!;
+          return code >= parseInt(first, 16) && code <= parseInt(last, 16);
+        });
+      expect(Array.from("aZ9.“”‘’").every(covers)).toBe(true);
+      expect(Array.from("éÉñüçøÿ").some(covers)).toBe(false);
+    }
+  });
+
+  it("sets WYSIWYG text in Andrea Typed and raw text in the prose font", () => {
+    expect(css).toContain('--font-wysiwyg: "Andrea Typed", var(--font-prose);');
+    expect(ruleBody(".edit-panel .ProseMirror")).toContain("font-family: var(--font-wysiwyg)");
+    expect(ruleBody(".edit-panel .cm-scroller")).toContain("font-family: var(--font-prose)");
+  });
+
+  it("tiles the halftone picture behind the edit area, 50% opaque over the edit colour", () => {
     const row = ruleBody(".main-row");
     expect(row).toContain("background-color: var(--color-edit-bg)");
-    expect(row).toContain("color-mix(in srgb, var(--color-edit-bg) 70%, transparent)");
+    expect(row).toContain("color-mix(in srgb, var(--color-edit-bg) 50%, transparent)");
     expect(row).toContain('url("./assets/stain_halftone_tile_25.jpg")');
     expect(row).toContain("background-repeat: repeat");
     expect(ruleBody('[data-testid="panel-edit"]')).not.toContain("background");

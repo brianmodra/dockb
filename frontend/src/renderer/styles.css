@@ -1,11 +1,32 @@
 @import "./palette.css";
 
+/*
+ * Andrea Typed draws an accented letter as the plain letter, so `unicode-range` leaves accented
+ * letters out and the next font in `--font-wysiwyg` draws them.
+ */
+@font-face {
+  font-family: "Andrea Typed";
+  font-weight: normal;
+  src: url("./assets/andrea-typed-demo.otf") format("opentype");
+  font-display: swap;
+  unicode-range: U+0020-007E, U+00A0, U+00A2-00A3, U+00A5, U+2018-201F, U+2022, U+2026, U+20AC;
+}
+
+@font-face {
+  font-family: "Andrea Typed";
+  font-weight: bold;
+  src: url("./assets/andrea-typed-bold-demo.otf") format("opentype");
+  font-display: swap;
+  unicode-range: U+0020-007E, U+00A0, U+00A2-00A3, U+00A5, U+2018-201F, U+2022, U+2026, U+20AC;
+}
+
 :root {
   font-family: system-ui, sans-serif;
   --radius: 6px;
   --font-ui: system-ui, sans-serif;
   --font-display: Georgia, "Times New Roman", serif;
   --font-prose: "Courier Prime", "Courier New", Courier, monospace;
+  --font-wysiwyg: "Andrea Typed", var(--font-prose);
 }
 
 body {
@@ -364,7 +385,7 @@ body {
 /*
  * The edit area's halftone picture is painted here, not on the edit panel, so it also shows
  * through the transparent edges of the resize handles. The gradient lays the edit colour over
- * the picture at 70%, which leaves the picture 30% opaque without fading the text.
+ * the picture at 50%, which leaves the picture 50% opaque without fading the text.
  * I downloaded it from the free site:
  *  https://www.magnific.com/free-vector/stain-halftone-background_27884380.htm#fromView=keyword&page=3&position=7&uuid=42ed20a1-41a7-414e-bcb4-6273fa655890&track=ais_hybrid&query=Parchment+texture+tileable
  */
@@ -374,7 +395,7 @@ body {
   min-height: 0;
   background-color: var(--color-edit-bg);
   background-image:
-    linear-gradient(color-mix(in srgb, var(--color-edit-bg) 70%, transparent) 0 100%),
+    linear-gradient(color-mix(in srgb, var(--color-edit-bg) 50%, transparent) 0 100%),
     url("./assets/stain_halftone_tile_25.jpg");
   background-repeat: repeat;
 }
@@ -980,7 +1001,7 @@ body {
   min-height: 100%;
   box-sizing: border-box;
   padding: 8px 12px;
-  font-family: var(--font-prose);
+  font-family: var(--font-wysiwyg);
   font-size: 18px;
   line-height: 1.5;
   outline: none;

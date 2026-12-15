@@ -176,7 +176,7 @@ scrollbar, and turns green only while it is dragged. Its Lucide grip icon (`grip
 button whose outline and fill appear only on hover or keyboard focus. The divider is 12px wide to
 grab and to fit that button, but only its middle third is painted.
 
-The edit area shows `assets/stain_halftone_tile_25.jpg` tiled at 30% opacity over `--color-edit-bg`.
+The edit area shows `assets/stain_halftone_tile_25.jpg` tiled at 50% opacity over `--color-edit-bg`.
 The picture stays still while the text scrolls.
 
 - `layout.ts` — window chrome, panel seams, mode, the menubar save button (shown
@@ -327,7 +327,9 @@ DOM as HTML.
   raw mode, where the front matter is visible as text. **File ▸ Info** opens a
   modal showing the whole document's word count, read from
   `GET /api/documents/{id}/info`. The panel is warm white
-  (`#f8f6f0`) and its text is Courier Prime at 18px, loaded in `index.html`. When a POV is set on the open chapter the
+  (`#f8f6f0`) and its text is 18px: Andrea Typed (`assets/andrea-typed-*.otf`) in WYSIWYG mode and Courier
+  Prime, loaded in `index.html`, in raw mode. Courier Prime also draws the accented letters and
+  dashes that Andrea Typed lacks, and the browser slants Andrea Typed for italics. When a POV is set on the open chapter the
   shell refreshes the buffer's pov line in place, so the next save carries it.
   **POV** (manuscript chapters only) opens a name modal: Enter applies a
   match, or — when only part of a name matched — replaces the typed text with
