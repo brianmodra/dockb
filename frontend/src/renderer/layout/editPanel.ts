@@ -748,9 +748,9 @@ export class EditPanel {
   }
 
   /**
-   * Highlight the paragraphs whose spans mention the character titled *title*,
-   * or clear the highlight when it is null. Only the WYSIWYG view has
-   * paragraphs to highlight.
+   * Highlight each place the chapter names the character titled *title*, or
+   * clear the highlight when it is null. Only the WYSIWYG view keeps the name
+   * marks this needs.
    */
   highlightMentionsOf(title: string | null): void {
     if (this.mode === "wysiwyg") {

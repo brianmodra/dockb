@@ -868,26 +868,24 @@ describe("inline formatting", () => {
   });
 });
 
+function highlightedNames(view: WysiwygView): string[] {
+  return Array.from(view.element.querySelectorAll(".mention-highlight")).map((name) => name.textContent ?? "");
+}
+
 describe("WysiwygView mention highlight", () => {
   const buffer = [
-    '<span data-par-id="p-1" data-mentions="Jael,Karakas">',
-    "Jael met Karakas.",
+    '<span data-par-id="p-1" data-mentions="Jael Stone,Karakas">',
+    '<span character="Jael Stone">Jael</span> met <span character="Karakas">Karakas</span>. <span character="Jael Stone">Jay</span> smiled.',
     "</span>",
     "",
-    '<span data-par-id="p-2" data-mentions="Jael">',
-    "Jael left.",
+    '<span data-par-id="p-2" data-mentions="Jael Stone">',
+    "She left.",
     "</span>",
     "",
-    '<span data-par-id="p-3">',
-    "Nobody stayed.",
+    '<span data-par-id="p-3" data-mentions="Jael Stone,Otto Stone">',
+    '<span character="Jael Stone">Miss Stone</span> missed <span character="Otto Stone">Stone</span>.',
     "</span>",
   ].join("\n");
-
-  function highlighted(view: WysiwygView): string[] {
-    return Array.from(view.element.querySelectorAll("p")).map((p) =>
-      p.classList.contains("mention-highlight") ? "on" : "off",
-    );
-  }
 
   function mounted(): WysiwygView {
     const view = new WysiwygView();
@@ -896,20 +894,21 @@ describe("WysiwygView mention highlight", () => {
     return view;
   }
 
-  it("highlights every paragraph whose spans mention the character", () => {
+  it("highlights each place the character is named, by any name, and nothing around it", () => {
     const view = mounted();
 
-    view.highlightMentionsOf("Jael");
+    view.highlightMentionsOf("Jael Stone");
 
-    expect(highlighted(view)).toEqual(["on", "on", "off"]);
+    expect(highlightedNames(view)).toEqual(["Jael", "Jay", "Miss Stone"]);
+    expect(view.element.querySelector("p.mention-highlight")).toBeNull();
   });
 
   it("matches a whole title, not part of one", () => {
     const view = mounted();
 
-    view.highlightMentionsOf("Kara");
+    view.highlightMentionsOf("Stone");
 
-    expect(highlighted(view)).toEqual(["off", "off", "off"]);
+    expect(highlightedNames(view)).toEqual([]);
   });
 
   it("clears the highlight when given no character", () => {
@@ -918,33 +917,33 @@ describe("WysiwygView mention highlight", () => {
 
     view.highlightMentionsOf(null);
 
-    expect(highlighted(view)).toEqual(["off", "off", "off"]);
+    expect(highlightedNames(view)).toEqual([]);
   });
 
-  it("keeps the highlight on its paragraph while the writer edits", () => {
+  it("keeps the highlight on the name while the writer edits", () => {
     const view = mounted();
     view.highlightMentionsOf("Karakas");
 
     view.view.dispatch(view.view.state.tr.insertText("Then ", 1));
 
-    expect(highlighted(view)).toEqual(["on", "off", "off"]);
+    expect(highlightedNames(view)).toEqual(["Karakas"]);
   });
 });
 
 describe("WysiwygView filtered mentions", () => {
   const buffer = [
     '<span data-par-id="p-1" data-mentions="Jael,Karakas">',
-    "Jael met Karakas.",
+    'Jael met <span character="Karakas">Karakas</span>.',
     "</span>",
     "",
     '<span data-par-id="p-2" data-mentions="Karakas">',
-    "Karakas left.",
+    '<span character="Karakas">Karakas</span> left.',
     "</span>",
   ].join("\n");
 
   function classesOf(view: WysiwygView): string[][] {
     return Array.from(view.element.querySelectorAll("p")).map((p) =>
-      ["filtered-mention", "mention-highlight"].filter((name) => p.classList.contains(name)),
+      p.classList.contains("filtered-mention") ? ["filtered-mention"] : [],
     );
   }
 
@@ -965,10 +964,12 @@ describe("WysiwygView filtered mentions", () => {
     view.highlightFilteredMentionsOf("Jael");
 
     view.highlightMentionsOf("Karakas");
-    expect(classesOf(view)).toEqual([["filtered-mention", "mention-highlight"], ["mention-highlight"]]);
+    expect(classesOf(view)).toEqual([["filtered-mention"], []]);
+    expect(highlightedNames(view)).toEqual(["Karakas", "Karakas"]);
 
     view.highlightMentionsOf(null);
     expect(classesOf(view)).toEqual([["filtered-mention"], []]);
+    expect(highlightedNames(view)).toEqual([]);
 
     view.highlightFilteredMentionsOf(null);
     expect(classesOf(view)).toEqual([[], []]);
@@ -1063,7 +1064,7 @@ describe("hovering a character name", () => {
     "</span>",
     "",
     '<span data-par-id="p-2" data-mentions="Jael,Ian">',
-    "Jael saw Ian.",
+    '<span character="Jael">Jay</span> saw <span character="Ian">Ian</span>.',
     "</span>",
     "",
     '<span data-par-id="p-3" data-mentions="Ian">',
@@ -1078,22 +1079,16 @@ describe("hovering a character name", () => {
     return view;
   }
 
-  function highlighted(view: WysiwygView): string[] {
-    return Array.from(view.element.querySelectorAll("p")).map((p) =>
-      p.classList.contains("mention-highlight") ? "on" : "off",
-    );
-  }
-
   function hover(target: Element): void {
     target.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
   }
 
-  it("highlights the paragraphs that mention the named character", () => {
+  it("highlights the character's names throughout the chapter", () => {
     const view = mounted();
 
     hover(view.element.querySelector('[data-character="Jael"]')!);
 
-    expect(highlighted(view)).toEqual(["on", "on", "off"]);
+    expect(highlightedNames(view)).toEqual(["Jael", "Jay"]);
   });
 
   it("clears the highlight when the pointer moves off the name", () => {
@@ -1102,7 +1097,7 @@ describe("hovering a character name", () => {
 
     hover(view.element.querySelectorAll("p")[2]);
 
-    expect(highlighted(view)).toEqual(["off", "off", "off"]);
+    expect(highlightedNames(view)).toEqual([]);
   });
 
   it("clears the highlight when the pointer leaves the editor", () => {
@@ -1111,7 +1106,7 @@ describe("hovering a character name", () => {
 
     view.element.dispatchEvent(new MouseEvent("mouseleave"));
 
-    expect(highlighted(view)).toEqual(["off", "off", "off"]);
+    expect(highlightedNames(view)).toEqual([]);
   });
 
   it("does not stretch the name over text typed straight after it", () => {

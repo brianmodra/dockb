@@ -134,7 +134,7 @@ describe("EditPanel mode switching", () => {
 describe("EditPanel mention highlight", () => {
   const content = [
     '<span data-par-id="p-1" data-mentions="Jael">',
-    "Jael waited.",
+    '<span character="Jael">Jael</span> waited.',
     "</span>",
     "",
     '<span data-par-id="p-2">',
@@ -143,12 +143,12 @@ describe("EditPanel mention highlight", () => {
   ].join("\n");
 
   function highlightedTexts(panel: EditPanel): string[] {
-    return Array.from(wysiwygHostOf(panel).querySelectorAll("p.mention-highlight")).map(
-      (p) => p.textContent ?? "",
+    return Array.from(wysiwygHostOf(panel).querySelectorAll(".mention-highlight")).map(
+      (name) => name.textContent ?? "",
     );
   }
 
-  it("highlights the loaded chapter's paragraphs that mention the character", async () => {
+  it("highlights the character's name in the loaded chapter", async () => {
     const api = fakeApi();
     api.getChapterDocument = vi.fn(async () => doc(content));
     const panel = new EditPanel({ api });
@@ -157,7 +157,7 @@ describe("EditPanel mention highlight", () => {
 
     panel.highlightMentionsOf("Jael");
 
-    expect(highlightedTexts(panel)).toEqual(["Jael waited."]);
+    expect(highlightedTexts(panel)).toEqual(["Jael"]);
   });
 
   it("marks the filtered character's mentions in each chapter it opens, and after a switch back from raw", async () => {

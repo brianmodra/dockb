@@ -993,12 +993,10 @@ body {
   background: var(--accent-light-bright-bronze);
 }
 
-/*
- * The hover highlight is the editor background made more saturated and lighter, so it follows
- * that colour. It comes after the filter's mark, so it wins on a paragraph that has both.
- */
+/* Green tells the hovered character's names from the amber of the filters and the search. */
 .edit-panel .mention-highlight {
-  background: hsl(from var(--color-edit-bg) h calc(s * 2.5) calc(l + 2));
+  border-radius: 3px;
+  background: var(--accent-light-bright-sage);
 }
 
 .edit-panel.is-busy {

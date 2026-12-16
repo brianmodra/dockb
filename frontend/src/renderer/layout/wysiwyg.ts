@@ -746,7 +746,6 @@ function headingDecorations(md: ReturnType<typeof MarkdownIt>): Plugin<Decoratio
   });
 }
 
-const mentionHighlightKey = new PluginKey<ReadonlySet<string>>("mention-highlight");
 const filteredMentionKey = new PluginKey<ReadonlySet<string>>("filtered-mention");
 
 /** Give every paragraph whose id the plugin's state holds the class *className*. */
@@ -775,41 +774,42 @@ function paragraphClassPlugin(key: PluginKey<ReadonlySet<string>>, className: st
   });
 }
 
-const filteredSpeechKey = new PluginKey<FilteredSpeech>("filtered-speech");
+const mentionHighlightKey = new PluginKey<CharacterMarks>("mention-highlight");
+const filteredSpeechKey = new PluginKey<CharacterMarks>("filtered-speech");
 
-interface FilteredSpeech {
+interface CharacterMarks {
   title: string | null;
   decorations: DecorationSet;
 }
 
-/** Give the text under every speaker mark titled with the plugin's character the class `filtered-speech`. */
-function filteredSpeechPlugin(): Plugin<FilteredSpeech> {
+/** Give the text under every *markName* mark titled with the plugin's character the class *className*. */
+function characterMarksPlugin(key: PluginKey<CharacterMarks>, markName: string, className: string): Plugin<CharacterMarks> {
   const decorate = (doc: Node, title: string | null): DecorationSet => {
     if (title === null) {
       return DecorationSet.empty;
     }
     const decorations: Decoration[] = [];
     doc.descendants((node, pos) => {
-      if (node.isText && node.marks.some((mark) => mark.type.name === SPEAKER && mark.attrs.title === title)) {
-        decorations.push(Decoration.inline(pos, pos + node.nodeSize, { class: "filtered-speech" }));
+      if (node.isText && node.marks.some((mark) => mark.type.name === markName && mark.attrs.title === title)) {
+        decorations.push(Decoration.inline(pos, pos + node.nodeSize, { class: className }));
       }
     });
     return DecorationSet.create(doc, decorations);
   };
   return new Plugin({
-    key: filteredSpeechKey,
+    key,
     state: {
-      init: (): FilteredSpeech => ({ title: null, decorations: DecorationSet.empty }),
-      apply: (tr, speech, _oldState, newState) => {
-        const title = tr.getMeta(filteredSpeechKey) as string | null | undefined;
+      init: (): CharacterMarks => ({ title: null, decorations: DecorationSet.empty }),
+      apply: (tr, marks, _oldState, newState) => {
+        const title = tr.getMeta(key) as string | null | undefined;
         if (title !== undefined) {
           return { title, decorations: decorate(newState.doc, title) };
         }
-        return tr.docChanged ? { title: speech.title, decorations: decorate(newState.doc, speech.title) } : speech;
+        return tr.docChanged ? { title: marks.title, decorations: decorate(newState.doc, marks.title) } : marks;
       },
     },
     props: {
-      decorations: (state) => filteredSpeechKey.getState(state)?.decorations ?? DecorationSet.empty,
+      decorations: (state) => key.getState(state)?.decorations ?? DecorationSet.empty,
     },
   });
 }
@@ -1084,7 +1084,7 @@ export class WysiwygView {
 
   private hoveredCharacter: string | null = null;
 
-  /** Highlight the mentions of the character whose name is under the pointer. */
+  /** Highlight the names of the character whose name is under the pointer. */
   private hoverCharacter(title: string | null): void {
     if (title === this.hoveredCharacter) {
       return;
@@ -1403,7 +1403,7 @@ export class WysiwygView {
       const state = EditorState.create({
         schema,
         doc: bufferToDocWithIds(display, ids, layouts, speakers),
-        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), paragraphClassPlugin(mentionHighlightKey, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), filteredSpeechPlugin(), markedWordsPlugin(filteredWordsKey, "filtered-words"), markedWordsPlugin(searchWordsKey, "search-words")],
+        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), characterMarksPlugin(mentionHighlightKey, CHARACTER_NAME, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), characterMarksPlugin(filteredSpeechKey, SPEAKER, "filtered-speech"), markedWordsPlugin(filteredWordsKey, "filtered-words"), markedWordsPlugin(searchWordsKey, "search-words")],
       });
       this.innerView = new EditorView(this.element, {
         state,
@@ -1431,7 +1431,7 @@ export class WysiwygView {
       EditorState.create({
         schema,
         doc: bufferToDocWithIds(display, ids, layouts, speakers),
-        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), paragraphClassPlugin(mentionHighlightKey, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), filteredSpeechPlugin(), markedWordsPlugin(filteredWordsKey, "filtered-words"), markedWordsPlugin(searchWordsKey, "search-words")],
+        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), characterMarksPlugin(mentionHighlightKey, CHARACTER_NAME, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), characterMarksPlugin(filteredSpeechKey, SPEAKER, "filtered-speech"), markedWordsPlugin(filteredWordsKey, "filtered-words"), markedWordsPlugin(searchWordsKey, "search-words")],
       }),
     );
     this.applyFilteredMentions();
@@ -1580,9 +1580,9 @@ export class WysiwygView {
    * sentence selects that last one. Unknown paragraph, unmounted view, or a
    * paragraph with no sentences answer false and leave the selection alone.
    */
-  /** Highlight every paragraph whose spans mention the character titled *title*; null clears it. */
+  /** Highlight every place the text names the character titled *title*, by any of their names; null clears it. */
   highlightMentionsOf(title: string | null): void {
-    this.markParagraphsMentioning(mentionHighlightKey, title);
+    this.innerView?.dispatch(this.innerView.state.tr.setMeta(mentionHighlightKey, title));
   }
 
   /**

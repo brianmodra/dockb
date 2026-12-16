@@ -67,26 +67,23 @@ run the mention pipeline.
 ### Hovering a character tab
 
 While the pointer is over an automatic character tab, the edit panel highlights
-every paragraph of the open chapter that mentions that character. The highlight
-is the edit panel's background colour (`--color-edit-bg`) with its saturation
-raised and its lightness increased, so it stays subtle and follows that colour.
-Writer-added tabs do not highlight.
+in pale green each place the open chapter names that character, by title, first
+name, surname or nickname. Writer-added tabs do not highlight.
 
-The paragraphs come from the chapter's own spans: each `data-mentions`
-attribute lists the comma-separated character titles the backend wrote from
-the stored verdicts, and the tab's title is matched against that list whole.
-No backend call is made. As with the tabs, the highlight shows the mentions of
-the chapter as last loaded, not of unsaved edits. The editor writes each
-paragraph's `data-mentions` back out when it serializes, so switching to raw
-mode and back with unsaved edits keeps the highlights. Raw mode has no
-paragraphs to highlight, so hovering does nothing there.
-
-Hovering a character's name in the edit panel does the same. The backend wraps
-each name in a write-only `<span character="Title">`; the editor keeps it as a
+The names come from the chapter's own spans: the backend wraps each name it has
+matched to a character in a write-only `<span character="Title">`, and the tab's
+title is matched against that title whole, so a surname two characters share is
+highlighted only where it means this one. The editor keeps the span as a
 `characterName` mark that renders `data-character` and is never written back,
-and typing at a name's edge does not extend it. While the pointer is over a
-name, the paragraphs whose `data-mentions` list that title are highlighted;
-moving off the name or out of the editor clears them.
+and typing at a name's edge does not extend it. No backend call is made. The
+highlight shows the names of the chapter as last loaded: a name typed since is
+not highlighted, and a switch to raw mode and back with unsaved edits drops the
+marks until the chapter is loaded again. A paragraph that refers to the
+character only by a pronoun has nothing to highlight. Raw mode has no marks, so
+hovering does nothing there.
+
+Hovering a character's name in the edit panel does the same, the hovered name
+included; moving off the name or out of the editor clears the highlight.
 
 ## 4. Read-only content
 
