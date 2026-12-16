@@ -105,6 +105,9 @@ describe("theme colours", () => {
       ["Victoria Typewriter", "normal", "italic", "./assets/victoria-typewriter-italic.ttf"],
       ["Splendid 66", "normal", "normal", "./assets/splendid-66-regular.ttf"],
       ["Splendid 66", "bold", "normal", "./assets/splendid-66-bold.ttf"],
+      ["Monospace", "normal", "normal", "./assets/monospace-regular.ttf"],
+      ["Monospace", "bold", "normal", "./assets/monospace-bold.ttf"],
+      ["Monospace", "normal", "italic", "./assets/monospace-oblique.ttf"],
     ]);
     for (const [, , , file] of fonts) {
       expect(existsSync(fileURLToPath(new URL(`../src/renderer/${file}`, import.meta.url)))).toBe(true);
@@ -135,6 +138,7 @@ describe("theme colours", () => {
       '--font-wysiwyg: "Victoria Typewriter", var(--font-prose);',
     );
     expect(ruleBody('[data-editor-font="splendid"]')).toContain('--font-wysiwyg: "Splendid 66", var(--font-prose);');
+    expect(ruleBody('[data-editor-font="monospace"]')).toContain('--font-wysiwyg: "Monospace", var(--font-prose);');
   });
 
   it("sets WYSIWYG text in Andrea Typed by default and raw text in the prose font", () => {

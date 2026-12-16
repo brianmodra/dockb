@@ -350,7 +350,7 @@ export interface GlossaryResponse {
 export type ChapterListField = "pov" | "word_count" | "percentage";
 
 /** A font the writer can choose for WYSIWYG text. */
-export type EditorFont = "courier" | "andrea-typed" | "victoria" | "splendid";
+export type EditorFont = "courier" | "andrea-typed" | "victoria" | "splendid" | "monospace";
 
 export interface AppState {
   last_document_id: string | null;

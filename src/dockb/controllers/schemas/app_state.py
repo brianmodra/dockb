@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field, field_validator
 from dockb.services.after_hours import parse_after_hours_start, parse_time_zone
 
 ChapterListField = Literal["pov", "word_count", "percentage"]
-EditorFont = Literal["courier", "andrea-typed", "victoria", "splendid"]
+EditorFont = Literal["courier", "andrea-typed", "victoria", "splendid", "monospace"]
 
 
 class AppStateRequest(BaseModel):

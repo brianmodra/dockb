@@ -123,7 +123,8 @@ class TestAppState:
 
     def test_put_then_get_round_trips_the_editor_font_settings(self, tmp_path) -> None:
         self._sign_in(tmp_path)
-        fonts = [{"editor_font": font} for font in ("courier", "andrea-typed", "victoria", "splendid")]
+        offered = ("courier", "andrea-typed", "victoria", "splendid", "monospace")
+        fonts = [{"editor_font": font} for font in offered]
         sizes = [{"editor_font_size": size} for size in (8, 21, 72)]
         for setting in (*fonts, *sizes):
             put = self.client.put("/api/app/state", json=setting)

@@ -330,7 +330,7 @@ DOM as HTML.
   (`--color-edit-bg`) and its text is 18px unless the user settings say otherwise
   (`Layout.setEditorFontSize`). Raw mode uses Courier Prime, loaded in `index.html`. WYSIWYG mode uses
   the font chosen in the user settings: Courier Prime, Andrea Typed (the default), Victoria
-  Typewriter or Splendid 66, the last three from `assets/`. `Layout.setEditorFont` puts the choice on the edit area
+  Typewriter, Splendid 66 or Monospace, the last four from `assets/`. `Layout.setEditorFont` puts the choice on the edit area
   as `data-editor-font`, and `styles.css` maps that to `--font-wysiwyg`. Courier Prime also draws
   the characters a chosen font lacks, such as Andrea Typed's accented letters and Splendid's
   hyphen, and the browser slants a font that has no italic. When a POV is set on the open chapter the
