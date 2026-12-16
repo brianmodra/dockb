@@ -8,6 +8,7 @@ import MarkdownIt from "markdown-it";
 import type { ProofreadingDiagnostic } from "../api/types";
 import type { TextPoint } from "../state/chapterViewStore";
 import { characterMarkRanges, characterTextRanges, type SearchQuery } from "./characterSearch";
+import type { WordNotesFor } from "./wordNotes";
 import { mergedRanges, type WordRange, wordRanges } from "./wordMatch";
 
 const insertHardBreak: Command = (state, dispatch) => {
@@ -814,6 +815,38 @@ function characterMarksPlugin(key: PluginKey<CharacterMarks>, markName: string, 
   });
 }
 
+const wordNotesKey = new PluginKey<DecorationSet>("word-notes");
+
+/** Mark the noted words; an edit moves the marks with the text and drops the mark of an edited word. */
+function wordNotesPlugin(): Plugin<DecorationSet> {
+  return new Plugin<DecorationSet>({
+    key: wordNotesKey,
+    state: {
+      init: () => DecorationSet.empty,
+      apply: (tr, marks) => {
+        const replacement = tr.getMeta(wordNotesKey) as DecorationSet | undefined;
+        if (replacement !== undefined) {
+          return replacement;
+        }
+        if (!tr.docChanged) {
+          return marks;
+        }
+        const moved = marks.map(tr.mapping, tr.doc);
+        return moved.remove(
+          moved.find().filter((mark) => tr.doc.textBetween(mark.from, mark.to) !== (mark.spec as { word: string }).word),
+        );
+      },
+    },
+    props: {
+      decorations: (state) => wordNotesKey.getState(state) ?? DecorationSet.empty,
+    },
+  });
+}
+
+function wordNoteAt(target: EventTarget | null): string | null {
+  return target instanceof Element ? (target.closest<HTMLElement>(".word-note")?.dataset.wordNote ?? null) : null;
+}
+
 const filteredWordsKey = new PluginKey<MarkedWords>("filtered-words");
 const searchWordsKey = new PluginKey<MarkedWords>("search-words");
 
@@ -888,6 +921,8 @@ export interface WysiwygViewOptions {
   onEnterSelection?: (context: SelectionContext) => void;
   /** Enter with the caret in a diagnostic: hand it to the caller instead of splitting. */
   onEnterDiagnostic?: (diagnostic: WysiwygDiagnostic) => void;
+  /** Hears the description of the noted word under the pointer, and null once the pointer leaves it. */
+  onHoverWordNote?: (message: string | null) => void;
 }
 
 export interface SelectionPoint {
@@ -988,6 +1023,10 @@ function paragraphSpans(doc: Node): ParagraphSpan[] {
   return spans;
 }
 
+function spanText(span: ParagraphSpan): string {
+  return span.node.textBetween(0, span.node.content.size, " ");
+}
+
 interface ProofreadingState {
   diagnostics: WysiwygDiagnostic[];
   decorations: DecorationSet;
@@ -1078,8 +1117,53 @@ export class WysiwygView {
     this.language = document.documentElement.lang || "en-US";
     this.element = document.createElement("div");
     this.element.dataset.testid = "wysiwyg-view";
-    this.element.addEventListener("mouseover", (event) => this.hoverCharacter(characterNameAt(event.target)));
-    this.element.addEventListener("mouseleave", () => this.hoverCharacter(null));
+    this.element.addEventListener("mouseover", (event) => {
+      this.hoverCharacter(characterNameAt(event.target));
+      this.hoverWordNote(wordNoteAt(event.target));
+    });
+    this.element.addEventListener("mouseleave", () => {
+      this.hoverCharacter(null);
+      this.hoverWordNote(null);
+    });
+  }
+
+  private hoveredWordNote: string | null = null;
+
+  private hoverWordNote(message: string | null): void {
+    if (message !== this.hoveredWordNote) {
+      this.hoveredWordNote = message;
+      this.options.onHoverWordNote?.(message);
+    }
+  }
+
+  /** Each paragraph's text, as the offsets of a word note count it. */
+  paragraphTexts(): string[] {
+    return this.innerView ? paragraphSpans(this.innerView.state.doc).map((span) => spanText(span)) : [];
+  }
+
+  /** Mark the words that *notesFor* names in each paragraph; a paragraph it has no answer for keeps its marks. */
+  setWordNotes(notesFor: WordNotesFor): void {
+    if (!this.innerView) {
+      return;
+    }
+    const { state } = this.innerView;
+    const shown = wordNotesKey.getState(state) ?? DecorationSet.empty;
+    const marks = paragraphSpans(state.doc).flatMap((span) => {
+      const text = spanText(span);
+      const notes = notesFor(text);
+      if (notes === undefined) {
+        return shown.find(span.contentStart, span.contentEnd);
+      }
+      return notes.map((note) =>
+        Decoration.inline(
+          span.contentStart + note.start,
+          span.contentStart + note.end,
+          { class: "word-note", "data-word-note": note.message },
+          { word: text.slice(note.start, note.end) },
+        ),
+      );
+    });
+    this.innerView.dispatch(state.tr.setMeta(wordNotesKey, DecorationSet.create(state.doc, marks)));
   }
 
   private hoveredCharacter: string | null = null;
@@ -1399,11 +1483,12 @@ export class WysiwygView {
     this.lastFrontMatter = buffer.match(FRONT_MATTER_RE)?.[0] ?? null;
     this.mentionsByParagraph = paragraphMentions(buffer);
     this.hoveredCharacter = null;
+    this.hoverWordNote(null);
     if (!this.innerView) {
       const state = EditorState.create({
         schema,
         doc: bufferToDocWithIds(display, ids, layouts, speakers),
-        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), characterMarksPlugin(mentionHighlightKey, CHARACTER_NAME, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), characterMarksPlugin(filteredSpeechKey, SPEAKER, "filtered-speech"), markedWordsPlugin(filteredWordsKey, "filtered-words"), markedWordsPlugin(searchWordsKey, "search-words")],
+        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), wordNotesPlugin(), characterMarksPlugin(mentionHighlightKey, CHARACTER_NAME, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), characterMarksPlugin(filteredSpeechKey, SPEAKER, "filtered-speech"), markedWordsPlugin(filteredWordsKey, "filtered-words"), markedWordsPlugin(searchWordsKey, "search-words")],
       });
       this.innerView = new EditorView(this.element, {
         state,
@@ -1431,7 +1516,7 @@ export class WysiwygView {
       EditorState.create({
         schema,
         doc: bufferToDocWithIds(display, ids, layouts, speakers),
-        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), characterMarksPlugin(mentionHighlightKey, CHARACTER_NAME, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), characterMarksPlugin(filteredSpeechKey, SPEAKER, "filtered-speech"), markedWordsPlugin(filteredWordsKey, "filtered-words"), markedWordsPlugin(searchWordsKey, "search-words")],
+        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), wordNotesPlugin(), characterMarksPlugin(mentionHighlightKey, CHARACTER_NAME, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), characterMarksPlugin(filteredSpeechKey, SPEAKER, "filtered-speech"), markedWordsPlugin(filteredWordsKey, "filtered-words"), markedWordsPlugin(searchWordsKey, "search-words")],
       }),
     );
     this.applyFilteredMentions();

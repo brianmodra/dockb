@@ -381,11 +381,27 @@ export class AppLayout {
    * unsaved-changes notice. It never takes focus.
    */
   showCaretNote(objects: ResponseObject[]): void {
+    this.clearHoverNote();
     if (!this.responseArea.element.hidden && !this.caretNoteShown) {
       return;
     }
     this.showResponse(objects);
     this.caretNoteShown = true;
+  }
+
+  /**
+   * Describe the word under the pointer until `clearHoverNote` gives the strip
+   * back what it held. A menu, the spinner and a completion list stay, because
+   * the writer is in the middle of using them.
+   */
+  showHoverNote(text: string): void {
+    if (this.responseArea.showHoverNote(text)) {
+      this.sizeResponse([{ text }]);
+    }
+  }
+
+  clearHoverNote(): void {
+    this.responseArea.clearHoverNote();
   }
 
   /** Whether the strip is showing a caret note now. */

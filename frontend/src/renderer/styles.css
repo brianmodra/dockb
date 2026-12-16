@@ -1085,6 +1085,11 @@ body {
   background: var(--accent-light-bright-sage);
 }
 
+.edit-panel .word-note {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent-light-bright-indigo) 55%, transparent);
+}
+
 .edit-panel.is-busy {
   opacity: 0.5;
   pointer-events: none;

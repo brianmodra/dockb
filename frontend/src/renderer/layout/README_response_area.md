@@ -13,6 +13,7 @@ registered:
 - the corrections offered for a proofreading squiggle;
 - the unsaved-changes notice;
 - a note naming who speaks the quote at the caret, with a button that opens the speaker dialog;
+- the description of a marked word while the pointer is over it;
 - the prompt commands a word typed after `/` in the chat box could complete to.
 
 Menus are keyboard-navigable, and every new editor menu belongs in the strip rather than in a
@@ -161,6 +162,14 @@ reported to the message log while the strip stays open for another try. Changing
 loading another chapter, submitting a new AI prompt, or pressing Escape closes the menu, the last
 returning focus to the editor.
 
+## Hover notes — the marked word under the pointer
+
+`AppLayout.showHoverNote` covers the strip with one line of text and `clearHoverNote` uncovers it, so
+a reply or a caret note comes back with its buttons once the pointer leaves the word. It carries no
+button, because the pointer could never reach one without leaving the word. It does nothing while the
+strip holds a menu, the spinner or the command list, because the writer is using those. Anything shown
+while the note is up replaces it for good.
+
 ## `speaker` — the speaker of the quote at the caret
 
 The utterances and their speakers are specified in `src/dockb/services/README_utterances.md`.
@@ -179,8 +188,7 @@ Spoken by Mary
 ```
 
 - The strip is driven by the caret only; a click places the caret, so the mouse reaches it too.
-  It is not driven by hover, because the strip is shared and a hover-driven strip would overwrite
-  it as the pointer crosses the page, and move the button away as the pointer reaches for it.
+  It is not driven by hover, because its button would move away as the pointer reaches for it.
 - The line is shown with `AppLayout.showCaretNote`, which shows it only while the strip is empty
   or already holds a caret note, so it never replaces an open menu, an AI reply, or the
   unsaved-changes notice. Like the unsaved-changes notice it never takes focus. It is cleared,

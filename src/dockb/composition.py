@@ -31,6 +31,7 @@ from dockb.controllers.paragraphs import set_para_service
 from dockb.controllers.proofreading import get_proofreading_service, set_proofreading_service
 from dockb.controllers.sentences import set_sent_service
 from dockb.controllers.utterances import set_utterance_repo
+from dockb.controllers.word_notes import set_word_notes_service
 from dockb.infrastructure.accounts.store import AccountStore
 from dockb.infrastructure.document_store import DocumentStoreFactory
 from dockb.infrastructure.email.service import EmailService, EmailSettings
@@ -65,6 +66,7 @@ from dockb.services.import_service import ImportService
 from dockb.services.mentions_scheduler import MentionsScheduler
 from dockb.services.proofreading import DEFAULT_LANGUAGE, ProofreadingService
 from dockb.services.session_context import SessionContext
+from dockb.services.word_notes import WordNotesService
 
 _stack: ExitStack | None = None
 
@@ -305,6 +307,7 @@ def wire(  # pylint: disable=too-many-locals
         )
     )
     set_proofreading_service(_build_proofreading_service())
+    set_word_notes_service(WordNotesService(nlp) if nlp is not None else None)
     set_doc_service(doc_svc)
     set_ch_service(ch_svc)
     set_para_service(para_svc)
@@ -343,6 +346,7 @@ def unwire() -> None:
     if proofreading is not None:
         proofreading.close()
     set_proofreading_service(None)
+    set_word_notes_service(None)
     set_auth_service(None)
     set_glossary_service(None)
     set_doc_service(None)

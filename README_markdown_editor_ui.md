@@ -369,6 +369,13 @@ decoded, and each sentence line keeps the newline the writer sees. Diagnostics m
 those offsets onto CodeMirror lint markers; right-clicking a marker opens the same strip actions,
 and a replacement edits the canonical buffer in place.
 
+**Marked words.** In WYSIWYG mode the editor gives words that deserve a second look a faint indigo
+background, throughout the open chapter. While the pointer is over one, the response strip describes
+it, then shows again whatever it held. Gerunds are the one kind so far: an -ing verb used as a noun,
+as in "before *leaving*", and not "she was running" or "the running water". The marks are worked out
+from the text on screen, saved or not, about 500 ms after the writer pauses; they are never stored and
+never reach the file. `src/dockb/services/README.md` (Word notes) says how a gerund is told apart.
+
 **Decorations** are ProseMirror's mechanism for rendering over text without changing it. A
 decoration applies a CSS class, style, or injected DOM element to a range of the flat document
 text, keyed to document positions so it maps automatically as the user types. Three kinds suffice

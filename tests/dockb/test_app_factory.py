@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import threading
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -207,6 +208,18 @@ class TestWireServices:
         set_sent_service(None)
         set_history_service(None)
         set_session_context(None)
+
+    def test_wire_marks_words_when_a_language_model_is_loaded(self, tmp_path: Path) -> None:
+        from dockb.composition import unwire, wire
+        from dockb.controllers.word_notes import get_word_notes_service
+
+        wire(MagicMock(), document_base_dir=tmp_path, accounts_base_dir=tmp_path)
+        try:
+            (notes,) = get_word_notes_service().notes(["They stopped talking."], "en-US")
+            assert [note.kind for note in notes] == ["gerund"]
+        finally:
+            unwire()
+        assert get_word_notes_service() is None
 
     @patch("dockb.composition.DocumentRepository")
     @patch("dockb.composition.ChapterRepository")
@@ -764,7 +777,6 @@ class TestResolveDocumentBaseDir:
     """resolve_document_base_dir provisions the server-owned markdown tree."""
 
     def test_defaults_to_cwd_dockb_chapters_dir(self, tmp_path, monkeypatch) -> None:
-        from pathlib import Path
 
         from dockb.composition import resolve_document_base_dir
 

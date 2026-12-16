@@ -134,6 +134,20 @@ double quote that opens inside a quotation that is still open. It judges a quote
 beside it rather than its shape, because the dialogue pass pairs quotes by position and can turn
 the quotes after a quote within a quote, or after a quotation left open, the wrong way round.
 
+### Word notes
+
+`WordNotesService` (`services/word_notes.py`) answers `POST /api/word-notes` with the words of a
+chapter that the editor marks for a second look. Each note is a range, a kind and the sentence shown
+to the writer. Nothing is stored, because the notes must describe text that is not saved yet, and
+because parsing a chapter takes well under a second. A new kind is one more finder in `_FINDERS`.
+
+Gerunds are the one kind. spaCy tags every -ing verb alike (`VBG`), so a word counts as a gerund by the
+part it plays: a subject before its verb, the object of a preposition, or the object of a verb that
+takes a gerund, such as "stop" or "enjoy". The verbs are listed because the parser gives "he stood
+waiting" the same structure as "he stopped waiting". A word the rules are unsure of is left unmarked,
+so some gerunds are missed. Text in any language but English gets no notes, because the model is
+English.
+
 ### Glossary
 
 `GlossaryService` (`services/glossary_service.py`) owns the per-document accepted-word list and

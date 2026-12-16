@@ -22,6 +22,7 @@ import type {
   ProofreadingCheckRequest,
   ProofreadingCheckResponse,
   ProofreadingLanguagesResponse,
+  WordNotesResponse,
   RenumberResponse,
   Session,
   SignInResult,
@@ -163,6 +164,14 @@ export class ApiClient {
       method: "POST",
       body: JSON.stringify(body),
       signal,
+    });
+  }
+
+  /** Find the words in *paragraphs* that the editor marks for a second look. */
+  async getWordNotes(paragraphs: string[], language: string): Promise<WordNotesResponse> {
+    return request<WordNotesResponse>(this.url("/word-notes"), {
+      method: "POST",
+      body: JSON.stringify({ paragraphs, language }),
     });
   }
 

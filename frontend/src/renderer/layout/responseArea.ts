@@ -241,6 +241,9 @@ export class ResponseArea {
   private readonly functions: ResponseFunctions;
   private menuActive = false;
   private onDismiss: (() => void) | null = null;
+  /** Whether the strip holds something the writer is waiting for or choosing from. */
+  private inUse = false;
+  private hoverNote: { line: HTMLElement; covered: ChildNode[]; wasHidden: boolean } | null = null;
 
   constructor(options: ResponseAreaOptions = {}) {
     this.functions = options.functions ?? {};
@@ -254,6 +257,7 @@ export class ResponseArea {
   showSpinner(): void {
     this.menuActive = false;
     this.onDismiss = null;
+    this.inUse = true;
     this.showSpinnerIn(this.element);
   }
 
@@ -271,6 +275,7 @@ export class ResponseArea {
   showMenu(objects: ResponseObject[], onDismiss?: () => void): void {
     this.render(objects);
     this.menuActive = true;
+    this.inUse = true;
     this.onDismiss = onDismiss ?? null;
     this.element.querySelector<HTMLButtonElement>("button")?.focus();
   }
@@ -283,6 +288,7 @@ export class ResponseArea {
   showCompletions(names: readonly string[], highlighted: number): void {
     this.menuActive = false;
     this.onDismiss = null;
+    this.inUse = true;
     this.element.replaceChildren(
       ...names.map((name, index) => {
         const line = document.createElement("div");
@@ -295,7 +301,33 @@ export class ResponseArea {
     this.element.hidden = false;
   }
 
+  /** Cover what the strip holds with one line of text. Answers false, changing nothing, while the strip is in use. */
+  showHoverNote(text: string): boolean {
+    if (this.inUse) {
+      return false;
+    }
+    this.clearHoverNote();
+    const line = document.createElement("div");
+    line.className = "response-line";
+    line.textContent = text;
+    this.hoverNote = { line, covered: [...this.element.childNodes], wasHidden: this.element.hidden };
+    this.element.replaceChildren(line);
+    this.element.hidden = false;
+    return true;
+  }
+
+  /** Uncover what the hover note covers, unless something newer has already replaced the note. */
+  clearHoverNote(): void {
+    const note = this.hoverNote;
+    this.hoverNote = null;
+    if (note !== null && note.line.parentElement === this.element) {
+      this.element.replaceChildren(...note.covered);
+      this.element.hidden = note.wasHidden;
+    }
+  }
+
   clear(): void {
+    this.inUse = false;
     this.menuActive = false;
     this.onDismiss = null;
     this.element.replaceChildren();
@@ -303,6 +335,7 @@ export class ResponseArea {
   }
 
   private render(objects: ResponseObject[]): void {
+    this.inUse = false;
     this.element.replaceChildren();
     for (const object of objects) {
       if (object.text !== undefined) {

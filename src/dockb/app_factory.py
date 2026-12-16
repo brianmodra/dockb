@@ -23,6 +23,7 @@ from dockb.controllers.paragraphs import router as paragraphs_router
 from dockb.controllers.proofreading import router as proofreading_router
 from dockb.controllers.sentences import router as sentences_router
 from dockb.controllers.utterances import router as utterances_router
+from dockb.controllers.word_notes import router as word_notes_router
 from dockb.editor_shell import mount_editor_shell
 from dockb.timing import TimingMiddleware
 
@@ -50,6 +51,7 @@ def create_app() -> FastAPI:
     application.include_router(imports_router, dependencies=_authenticated)
     application.include_router(ai_router, dependencies=_authenticated)
     application.include_router(proofreading_router, dependencies=_authenticated)
+    application.include_router(word_notes_router, dependencies=_authenticated)
     application.include_router(glossary_router, dependencies=_authenticated)
     application.include_router(mentions_router, dependencies=_authenticated)
     application.include_router(utterances_router, dependencies=_authenticated)

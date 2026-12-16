@@ -330,6 +330,19 @@ export interface ProofreadingCheckResponse {
   diagnostics: ProofreadingDiagnostic[];
 }
 
+/** A word worth a second look, with paragraph-relative offsets. */
+export interface WordNote {
+  kind: string;
+  start: number;
+  end: number;
+  message: string;
+}
+
+/** POST /api/word-notes response — each requested paragraph's notes, in order. */
+export interface WordNotesResponse {
+  paragraphs: WordNote[][];
+}
+
 /** GET /api/check/languages response — the checker's selectable languages. */
 export interface ProofreadingLanguage {
   code: string;

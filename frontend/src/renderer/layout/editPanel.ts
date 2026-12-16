@@ -45,6 +45,7 @@ import { openModal } from "./modals";
 import { EditorSearchBar } from "./editorSearchBar";
 import { characterQueryFor, type SearchQuery } from "./characterSearch";
 import { rawSearchField, rawSearchMatches, setRawSearchWords } from "./rawSearch";
+import type { WordNotesFor } from "./wordNotes";
 import { type SearchSteps, type WordRange, searchSteps } from "./wordMatch";
 
 export type EditPanelApi = Pick<ApiClient, "getChapterDocument" | "saveChapterDocument">;
@@ -98,6 +99,8 @@ export class EditPanel {
   /** Hears a right-click that no squiggle or selected text claims. */
   onAttributesMenu?: (request: AttributesMenuRequest) => void;
   onEditActivity?: () => void;
+  /** Hears the description of the noted word under the pointer, and null once the pointer leaves it. */
+  onHoverWordNote?: (message: string | null) => void;
   /** Where each chapter's position is remembered; null keeps nothing. */
   viewStore: ChapterViewStore | null = null;
   /** Called with each chapter the writer opens, once its text is loaded. */
@@ -225,6 +228,7 @@ export class EditPanel {
       onEnterDiagnostic: (diagnostic) => {
         this.onDiagnostic?.(diagnostic);
       },
+      onHoverWordNote: (message) => this.onHoverWordNote?.(message),
     });
     this.wysiwygHost.append(this.wysiwyg.element);
     this.wysiwygHost.addEventListener("contextmenu", (event) => this.openParagraphMenu(event));
@@ -878,6 +882,14 @@ export class EditPanel {
   private clearRawProofreadingDiagnostics(): void {
     this.rawProofreading.clear();
     this.view.dispatch(setLintDiagnostics(this.view.state, []));
+  }
+
+  paragraphTexts(): string[] {
+    return this.wysiwyg.paragraphTexts();
+  }
+
+  setWordNotes(notesFor: WordNotesFor): void {
+    this.wysiwyg.setWordNotes(notesFor);
   }
 
   getLanguage(): string {

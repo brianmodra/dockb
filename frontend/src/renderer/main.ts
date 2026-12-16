@@ -43,6 +43,7 @@ import { AppStateController, DEFAULT_AFTER_HOURS_START, DEFAULT_EDITOR_FONT, DEF
 import { Connectivity } from "./state/connectivity";
 import { FileCache } from "./state/fileCache";
 import { runStartup } from "./state/startup";
+import { WordNotesController } from "./layout/wordNotes";
 import { defaultProofreadingLanguage } from "./state/language";
 import { confirmUnsaved } from "./state/quit";
 import { warningModal } from "./layout/modals";
@@ -123,6 +124,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     ],
   ]);
   let proofreading: ProofreadingController | null = null;
+  let wordNotes: WordNotesController | null = null;
   let offerOffline: () => void = () => {};
   const signOut: SignOutFlow = { request: () => {} };
 
@@ -196,6 +198,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         });
         if (lang !== null) {
           editPanel?.setLanguage(lang);
+          wordNotes?.schedule();
           if (options.api) {
             void options.api
               .setProofreadingLanguage(lang)
@@ -751,12 +754,30 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         },
       });
       editPanel.onDiagnostic = (diagnostic) => proofreading?.showActions(diagnostic);
-      editPanel.onEditActivity = () => {
-        if (connectivity.isOnline()) {
-          proofreading?.schedule();
+    }
+
+    if (typeof options.api.getWordNotes === "function") {
+      wordNotes = new WordNotesController({
+        api: options.api,
+        target: editPanel,
+        language: () => editPanel.getLanguage(),
+        onMessage: (text) => layout.pushMessage(text),
+      });
+      editPanel.onHoverWordNote = (message) => {
+        if (message === null) {
+          layout.clearHoverNote();
+        } else {
+          layout.showHoverNote(message);
         }
       };
     }
+
+    editPanel.onEditActivity = () => {
+      if (connectivity.isOnline()) {
+        proofreading?.schedule();
+        wordNotes?.schedule();
+      }
+    };
 
     /**
      * A reply's highlight button: open the named chapter (saving the dirty open

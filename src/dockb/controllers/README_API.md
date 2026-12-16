@@ -1131,6 +1131,23 @@ case-insensitively. Character names are deliberately not part of this list:
 they are merged only when `POST /api/check` builds the effective glossary, so a renamed character
 does not leave stale words behind. `503` when the glossary service is unwired.
 
+### Word notes
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/word-notes` | Find the words in a chapter's paragraphs that the editor marks for a second look |
+
+Session-gated, and it writes nothing. The body is `{ "paragraphs": ["They stopped talking.", ...],
+"language": "en-US" }`, and the reply holds each paragraph's notes in the same order:
+
+```json
+{ "paragraphs": [[{ "kind": "gerund", "start": 13, "end": 20, "message": "\"talking\" is a gerund: ..." }]] }
+```
+
+Offsets are paragraph-relative. `message` is the text the editor shows. A language other than English
+gets empty lists. Errors: `422` when the paragraphs together exceed 500,000 characters, `503` when no
+language model is loaded.
+
 ### AI chat
 
 | Method | Path | Purpose |
