@@ -136,21 +136,31 @@ body {
 /* ---- scrollbars ---- */
 
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 17px;
+  height: 17px;
 }
 
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 
+/* The transparent border leaves an 11px thumb in the middle of the 17px bar. */
 ::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 9px;
   background: var(--surface-handle);
-  border-radius: 5px;
+  background-clip: padding-box;
 }
 
-* {
-  scrollbar-color: var(--surface-handle) transparent;
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Chromium ignores the `::-webkit-scrollbar` sizes on an element that has a `scrollbar-color`. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-color: var(--surface-handle) transparent;
+  }
 }
 
 #app {
@@ -482,22 +492,12 @@ body {
 
 /* ---- main row and panels ---- */
 
-/*
- * The edit area's halftone picture is painted here, not on the edit panel, so it also shows
- * through the transparent edges of the resize handles. The gradient lays the edit colour over
- * the picture at 50%, which leaves the picture 50% opaque without fading the text.
- * I downloaded it from the free site:
- *  https://www.magnific.com/free-vector/stain-halftone-background_27884380.htm#fromView=keyword&page=3&position=7&uuid=42ed20a1-41a7-414e-bcb4-6273fa655890&track=ais_hybrid&query=Parchment+texture+tileable
- */
+/* White shows around the paper and through the transparent sides of the handles next to it. */
 .main-row {
   display: flex;
   flex: 1;
   min-height: 0;
-  background-color: var(--color-edit-bg);
-  background-image:
-    linear-gradient(color-mix(in srgb, var(--color-edit-bg) 50%, transparent) 0 100%),
-    url("./assets/stain_halftone_tile_25.jpg");
-  background-repeat: repeat;
+  background: var(--white);
 }
 
 .panel {
@@ -1061,6 +1061,70 @@ body {
   flex: 1;
   min-height: 0;
   overflow: auto;
+}
+
+/*
+ * The paper is drawn on what scrolls, so its borders move with the text and the top and bottom ones
+ * show only at the ends. CodeMirror scrolls its own content, so in raw mode that content is the
+ * sheet. The padding holds the text inside the borders.
+ */
+.edit-panel:not([data-mode="raw"]) .edit-sheet,
+.edit-panel[data-mode="raw"] .cm-content {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 6px 12px 10px 6px;
+}
+
+.edit-panel[data-mode="raw"] .edit-sheet {
+  height: 100%;
+}
+
+/*
+ * The uneven line outside the paper's border: a light grey that `uneven-line.svg`, a tile of
+ * transparent black noise, darkens by a varying amount. The right and bottom insets
+ * leave room for the shadow, because the scroller clips anything beyond them.
+ */
+.edit-panel:not([data-mode="raw"]) .edit-sheet::before,
+.edit-panel[data-mode="raw"] .cm-content::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 4px 10px 8px 4px;
+  background: var(--accent-stone) url("./assets/uneven-line.svg");
+  box-shadow: var(--shadow-paper);
+}
+
+/*
+ * The gradient lies over the halftone picture at 50%, which leaves the picture 50% opaque without
+ * fading the text. It is fixed to the window so that the whole shade shows however long the chapter
+ * is; its stops allow for the panels around the edit area.
+ * I downloaded the picture from the free site:
+ *  https://www.magnific.com/free-vector/stain-halftone-background_27884380.htm#fromView=keyword&page=3&position=7&uuid=42ed20a1-41a7-414e-bcb4-6273fa655890&track=ais_hybrid&query=Parchment+texture+tileable
+ */
+.edit-panel:not([data-mode="raw"]) .edit-sheet::after,
+.edit-panel[data-mode="raw"] .cm-content::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 5px 11px 9px 5px;
+  border: 1px solid var(--neutral-light);
+  background-color: var(--color-edit-bg);
+  background-image:
+    linear-gradient(
+      to bottom right,
+      color-mix(in srgb, var(--color-paper-lit) 50%, transparent) 15%,
+      color-mix(in srgb, var(--color-paper-shaded) 50%, transparent) 85%
+    ),
+    url("./assets/stain_halftone_tile_25.jpg");
+  background-attachment: fixed, scroll;
+}
+
+/* The line numbers stand in the white margin; they are opaque because long lines scroll under them. */
+.edit-panel .cm-editor .cm-gutters {
+  border-right: none;
+  background: var(--white);
 }
 
 .editor-search {

@@ -171,6 +171,10 @@ describe("EditPanel", () => {
     const header = panel.element.querySelector<HTMLElement>("[data-testid='chapter-header']")!;
     expect(scroll.contains(header)).toBe(true);
     expect(panel.element.firstElementChild).toBe(scroll);
+    const sheet = scroll.firstElementChild!;
+    expect(sheet.className).toBe("edit-sheet");
+    expect(sheet.contains(header)).toBe(true);
+    expect(sheet.contains(panel.element.querySelector(".ProseMirror"))).toBe(true);
   });
 
   it("hides the header in raw mode, where the front matter is already visible", async () => {

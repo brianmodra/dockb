@@ -52,6 +52,18 @@ describe("theme colours", () => {
     expect(resolvedRuleBody("::-webkit-scrollbar-thumb")).toContain("#c7d3c0");
   });
 
+  it("draws 17px scrollbars, vertical and horizontal, with an 11px thumb", () => {
+    expect(ruleBody("::-webkit-scrollbar")).toContain("width: 17px");
+    expect(ruleBody("::-webkit-scrollbar")).toContain("height: 17px");
+    expect(ruleBody("::-webkit-scrollbar-thumb")).toContain("border: 3px solid transparent");
+    expect(ruleBody("::-webkit-scrollbar-thumb")).toContain("background-clip: padding-box");
+  });
+
+  it("sets scrollbar-color only where ::-webkit-scrollbar is unsupported, because it overrides the size", () => {
+    expect(css.match(/scrollbar-color:/g)).toHaveLength(1);
+    expect(css).toMatch(/@supports not selector\(::-webkit-scrollbar\) \{\s*\* \{\s*scrollbar-color:/);
+  });
+
   it("colours the menubar background #e0e7ff", () => {
     expect(resolvedRuleBody('[data-testid="menubar"]')).toContain("#e0e7ff");
   });
@@ -157,14 +169,48 @@ describe("theme colours", () => {
     expect(ruleBody(".edit-panel .cm-scroller")).toContain("font-size: var(--editor-font-size)");
   });
 
-  it("tiles the halftone picture behind the edit area, 50% opaque over the edit colour", () => {
-    const row = ruleBody(".main-row");
-    expect(row).toContain("background-color: var(--color-edit-bg)");
-    expect(row).toContain("color-mix(in srgb, var(--color-edit-bg) 50%, transparent)");
-    expect(row).toContain('url("./assets/stain_halftone_tile_25.jpg")');
-    expect(row).toContain("background-repeat: repeat");
-    expect(ruleBody('[data-testid="panel-edit"]')).not.toContain("background");
-    expect(ruleBody(".edit-panel")).not.toContain("background");
+  describe("the paper behind the text", () => {
+    const sheets = ['.edit-panel:not([data-mode="raw"]) .edit-sheet', '.edit-panel[data-mode="raw"] .cm-content'];
+    const rule = (pseudo: string): string => ruleBody(sheets.map((sheet) => sheet + pseudo).join(",\n"));
+
+    it("is part of what scrolls in both modes, so its borders move with the text", () => {
+      expect(rule("")).toContain("position: relative");
+      expect(rule("")).toContain("min-height: 100%");
+      expect(rule("::before")).toContain("position: absolute");
+      expect(rule("::after")).toContain("position: absolute");
+      expect(ruleBody("\n.edit-scroll")).not.toMatch(/border|background/);
+    });
+
+    it("tiles the halftone picture under a half-opaque shade that stays still, from white to a subtle grey", () => {
+      const paper = rule("::after");
+      expect(paper).toMatch(
+        /linear-gradient\(\s*to bottom right,\s*color-mix\(in srgb, var\(--color-paper-lit\) 50%, transparent\) 15%,\s*color-mix\(in srgb, var\(--color-paper-shaded\) 50%, transparent\) 85%\s*\),\s*url\("\.\/assets\/stain_halftone_tile_25\.jpg"\)/,
+      );
+      expect(paper).toContain("background-attachment: fixed, scroll");
+      expect(palette).toContain("--color-paper-lit: var(--white);");
+      expect(palette).toContain("--color-paper-shaded: var(--accent-stone);");
+    });
+
+    it("is inset in plain white, by 4px at the top and left, 10px at the right and 8px at the bottom", () => {
+      expect(rule("::before")).toContain("inset: 4px 10px 8px 4px");
+      expect(palette).toMatch(/--shadow-paper: 3px 3px 4px /);
+      expect(resolvedRuleBody(".main-row")).toContain("background: #ffffff");
+      expect(ruleBody('[data-testid="panel-edit"]')).not.toContain("background");
+      expect(ruleBody(".edit-panel")).not.toContain("background");
+    });
+
+    it("has a mid grey border, an uneven grey line outside it, and a shadow", () => {
+      expect(rule("::after")).toContain("inset: 5px 11px 9px 5px");
+      expect(rule("::after")).toContain("border: 1px solid var(--neutral-light)");
+      expect(rule("::before")).toContain('url("./assets/uneven-line.svg")');
+      expect(rule("::before")).toContain("box-shadow: var(--shadow-paper)");
+      expect(existsSync(fileURLToPath(new URL("../src/renderer/assets/uneven-line.svg", import.meta.url)))).toBe(true);
+    });
+  });
+
+  it("keeps the vertical handles off the edit area, whose scrollbar is at its edge", () => {
+    expect(ruleBody('[data-testid="resize-handle-v-left"]')).not.toContain("margin");
+    expect(ruleBody('[data-testid="resize-handle-v-right"]')).not.toContain("margin");
   });
 
   it("lets the panels above and below show through the sides of the horizontal resize handle", () => {

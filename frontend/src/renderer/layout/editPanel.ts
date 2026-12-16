@@ -159,7 +159,10 @@ export class EditPanel {
     // the header lives inside the scroll container, so the original scrollbar
     // covers it alongside the chapter text and nothing spills into .panel to
     // grow a second, far-right scrollbar
-    scroll.append(this.header, this.rawHost, this.wysiwygHost);
+    const sheet = document.createElement("div");
+    sheet.className = "edit-sheet";
+    sheet.append(this.header, this.rawHost, this.wysiwygHost);
+    scroll.append(sheet);
     this.searchBar = new EditorSearchBar({
       onSearch: (words) => this.search(words),
       onPrevious: () => this.goToMatch(this.searchSteps().previous),

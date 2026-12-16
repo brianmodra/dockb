@@ -176,8 +176,12 @@ scrollbar, and turns green only while it is dragged. Its Lucide grip icon (`grip
 button whose outline and fill appear only on hover or keyboard focus. The divider is 12px wide to
 grab and to fit that button, but only its middle third is painted.
 
-The edit area shows `assets/stain_halftone_tile_25.jpg` tiled at 50% opacity over `--color-edit-bg`.
-The picture stays still while the text scrolls.
+The edit area is a sheet of paper in a narrow white margin. The sheet is part of what scrolls, so its
+texture and borders move with the text, and its top and bottom borders show only at the ends of the
+chapter. `.edit-sheet` is the sheet in WYSIWYG mode and CodeMirror's `.cm-content` in raw mode. It
+shows `assets/stain_halftone_tile_25.jpg` tiled at 50% opacity, with a 1px line of uneven grey
+(`assets/uneven-line.svg`) outside its border and a shadow to the right and below. The shade over it,
+from white at the top left to a subtle grey at the bottom right, stays still.
 
 - `layout.ts` — window chrome, panel seams, mode, the menubar save button (shown
   while the buffer is dirty), menubar username button (user menu, raw-markdown gating), message sink, and the AI chat line: a textarea at the bottom of the
@@ -326,8 +330,8 @@ DOM as HTML.
   end) pushed to the right in black; hidden in
   raw mode, where the front matter is visible as text. **File ▸ Info** opens a
   modal showing the whole document's word count, read from
-  `GET /api/documents/{id}/info`. The panel is warm white
-  (`--color-edit-bg`) and its text is 18px unless the user settings say otherwise
+  `GET /api/documents/{id}/info`. The panel is shaded paper
+  and its text is 18px unless the user settings say otherwise
   (`Layout.setEditorFontSize`). Raw mode uses Courier Prime, loaded in `index.html`. WYSIWYG mode uses
   the font chosen in the user settings: Courier Prime, Andrea Typed (the default), Victoria
   Typewriter, Splendid 66, Monospace or JMH Typewriter, the last five from `assets/`. `Layout.setEditorFont` puts the choice on the edit area

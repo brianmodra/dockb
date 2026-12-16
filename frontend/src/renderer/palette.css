@@ -138,6 +138,7 @@
 
   /* Shadows and overlays */
   --shadow-menu: 0 2px 8px rgba(0, 0, 0, 0.18);
+  --shadow-paper: 3px 3px 4px rgba(0, 0, 0, 0.22);
   --shadow-dialog: 0 4px 16px rgba(0, 0, 0, 0.3);
   --backdrop: rgba(0, 0, 0, 0.35);
 
@@ -148,6 +149,8 @@
   --color-text-muted: var(--accent-dull-blue);
   --color-danger: var(--accent-red);
   --color-edit-bg: var(--surface-warm);
+  --color-paper-lit: var(--white);
+  --color-paper-shaded: var(--accent-stone);
   --color-chapter-title: var(--accent-forest);
   --color-chapter-pov: var(--accent-bright-ochre);
 }

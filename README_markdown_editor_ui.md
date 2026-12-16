@@ -304,7 +304,8 @@ the selected Mode (WYSIWYG | Raw MD) and is where the interactive syntax checkin
 LanguageTool diagnostics, anchored to the sentence text as displayed, in both views, never part of
 a save.
 
-The panel is warm white (`--color-edit-bg`) with a faint halftone picture behind the text. Raw
+The panel is a sheet of paper, bordered and inset in a narrow white margin, with a faint halftone
+picture behind the text and a subtle shade from white at the top left to grey at the bottom right. Raw
 markdown is Courier Prime, falling back to the system monospace face when the web font is
 unavailable; WYSIWYG text is in the font chosen in the user settings (§8), which also set
 the text size of both. The identity line above the text keeps
