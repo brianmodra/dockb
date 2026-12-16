@@ -84,6 +84,20 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "JMH Typewriter";
+  font-weight: normal;
+  src: url("./assets/jmh-typewriter-regular.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JMH Typewriter";
+  font-weight: bold;
+  src: url("./assets/jmh-typewriter-bold.ttf") format("truetype");
+  font-display: swap;
+}
+
 :root {
   font-family: system-ui, sans-serif;
   --radius: 6px;
@@ -109,6 +123,10 @@
 
 [data-editor-font="monospace"] {
   --font-wysiwyg: "Monospace", var(--font-prose);
+}
+
+[data-editor-font="jmh-typewriter"] {
+  --font-wysiwyg: "JMH Typewriter", var(--font-prose);
 }
 
 body {

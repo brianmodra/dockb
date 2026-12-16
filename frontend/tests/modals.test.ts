@@ -212,7 +212,7 @@ describe("modals", () => {
     const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "victoria", editorFontSize: 18 });
     const font = modal()!.querySelector<HTMLSelectElement>("[data-testid='editor-font']")!;
     expect(font.closest("label")!.textContent).toContain("Editor font");
-    expect(Array.from(font.options, (option) => option.text)).toEqual(["Courier", "Andrea Typed", "Victoria", "Splendid", "Monospace"]);
+    expect(Array.from(font.options, (option) => option.text)).toEqual(["Courier", "Andrea Typed", "Victoria", "Splendid", "Monospace", "JMH Typewriter"]);
     expect(font.value).toBe("victoria");
     font.value = "courier";
     modal()!.querySelectorAll<HTMLElement>("[data-testid='modal-button']")[1].click();

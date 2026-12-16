@@ -460,7 +460,7 @@ response-area function that opens a chapter scrolled to a paragraph, is in
   A changed time is stored as `after_hours_start`, with the browser's IANA zone as `time_zone`; the
   server holds the AI passes a chapter save causes until that time. At start-up the editor also stores
   the browser's zone when it differs from the stored one, so the time follows a writer who travels.
-  **"Editor font"** chooses Courier, Andrea Typed (the default), Victoria, Splendid or Monospace for WYSIWYG text; raw
+  **"Editor font"** chooses Courier, Andrea Typed (the default), Victoria, Splendid, Monospace or JMH Typewriter for WYSIWYG text; raw
   markdown is always Courier. The choice is stored per user as `editor_font`.
   **"Editor font size"** is a pulldown of typical sizes, 18 pixels by default. A stored size that is
   not a typical one is offered as well, so it survives **Done**. The size applies to the text in both

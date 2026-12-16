@@ -140,6 +140,7 @@ const EDITOR_FONT_LABELS: Array<[EditorFont, string]> = [
   ["victoria", "Victoria"],
   ["splendid", "Splendid"],
   ["monospace", "Monospace"],
+  ["jmh-typewriter", "JMH Typewriter"],
 ];
 
 const TYPICAL_FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 36];

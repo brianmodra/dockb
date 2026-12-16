@@ -1224,6 +1224,37 @@ describe("user settings", () => {
     expect(api.putAppState).not.toHaveBeenCalledWith(expect.objectContaining({ editor_font_size: expect.anything() }));
   });
 
+  it("keeps the chosen editor font and size when the application is opened again", async () => {
+    let stored: Record<string, unknown> = { last_document_id: null, panel_widths: null, edit_mode: null };
+    const { api, bridge } = localModeApi({
+      getAppState: vi.fn(async () => stored),
+      putAppState: vi.fn(async (patch: Record<string, unknown>) => (stored = { ...stored, ...patch })),
+    });
+    const openApplication = async (): Promise<void> => {
+      document.body.replaceChildren();
+      mountShell(document.body, { api: api as never, bridge: bridge as never });
+      await tick();
+      await tick();
+    };
+    const fontSelect = () => document.querySelector<HTMLSelectElement>("[data-testid='editor-font']")!;
+    const sizeSelect = () => document.querySelector<HTMLSelectElement>("[data-testid='editor-font-size']")!;
+
+    await openApplication();
+    chooseUserAction("Settings");
+    fontSelect().value = "jmh-typewriter";
+    sizeSelect().value = "24";
+    clickModalButton("Done");
+    await tick();
+
+    await openApplication();
+    const editArea = document.querySelector<HTMLElement>("[data-testid='panel-edit']")!;
+    expect(editArea.dataset.editorFont).toBe("jmh-typewriter");
+    expect(editArea.style.getPropertyValue("--editor-font-size")).toBe("24px");
+    chooseUserAction("Settings");
+    expect(fontSelect().value).toBe("jmh-typewriter");
+    expect(sizeSelect().value).toBe("24");
+  });
+
   it("tells the server the writer's time zone at start-up, so after hours follow their clock", async () => {
     const { api, bridge } = localModeApi();
     mountShell(document.body, { api: api as never, bridge: bridge as never });

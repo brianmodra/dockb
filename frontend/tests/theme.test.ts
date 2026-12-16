@@ -108,6 +108,8 @@ describe("theme colours", () => {
       ["Monospace", "normal", "normal", "./assets/monospace-regular.ttf"],
       ["Monospace", "bold", "normal", "./assets/monospace-bold.ttf"],
       ["Monospace", "normal", "italic", "./assets/monospace-oblique.ttf"],
+      ["JMH Typewriter", "normal", "normal", "./assets/jmh-typewriter-regular.ttf"],
+      ["JMH Typewriter", "bold", "normal", "./assets/jmh-typewriter-bold.ttf"],
     ]);
     for (const [, , , file] of fonts) {
       expect(existsSync(fileURLToPath(new URL(`../src/renderer/${file}`, import.meta.url)))).toBe(true);
@@ -139,6 +141,9 @@ describe("theme colours", () => {
     );
     expect(ruleBody('[data-editor-font="splendid"]')).toContain('--font-wysiwyg: "Splendid 66", var(--font-prose);');
     expect(ruleBody('[data-editor-font="monospace"]')).toContain('--font-wysiwyg: "Monospace", var(--font-prose);');
+    expect(ruleBody('[data-editor-font="jmh-typewriter"]')).toContain(
+      '--font-wysiwyg: "JMH Typewriter", var(--font-prose);',
+    );
   });
 
   it("sets WYSIWYG text in Andrea Typed by default and raw text in the prose font", () => {
