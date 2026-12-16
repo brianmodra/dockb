@@ -142,9 +142,6 @@ const EDITOR_FONT_LABELS: Array<[EditorFont, string]> = [
 ];
 
 const TYPICAL_FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 36];
-/** The server refuses a size outside these limits. */
-const MIN_FONT_SIZE = 8;
-const MAX_FONT_SIZE = 72;
 
 export interface UserSettings {
   rawMarkdownEnabled: boolean;
@@ -166,8 +163,8 @@ export interface UserSettingsOptions {
 /**
  * The user's settings modal: a checkbox, "Enable raw markdown mode", a time, "Run AI work
  * after", a choice of "Editor font", and an "Editor font size", that start at *initial* and answer
- * the new values on Done. A cleared time or size answers the one it started with, and a size out of
- * range answers the nearest one allowed.
+ * the new values on Done. A cleared time answers the one it started with. A starting size that is
+ * not a typical one is offered too, so that pressing Done does not change it.
  *
  * Once the account's two-factor method is known to be set, it also offers a
  * button that removes it. The removal takes effect on the server straight away,
@@ -207,11 +204,20 @@ export function userSettingsModal(initial: UserSettings, options: UserSettingsOp
     editorFontLabel.className = "modal-field-label";
     editorFontLabel.append(document.createTextNode("Editor font"), editorFont);
 
-    const fontSize = fontSizeField(initial.editorFontSize);
+    const offeredFontSizes = [...new Set([...TYPICAL_FONT_SIZES, initial.editorFontSize])].sort((a, b) => a - b);
+    const editorFontSize = document.createElement("select");
+    editorFontSize.className = "modal-input";
+    editorFontSize.dataset.testid = "editor-font-size";
+    editorFontSize.append(...offeredFontSizes.map((pixels) => new Option(String(pixels), String(pixels))));
+    editorFontSize.value = String(initial.editorFontSize);
+
+    const editorFontSizeLabel = document.createElement("label");
+    editorFontSizeLabel.className = "modal-field-label";
+    editorFontSizeLabel.append(document.createTextNode("Editor font size (pixels)"), editorFontSize);
 
     const body = document.createElement("div");
     body.className = "modal-fields";
-    body.append(fieldLabel, afterHoursLabel, editorFontLabel, fontSize.label);
+    body.append(fieldLabel, afterHoursLabel, editorFontLabel, editorFontSizeLabel);
     const { twoFactorMethod, onRemoveTwoFactor } = options;
     if (twoFactorMethod && onRemoveTwoFactor) {
       void twoFactorMethod.then(
@@ -252,7 +258,7 @@ export function userSettingsModal(initial: UserSettings, options: UserSettingsOp
         rawMarkdownEnabled: checkbox.checked,
         afterHoursStart: afterHoursStart.value || initial.afterHoursStart,
         editorFont: editorFont.value as EditorFont,
-        editorFontSize: fontSize.chosen(),
+        editorFontSize: Number(editorFontSize.value),
       }),
     );
 
@@ -260,51 +266,6 @@ export function userSettingsModal(initial: UserSettings, options: UserSettingsOp
     document.body.append(overlay);
     queueMicrotask(() => checkbox.focus());
   });
-}
-
-/** A number box for the editor's font size, beside a pulldown that fills it with a typical size. */
-function fontSizeField(initial: number): { label: HTMLElement; chosen: () => number } {
-  const size = document.createElement("input");
-  size.type = "number";
-  size.className = "modal-input";
-  size.dataset.testid = "editor-font-size";
-  size.min = String(MIN_FONT_SIZE);
-  size.max = String(MAX_FONT_SIZE);
-  size.value = String(initial);
-
-  const typical = document.createElement("select");
-  typical.className = "modal-input";
-  typical.dataset.testid = "editor-font-size-typical";
-  typical.setAttribute("aria-label", "Typical font sizes");
-  typical.append(
-    new Option("Typical sizes", ""),
-    ...TYPICAL_FONT_SIZES.map((pixels) => new Option(String(pixels), String(pixels))),
-  );
-  const showTypedSize = (): void => {
-    typical.value = TYPICAL_FONT_SIZES.includes(size.valueAsNumber) ? String(size.valueAsNumber) : "";
-  };
-  showTypedSize();
-  size.addEventListener("input", showTypedSize);
-  typical.addEventListener("change", () => {
-    if (typical.value !== "") {
-      size.value = typical.value;
-    }
-  });
-
-  const row = document.createElement("div");
-  row.className = "editor-font-size";
-  row.append(size, typical);
-  const label = document.createElement("label");
-  label.className = "modal-field-label";
-  label.append(document.createTextNode("Editor font size (pixels)"), row);
-
-  return {
-    label,
-    chosen: () =>
-      size.value === ""
-        ? initial
-        : Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(size.valueAsNumber))),
-  };
 }
 
 function removeTwoFactorButton(

@@ -1198,16 +1198,16 @@ describe("user settings", () => {
     expect(editArea.style.getPropertyValue("--editor-font-size")).toBe("24px");
 
     chooseUserAction("Settings");
-    const size = document.querySelector<HTMLInputElement>("[data-testid='editor-font-size']")!;
+    const size = document.querySelector<HTMLSelectElement>("[data-testid='editor-font-size']")!;
     expect(size.value).toBe("24");
-    size.value = "15";
+    size.value = "14";
     const requestMeasure = vi.spyOn(EditorView.prototype, "requestMeasure");
     clickModalButton("Done");
     await tick();
 
-    expect(editArea.style.getPropertyValue("--editor-font-size")).toBe("15px");
+    expect(editArea.style.getPropertyValue("--editor-font-size")).toBe("14px");
     expect(requestMeasure).toHaveBeenCalled();
-    expect(api.putAppState).toHaveBeenCalledWith({ editor_font_size: 15 });
+    expect(api.putAppState).toHaveBeenCalledWith({ editor_font_size: 14 });
   });
 
   it("uses 18px when no editor font size is stored, and stores nothing when it is left alone", async () => {
@@ -1217,7 +1217,7 @@ describe("user settings", () => {
     await tick();
 
     chooseUserAction("Settings");
-    expect(document.querySelector<HTMLInputElement>("[data-testid='editor-font-size']")!.value).toBe("18");
+    expect(document.querySelector<HTMLSelectElement>("[data-testid='editor-font-size']")!.value).toBe("18");
     clickModalButton("Done");
     await tick();
 

@@ -220,57 +220,30 @@ describe("modals", () => {
   });
 
   describe("userSettingsModal editor font size", () => {
-    const initial = { rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "courier", editorFontSize: 17 } as const;
-    const sizeBox = (): HTMLInputElement => modal()!.querySelector<HTMLInputElement>("[data-testid='editor-font-size']")!;
-    const typicalSizes = (): HTMLSelectElement =>
-      modal()!.querySelector<HTMLSelectElement>("[data-testid='editor-font-size-typical']")!;
+    const settingsWithSize = (editorFontSize: number) =>
+      ({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "courier", editorFontSize }) as const;
+    const sizePulldown = (): HTMLSelectElement =>
+      modal()!.querySelector<HTMLSelectElement>("select[data-testid='editor-font-size']")!;
+    const offeredSizes = (): string[] => Array.from(sizePulldown().options, (option) => option.value);
     const clickDone = (): void => modal()!.querySelectorAll<HTMLElement>("[data-testid='modal-button']")[1].click();
 
-    it("starts at the current size and answers the number typed", async () => {
-      const promise = userSettingsModal(initial);
-      expect(sizeBox().type).toBe("number");
-      expect(sizeBox().value).toBe("17");
-      expect(sizeBox().closest("label")!.textContent).toContain("Editor font size");
-      sizeBox().value = "21";
-      clickDone();
-      expect((await promise)!.editorFontSize).toBe(21);
-    });
-
-    it("puts a typical size chosen from the pulldown in the number box", async () => {
-      const promise = userSettingsModal(initial);
-      expect(Array.from(typicalSizes().options, (option) => option.value)).toEqual(
-        ["", "10", "12", "14", "16", "18", "20", "24", "28", "32", "36"],
-      );
-      typicalSizes().value = "24";
-      typicalSizes().dispatchEvent(new Event("change", { bubbles: true }));
-      expect(sizeBox().value).toBe("24");
+    it("offers the typical sizes in a pulldown only, and answers the one chosen", async () => {
+      const promise = userSettingsModal(settingsWithSize(18));
+      expect(modal()!.querySelector("input[type='number']")).toBeNull();
+      expect(offeredSizes()).toEqual(["10", "12", "14", "16", "18", "20", "24", "28", "32", "36"]);
+      expect(sizePulldown().value).toBe("18");
+      expect(sizePulldown().closest("label")!.textContent).toContain("Editor font size");
+      sizePulldown().value = "24";
       clickDone();
       expect((await promise)!.editorFontSize).toBe(24);
     });
 
-    it("shows the typed size in the pulldown only when it is a typical one", async () => {
-      const promise = userSettingsModal(initial);
-      expect(typicalSizes().value).toBe("");
-      sizeBox().value = "18";
-      sizeBox().dispatchEvent(new Event("input", { bubbles: true }));
-      expect(typicalSizes().value).toBe("18");
-      sizeBox().value = "19";
-      sizeBox().dispatchEvent(new Event("input", { bubbles: true }));
-      expect(typicalSizes().value).toBe("");
+    it("also offers a current size that is not a typical one, in order, and keeps it when left alone", async () => {
+      const promise = userSettingsModal(settingsWithSize(17));
+      expect(offeredSizes()).toEqual(["10", "12", "14", "16", "17", "18", "20", "24", "28", "32", "36"]);
+      expect(sizePulldown().value).toBe("17");
       clickDone();
-      await promise;
-    });
-
-    it.each([
-      ["", 17],
-      ["2", 8],
-      ["500", 72],
-      ["18.6", 19],
-    ])("answers a whole size in range when the box holds '%s'", async (typed, expected) => {
-      const promise = userSettingsModal(initial);
-      sizeBox().value = typed;
-      clickDone();
-      expect((await promise)!.editorFontSize).toBe(expected);
+      expect((await promise)!.editorFontSize).toBe(17);
     });
   });
 

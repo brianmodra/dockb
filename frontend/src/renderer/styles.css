@@ -698,11 +698,6 @@ body {
   font-size: 12px;
 }
 
-.editor-font-size {
-  display: flex;
-  gap: 8px;
-}
-
 .modal-buttons {
   display: flex;
   flex-wrap: wrap;

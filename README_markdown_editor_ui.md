@@ -462,8 +462,9 @@ response-area function that opens a chapter scrolled to a paragraph, is in
   the browser's zone when it differs from the stored one, so the time follows a writer who travels.
   **"Editor font"** chooses Courier, Andrea Typed (the default), Victoria or Splendid for WYSIWYG text; raw
   markdown is always Courier. The choice is stored per user as `editor_font`.
-  **"Editor font size"** is a number box, 18 pixels by default and limited to 8–72, beside a
-  pulldown of typical sizes. It sizes the text in both modes and is stored as `editor_font_size`.
+  **"Editor font size"** is a pulldown of typical sizes, 18 pixels by default. A stored size that is
+  not a typical one is offered as well, so it survives **Done**. The size applies to the text in both
+  modes and is stored as `editor_font_size`.
 - **Sign in** — always: `GET /api/auth/config` always reports `login_required: true`, so there
   is no mode in which the gate is skipped. The gate carries a **username / password form**, which
   posts to `POST /api/auth/login/password`, and a **Forgot password?** button. It is password-only:
