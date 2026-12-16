@@ -160,7 +160,7 @@ the same check.
 | `raw_markdown_enabled` | TEXT | JSON boolean: whether the writer has enabled raw markdown mode in Settings, or `NULL` before the first choice. |
 | `after_hours_start` | TEXT | `HH:MM`, 24-hour: when the writer's waiting model work may start each day, or `NULL` for 22:00. |
 | `time_zone` | TEXT | IANA name the start is read in, as the editor reports it, or `NULL` for the server's zone. |
-| `editor_font` | TEXT | The font WYSIWYG text is shown in (`courier`, `andrea-typed`, `victoria`, `splendid`, `monospace` or `jmh-typewriter`), or `NULL` for Andrea Typed. |
+| `editor_font` | TEXT | The font WYSIWYG text is shown in (`courier`, `andrea-typed`, `victoria`, `splendid`, `monospace`, `jmh-typewriter`, `alte-haas-grotesk`, `liberation-sans` or `latin-modern-sans`), or `NULL` for Andrea Typed. |
 | `editor_font_size` | INTEGER | The size of the editor's text in pixels, 8 to 72, or `NULL` for 18. |
 | `updated_at` | TEXT | `CURRENT_TIMESTAMP` default. |
 

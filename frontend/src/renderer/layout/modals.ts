@@ -141,6 +141,9 @@ const EDITOR_FONT_LABELS: Array<[EditorFont, string]> = [
   ["splendid", "Splendid"],
   ["monospace", "Monospace"],
   ["jmh-typewriter", "JMH Typewriter"],
+  ["alte-haas-grotesk", "Alte Haas Grotesk"],
+  ["liberation-sans", "Liberation Sans"],
+  ["latin-modern-sans", "Latin Modern Sans"],
 ];
 
 const TYPICAL_FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 36];

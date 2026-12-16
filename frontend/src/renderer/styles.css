@@ -98,6 +98,80 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "Alte Haas Grotesk";
+  font-weight: normal;
+  src: url("./assets/alte-haas-grotesk-regular.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Alte Haas Grotesk";
+  font-weight: bold;
+  src: url("./assets/alte-haas-grotesk-bold.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Liberation Sans";
+  font-weight: normal;
+  src: url("./assets/liberation-sans-regular.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Liberation Sans";
+  font-weight: bold;
+  src: url("./assets/liberation-sans-bold.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Liberation Sans";
+  font-weight: normal;
+  font-style: italic;
+  src: url("./assets/liberation-sans-italic.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Liberation Sans";
+  font-weight: bold;
+  font-style: italic;
+  src: url("./assets/liberation-sans-bold-italic.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Latin Modern Sans";
+  font-weight: normal;
+  src: url("./assets/latin-modern-sans-regular.otf") format("opentype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Latin Modern Sans";
+  font-weight: bold;
+  src: url("./assets/latin-modern-sans-bold.otf") format("opentype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Latin Modern Sans";
+  font-weight: normal;
+  font-style: italic;
+  src: url("./assets/latin-modern-sans-oblique.otf") format("opentype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Latin Modern Sans";
+  font-weight: bold;
+  font-style: italic;
+  src: url("./assets/latin-modern-sans-boldoblique.otf") format("opentype");
+  font-display: swap;
+}
+
 :root {
   font-family: system-ui, sans-serif;
   --radius: 6px;
@@ -127,6 +201,18 @@
 
 [data-editor-font="jmh-typewriter"] {
   --font-wysiwyg: "JMH Typewriter", var(--font-prose);
+}
+
+[data-editor-font="alte-haas-grotesk"] {
+  --font-wysiwyg: "Alte Haas Grotesk", var(--font-prose);
+}
+
+[data-editor-font="liberation-sans"] {
+  --font-wysiwyg: "Liberation Sans", var(--font-prose);
+}
+
+[data-editor-font="latin-modern-sans"] {
+  --font-wysiwyg: "Latin Modern Sans", var(--font-prose);
 }
 
 body {

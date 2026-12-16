@@ -122,6 +122,16 @@ describe("theme colours", () => {
       ["Monospace", "normal", "italic", "./assets/monospace-oblique.ttf"],
       ["JMH Typewriter", "normal", "normal", "./assets/jmh-typewriter-regular.ttf"],
       ["JMH Typewriter", "bold", "normal", "./assets/jmh-typewriter-bold.ttf"],
+      ["Alte Haas Grotesk", "normal", "normal", "./assets/alte-haas-grotesk-regular.ttf"],
+      ["Alte Haas Grotesk", "bold", "normal", "./assets/alte-haas-grotesk-bold.ttf"],
+      ["Liberation Sans", "normal", "normal", "./assets/liberation-sans-regular.ttf"],
+      ["Liberation Sans", "bold", "normal", "./assets/liberation-sans-bold.ttf"],
+      ["Liberation Sans", "normal", "italic", "./assets/liberation-sans-italic.ttf"],
+      ["Liberation Sans", "bold", "italic", "./assets/liberation-sans-bold-italic.ttf"],
+      ["Latin Modern Sans", "normal", "normal", "./assets/latin-modern-sans-regular.otf"],
+      ["Latin Modern Sans", "bold", "normal", "./assets/latin-modern-sans-bold.otf"],
+      ["Latin Modern Sans", "normal", "italic", "./assets/latin-modern-sans-oblique.otf"],
+      ["Latin Modern Sans", "bold", "italic", "./assets/latin-modern-sans-boldoblique.otf"],
     ]);
     for (const [, , , file] of fonts) {
       expect(existsSync(fileURLToPath(new URL(`../src/renderer/${file}`, import.meta.url)))).toBe(true);
@@ -155,6 +165,15 @@ describe("theme colours", () => {
     expect(ruleBody('[data-editor-font="monospace"]')).toContain('--font-wysiwyg: "Monospace", var(--font-prose);');
     expect(ruleBody('[data-editor-font="jmh-typewriter"]')).toContain(
       '--font-wysiwyg: "JMH Typewriter", var(--font-prose);',
+    );
+    expect(ruleBody('[data-editor-font="alte-haas-grotesk"]')).toContain(
+      '--font-wysiwyg: "Alte Haas Grotesk", var(--font-prose);',
+    );
+    expect(ruleBody('[data-editor-font="liberation-sans"]')).toContain(
+      '--font-wysiwyg: "Liberation Sans", var(--font-prose);',
+    );
+    expect(ruleBody('[data-editor-font="latin-modern-sans"]')).toContain(
+      '--font-wysiwyg: "Latin Modern Sans", var(--font-prose);',
     );
   });
 
