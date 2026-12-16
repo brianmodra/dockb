@@ -221,21 +221,24 @@ A Sentence's children are the tokens.
 
 ### Cascade deletion
 
-When a model is deleted via `DELETE` API endpoint, the repository layer uses a Cypher `DETACH DELETE`
-to cascade-delete all descendant nodes (e.g. deleting a paragraph deletes all its sentences and their
-tokens in one Cypher query). The model layer does not need to iterate children for bulk cascade.
+The repositories remove a node together with everything below it in one Cypher query, so the model
+layer never iterates children to delete them. This holds both for a node that is itself deleted and
+for one that its parent no longer lists when the parent is saved. The second is what every edit does:
+an edited paragraph is saved with new sentences, and its old ones go with their tokens.
+A sentence or paragraph that already belongs to another parent by then has moved, so it only loses
+its link to the old one. `tests/integration/test_cascade_deletion.py` covers each case against a real
+database, because a test of the query's text cannot show what the query leaves behind.
 
 `model.delete_child(id)` removes a child from the parent's DockbCollection.
 The child's data state becomes `DELETED` (or `_` if the child was previously `NEW`).
 If the child is subsequently inserted into another parent via `insert_child`
 (reparenting), its state changes to `CHANGED`. If not re-inserted, it stays
 `DELETED` and will be cleaned up by the repository.
-`delete_child` does not handle token-level deletion — that is the repository's job
-during `DETACH DELETE`.
+`delete_child` does not handle token-level deletion — that is the repository's job.
 
 | Scenario | Mechanism |
 |---|---|
-| `DELETE /api/sentences/{id}` | Repo Cypher: `MATCH (s:Sentence {id}) DETACH DELETE s` |
+| `DELETE /api/sentences/{id}` | Repo Cypher cascade: all tokens |
 | `DELETE /api/paragraphs/{id}` | Repo Cypher cascade: all sentences + tokens + utterances |
 | `DELETE /api/chapters/{id}` | Repo Cypher cascade: all paragraphs + sentences + tokens + utterances |
 | `DELETE /api/documents/{id}` | Repo Cypher cascade: entire hierarchy |

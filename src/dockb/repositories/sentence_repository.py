@@ -145,7 +145,8 @@ DETACH DELETE orphan
 
 _DELETE_CYPHER = """
 MATCH (s:Sentence {id: $sentence_id})-[:PART_OF]->(:Paragraph)-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: $owner})
-DETACH DELETE s
+OPTIONAL MATCH (t:Token)-[:PART_OF]->(s)
+DETACH DELETE t, s
 """
 
 # ---------------------------------------------------------------------------
@@ -204,7 +205,8 @@ DETACH DELETE orphan
 _DELETE_ROWS_CYPHER = """
 UNWIND $rows AS row
 MATCH (s:Sentence {id: row.sentence_id})-[:PART_OF]->(:Paragraph)-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: row.owner})
-DETACH DELETE s
+OPTIONAL MATCH (t:Token)-[:PART_OF]->(s)
+DETACH DELETE t, s
 """
 
 # ---------------------------------------------------------------------------

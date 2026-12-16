@@ -202,7 +202,7 @@ class TestSaveDeletedParagraph:  # pylint: disable=too-few-public-methods
 
         cypher, _ = extract_call(neo4j_session)
         assert "OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(p)" in cypher
-        assert "DETACH DELETE u, p" in cypher
+        assert "DETACH DELETE u, t, s, p" in cypher
 
 
 class TestSaveSkipStates:  # pylint: disable=too-few-public-methods
@@ -289,7 +289,7 @@ class TestSaveMany:
 
         cypher, _ = extract_call(neo4j_session)
         assert "OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(p)" in cypher
-        assert "DETACH DELETE u, p" in cypher
+        assert "DETACH DELETE u, t, s, p" in cypher
 
     def test_separates_states_into_separate_runs(self, paragraph_repo, neo4j_session):
         new = Paragraph(id="p1", state=DataState.NEW)

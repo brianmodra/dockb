@@ -33,7 +33,11 @@ _CHANGED_CYPHER = _NEW_CYPHER + """
 WITH d, COLLECT(ch.id) AS keep_ids
 OPTIONAL MATCH (d)<-[r:PART_OF]-(orphan:Chapter)
 WHERE NOT orphan.id IN keep_ids
-DETACH DELETE orphan
+OPTIONAL MATCH (p:Paragraph)-[:PART_OF]->(orphan)
+OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(p)
+OPTIONAL MATCH (s:Sentence)-[:PART_OF]->(p)
+OPTIONAL MATCH (t:Token)-[:PART_OF]->(s)
+DETACH DELETE orphan, p, u, s, t
 """
 
 _DELETE_CYPHER = """

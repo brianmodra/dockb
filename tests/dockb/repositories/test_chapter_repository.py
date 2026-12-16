@@ -227,8 +227,8 @@ class TestSaveChangedChapter:
         chapter_repo.save(chapter, document_id="d1", owner=_OWNER)
 
         cypher, _ = extract_call(neo4j_session)
-        assert "OPTIONAL MATCH (orphan_utterance:Utterance)-[:PART_OF]->(orphan)" in cypher
-        assert "DETACH DELETE orphan_utterance, orphan" in cypher
+        assert "OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(orphan)" in cypher
+        assert "DETACH DELETE orphan, u, s, t" in cypher
 
     def test_changed_sets_document_id_and_title_key(self, chapter_repo, neo4j_session, chapter):
         chapter.state = DataState.CHANGED

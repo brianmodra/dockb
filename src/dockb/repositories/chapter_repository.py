@@ -42,6 +42,7 @@ FOREACH (e IN later_rels | SET e.index = e.index + 1)
 {_PARAGRAPH_UNWIND_CYPHER}
 """
 
+# A paragraph that has moved to another chapter only loses its link to this one.
 _CHANGED_CYPHER = f"""
 MATCH (d:Document {{id: $document_id, owner: $owner}})
 MERGE (c:Chapter {{id: $chapter_id}})
@@ -53,8 +54,12 @@ MERGE (c)-[:PART_OF]->(d)
 WITH c, COLLECT(p.id) AS keep_ids
 OPTIONAL MATCH (c)<-[r:PART_OF]-(orphan:Paragraph)
 WHERE NOT orphan.id IN keep_ids
-OPTIONAL MATCH (orphan_utterance:Utterance)-[:PART_OF]->(orphan)
-DETACH DELETE orphan_utterance, orphan
+DELETE r
+WITH CASE WHEN EXISTS {{ (orphan)-[:PART_OF]->(:Chapter) }} THEN null ELSE orphan END AS orphan
+OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(orphan)
+OPTIONAL MATCH (s:Sentence)-[:PART_OF]->(orphan)
+OPTIONAL MATCH (t:Token)-[:PART_OF]->(s)
+DETACH DELETE orphan, u, s, t
 """
 
 _DELETE_CYPHER = """

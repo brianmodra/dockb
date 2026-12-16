@@ -44,17 +44,25 @@ WHERE size(rels) = 0
 SET p.mentions_checked_at = null
 """
 
-_CHANGED_CYPHER = _NEW_CYPHER + """
+# A sentence that has moved to another paragraph only loses its link to this one.
+_PRUNE_SENTENCES_CYPHER = """
 WITH p, COLLECT(s.id) AS keep_ids
 OPTIONAL MATCH (p)<-[r:PART_OF]-(orphan:Sentence)
 WHERE NOT orphan.id IN keep_ids
-DETACH DELETE orphan
-""" + _INVALIDATE_MENTIONS_CYPHER
+DELETE r
+WITH p, CASE WHEN EXISTS { (orphan)-[:PART_OF]->(:Paragraph) } THEN null ELSE orphan END AS orphan
+OPTIONAL MATCH (t:Token)-[:PART_OF]->(orphan)
+DETACH DELETE orphan, t
+"""
+
+_CHANGED_CYPHER = _NEW_CYPHER + _PRUNE_SENTENCES_CYPHER + _INVALIDATE_MENTIONS_CYPHER
 
 _DELETE_CYPHER = """
 MATCH (p:Paragraph {id: $paragraph_id})-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: $owner})
 OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(p)
-DETACH DELETE u, p
+OPTIONAL MATCH (s:Sentence)-[:PART_OF]->(p)
+OPTIONAL MATCH (t:Token)-[:PART_OF]->(s)
+DETACH DELETE u, t, s, p
 """
 
 # ---------------------------------------------------------------------------
@@ -74,18 +82,15 @@ MERGE (sent)-[r:PART_OF]->(p)
 SET r.index = s.index
 """
 
-_CHANGED_ROWS_CYPHER = _NEW_ROWS_CYPHER + """
-WITH p, COLLECT(s.id) AS keep_ids
-OPTIONAL MATCH (p)<-[r:PART_OF]-(orphan:Sentence)
-WHERE NOT orphan.id IN keep_ids
-DETACH DELETE orphan
-""" + _INVALIDATE_MENTIONS_CYPHER
+_CHANGED_ROWS_CYPHER = _NEW_ROWS_CYPHER + _PRUNE_SENTENCES_CYPHER + _INVALIDATE_MENTIONS_CYPHER
 
 _DELETE_ROWS_CYPHER = """
 UNWIND $rows AS row
 MATCH (p:Paragraph {id: row.paragraph_id})-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: row.owner})
 OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(p)
-DETACH DELETE u, p
+OPTIONAL MATCH (s:Sentence)-[:PART_OF]->(p)
+OPTIONAL MATCH (t:Token)-[:PART_OF]->(s)
+DETACH DELETE u, t, s, p
 """
 
 # ---------------------------------------------------------------------------
