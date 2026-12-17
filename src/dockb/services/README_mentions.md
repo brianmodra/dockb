@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-This note describes how DockB decides which paragraphs mention which characters, and keeps the answer in the graph so that a search reads stored verdicts instead of judging text each time. Each paragraph is in one of four states, from never checked to checked with a verdict that a later edit has made stale. Simple name and pronoun rules settle the clear cases at once. Named-entity recognition settles more of them in the background straight after a save, which never calls the model. The model settles the rest after hours, once a night for each chapter saved that day, or when the writer or an operator asks for it. The verdicts are mirrored into the chapter's markdown as `data-mentions` and name spans, which readers ignore.
+This note describes how DockB decides which paragraphs mention which characters, and keeps the answer in the graph so that a search reads stored verdicts instead of judging text each time. Each paragraph is in one of four states, from never checked to checked with a verdict that a later edit has made stale. Simple name rules settle the clear cases at once. Named-entity recognition settles more of them in the background straight after a save, which never calls the model. The model settles the rest after hours, once a night for each chapter saved that day, or when the writer or an operator asks for it. The verdicts are mirrored into the chapter's markdown as `data-mentions` and name spans, which readers ignore.
 
 The need comes from questions like "which paragraphs involve Karakas?", where one name can belong to two people and one person can go by several names. The same background work runs the dialogue pass, which records each quote as an utterance with its speaker, as README_utterances.md specifies. A separate whole-chapter model pass, run after hours (from 10pm in the writer's time zone unless they choose another time), confirms mentions and names each quote's speaker. Because that pass is the main model cost, it orders its prompt so the model's cache can reuse everything before the first edit, sends short aliases instead of ids, and asks only about the paragraphs an edit may have changed, and only which characters each mentions; a save that changed nothing calls no model, and every model call logs the tokens it was billed.
 
@@ -11,12 +11,12 @@ The need comes from questions like "which paragraphs involve Karakas?", where on
 A mention is stored as a relationship from the paragraph to the character chapter's node, never as a property list:
 
 ```
-(:Paragraph)-[:MENTIONS {method: "name" | "pronoun" | "model", confidence: float}]->(:Chapter)
+(:Paragraph)-[:MENTIONS {method: "name" | "model", confidence: float}]->(:Chapter)
 ```
 
 - **A relationship**, because a paragraph can mention several characters and because the search then is a one-hop query.
 - **Paragraph granularity**, the unit the tools return, even when a judgement was made from a sentence's context.
-- `method` says how the verdict was reached: a deterministic name or pronoun match, or the model's judgement.
+- `method` says how the verdict was reached: a deterministic name match, or the model's judgement.
 
 Each quote is an utterance that carries its speakers beside the paragraph verdicts; the graph shape is specified in [README_utterances.md](README_utterances.md):
 
@@ -24,7 +24,7 @@ Each quote is an utterance that carries its speakers beside the paragraph verdic
 (:Utterance)-[:SPOKEN_BY {method, confidence, reference}]->(:Chapter)
 ```
 
-- The dialogue pass writes the deterministic `method`, `name`, `pronoun`, `gender`, or `unresolved`, with `confidence` 1.0, 0.8, 0.8, or 0.0 respectively.
+- The dialogue pass writes the deterministic `method`, `name`, `gender`, or `unresolved`, with `confidence` 1.0, 0.8, or 0.0 respectively.
 - `reference` keeps the raw name or pronoun that was found, even when no character resolved.
 - Unresolved speakers point at a sentinel Chapter with `id: 'unresolved'`, so no utterance is left without an edge.
 - The structured attribution pass writes its `model` speaker on each quote it answers for, and the writer's corrections become `manual` edges, as README_utterances.md specifies.
@@ -38,6 +38,17 @@ The tokens of a character's actual name link to that character:
 - A name is one winning tier-1 match: every token of it, whether or not spaCy tagged it `PROPN`, plus a hyphen joining its words, so "Jer-bear" links three tokens. Pronouns and descriptions ("he", "the older man") are never name matches, so they are never linked, even when a verdict names their character.
 - A name is linked when exactly one of the characters it could name is among the paragraph's verdicts. A unique name is linked as soon as tier 1 matches it; a name several characters share ("Mordecai") is linked once tier 2 or structured attribution picks one of them, and stays unlinked while two remain.
 - Each pass writes the paragraph's links with its verdicts and replaces the old ones, so a name that is removed or no longer resolves loses its link. A changed sentence drops its tokens' links at save, because a kept token id can hold new text, and a reset drops them with the verdicts.
+
+A "he" or "she" word that the model has settled links to the character it means:
+
+```
+(:Token)-[:REFERS_TO]->(:Chapter)
+```
+
+- It is a relationship of its own, so that counts of a character's names leave pronouns out.
+- The markdown wraps the word in the same `<span character="Title">` as a name, so the editor highlights and finds both alike.
+- A pronoun that means somebody outside the cast, or that the model is unsure of, has no link.
+- Structured attribution replaces a paragraph's links when it writes its verdicts. A changed sentence and a reset drop them, as they drop the name links.
 
 Each paragraph is in exactly one of four states, and every part of the pipeline asks for paragraphs by state:
 
@@ -99,19 +110,26 @@ name is ambiguous between them; when none does, as in "Miss Karakas", it names
 nobody. A title without a gender (Dr, Inspector) does not disambiguate a shared
 surname.
 
-**Pronouns — deterministic context.** Each pronoun is resolved against the
-nearest earlier `PROPN` token with `dep: "nsubj"` whose character's `gender`
-agrees, searching the current paragraph first and then earlier paragraphs. The
-search stops at the first agreeing match; a wrong-gender subject is passed by,
-and so is one whose title has the wrong gender: "he" after "Miss Adams" is not
-Jeremiah.
-When the antecedent is in an earlier paragraph, the character is still stamped
-as a MENTIONS verdict on the pronoun's own paragraph. A pronoun that cannot be
-resolved this way stays for the dialogue pass's gender fallback or the model.
+**Pronouns — the model only.** No rule reads a pronoun as a mention. The nearest
+earlier name of the right gender is often not the person meant, and the cast does
+not hold every guard and waiter who can be "he".
+
+Structured attribution asks about pronouns first, in a model call of its own
+(`pronoun_attribution.py`), because a single answer holding both kept leaving out the
+speakers of quotes that name nobody. The question numbers each "he" and "she" word of
+the chapter by paragraph and place, as in `She{4.1}`, and the answer gives each number
+of the judged paragraphs a character, `other` for somebody outside the cast, or
+`unsure`. The number holds the paragraph's because the model loses its place when
+each paragraph counts from one. An answer whose character has the other gender
+counts as unsure. The second question shows each settled pronoun with its answer,
+as in `She{C4}` or `him{other}`, and every character a paragraph's pronouns mean is
+among its mentions with a confidence of at least 0.9. When the first call fails or its
+answer is unusable, the second is not made and nothing is written. A chapter with no
+such pronoun to judge skips the first call. "They", "I" and "you" are not asked about.
 
 **Structured attribution — whole chapter.** A separate pass sends the entire
 chapter as JSON: paragraphs in order with `id`, `text`, and the character ids
-of their valid `name` and `pronoun` MENTIONS, plus a character map keyed by id with
+of their valid `name` MENTIONS, plus a character map keyed by id with
 `first_name`, `middle_names`, `surname`, `nicknames`, and `gender`, and `role` and
 `occupation` when the character chapter has them. Each is the text after the label of the
 first paragraph that starts with "Role in Story:" or "Occupation:", ignoring case
@@ -156,11 +174,11 @@ rejected, the warning names the skipped ids and logs the raw answer. Every raw a
 logged at debug level, so an accepted but wrong answer can be traced. The speaker
 of each quote comes from the answer's separate `utterances` object, one per
 quote, as README_utterances.md specifies. A character the answer gives below
-`0.5` is omitted. An accepted paragraph keeps its `name` and `pronoun` verdicts
+`0.5` is omitted. An accepted paragraph keeps its `name` verdicts
 unchanged, whatever the answer says about those characters, and takes the
 answer's other mentions in place of every earlier `model` verdict, tier 3's
 included, so a character the answer no longer names loses the mention. A name
-or pronoun verdict never becomes a `model` one, because a later answer that
+verdict never becomes a `model` one, because a later answer that
 omitted the character would then remove it, and the name rules re-check a
 paragraph only when its text changes. An earlier guess
 is never sent back as an existing mention, because the prompt calls those
@@ -182,7 +200,7 @@ a rejected or missing one is judged again by the next save. A paragraph still in
 judged as well, even with an unchanged hash: an edit that is undone restores the
 old hash but leaves the paragraph's verdicts stale. A pass with no
 paragraph to judge calls no model, which is why an unchanged save costs
-nothing. A change of attribution model, prompt or any character, its role and occupation lines
+nothing. A change of attribution model, either prompt or any character, its role and occupation lines
 included, changes every hash, so the
 next save judges the whole chapter. The sweep's `--full` judges every
 paragraph.
@@ -215,7 +233,7 @@ when a character's names or gender changed.
 |---|---|
 | A save changes a paragraph's text | The save's diff already names the changed paragraphs, and the paragraph repository's CHANGED write invalidates them: their MENTIONS become stale (state 4), or a "mentions nobody" stamp is cleared (state 1), so the mention passes and the structured pass re-judge them from the new text. Deleted paragraphs' MENTIONS die with the node. |
 | A save changes a sentence's text | `dialogue_checked_at` is cleared; the next evaluation re-finds the chapter's dialogue, fixes quote marks on the graph tokens, and rewrites the chapter's utterances with fresh deterministic speakers. Canonical markdown is untouched. |
-| A character's identity changes (name parts, nicknames, gender) | The save sends back for evaluation every manuscript paragraph that contains one of the character's old or new names (`mark_character_mentions_outdated`). Its verdicts on that character, and on every character who shares a word of the name, become stale: Jeremiah losing the nickname "Adams" changes whom "Adams" names for Jael too. If none of its verdicts do, its stamp is cleared (state 1). A changed gender also makes every verdict reached from a pronoun stale. The model's verdicts on other characters stay valid and the evaluation keeps them, because it calls no model that could infer them again. A paragraph with neither the name nor a pronoun verdict is not re-checked, so a "she" that a new gender would now settle waits for its chapter's next save. |
+| A character's identity changes (name parts, nicknames, gender) | The save sends back for evaluation every manuscript paragraph that contains one of the character's old or new names (`mark_character_mentions_outdated`). Its verdicts on that character, and on every character who shares a word of the name, become stale: Jeremiah losing the nickname "Adams" changes whom "Adams" names for Jael too. If none of its verdicts do, its stamp is cleared (state 1). The model's verdicts on other characters stay valid and the evaluation keeps them, because it calls no model that could infer them again. A paragraph without the name is not re-checked, so a "she" that a new gender would now settle waits for its chapter's next save. |
 | A character chapter is deleted | Its node dies; MENTIONS pointing at it die with it. Nothing dangles. |
 | A save that changed nothing relevant, or a restart | Nothing: the verdict is in the database and survives. |
 
@@ -223,7 +241,7 @@ when a character's names or gender changed.
 
 A search never evaluates. The deterministic/dialogue triggers are chapter saves, the `/analyse-chapter` command and the sweep CLI. Those auto triggers go through **`mentions_scheduler.py`**, which runs evaluations on a single worker thread in FIFO order and, per triggering chapter, keeps at most one running evaluation and one pending — freshest — factory: a save that lands while that chapter's evaluation is running cancels it (cooperatively) and queues the latest state next, and a burst of saves queues the fresh state once, not once per save (its module docstring carries the coalescing and cancellation semantics; an already-sent model batch may finish, but its verdicts are discarded).
 
-Every scheduled evaluation first **tags the names**: each capitalised word in a name that can mean only one character becomes `PROPN` in the graph, because the speaker and pronoun rules look for names only among `PROPN` tokens and spaCy misses uncommon ones. A name several characters share keeps spaCy's tag. A rewritten sentence gets spaCy's tags back, and the evaluation its save schedules corrects them again.
+Every scheduled evaluation first **tags the names**: each capitalised word in a name that can mean only one character becomes `PROPN` in the graph, because the speaker rules look for names only among `PROPN` tokens and spaCy misses uncommon ones. A name several characters share keeps spaCy's tag. A rewritten sentence gets spaCy's tags back, and the evaluation its save schedules corrects them again.
 
 The evaluation then runs one **dialogue pass** for the chapter: it pairs double quotes across paragraphs, writes the normalized marks and dialogue spans to the graph, resolves the speaker of each quote, and writes the chapter's utterances with their deterministic SPOKEN_BY verdicts. Paragraph mentions are then evaluated against the same chapter, so both kinds of cached verdict come from one background job and one cancel signal.
 
@@ -274,7 +292,7 @@ people as if they were written into the text.
 
 A dialogue pass reads each paragraph as its sentences' reconstructed text. Any of the supported double-quote characters may open or close a span; position, not glyph, decides which. A leading quote in the following paragraph continues the same logical dialogue as another span of that group, while an unclosed quote without such a leader produces no span and leaves its mark alone. Opening marks become `“` and closing marks `”`; the rewritten text is stored on Token nodes only, never in the canonical markdown.
 
-Each sentence records `is_dialogue`, `dialogue_checked_at`, the first span's `dialogue_start_token`/`dialogue_end_token`, and every inclusive token range in `dialogue_spans` (stored flat on the graph node). Speaker detection looks for a speech verb near the span and takes the nearest proper name or pronoun beside it: names are resolved through `ChapterRepository.find_character_by_name`. Pronouns use the same backward `nsubj` context as the mention pass first, falling back to the single character of the matching gender in `ChapterRepository.list_characters`. Zero, several, or no candidates resolve to the `unresolved` sentinel while keeping the raw `reference` on the edge. Each quote's speaker is written to its utterance, as [README_utterances.md](README_utterances.md) specifies; the voice labels planned on utterances are in [README_voice.md](README_voice.md).
+Each sentence records `is_dialogue`, `dialogue_checked_at`, the first span's `dialogue_start_token`/`dialogue_end_token`, and every inclusive token range in `dialogue_spans` (stored flat on the graph node). Speaker detection looks for a speech verb near the span and takes the nearest proper name or pronoun beside it: names are resolved through `ChapterRepository.find_character_by_name`. A pronoun names the speaker only when `ChapterRepository.list_characters` holds a single character of its gender. Zero, several, or no candidates resolve to the `unresolved` sentinel while keeping the raw `reference` on the edge. Each quote's speaker is written to its utterance, as [README_utterances.md](README_utterances.md) specifies; the voice labels planned on utterances are in [README_voice.md](README_voice.md).
 
 ## 7. Phase 2 work for later
 

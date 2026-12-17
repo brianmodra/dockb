@@ -10,7 +10,6 @@ from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.models.token import POS, Token
 from dockb.services.mentions import evaluate_chapter_tier1
-from dockb.services.speakers import resolve_pronoun
 
 _PUNCTUATION = {".", ","}
 
@@ -99,13 +98,3 @@ def test_a_character_without_a_gender_fits_any_title() -> None:
 
 def test_a_title_that_several_characters_fit_waits_for_the_next_tier() -> None:
     assert _stamp("Miss Adams waited", _JEREMIAH, _JAEL, _character("Ruth", "Adams", "female")) is None
-
-
-@pytest.mark.parametrize(
-    ("before", "pronoun", "expected"),
-    [("Miss Adams", "he", None), ("Miss Adams", "she", "jael"), ("Mr Adams", "she", None), ("Mr Adams", "he", "jeremiah")],
-)
-def test_a_pronoun_passes_by_a_name_whose_title_has_the_other_gender(before: str, pronoun: str, expected: str | None) -> None:
-    paragraphs = [[_sentence(f"{before} waited {pronoun} left")]]
-    character = resolve_pronoun(pronoun, paragraphs, (0, 0, 3), [_JEREMIAH, _JAEL])
-    assert (character.id if character else None) == expected

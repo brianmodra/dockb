@@ -2,8 +2,8 @@
 
 Each dialogue group gets one speaker, inferred from a speech verb and the
 proper name or pronoun nearest to it. Names are resolved against the
-document's Character chapters; pronouns are resolved by the characters'
-``gender`` field. When no single character can be named, the speaker points at
+document's Character chapters; a pronoun names the speaker only when one
+character has its gender. When no single character can be named, the speaker points at
 the sentinel chapter ``unresolved`` and keeps the raw reference on the edge.
 """
 
@@ -13,12 +13,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from dockb.models.chapter import Chapter, Gender, name_entries, name_words
+from dockb.models.chapter import Chapter, Gender, name_words
 from dockb.models.sentence import Sentence
 from dockb.models.token import POS, Token
 from dockb.models.utterance import UNRESOLVED_CHARACTER_ID
 from dockb.services.dialogue import DialogueSpan
-from dockb.services.titles import title_gender_before
 
 UNRESOLVED_ID = UNRESOLVED_CHARACTER_ID
 
@@ -68,68 +67,6 @@ def pronoun_gender(word: str) -> Gender | None:
     return None
 
 
-def _flatten_paragraphs(
-    paragraphs: Sequence[Sequence[Sentence]],
-) -> list[tuple[int, int, int, Token]]:
-    """Every token with its paragraph, sentence, and token position."""
-    flat: list[tuple[int, int, int, Token]] = []
-    for paragraph_index, paragraph in enumerate(paragraphs):
-        for sentence_index, sentence in enumerate(paragraph):
-            for token_index, token in enumerate(sentence.tokens):
-                flat.append((paragraph_index, sentence_index, token_index, token))
-    return flat
-
-
-def _character_named(
-    name: str,
-    gender: Gender,
-    characters: Sequence[Chapter],
-) -> Chapter | None:
-    """The uniquely named character with the expected gender, if there is one."""
-    words = name_words(name)
-    matches = [
-        character
-        for character in characters
-        if character.gender == gender and any(name_words(entry) == words for entry in name_entries(character))
-    ]
-    return matches[0] if len(matches) == 1 else None
-
-
-def _title_gender(paragraphs: Sequence[Sequence[Sentence]], position: tuple[int, int, int]) -> Gender | None:
-    """The gender of the title directly before the token at *position*, if it has one."""
-    paragraph_index, sentence_index, token_index = position
-    return title_gender_before(list(paragraphs[paragraph_index][sentence_index].tokens), token_index)
-
-
-def resolve_pronoun(
-    reference: str,
-    paragraphs: Sequence[Sequence[Sentence]],
-    position: tuple[int, int, int],
-    characters: Sequence[Chapter],
-) -> Chapter | None:
-    """Resolve a pronoun from the nearest prior nsubj name of matching gender."""
-    gender = pronoun_gender(reference)
-    if gender is None:
-        return None
-
-    flat = _flatten_paragraphs(paragraphs)
-    start = next((index for index, entry in enumerate(flat) if entry[:3] == position), -1)
-
-    for token_position in range(start - 1, -1, -1):
-        token = flat[token_position][3]
-        if token.pos != POS.PROPN or token.dep != "nsubj":
-            continue
-        if _title_gender(paragraphs, flat[token_position][:3]) not in (gender, None):
-            continue
-        full_name = _proper_name(flat, set(), token_position)
-        names = [token.text] if full_name.casefold() == token.text.casefold() else [token.text, full_name]
-        for name in names:
-            character = _character_named(name, gender, characters)
-            if character is not None:
-                return character
-    return None
-
-
 @dataclass(frozen=True)
 class SpeakerVerdict:
     """The speaker resolved for one dialogue group."""
@@ -172,15 +109,13 @@ def find_speakers(  # pylint: disable=too-many-arguments,too-many-locals
         anchors = [position_of[position] for span in group_spans for position in positioned[span]]
         attribution = _find_attribution(flat, inside, anchors)
         if attribution:
-            reference, kind, token_position = attribution
+            reference, kind = attribution
         else:
-            reference, kind, token_position = "", "", None
+            reference, kind = "", ""
         character_id, method, confidence = _resolve(
             reference,
             kind,
             characters,
-            paragraphs=paragraphs,
-            position=token_position,
             chapter_repo=chapter_repo,
             document_id=document_id,
             owner=owner,
@@ -212,7 +147,7 @@ def _find_attribution(
     flat: Sequence[tuple[int, int, int, Token]],
     inside: set[tuple[int, int, int]],
     anchors: Sequence[int],
-) -> tuple[str, str, tuple[int, int, int]] | None:
+) -> tuple[str, str] | None:
     """The nearest proper name or pronoun beside the group's speech verb."""
     if not anchors:
         return None
@@ -238,7 +173,7 @@ def _nearest_candidate(
     flat: Sequence[tuple[int, int, int, Token]],
     inside: set[tuple[int, int, int]],
     verb_position: int,
-) -> tuple[str, str, tuple[int, int, int]] | None:
+) -> tuple[str, str] | None:
     """Search outwards from a speech verb for an attribution token."""
     for distance in range(1, 6):
         for position in (verb_position - distance, verb_position + distance):
@@ -247,11 +182,10 @@ def _nearest_candidate(
             paragraph, sentence, token_index, token = flat[position]
             if (paragraph, sentence, token_index) in inside:
                 continue
-            key = (paragraph, sentence, token_index)
             if token.pos == POS.PRON:
-                return token.text, "pronoun", key
+                return token.text, "pronoun"
             if token.pos == POS.PROPN:
-                return _proper_name(flat, inside, position), "name", key
+                return _proper_name(flat, inside, position), "name"
     return None
 
 
@@ -346,8 +280,6 @@ def _resolve(  # pylint: disable=too-many-arguments,too-many-positional-argument
     kind: str,
     characters: Sequence[Chapter],
     *,
-    paragraphs: Sequence[Sequence[Sentence]],
-    position: tuple[int, int, int] | None,
     chapter_repo: Any,
     document_id: str,
     owner: str,
@@ -364,10 +296,6 @@ def _resolve(  # pylint: disable=too-many-arguments,too-many-positional-argument
         return UNRESOLVED_ID, "unresolved", 0.0
 
     if kind == "pronoun":
-        if position is not None:
-            contextual = resolve_pronoun(reference, paragraphs, position, characters)
-            if contextual is not None:
-                return contextual.id, "pronoun", 0.8
         gender = pronoun_gender(reference)
         if gender is not None:
             matches = [chapter for chapter in characters if chapter.category == "Character" and chapter.gender == gender]

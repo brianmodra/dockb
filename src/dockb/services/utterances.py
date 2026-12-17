@@ -125,7 +125,7 @@ class SpeakerChoice:
     dispute_reason: str | None
 
 
-_METHOD_RANK = {"manual": 0, "model": 1, "name": 3, "pronoun": 4, "gender": 4, "unresolved": 5}
+_METHOD_RANK = {"manual": 0, "model": 1, "name": 3, "gender": 4, "unresolved": 5}
 _SUPERSEDED_MANUAL_RANK = 2
 
 

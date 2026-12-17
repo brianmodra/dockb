@@ -6,7 +6,7 @@ import hashlib
 import json
 import logging
 import os
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from functools import partial
@@ -24,6 +24,7 @@ from dockb.services.mentions import (
     pending_paragraph_ids,
     refresh_chapter_rollup,
 )
+from dockb.services.pronoun_attribution import OTHER, PRONOUN_PROMPT, list_pronouns, marked_texts, pronoun_question, read_referents
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +46,9 @@ You will receive one JSON object with three members:
 
 2. `paragraphs`: An ordered array of paragraph objects, each containing:
    - `id`: Unique paragraph identifier.
-   - `text`: The complete text of the paragraph.
+   - `text`: The complete text of the paragraph. A third-person singular pronoun is followed in braces by the
+     ID of the character it refers to, as in "She{C4}", or by {other} when it refers to a person who is not in
+     the character database. The braces are not part of the text.
    - `utterances`: An ordered array of the quotes that start in the paragraph. A quote
      continued from an earlier paragraph appears only in the paragraph where it starts.
      Each contains:
@@ -110,6 +113,9 @@ Do not automatically associate a pronoun with the nearest character.
 Where multiple characters are plausible, prefer the most contextually and grammatically appropriate candidate.
 
 Where the referent cannot be established reliably, do not assign a character.
+
+The braces after a pronoun settle whom it refers to. A pronoun marked {other} is no evidence for any character.
+Descriptions by relationship, such as "her husband" or "your boss", are references too: list the character they mean.
 
 ## 3. Dialogue attribution
 
@@ -206,10 +212,11 @@ Requirements:
 - Ensure the JSON is syntactically valid.
 """
 
-_DETERMINISTIC_METHODS = frozenset({"name", "pronoun", "gender", "unresolved"})
+_DETERMINISTIC_METHODS = frozenset({"name", "gender", "unresolved"})
 _UTTERANCE_ANSWER_KEYS = frozenset({"speaker_id", "confidence", "overrides_manual", "reason"})
 _OVERRIDE_CONFIDENCE = 0.9
 _LOWEST_NEW_MENTION_CONFIDENCE = 0.5
+_PRONOUN_MENTION_CONFIDENCE = 0.9
 _CONTEXT_BEFORE = 1
 _CONTEXT_AFTER = 3
 
@@ -491,7 +498,7 @@ def paragraph_hashes(payload: dict[str, Any], model: str) -> dict[str, str]:
     previous_id: str | None = None
     for paragraph in payload["paragraphs"]:
         canonical = json.dumps(
-            [ATTRIBUTION_PROMPT, model, payload["characters"], previous_id, paragraph],
+            [PRONOUN_PROMPT, ATTRIBUTION_PROMPT, model, payload["characters"], previous_id, paragraph],
             ensure_ascii=False,
             sort_keys=True,
             separators=(",", ":"),
@@ -510,12 +517,16 @@ def paragraphs_to_judge(paragraph_ids: Sequence[str], hashes: dict[str, str], st
     return [paragraph_ids[index] for index in sorted(judged)]
 
 
-def make_prompt(payload: dict[str, Any], judged: Sequence[str] | None = None) -> str:
+def make_prompt(payload: dict[str, Any], judged: Sequence[str] | None = None, texts: Mapping[str, str] | None = None) -> str:
     """The user message: the aliased input as JSON without indentation, ending with the paragraphs to judge.
 
-    *judged* defaults to every paragraph. The task goes in the system message.
+    *judged* defaults to every paragraph. *texts* replaces the text of the paragraphs it holds by id.
+    The task goes in the system message.
     """
     aliases = prompt_aliases(payload)
+    if texts:
+        paragraphs = [{**paragraph, "text": texts.get(paragraph["id"], paragraph["text"])} for paragraph in payload["paragraphs"]]
+        payload = {**payload, "paragraphs": paragraphs}
     aliased = _aliased_input(payload, aliases)
     aliased["judge"] = [aliases[paragraph_id] for paragraph_id in _judged_ids(payload, judged)]
     return json.dumps(aliased, ensure_ascii=False, separators=(",", ":"))
@@ -643,9 +654,9 @@ def apply_response(
     existing_verdicts: dict[str, list[dict[str, Any]]],
     paragraphs: Sequence[Paragraph],
 ) -> list[dict[str, Any]]:
-    """Fold the model's characters into MENTIONS stamps beside the paragraph's name and pronoun verdicts.
+    """Fold the model's characters into MENTIONS stamps beside the paragraph's name verdicts.
 
-    A name or pronoun verdict is never replaced by the model's, because a later
+    A name verdict is never replaced by the model's, because a later
     pass drops every model verdict its answer omits, and the name rules do not
     re-check a paragraph until its text changes.
     """
@@ -676,7 +687,7 @@ def apply_response(
     return stamps
 
 
-def _name_and_pronoun_verdicts(verdicts_by_paragraph: dict[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
+def _name_verdicts(verdicts_by_paragraph: dict[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
     """The verdicts this pass builds on: every one except the model's own.
 
     A model verdict is re-judged by each pass rather than kept, because the
@@ -709,7 +720,7 @@ def _read_input(chapter_id: str, *, owner: str, mentions_repo: Any, chapter_repo
     characters = chapter_repo.list_characters(document_id, owner)
     descriptions = chapter_repo.character_descriptions(document_id, owner)
     stored_verdicts = mentions_repo.paragraph_verdicts(owner, chapter_id=chapter_id)
-    existing_verdicts = _name_and_pronoun_verdicts(stored_verdicts)
+    existing_verdicts = _name_verdicts(stored_verdicts)
     model_mentions = {
         paragraph_id: {str(verdict["character_id"]) for verdict in verdicts if verdict["method"] == "model"}
         for paragraph_id, verdicts in stored_verdicts.items()
@@ -720,6 +731,61 @@ def _read_input(chapter_id: str, *, owner: str, mentions_repo: Any, chapter_repo
     utterances = sentence_repo.list_utterances(chapter_id, owner=owner)
     payload = build_payload(chapter, characters, mentions_by_paragraph, utterances, descriptions)
     return _ChapterInput(document_id, chapter, characters, existing_verdicts, model_mentions, payload)
+
+
+def _ask_pronouns(sent: _ChapterInput, judged: Sequence[str], complete: Callable[[str], str]) -> dict[str, str] | None:
+    """Whom each pronoun of the *judged* paragraphs refers to, by token id; None when the model gave no usable answer."""
+    pronouns = list_pronouns(sent.chapter)
+    asked = [pronoun for pronoun in pronouns if pronoun.paragraph_id in set(judged)]
+    if not asked:
+        return {}
+    characters, aliases = sent.payload["characters"], prompt_aliases(sent.payload)
+    answer = complete(pronoun_question(sent.chapter, pronouns, characters, aliases, judged))
+    logger.debug("The pronoun answer for chapter '%s': %s", sent.chapter.title, answer)
+    genders = {character.id: character.gender for character in sent.characters if character.id in characters}
+    referents = read_referents(answer, asked, genders, aliases)
+    if referents is None:
+        logger.warning("The pronoun answer for chapter '%s' had no pronouns object; raw answer: %s", sent.chapter.title, answer)
+    return referents
+
+
+def _texts_with_referents(sent: _ChapterInput, referents: Mapping[str, str]) -> dict[str, str]:
+    """Each paragraph's text with the alias of whom a pronoun refers to after the pronoun."""
+    aliases = prompt_aliases(sent.payload)
+    return marked_texts(sent.chapter, {token_id: aliases.get(referent, referent) for token_id, referent in referents.items()})
+
+
+def _references_by_paragraph(chapter: Chapter, referents: Mapping[str, str]) -> dict[str, list[dict[str, str]]]:
+    """The links from pronouns to the characters they mean, as ``stamp_many`` takes them, by paragraph id."""
+    references: dict[str, list[dict[str, str]]] = {}
+    for pronoun in list_pronouns(chapter):
+        referent = referents.get(pronoun.token_id, OTHER)
+        if referent != OTHER:
+            references.setdefault(pronoun.paragraph_id, []).append({"token_id": pronoun.token_id, "character_id": referent})
+    return references
+
+
+def _with_pronoun_mentions(
+    accepted: dict[str, dict[str, float]], references: Mapping[str, list[dict[str, str]]]
+) -> dict[str, dict[str, float]]:
+    """*accepted* with every character a paragraph's pronouns refer to among its mentions."""
+    return {
+        paragraph_id: characters
+        | {
+            link["character_id"]: max(characters.get(link["character_id"], 0.0), _PRONOUN_MENTION_CONFIDENCE)
+            for link in references.get(paragraph_id, [])
+        }
+        for paragraph_id, characters in accepted.items()
+    }
+
+
+def _add_word_links(stamps: list[dict[str, Any]], sent: _ChapterInput, references: Mapping[str, list[dict[str, str]]]) -> None:
+    """Give each stamp the links from its paragraph's names and pronouns to the characters its verdicts hold."""
+    paragraphs = {paragraph.id: paragraph for paragraph in sent.chapter.paragraphs}
+    for stamp in stamps:
+        verdict_ids = {str(verdict["character_id"]) for verdict in stamp["verdicts"]}
+        stamp["names"] = paragraph_names(paragraphs[stamp["paragraph_id"]], list(sent.characters), verdict_ids)
+        stamp["references"] = [link for link in references.get(stamp["paragraph_id"], []) if link["character_id"] in verdict_ids]
 
 
 def _discard_changed_paragraphs(
@@ -753,6 +819,7 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-return-
     chapter_repo: Any,
     sentence_repo: Any,
     complete: Any = None,
+    complete_pronouns: Any = None,
     refresh_markup: MarkupRefresh | None = None,
     force: bool = False,
 ) -> bool:
@@ -784,6 +851,14 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-return-
             instructions=ATTRIBUTION_PROMPT,
             cache_key=f"dockb-attribution-{sent.document_id}",
         )
+    if complete_pronouns is None:
+        complete_pronouns = partial(
+            openai_complete,
+            purpose=f"pronouns chapter {chapter_id}",
+            model=attribution_model(),
+            instructions=PRONOUN_PROMPT,
+            cache_key=f"dockb-pronouns-{sent.document_id}",
+        )
 
     hashes = paragraph_hashes(payload, attribution_model())
     paragraph_ids = [paragraph.id for paragraph in chapter.paragraphs]
@@ -797,7 +872,10 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-return-
         return True
 
     try:
-        answer = complete(make_prompt(payload, judged))
+        referents = _ask_pronouns(sent, judged, complete_pronouns)
+        if referents is None:
+            return False
+        answer = complete(make_prompt(payload, judged, _texts_with_referents(sent, referents)))
     except Exception:  # pylint: disable=broad-except; a failed model call leaves the chapter untouched
         logger.warning("The structured attribution model call failed", exc_info=True)
         return False
@@ -823,16 +901,15 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-return-
     parsed = _discard_changed_paragraphs(parsed, payload, hashes, current_hashes)
     if not parsed.accepted and not parsed.utterances:
         return False
+    references = _references_by_paragraph(chapter, referents)
+    parsed = replace(parsed, accepted=_with_pronoun_mentions(parsed.accepted, references))
 
     speakers, refused = split_unnamed_speakers(
         parsed.utterances, payload, pov=chapter.pov, model_mentions=_model_mentions(sent.model_mentions, parsed.accepted)
     )
     accepted = _without_refused_speakers(parsed.accepted, refused, payload, sent.model_mentions)
     stamps = apply_response(accepted, sent.existing_verdicts, list(chapter.paragraphs))
-    paragraphs_by_id = {paragraph.id: paragraph for paragraph in chapter.paragraphs}
-    for stamp in stamps:
-        verdict_ids = {str(verdict["character_id"]) for verdict in stamp["verdicts"]}
-        stamp["names"] = paragraph_names(paragraphs_by_id[stamp["paragraph_id"]], list(sent.characters), verdict_ids)
+    _add_word_links(stamps, sent, references)
     mentions_repo.stamp_many(stamps, owner=owner)
     _log_refused_speakers(refused, sent.characters, chapter.title)
     if refused:

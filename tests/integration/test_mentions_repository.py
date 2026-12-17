@@ -153,6 +153,49 @@ def test_a_reset_forgets_the_name_links(tokened_repo, neo4j_session):
     assert not _named(neo4j_session)
 
 
+def _stamp_with_reference(repo: MentionsRepository, references: list[dict[str, str]]) -> None:
+    verdict = {"character_id": CHARACTER_ID, "method": "model", "confidence": 1.0}
+    repo.stamp_many(
+        [{"paragraph_id": PARAGRAPH_ID, "verdicts": [verdict], "checked_at": _CHECKED_AT, "names": [], "references": references}],
+        owner=OWNER,
+    )
+
+
+def _referred(neo4j_session) -> int:
+    cypher = "MATCH (:Token {id: $id})-[r:REFERS_TO]->(:Chapter {id: $character}) RETURN count(r) AS n"
+    return int(neo4j_session.run(cypher, {"id": TOKEN_ID, "character": CHARACTER_ID}).single()["n"])
+
+
+def test_a_pronouns_link_is_written_apart_from_the_names_read_with_them_and_replaced(tokened_repo, neo4j_session):
+    neo4j_session.run("MATCH (c:Chapter {id: $id}) SET c.title = 'Jael'", {"id": CHARACTER_ID})
+
+    _stamp_with_reference(tokened_repo, [{"token_id": TOKEN_ID, "character_id": CHARACTER_ID}])
+
+    assert _referred(neo4j_session) == 1
+    assert not _named(neo4j_session)
+    assert tokened_repo.token_names(OWNER, chapter_id=CHAPTER_ID) == {TOKEN_ID: "Jael"}
+
+    _stamp_with_reference(tokened_repo, [])
+
+    assert _referred(neo4j_session) == 0
+
+
+def test_an_evaluation_of_the_names_leaves_the_pronouns_links(tokened_repo, neo4j_session):
+    _stamp_with_reference(tokened_repo, [{"token_id": TOKEN_ID, "character_id": CHARACTER_ID}])
+
+    _stamp_with_names(tokened_repo, CHARACTER_ID, [])
+
+    assert _referred(neo4j_session) == 1
+
+
+def test_a_reset_forgets_the_pronouns_links(tokened_repo, neo4j_session):
+    _stamp_with_reference(tokened_repo, [{"token_id": TOKEN_ID, "character_id": CHARACTER_ID}])
+
+    tokened_repo.reset(OWNER, chapter_id=CHAPTER_ID)
+
+    assert _referred(neo4j_session) == 0
+
+
 def _tag(neo4j_session) -> str | None:
     return neo4j_session.run("MATCH (t:Token {id: $id}) RETURN t.pos AS pos", {"id": TOKEN_ID}).single()["pos"]
 
@@ -203,25 +246,22 @@ MERGE (t:Token {id: $token_id, text: 'Adams', pos: 'PROPN'})-[:PART_OF {index: 0
 
 
 @pytest.mark.parametrize(
-    ("word", "outdated_id", "method", "pronouns", "state", "still_valid"),
+    ("word", "outdated_id", "state", "still_valid"),
     [
-        ("adams", CHARACTER_ID, "model", False, 4, []),
-        ("adams", "someone-else", "model", False, 1, [CHARACTER_ID]),
-        ("smith", CHARACTER_ID, "model", False, 3, [CHARACTER_ID]),
-        ("smith", CHARACTER_ID, "pronoun", True, 4, []),
-        ("smith", CHARACTER_ID, "pronoun", False, 3, [CHARACTER_ID]),
-        ("smith", CHARACTER_ID, "model", True, 3, [CHARACTER_ID]),
+        ("adams", CHARACTER_ID, 4, []),
+        ("adams", "someone-else", 1, [CHARACTER_ID]),
+        ("smith", CHARACTER_ID, 3, [CHARACTER_ID]),
     ],
 )
 def test_a_changed_name_sends_back_only_the_paragraphs_it_could_affect(
-    repo, neo4j_session, word, outdated_id, method, pronouns, state, still_valid
+    repo, neo4j_session, word, outdated_id, state, still_valid
 ):  # pylint: disable=too-many-arguments,too-many-positional-arguments
     neo4j_session.run(_SETUP_CHARACTER_CYPHER, {**_PARAMS, "character_id": CHARACTER_ID})
     neo4j_session.run(_SETUP_NAMED_PARAGRAPH_CYPHER, {**_PARAMS, "sentence_id": SENTENCE_ID, "token_id": TOKEN_ID})
-    verdict = {"character_id": CHARACTER_ID, "method": method, "confidence": 1.0}
+    verdict = {"character_id": CHARACTER_ID, "method": "model", "confidence": 1.0}
     repo.stamp(PARAGRAPH_ID, [verdict], owner=OWNER, checked_at=_CHECKED_AT)
 
-    repo.mark_names_stale(DOCUMENT_ID, names=[{"words": [word], "character_ids": [outdated_id]}], pronouns=pronouns, owner=OWNER)
+    repo.mark_names_stale(DOCUMENT_ID, names=[{"words": [word], "character_ids": [outdated_id]}], owner=OWNER)
 
     assert _states(repo)[0]["state"] == state
     verdicts = repo.paragraph_verdicts(OWNER, chapter_id=CHAPTER_ID)[PARAGRAPH_ID]
@@ -233,7 +273,7 @@ def test_a_changed_name_sends_back_a_paragraph_where_spacy_missed_that_it_is_a_n
     neo4j_session.run("MATCH (t:Token {id: $token_id}) SET t.pos = 'NOUN'", {"token_id": TOKEN_ID})
     repo.stamp(PARAGRAPH_ID, [], owner=OWNER, checked_at=_CHECKED_AT)
 
-    repo.mark_names_stale(DOCUMENT_ID, names=[{"words": ["adams"], "character_ids": [CHARACTER_ID]}], pronouns=False, owner=OWNER)
+    repo.mark_names_stale(DOCUMENT_ID, names=[{"words": ["adams"], "character_ids": [CHARACTER_ID]}], owner=OWNER)
 
     assert _states(repo)[0]["state"] == 1
 
@@ -242,6 +282,6 @@ def test_a_new_name_sends_back_a_paragraph_that_mentioned_nobody(repo, neo4j_ses
     neo4j_session.run(_SETUP_NAMED_PARAGRAPH_CYPHER, {**_PARAMS, "sentence_id": SENTENCE_ID, "token_id": TOKEN_ID})
     repo.stamp(PARAGRAPH_ID, [], owner=OWNER, checked_at=_CHECKED_AT)
 
-    repo.mark_names_stale(DOCUMENT_ID, names=[{"words": ["adams"], "character_ids": [CHARACTER_ID]}], pronouns=False, owner=OWNER)
+    repo.mark_names_stale(DOCUMENT_ID, names=[{"words": ["adams"], "character_ids": [CHARACTER_ID]}], owner=OWNER)
 
     assert _states(repo)[0]["state"] == 1

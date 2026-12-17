@@ -105,7 +105,7 @@ WITH u, row, collect(old_span) AS old_spans
 FOREACH (old IN old_spans | DELETE old)
 WITH u, row
 OPTIONAL MATCH (u)-[det:SPOKEN_BY]->(:Chapter)
-WHERE det.method IN ['name', 'pronoun', 'gender', 'unresolved', 'manual']
+WHERE det.method IN ['name', 'gender', 'unresolved', 'manual']
 WITH u, row, collect(det) AS replaced
 FOREACH (old IN replaced | DELETE old)
 WITH u, row
@@ -132,7 +132,7 @@ SET r.start_token = span.start_token,
 
 _INVALIDATE_NAMES_CYPHER = """
 WITH DISTINCT s
-OPTIONAL MATCH (s)<-[:PART_OF]-(:Token)-[names:NAMES]->()
+OPTIONAL MATCH (s)<-[:PART_OF]-(:Token)-[names:NAMES|REFERS_TO]->()
 DELETE names
 """
 

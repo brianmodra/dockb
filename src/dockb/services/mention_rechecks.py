@@ -13,7 +13,6 @@ def mark_character_mentions_outdated(  # pylint: disable=too-many-arguments
     character_id: str,
     names: Sequence[str],
     *,
-    gender_changed: bool,
     owner: str,
     mentions_repo: Any,
     chapter_repo: Any,
@@ -40,7 +39,6 @@ def mark_character_mentions_outdated(  # pylint: disable=too-many-arguments
             for words in distinct_names
             if words
         ],
-        pronouns=gender_changed,
         owner=owner,
     )
 

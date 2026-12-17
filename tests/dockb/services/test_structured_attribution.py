@@ -286,14 +286,14 @@ def test_apply_response_leaves_a_paragraph_without_an_accepted_answer_unstamped(
     assert [stamp["paragraph_id"] for stamp in stamps] == ["p2"]
 
 
-def test_apply_response_keeps_a_name_or_pronoun_verdict_whatever_the_model_answers_for_it() -> None:
+def test_apply_response_keeps_a_name_verdict_whatever_the_model_answers_for_it() -> None:
     response = {
         "p1": {"c1": 0.6, "c2": 0.9},
         "p2": {"c2": 0.4, "c1": 0.3},
     }
     existing = {
         "p1": [{"character_id": "c1", "method": "name", "confidence": 1.0}],
-        "p2": [{"character_id": "c1", "method": "pronoun", "confidence": 0.8}],
+        "p2": [{"character_id": "c1", "method": "name", "confidence": 1.0}],
     }
 
     stamps = apply_response(response, existing, _chapter().paragraphs)
@@ -304,7 +304,7 @@ def test_apply_response_keeps_a_name_or_pronoun_verdict_whatever_the_model_answe
         {"character_id": "c2", "method": "model", "confidence": 0.9},
     ]
     assert stamps[1]["paragraph_id"] == "p2"
-    assert stamps[1]["verdicts"] == [{"character_id": "c1", "method": "pronoun", "confidence": 0.8}]
+    assert stamps[1]["verdicts"] == [{"character_id": "c1", "method": "name", "confidence": 1.0}]
 
 
 def test_a_name_verdict_the_model_also_gives_survives_a_later_pass_that_omits_it() -> None:
@@ -538,14 +538,14 @@ def test_a_model_verdict_the_new_answer_omits_is_dropped_while_a_name_match_is_k
     assert stamps["p2"] == [{"character_id": "c2", "method": "model", "confidence": 0.9}]
 
 
-def test_the_model_is_told_only_the_name_and_pronoun_matches_as_existing_mentions() -> None:
+def test_the_model_is_told_only_the_name_matches_as_existing_mentions() -> None:
     mentions_repo, chapter_repo, sentence_repo = _fixture()
     mentions_repo.paragraph_verdicts.return_value = {
         "p1": [
             {"character_id": "c1", "method": "name", "confidence": 1.0},
             {"character_id": "c2", "method": "model", "confidence": 1.0},
         ],
-        "p2": [{"character_id": "c2", "method": "pronoun", "confidence": 0.8}],
+        "p2": [{"character_id": "c2", "method": "name", "confidence": 1.0}],
     }
     prompts: list[str] = []
 
@@ -1233,7 +1233,7 @@ def test_a_model_speaker_named_elsewhere_in_the_chapter_is_kept() -> None:
     sentence_repo.clear_model_speakers.assert_not_called()
 
 
-@pytest.mark.parametrize("method", ["name", "pronoun", "gender", "manual"])
+@pytest.mark.parametrize("method", ["name", "gender", "manual"])
 def test_a_model_speaker_the_quote_already_gives_is_kept(method: str) -> None:
     mentions_repo, chapter_repo, sentence_repo = _fixture_with_an_unnamed_john()
     sentence_repo.list_utterances.return_value = [_utterance("u-1", "p1", 1, _edge("c2", method))]

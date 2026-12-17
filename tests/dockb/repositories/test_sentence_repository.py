@@ -527,7 +527,7 @@ class TestOwnershipScoping:
         repo.save(sentence, paragraph_id="p1", owner=_OWNER)
 
         cypher, _ = extract_call(neo4j_session)
-        assert "(s)<-[:PART_OF]-(:Token)-[names:NAMES]->()" in cypher
+        assert "(s)<-[:PART_OF]-(:Token)-[names:NAMES|REFERS_TO]->()" in cypher
         assert "DELETE names" in cypher
 
     def test_a_changed_batch_drops_its_tokens_name_links(self, repo, neo4j_session):
@@ -694,7 +694,7 @@ class TestWriteUtterances:
 
         cypher, _ = extract_call(neo4j_session, 1)
         assert "OPTIONAL MATCH (u)-[old_span:SPANS]->(:Sentence)" in cypher
-        assert "det.method IN ['name', 'pronoun', 'gender', 'unresolved', 'manual']" in cypher
+        assert "det.method IN ['name', 'gender', 'unresolved', 'manual']" in cypher
         assert "MERGE (u)-[spoken:SPOKEN_BY {method: row.speaker.method}]->(c)" in cypher
         assert "spoken.confidence = row.speaker.confidence" in cypher
         assert "spoken.reference = row.speaker.reference" in cypher

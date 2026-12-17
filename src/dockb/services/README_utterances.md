@@ -27,7 +27,7 @@ An utterance is one logical quote: the dialogue group that `find_dialogue` retur
 
 `SPOKEN_BY` carries:
 
-- `method` is `name` (confidence 1.0), `pronoun` (0.8), `gender` (0.8), `unresolved` (0.0), `model` (the model's own confidence), or `manual` (1.0).
+- `method` is `name` (confidence 1.0), `gender` (0.8), `unresolved` (0.0), `model` (the model's own confidence), or `manual` (1.0).
 - `reference` keeps the raw name or pronoun the deterministic pass found.
 
 A `manual` verdict is the writer's own correction of a speaker, made in the editor's speaker dialog. Its source is the chapter's markdown (see [Manual corrections in the markdown](#manual-corrections-in-the-markdown)), and the graph edge is a copy of it. No pass writes one, and only the model may override one, under the rules in [When the model may override a correction](#when-the-model-may-override-a-correction).
@@ -38,7 +38,7 @@ An utterance may hold one `SPOKEN_BY` edge per method, so passes never delete ea
 2. `model`
 3. superseded `manual`
 4. `name`
-5. `pronoun`, `gender`
+5. `gender`
 6. `unresolved`
 
 The order is by method, not by confidence. The deterministic confidences are fixed per method rather than measured accuracy, so comparing them with the model's own confidence would compare two different scales. The model outranks a name tag because "nearest name beside the speech verb" misreads lines such as `"Come here," Mary told John`. Confidence is kept for filtering, such as the threshold a voice profile applies, not for choosing between methods.
@@ -112,7 +112,7 @@ The editor shows the span's name for the quote at the caret, and asks for the re
   "speaker": {"character_id": "c-john", "title": "John", "method": "model", "confidence": 0.95,
               "overrides_manual": true, "reason": "John answers Mary's order"},
   "superseded_manual": {"character_id": "c-mary", "title": "Mary"},
-  "other_verdicts": [{"character_id": "c-john", "title": "John", "method": "pronoun", "confidence": 0.8, "reference": "he"}],
+  "other_verdicts": [{"character_id": "c-john", "title": "John", "method": "gender", "confidence": 0.8, "reference": "he"}],
   "disputed": false,
   "dispute_reason": null
 }

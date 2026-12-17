@@ -1228,7 +1228,7 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
         rows = [{"id": "c1", "title": "Ch1"}, {"id": "c2", "title": "Ch2"}]
         self.repo.list_for_display = lambda document_id, owner: [dict(row) for row in rows]
         sentence_repo = MagicMock()
-        pronoun = SpeakerEdge(character_id="k2", title="John", method="pronoun", confidence=0.8)
+        pronoun = SpeakerEdge(character_id="k2", title="John", method="gender", confidence=0.8)
         manual = SpeakerEdge(character_id="k1", title="Mary", method="manual", confidence=1.0)
         sentence_repo.list_document_utterances.return_value = {
             "c1": [UtteranceRecord(id="u1", paragraph_id="p1", ordinal=1, text="Hi.", text_hash="abcd", edges=(pronoun, manual))]

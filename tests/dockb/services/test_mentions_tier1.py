@@ -188,7 +188,7 @@ def test_a_hyphen_without_a_punct_dependency_does_not_join_a_name() -> None:
     assert stamps[0]["verdicts"] == []
 
 
-def test_a_pronoun_stamps_the_current_paragraph_from_an_earlier_paragraph() -> None:
+def test_a_pronoun_is_no_evidence_for_a_character_named_earlier() -> None:
     mentions_repo, chapter_repo, _characters, chapter = _fixture([{"id": "p11", "state": 1}])
     mary = _character("k4", "Mary", first_name="Mary")
     mary.gender = "female"
@@ -205,7 +205,7 @@ def test_a_pronoun_stamps_the_current_paragraph_from_an_earlier_paragraph() -> N
 
     stamps = _stamps(mentions_repo)
     assert stamps[0]["paragraph_id"] == "p11"
-    assert stamps[0]["verdicts"] == [{"character_id": "k4", "method": "pronoun", "confidence": 0.8}]
+    assert stamps[0]["verdicts"] == []
 
 
 def test_name_set_uses_the_shared_nickname_first_order() -> None:

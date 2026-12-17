@@ -1091,6 +1091,18 @@ describe("hovering a character name", () => {
     expect(highlightedNames(view)).toEqual(["Jael", "Jay"]);
   });
 
+  it.each([0, 1])("highlights names and pronouns alike, whichever of them is under the pointer", (hovered) => {
+    const view = new WysiwygView();
+    document.body.append(view.element);
+    view.setContent(
+      '<span data-par-id="p-1">\n<span character="Jael">Jael</span> saw him.\n<span character="Jael">She</span> waited.\n</span>',
+    );
+
+    hover(view.element.querySelectorAll('[data-character="Jael"]')[hovered]);
+
+    expect(highlightedNames(view)).toEqual(["Jael", "She"]);
+  });
+
   it("clears the highlight when the pointer moves off the name", () => {
     const view = mounted();
     hover(view.element.querySelector('[data-character="Jael"]')!);

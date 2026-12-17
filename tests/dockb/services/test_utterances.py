@@ -190,13 +190,13 @@ def test_a_sentence_holding_only_whitespace_of_the_quote_gets_no_span() -> None:
 
 
 def _edge(character_id: str, method: str, **fields) -> SpeakerEdge:
-    confidence = {"name": 1.0, "pronoun": 0.8, "gender": 0.8, "unresolved": 0.0, "manual": 1.0}.get(method, 0.9)
+    confidence = {"name": 1.0, "gender": 0.8, "unresolved": 0.0, "manual": 1.0}.get(method, 0.9)
     return SpeakerEdge(character_id=character_id, title=character_id.title(), method=method, confidence=confidence, **fields)
 
 
 def test_a_manual_verdict_outranks_every_other_method() -> None:
     manual = _edge("mary", "manual")
-    choice = choose_speaker([_edge("john", "name"), _edge("john", "model"), manual, _edge("john", "pronoun")])
+    choice = choose_speaker([_edge("john", "name"), _edge("john", "model"), manual, _edge("john", "gender")])
 
     assert choice.speaker == manual
 
@@ -242,16 +242,16 @@ def test_a_current_correction_is_never_superseded() -> None:
 
 def test_a_superseded_correction_is_reported_apart_from_the_other_verdicts() -> None:
     superseded = _edge("mary", "manual", text_changed=True)
-    choice = choose_speaker([_edge("john", "pronoun"), _edge("john", "model", overrides_manual=True), superseded])
+    choice = choose_speaker([_edge("john", "gender"), _edge("john", "model", overrides_manual=True), superseded])
 
     assert choice.superseded_manual == superseded
-    assert choice.other_verdicts == (_edge("john", "pronoun"),)
+    assert choice.other_verdicts == (_edge("john", "gender"),)
 
 
 def test_the_other_verdicts_follow_method_order() -> None:
-    choice = choose_speaker([_edge("x", "unresolved"), _edge("john", "pronoun"), _edge("mary", "manual"), _edge("john", "model")])
+    choice = choose_speaker([_edge("x", "unresolved"), _edge("john", "gender"), _edge("mary", "manual"), _edge("john", "model")])
 
-    assert [edge.method for edge in choice.other_verdicts] == ["model", "pronoun", "unresolved"]
+    assert [edge.method for edge in choice.other_verdicts] == ["model", "gender", "unresolved"]
 
 
 def test_an_utterance_without_verdicts_has_no_speaker_and_no_dispute() -> None:
@@ -283,8 +283,8 @@ def test_the_model_overriding_a_superseded_correction_is_no_dispute() -> None:
     assert not choice.disputed
 
 
-def test_the_model_disagreeing_only_with_a_pronoun_is_no_dispute() -> None:
-    assert not choose_speaker([_edge("john", "pronoun"), _edge("mary", "model")]).disputed
+def test_the_model_disagreeing_only_with_a_gender_match_is_no_dispute() -> None:
+    assert not choose_speaker([_edge("john", "gender"), _edge("mary", "model")]).disputed
 
 
 def test_a_dispute_without_a_reason_has_none() -> None:
@@ -400,7 +400,7 @@ def _record(utterance_id: str, *edges: SpeakerEdge) -> UtteranceRecord:
 
 
 def test_each_quoted_token_is_marked_with_its_utterances_chosen_speaker() -> None:
-    records = [_record("u-1", _edge("john", "name"), _edge("mary", "model")), _record("u-2", _edge("john", "pronoun"))]
+    records = [_record("u-1", _edge("john", "name"), _edge("mary", "model")), _record("u-2", _edge("john", "gender"))]
 
     marks = speaker_marks(records, {"u-1": ["t1", "t2"], "u-2": ["t5"]})
 
@@ -456,7 +456,7 @@ def test_the_view_of_an_overridden_correction_matches_the_specified_record() -> 
                 reason="John answers Mary's order",
             ),
             SpeakerEdge(character_id="c-mary", title="Mary", method="manual", confidence=1.0, text_changed=True),
-            SpeakerEdge(character_id="c-john", title="John", method="pronoun", confidence=0.8, reference="he"),
+            SpeakerEdge(character_id="c-john", title="John", method="gender", confidence=0.8, reference="he"),
         ),
     )
 
@@ -475,7 +475,7 @@ def test_the_view_of_an_overridden_correction_matches_the_specified_record() -> 
             "reason": "John answers Mary's order",
         },
         "superseded_manual": {"character_id": "c-mary", "title": "Mary"},
-        "other_verdicts": [{"character_id": "c-john", "title": "John", "method": "pronoun", "confidence": 0.8, "reference": "he"}],
+        "other_verdicts": [{"character_id": "c-john", "title": "John", "method": "gender", "confidence": 0.8, "reference": "he"}],
         "disputed": False,
         "dispute_reason": None,
     }
@@ -519,7 +519,7 @@ def test_the_view_of_an_unjudged_quote_has_no_speaker() -> None:
 
 
 def test_spoken_by_chapter_counts_only_the_chosen_speaker() -> None:
-    utterance = _record("u-1", _edge("john", "pronoun"), _edge("mary", "manual"))
+    utterance = _record("u-1", _edge("john", "gender"), _edge("mary", "manual"))
 
     assert spoken_by_chapter({"c-1": [utterance]}) == {"c-1": ["mary"]}
 

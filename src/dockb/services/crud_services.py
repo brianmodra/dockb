@@ -888,7 +888,6 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
             document_id,
             ch.id,
             [*before.names(), *now.names()],
-            gender_changed=now.gender != before.gender,
             owner=owner,
             mentions_repo=self._mentions_repo,
             chapter_repo=self._mentions_chapter_repo,

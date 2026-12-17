@@ -33,14 +33,12 @@ import httpx2
 
 from dockb.models.chapter import Chapter, name_entries, name_words
 from dockb.models.paragraph import Paragraph
-from dockb.models.sentence import Sentence
 from dockb.models.token import POS
 from dockb.services.dialogue_pipeline import evaluate_chapter_dialogue
 from dockb.services.mention_rechecks import kept_model_verdicts
 from dockb.services.model_settings import model_setting
 from dockb.services.name_matching import NAME_HYPHENS, matching_words
 from dockb.services.openai_usage import log_usage
-from dockb.services.speakers import resolve_pronoun
 from dockb.services.titles import title_gender_before
 
 logger = logging.getLogger(__name__)
@@ -97,19 +95,16 @@ def evaluate_chapter_tier1(  # pylint: disable=too-many-positional-arguments,too
         return
 
     now = datetime.now(timezone.utc).isoformat()
-    paragraph_indexes = {paragraph.id: index for index, paragraph in enumerate(chapter.paragraphs)}
-    paragraph_sentences = [list(paragraph.sentences) for paragraph in chapter.paragraphs]
+    paragraphs = {paragraph.id: paragraph for paragraph in chapter.paragraphs}
     stored = mentions_repo.paragraph_verdicts(owner, chapter_id=chapter_id)
     stamps: list[dict[str, Any]] = []
     for paragraph_id in pending:
         if _stop_requested(cancel):
             return
-        paragraph_index = paragraph_indexes.get(paragraph_id)
-        if paragraph_index is None:
+        paragraph = paragraphs.get(paragraph_id)
+        if paragraph is None:
             continue
-        paragraph = chapter.paragraphs[paragraph_index]
         verdicts, waiting = _judge_paragraph(paragraph, characters, ambiguity)
-        waiting = _merge_pronoun_verdicts(verdicts, waiting, paragraph_index, paragraph_sentences, characters)
         verdicts += kept_model_verdicts(stored.get(paragraph_id, []), verdicts, waiting)
         if waiting:
             # Tier 2 must judge the ambiguous evidence; the settled verdicts
@@ -298,7 +293,7 @@ def paragraph_names(paragraph: Paragraph, characters: list[Chapter], character_i
 def tag_character_names(chapter_id: str, *, owner: str, mentions_repo: Any, chapter_repo: Any) -> None:
     """Tag the chapter's capitalised words as proper nouns where they name exactly one character.
 
-    The speaker and pronoun rules look for names only among proper nouns, so this runs before them.
+    The speaker rules look for names only among proper nouns, so this runs before them.
     """
     document_id = chapter_repo.find_document_id(chapter_id, owner)
     chapter = chapter_repo.load(chapter_id, owner) if document_id is not None else None
@@ -323,48 +318,6 @@ def tag_character_names(chapter_id: str, *, owner: str, mentions_repo: Any, chap
 
 def _verdict_ids(verdicts: list[dict[str, Any]]) -> set[str]:
     return {str(verdict["character_id"]) for verdict in verdicts}
-
-
-def _pronoun_verdicts(
-    paragraphs: Sequence[Sequence[Sentence]],
-    paragraph_index: int,
-    characters: Sequence[Chapter],
-) -> list[dict[str, Any]]:
-    """Pronoun evidence settled against nsubj names in this and earlier paragraphs."""
-    verdicts: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    for sentence_index, sentence in enumerate(paragraphs[paragraph_index]):
-        for token_index, token in enumerate(sentence.tokens):
-            if token.pos != POS.PRON:
-                continue
-            character = resolve_pronoun(
-                token.text,
-                paragraphs,
-                (paragraph_index, sentence_index, token_index),
-                characters,
-            )
-            if character is None or character.id in seen:
-                continue
-            seen.add(character.id)
-            verdicts.append({"character_id": character.id, "method": "pronoun", "confidence": 0.8})
-    return verdicts
-
-
-def _merge_pronoun_verdicts(
-    verdicts: list[dict[str, Any]],
-    waiting: list[Chapter],
-    paragraph_index: int,
-    paragraphs: Sequence[Sequence[Sentence]],
-    characters: Sequence[Chapter],
-) -> list[Chapter]:
-    """Fold settled pronoun evidence into verdicts, removing settled candidates."""
-    found = _pronoun_verdicts(paragraphs, paragraph_index, characters)
-    existing = {verdict["character_id"] for verdict in verdicts}
-    for verdict in found:
-        if verdict["character_id"] not in existing:
-            verdicts.append(verdict)
-            existing.add(verdict["character_id"])
-    return [character for character in waiting if character.id not in existing]
 
 
 def _name_entries(characters: list[Chapter], ambiguity: dict[str, list[str]]) -> list[tuple[tuple[str, ...], Chapter, bool, int]]:
@@ -485,18 +438,15 @@ def evaluate_chapter_tier2(  # pylint: disable=too-many-arguments,too-many-posit
     if complete is None:
         complete = partial(_openai_complete, purpose="mention-judge", model=mention_judge_model())
 
-    paragraph_indexes = {paragraph.id: index for index, paragraph in enumerate(chapter.paragraphs)}
-    paragraph_sentences = [list(paragraph.sentences) for paragraph in chapter.paragraphs]
+    paragraphs = {paragraph.id: paragraph for paragraph in chapter.paragraphs}
     stored = mentions_repo.paragraph_verdicts(owner, chapter_id=chapter_id)
     candidates: list[dict[str, Any]] = []
     per_paragraph: dict[str, tuple[Paragraph, list[dict[str, Any]], list[Chapter]]] = {}
     for paragraph_id in pending:
-        paragraph_index = paragraph_indexes.get(paragraph_id)
-        if paragraph_index is None:
+        paragraph = paragraphs.get(paragraph_id)
+        if paragraph is None:
             continue
-        paragraph = chapter.paragraphs[paragraph_index]
         settled, waiting = _judge_paragraph(paragraph, characters, ambiguity)
-        waiting = _merge_pronoun_verdicts(settled, waiting, paragraph_index, paragraph_sentences, characters)
         text = _paragraph_text(paragraph)
         settled, still_waiting = _settle_by_ner(text, settled, waiting, ambiguity, nlp)
         settled += kept_model_verdicts(stored.get(paragraph_id, []), settled, still_waiting)

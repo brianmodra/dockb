@@ -68,22 +68,22 @@ run the mention pipeline.
 
 While the pointer is over an automatic character tab, the edit panel highlights
 in pale green each place the open chapter names that character, by title, first
-name, surname or nickname. Writer-added tabs do not highlight.
+name, surname or nickname, or means them by "he" or "she". Writer-added tabs do not highlight.
 
-The names come from the chapter's own spans: the backend wraps each name it has
-matched to a character in a write-only `<span character="Title">`, and the tab's
+The names come from the chapter's own spans: the backend wraps each name, and
+each "he" or "she" word, it has matched to a character in a write-only `<span character="Title">`, and the tab's
 title is matched against that title whole, so a surname two characters share is
 highlighted only where it means this one. The editor keeps the span as a
 `characterName` mark that renders `data-character` and is never written back,
 and typing at a name's edge does not extend it. No backend call is made. The
 highlight shows the names of the chapter as last loaded: a name typed since is
 not highlighted, and a switch to raw mode and back with unsaved edits drops the
-marks until the chapter is loaded again. A paragraph that refers to the
-character only by a pronoun has nothing to highlight. Raw mode has no marks, so
+marks until the chapter is loaded again. A "he" or "she" typed since the
+chapter's last model pass has nothing to highlight, nor has "they", "I" or "you". Raw mode has no marks, so
 hovering does nothing there.
 
-Hovering a character's name in the edit panel does the same, the hovered name
-included; moving off the name or out of the editor clears the highlight.
+Hovering a character's name, or a marked "he" or "she", in the edit panel does
+the same, the hovered word included; moving off the word or out of the editor clears the highlight.
 
 ## 4. Read-only content
 

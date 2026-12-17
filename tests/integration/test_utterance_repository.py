@@ -113,9 +113,9 @@ def test_rewriting_replaces_the_deterministic_speaker_and_keeps_the_models(repo,
     repo.write_utterances(CHAPTER_ID, [_row("u-1", MARY, "name")], owner=OWNER)
     neo4j_session.run(_MODEL_EDGE_CYPHER, utterance_id="u-1", character_id=MARY)
 
-    repo.write_utterances(CHAPTER_ID, [_row("u-1", JOHN, "pronoun")], owner=OWNER)
+    repo.write_utterances(CHAPTER_ID, [_row("u-1", JOHN, "gender")], owner=OWNER)
 
-    assert _edges(neo4j_session, "u-1") == [("model", MARY), ("pronoun", JOHN)]
+    assert _edges(neo4j_session, "u-1") == [("gender", JOHN), ("model", MARY)]
 
 
 def test_two_methods_naming_the_same_character_are_two_edges(repo, neo4j_session):

@@ -212,7 +212,7 @@ def test_a_reset_deletes_the_scopes_name_links(repo, neo4j_session, scope):
     repo.reset(_OWNER, **scope)
 
     cypher, _params = extract_call(neo4j_session)
-    assert "[n:NAMES]" in cypher
+    assert "[n:NAMES|REFERS_TO]" in cypher
     assert "DELETE n" in cypher
 
 
@@ -252,12 +252,12 @@ class TestMarkStale:
 def test_marking_changed_names_is_scoped_to_the_owners_manuscript_chapters(repo, neo4j_session):
     names = [{"words": ["adams"], "character_ids": ["k1"]}]
 
-    repo.mark_names_stale("d1", names=names, pronouns=True, owner=_OWNER)
+    repo.mark_names_stale("d1", names=names, owner=_OWNER)
 
     cypher, params = extract_call(neo4j_session)
     assert "Document {id: $document_id, owner: $owner}" in cypher
     assert "category: 'Chapter'" in cypher
-    assert params == {"document_id": "d1", "owner": _OWNER, "names": names, "pronouns": True}
+    assert params == {"document_id": "d1", "owner": _OWNER, "names": names}
 
 
 class TestChapterRollup:
@@ -291,7 +291,7 @@ def test_token_names_maps_a_chapters_name_tokens_to_character_titles(repo, neo4j
     cypher, params = extract_call(neo4j_session)
     assert "Chapter {id: $chapter_id}" in cypher
     assert "Document {owner: $owner}" in cypher
-    assert "-[:NAMES]->" in cypher
+    assert "-[:NAMES|REFERS_TO]->" in cypher
     assert params == {"chapter_id": "c1", "owner": _OWNER}
 
 

@@ -31,12 +31,10 @@ def _cast() -> list[Chapter]:
     ]
 
 
-def _marked(names: list[str], *, gender_changed: bool = False) -> dict:
+def _marked(names: list[str]) -> dict:
     mentions_repo, chapter_repo = MagicMock(), MagicMock()
     chapter_repo.list_characters.return_value = _cast()
-    mark_character_mentions_outdated(
-        "d1", "jael", names, gender_changed=gender_changed, owner=_OWNER, mentions_repo=mentions_repo, chapter_repo=chapter_repo
-    )
+    mark_character_mentions_outdated("d1", "jael", names, owner=_OWNER, mentions_repo=mentions_repo, chapter_repo=chapter_repo)
     mentions_repo.mark_names_stale.assert_called_once()
     assert mentions_repo.mark_names_stale.call_args.args == ("d1",)
     kwargs: dict = mentions_repo.mark_names_stale.call_args.kwargs
@@ -54,11 +52,6 @@ def test_a_name_nobody_has_any_more_outdates_the_character_who_had_it() -> None:
 
 def test_a_name_kept_by_the_change_is_looked_for_once() -> None:
     assert [name["words"] for name in _marked(["Jael", "Adams", "jael", "Smith"])["names"]] == [["jael"], ["adams"], ["smith"]]
-
-
-@pytest.mark.parametrize("gender_changed", [True, False])
-def test_the_pronoun_verdicts_are_outdated_only_by_a_changed_gender(gender_changed) -> None:
-    assert _marked(["Jael"], gender_changed=gender_changed)["pronouns"] is gender_changed
 
 
 def _pending_chapter(words: list[tuple[str, POS]], stored: list[dict], cast: list[Chapter]) -> tuple[MagicMock, MagicMock]:
@@ -97,9 +90,8 @@ def test_a_recheck_keeps_the_models_still_valid_verdict_on_an_unnamed_character(
     assert stamp["checked_at"]
 
 
-@pytest.mark.parametrize("method", ["name", "pronoun"])
-def test_a_recheck_works_out_name_and_pronoun_verdicts_afresh(method) -> None:
-    mentions_repo, chapter_repo = _pending_chapter(_JAEL_WAITED, [_verdict("karakas", method, 1.0)], _cast())
+def test_a_recheck_works_out_name_verdicts_afresh() -> None:
+    mentions_repo, chapter_repo = _pending_chapter(_JAEL_WAITED, [_verdict("karakas", "name", 1.0)], _cast())
 
     evaluate_chapter_tier1("c1", owner=_OWNER, mentions_repo=mentions_repo, chapter_repo=chapter_repo)
 
@@ -152,16 +144,14 @@ def test_a_saved_surname_rechecks_the_old_and_the_new_names_before_the_evaluatio
 
     words = [name["words"] for name in mark.call_args.kwargs["names"]]
     assert words == [["jael"], ["adams"], ["jael", "adams"], ["smith"], ["jael", "smith"]]
-    assert mark.call_args.kwargs["pronouns"] is False
     order = [name for name, _args, _kwargs in calls.mock_calls if name in ("mentions_repo.mark_names_stale", "scheduler.schedule")]
     assert order == ["mentions_repo.mark_names_stale", "scheduler.schedule"]
 
 
-def test_a_saved_gender_rechecks_the_names_and_the_pronouns(tmp_path, nlp) -> None:
+def test_a_saved_gender_rechecks_the_names(tmp_path, nlp) -> None:
     _calls, mark = _save_character(tmp_path, nlp, "first_name: Jael\nsurname: Adams\ngender: female\n")
 
     assert ["adams"] in [name["words"] for name in mark.call_args.kwargs["names"]]
-    assert mark.call_args.kwargs["pronouns"] is True
 
 
 def test_a_save_that_keeps_the_names_and_gender_rechecks_nothing(tmp_path, nlp) -> None:

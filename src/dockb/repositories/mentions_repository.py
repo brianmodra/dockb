@@ -93,7 +93,7 @@ WITH p, collect(DISTINCT toLower(t.text)) AS words,
 WITH p, [name IN $names WHERE name.words[0] IN possible_names AND all(word IN name.words WHERE word IN words)] AS found
 OPTIONAL MATCH (p)-[m:MENTIONS]->(c:Chapter)
 WITH p, found, collect(
-  CASE WHEN any(name IN found WHERE c.id IN name.character_ids) OR ($pronouns AND m.method = 'pronoun') THEN m END
+  CASE WHEN any(name IN found WHERE c.id IN name.character_ids) THEN m END
 ) AS outdated
 WHERE size(found) > 0 OR size(outdated) > 0
 FOREACH (m IN outdated | SET m.stale = true)
@@ -107,7 +107,7 @@ MATCH (p:Paragraph)-[pr:PART_OF]->(ch:Chapter {id: $chapter_id})-[:PART_OF]->(d:
 OPTIONAL MATCH (p)-[m:MENTIONS]->()
 DELETE m
 WITH DISTINCT p
-OPTIONAL MATCH (p)<-[:PART_OF]-(:Sentence)<-[:PART_OF]-(:Token)-[n:NAMES]->()
+OPTIONAL MATCH (p)<-[:PART_OF]-(:Sentence)<-[:PART_OF]-(:Token)-[n:NAMES|REFERS_TO]->()
 DELETE n
 WITH DISTINCT p
 SET p.mentions_checked_at = null, p.attribution_hash = null
@@ -118,7 +118,7 @@ MATCH (p:Paragraph)-[pr:PART_OF]->(ch:Chapter)-[:PART_OF]->(d:Document {id: $doc
 OPTIONAL MATCH (p)-[m:MENTIONS]->()
 DELETE m
 WITH DISTINCT p
-OPTIONAL MATCH (p)<-[:PART_OF]-(:Sentence)<-[:PART_OF]-(:Token)-[n:NAMES]->()
+OPTIONAL MATCH (p)<-[:PART_OF]-(:Sentence)<-[:PART_OF]-(:Token)-[n:NAMES|REFERS_TO]->()
 DELETE n
 WITH DISTINCT p
 SET p.mentions_checked_at = null, p.attribution_hash = null
@@ -184,6 +184,19 @@ CREATE (t)-[:NAMES]->(c)
 """
 
 
+_STAMP_REFERENCES_CYPHER = """
+UNWIND $stamps AS stamp
+MATCH (p:Paragraph {id: stamp.paragraph_id})-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: $owner})
+OPTIONAL MATCH (p)<-[:PART_OF]-(:Sentence)<-[:PART_OF]-(:Token)-[r:REFERS_TO]->()
+DELETE r
+WITH DISTINCT p, stamp
+UNWIND stamp.references AS reference
+MATCH (p)<-[:PART_OF]-(:Sentence)<-[:PART_OF]-(t:Token {id: reference.token_id})
+MATCH (c:Chapter {id: reference.character_id, category: 'Character'})-[:PART_OF]->(:Document {owner: $owner})
+CREATE (t)-[:REFERS_TO]->(c)
+"""
+
+
 # The text must still match, because a save can put a different word on the same token.
 _TAG_PROPER_NOUNS_CYPHER = """
 UNWIND $words AS word
@@ -196,7 +209,7 @@ SET t.pos = 'PROPN'
 _TOKEN_NAMES_CYPHER = """
 MATCH (ch:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
 MATCH (t:Token)-[:PART_OF]->(:Sentence)-[:PART_OF]->(:Paragraph)-[:PART_OF]->(ch)
-MATCH (t)-[:NAMES]->(c:Chapter)
+MATCH (t)-[:NAMES|REFERS_TO]->(c:Chapter)
 RETURN t.id AS token_id, c.title AS title
 """
 
@@ -275,7 +288,7 @@ class MentionsRepository:
         return result
 
     def token_names(self, owner: str, *, chapter_id: str) -> dict[str, str]:
-        """The chapter's NAMES links as token id -> the named character's title."""
+        """The character each of the chapter's names, and settled pronouns, means, as token id -> the character's title."""
         records = self._session.run(_TOKEN_NAMES_CYPHER, {"chapter_id": chapter_id, "owner": owner})
         return {str(record["token_id"]): str(record["title"]) for record in records}
 
@@ -329,7 +342,8 @@ class MentionsRepository:
         write instead of one per paragraph. An empty list writes nothing. A
         stamp that also carries `names` (`[{token_id, character_id}]`) replaces
         the NAMES links of its paragraph's tokens with those; a stamp without
-        the key leaves them as they are.
+        the key leaves them as they are. `references`, of the same shape, does so
+        for the REFERS_TO links of the paragraph's pronouns.
         """
         if not stamps:
             return
@@ -337,6 +351,9 @@ class MentionsRepository:
         named = [stamp for stamp in stamps if "names" in stamp]
         if named:
             self._session.run(_STAMP_NAMES_CYPHER, {"owner": owner, "stamps": named})
+        referring = [stamp for stamp in stamps if "references" in stamp]
+        if referring:
+            self._session.run(_STAMP_REFERENCES_CYPHER, {"owner": owner, "stamps": referring})
 
     def attribution_hashes(self, chapter_id: str, *, owner: str) -> dict[str, str]:
         """Each paragraph's hash from the last structured attribution answer accepted for it."""
@@ -392,15 +409,14 @@ class MentionsRepository:
             params = {"document_id": document_id, "owner": owner}
         self._session.run(cypher, params)
 
-    def mark_names_stale(self, document_id: str, *, names: list[dict[str, Any]], pronouns: bool, owner: str) -> None:
+    def mark_names_stale(self, document_id: str, *, names: list[dict[str, Any]], owner: str) -> None:
         """Send the manuscript paragraphs containing one of *names* back for evaluation.
 
         Each name is `{words, character_ids}`, its words in lower case. A
         paragraph containing it keeps its verdicts on every character not in
-        `character_ids`. With *pronouns*, the verdicts reached from a pronoun
-        become stale too.
+        `character_ids`.
         """
         self._session.run(
             _MARK_NAMES_STALE_CYPHER,
-            {"document_id": document_id, "owner": owner, "names": names, "pronouns": pronouns},
+            {"document_id": document_id, "owner": owner, "names": names},
         )

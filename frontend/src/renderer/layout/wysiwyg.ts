@@ -98,7 +98,7 @@ const schema = new Schema({
       },
       toDOM: (mark) => ["span", { style: displayedFormatCss(mark.attrs as FormatAttrs) }],
     },
-    // A character's name, read from the backend's write-only
+    // A character's name, or a pronoun that means them, read from the backend's write-only
     // `<span character="Title">`. It is never serialized, and typing at its
     // edge does not extend it.
     characterName: {
