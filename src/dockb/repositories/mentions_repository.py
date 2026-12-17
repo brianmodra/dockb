@@ -89,8 +89,8 @@ _MARK_NAMES_STALE_CYPHER = """
 MATCH (d:Document {id: $document_id, owner: $owner})<-[:PART_OF]-(:Chapter {category: 'Chapter'})<-[:PART_OF]-(p:Paragraph)
 MATCH (p)<-[:PART_OF]-(:Sentence)<-[:PART_OF]-(t:Token)
 WITH p, collect(DISTINCT toLower(t.text)) AS words,
-     collect(DISTINCT CASE WHEN t.pos = 'PROPN' THEN toLower(t.text) END) AS proper_nouns
-WITH p, [name IN $names WHERE name.words[0] IN proper_nouns AND all(word IN name.words WHERE word IN words)] AS found
+     collect(DISTINCT CASE WHEN t.pos = 'PROPN' OR t.text =~ '\\p{Lu}.*' THEN toLower(t.text) END) AS possible_names
+WITH p, [name IN $names WHERE name.words[0] IN possible_names AND all(word IN name.words WHERE word IN words)] AS found
 OPTIONAL MATCH (p)-[m:MENTIONS]->(c:Chapter)
 WITH p, found, collect(
   CASE WHEN any(name IN found WHERE c.id IN name.character_ids) OR ($pronouns AND m.method = 'pronoun') THEN m END
@@ -184,6 +184,15 @@ CREATE (t)-[:NAMES]->(c)
 """
 
 
+# The text must still match, because a save can put a different word on the same token.
+_TAG_PROPER_NOUNS_CYPHER = """
+UNWIND $words AS word
+MATCH (t:Token {id: word.token_id, text: word.text})
+WHERE (t)-[:PART_OF]->(:Sentence)-[:PART_OF]->(:Paragraph)-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {owner: $owner})
+SET t.pos = 'PROPN'
+"""
+
+
 _TOKEN_NAMES_CYPHER = """
 MATCH (ch:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
 MATCH (t:Token)-[:PART_OF]->(:Sentence)-[:PART_OF]->(:Paragraph)-[:PART_OF]->(ch)
@@ -269,6 +278,10 @@ class MentionsRepository:
         """The chapter's NAMES links as token id -> the named character's title."""
         records = self._session.run(_TOKEN_NAMES_CYPHER, {"chapter_id": chapter_id, "owner": owner})
         return {str(record["token_id"]): str(record["title"]) for record in records}
+
+    def tag_proper_nouns(self, words: list[dict[str, str]], *, owner: str) -> None:
+        """Tag each `{token_id, text}` word as a proper noun, unless its text has changed."""
+        self._session.run(_TAG_PROPER_NOUNS_CYPHER, {"words": words, "owner": owner})
 
     def document_mentions(self, document_id: str, owner: str) -> dict[str, list[str]]:
         """Return the document's paragraph id → mentioned character-chapter ids.

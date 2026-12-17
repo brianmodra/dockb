@@ -211,6 +211,18 @@ def test_the_sweep_runs_the_dialogue_pass_on_each_manuscript_chapter_before_tier
     assert events == ["tier1", "tier1", "dialogue", "tier1"]
 
 
+def test_the_sweep_tags_each_manuscript_chapters_names_before_its_dialogue_pass(
+    wired, hooks, monkeypatch
+):  # pylint: disable=unused-argument
+    events = []
+    monkeypatch.setattr(cli, "tag_character_names", lambda chapter_id, **_kwargs: events.append(f"tags {chapter_id}"))
+    hooks.dialogue.side_effect = lambda *_a, **_k: events.append("dialogue")
+
+    cli.main(["sweep", "d1", "--owner", "acct-1", "--no-ai"])
+
+    assert events == ["tags c1", "dialogue"]
+
+
 def test_full_clears_each_manuscript_chapters_dialogue_stamps_before_its_dialogue_pass(wired, hooks):  # pylint: disable=unused-argument
     def dialogue(chapter_id, **kwargs):
         kwargs["sentence_repo"].reset_dialogue.assert_called_once_with(chapter_id, owner="acct-1")

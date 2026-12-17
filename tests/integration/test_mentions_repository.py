@@ -153,6 +153,23 @@ def test_a_reset_forgets_the_name_links(tokened_repo, neo4j_session):
     assert not _named(neo4j_session)
 
 
+def _tag(neo4j_session) -> str | None:
+    return neo4j_session.run("MATCH (t:Token {id: $id}) RETURN t.pos AS pos", {"id": TOKEN_ID}).single()["pos"]
+
+
+def test_a_word_is_tagged_as_a_proper_noun(tokened_repo, neo4j_session):
+    tokened_repo.tag_proper_nouns([{"token_id": TOKEN_ID, "text": "Jael"}], owner=OWNER)
+
+    assert _tag(neo4j_session) == "PROPN"
+
+
+@pytest.mark.parametrize(("text", "owner"), [("Janel", OWNER), ("Jael", OTHER_OWNER)], ids=["edited since", "another owner"])
+def test_a_word_edited_since_or_of_another_owner_keeps_its_tag(tokened_repo, neo4j_session, text, owner):
+    tokened_repo.tag_proper_nouns([{"token_id": TOKEN_ID, "text": text}], owner=owner)
+
+    assert _tag(neo4j_session) is None
+
+
 def test_attribution_hashes_read_back_after_they_are_stamped(repo):
     assert not repo.attribution_hashes(CHAPTER_ID, owner=OWNER)
 
@@ -209,6 +226,16 @@ def test_a_changed_name_sends_back_only_the_paragraphs_it_could_affect(
     assert _states(repo)[0]["state"] == state
     verdicts = repo.paragraph_verdicts(OWNER, chapter_id=CHAPTER_ID)[PARAGRAPH_ID]
     assert [kept["character_id"] for kept in verdicts] == still_valid
+
+
+def test_a_changed_name_sends_back_a_paragraph_where_spacy_missed_that_it_is_a_name(repo, neo4j_session):
+    neo4j_session.run(_SETUP_NAMED_PARAGRAPH_CYPHER, {**_PARAMS, "sentence_id": SENTENCE_ID, "token_id": TOKEN_ID})
+    neo4j_session.run("MATCH (t:Token {id: $token_id}) SET t.pos = 'NOUN'", {"token_id": TOKEN_ID})
+    repo.stamp(PARAGRAPH_ID, [], owner=OWNER, checked_at=_CHECKED_AT)
+
+    repo.mark_names_stale(DOCUMENT_ID, names=[{"words": ["adams"], "character_ids": [CHARACTER_ID]}], pronouns=False, owner=OWNER)
+
+    assert _states(repo)[0]["state"] == 1
 
 
 def test_a_new_name_sends_back_a_paragraph_that_mentioned_nobody(repo, neo4j_session):

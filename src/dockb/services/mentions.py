@@ -3,7 +3,7 @@ ambiguous remainder.
 
 Tier 1: a paragraph mentions a character when one of the character's **name
 set** entries — nickname, first name, surname, first+surname, the full name —
-appears in it as whole words, read from the graph's `PROPN` tokens. Tier 1
+appears in it as whole words, starting at a word that can be a name. Tier 1
 settles every unambiguous case without a model call; a match on a name that two
 or more of the document's characters share at the same precedence level is left
 for tier 2, the model, to judge.
@@ -38,6 +38,7 @@ from dockb.models.token import POS
 from dockb.services.dialogue_pipeline import evaluate_chapter_dialogue
 from dockb.services.mention_rechecks import kept_model_verdicts
 from dockb.services.model_settings import model_setting
+from dockb.services.name_matching import NAME_HYPHENS, matching_words
 from dockb.services.openai_usage import log_usage
 from dockb.services.speakers import resolve_pronoun
 from dockb.services.titles import title_gender_before
@@ -51,8 +52,6 @@ _DEFAULT_JUDGE_MODEL = "gpt-4.1-mini"
 _ATTRIBUTION_MODEL_ENV_VAR = "DOCKB_ATTRIBUTION_MODEL"
 _DEFAULT_ATTRIBUTION_MODEL = "gpt-4.1"
 _KEY_ENV_VAR = "OPENAI_API_KEY"
-_NAME_HYPHENS = frozenset({"-", "–", "—"})
-_NAME_PARTS = frozenset({"compound", "nsubj"})
 
 
 def name_set(chapter: Chapter) -> list[str]:
@@ -63,10 +62,6 @@ def name_set(chapter: Chapter) -> list[str]:
 def _paragraph_text(paragraph: Paragraph) -> str:
     """The paragraph's sentences joined, each token's whitespace preserved."""
     return " ".join(sentence.get_text().rstrip() for sentence in paragraph.sentences)
-
-
-def _is_proper_noun(token: Any) -> bool:
-    return bool(token.pos == POS.PROPN)
 
 
 def _ambiguity(characters: list[Chapter]) -> dict[str, list[str]]:
@@ -224,7 +219,7 @@ def _name_runs(
     runs: list[_NameRun] = []
     for sentence in paragraph.sentences:
         tokens = list(sentence.tokens)
-        words = _matching_words(sentence)
+        words = matching_words(sentence)
         position = 0
         while position < len(words):
             best_length, winners = _winning_entry(words, position, entries)
@@ -239,7 +234,7 @@ def _name_runs(
 def _titled_candidates(tokens: list[Any], run: list[tuple[str, bool, int]], characters: Sequence[Chapter]) -> dict[str, bool] | None:
     """The characters a surname *run* can name after a gendered title; None when it is not a surname or has no such title."""
     gender = title_gender_before(tokens, run[0][2])
-    relatives = [character for character in characters if name_words(character.surname) == [word for word, _proper, _index in run]]
+    relatives = [character for character in characters if name_words(character.surname) == [word for word, _starts_name, _index in run]]
     if gender is None or not relatives:
         return None
     fitting = [character for character in relatives if character.gender in (gender, None)]
@@ -260,9 +255,9 @@ def _winning_entry(
         if length < best_length or position + length > len(words):
             continue
         run = words[position : position + length]
-        if [word for word, _proper, _index in run] != list(entry_words):
+        if [word for word, _starts_name, _index in run] != list(entry_words):
             continue
-        if not run[0][1]:  # a name run starts at a proper noun
+        if not run[0][1]:
             continue
         if length > best_length:
             best_length = length
@@ -278,9 +273,9 @@ def _winning_entry(
 
 def _run_token_ids(tokens: list[Any], run: list[tuple[str, bool, int]]) -> tuple[str, ...]:
     """The ids of a run's word tokens and of the hyphens between them."""
-    word_indexes = {index for _word, _proper, index in run}
+    word_indexes = {index for _word, _starts_name, index in run}
     first, last = run[0][2], run[-1][2]
-    return tuple(str(tokens[index].id) for index in range(first, last + 1) if index in word_indexes or tokens[index].text in _NAME_HYPHENS)
+    return tuple(str(tokens[index].id) for index in range(first, last + 1) if index in word_indexes or tokens[index].text in NAME_HYPHENS)
 
 
 def paragraph_names(paragraph: Paragraph, characters: list[Chapter], character_ids: set[str]) -> list[dict[str, str]]:
@@ -298,6 +293,32 @@ def paragraph_names(paragraph: Paragraph, characters: list[Chapter], character_i
         if len(chosen) == 1:
             names.extend({"token_id": token_id, "character_id": chosen[0]} for token_id in run.token_ids)
     return names
+
+
+def tag_character_names(chapter_id: str, *, owner: str, mentions_repo: Any, chapter_repo: Any) -> None:
+    """Tag the chapter's capitalised words as proper nouns where they name exactly one character.
+
+    The speaker and pronoun rules look for names only among proper nouns, so this runs before them.
+    """
+    document_id = chapter_repo.find_document_id(chapter_id, owner)
+    chapter = chapter_repo.load(chapter_id, owner) if document_id is not None else None
+    if chapter is None:
+        return
+    characters = chapter_repo.list_characters(document_id, owner)
+    entries = _name_entries(characters, _ambiguity(characters))
+    mistagged: list[dict[str, str]] = []
+    for paragraph in chapter.paragraphs:
+        tokens = {str(token.id): token for sentence in paragraph.sentences for token in sentence.tokens}
+        for run in _name_runs(paragraph, entries, characters):
+            if list(run.candidates.values()) != [True]:
+                continue
+            mistagged.extend(
+                {"token_id": token_id, "text": tokens[token_id].text}
+                for token_id in run.token_ids
+                if tokens[token_id].pos != POS.PROPN and tokens[token_id].text[:1].isupper()
+            )
+    if mistagged:
+        mentions_repo.tag_proper_nouns(mistagged, owner=owner)
 
 
 def _verdict_ids(verdicts: list[dict[str, Any]]) -> set[str]:
@@ -365,37 +386,6 @@ def _entry_words(entry: str) -> list[str]:
 
 def _ambiguity_key(entry: str, rank: int) -> str:
     return f"{rank}:{' '.join(_entry_words(entry))}"
-
-
-def _matching_words(sentence: Any) -> list[tuple[str, bool, int]]:
-    """A sentence's name-matching words with their token indexes, skipping only dep-licensed hyphens."""
-    words: list[tuple[str, bool, int]] = []
-    tokens = list(sentence.tokens)
-    previous_dep = ""
-    position = 0
-    while position < len(tokens):
-        token = tokens[position]
-        if token.pos in (POS.PUNCT, POS.PART):
-            if token.pos == POS.PUNCT and token.dep and token.text in _NAME_HYPHENS:
-                following = tokens[position + 1] if position + 1 < len(tokens) else None
-                licensed = (
-                    token.dep == "punct"
-                    and previous_dep in _NAME_PARTS
-                    and following is not None
-                    and following.pos == POS.PROPN
-                    and following.dep in _NAME_PARTS
-                )
-                if not licensed:
-                    words.append((token.text.lower(), False, position))
-                    previous_dep = ""
-                position += 1
-                continue
-            position += 1
-            continue
-        words.append((token.text.lower(), token.pos == POS.PROPN, position))
-        previous_dep = token.dep if token.pos == POS.PROPN else ""
-        position += 1
-    return words
 
 
 def parse_json_reply(text: str) -> Any:
@@ -896,6 +886,7 @@ def _evaluate_chapter(  # pylint: disable=too-many-arguments,too-many-positional
     """
     if _stop_requested(cancel):
         return
+    tag_character_names(chapter_id, owner=owner, mentions_repo=mentions_repo, chapter_repo=chapter_repo)
     if sentence_repo is not None:
         evaluate_chapter_dialogue(
             chapter_id,

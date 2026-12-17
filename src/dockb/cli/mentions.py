@@ -41,7 +41,7 @@ from dockb.repositories.mentions_repository import MentionsRepository
 from dockb.repositories.sentence_repository import SentenceRepository
 from dockb.services.chapter_front_matter import write_mentions_markup
 from dockb.services.dialogue_pipeline import evaluate_chapter_dialogue
-from dockb.services.mentions import evaluate_chapter_tier1, evaluate_chapter_tier2, mentions_titles_by_paragraph
+from dockb.services.mentions import evaluate_chapter_tier1, evaluate_chapter_tier2, mentions_titles_by_paragraph, tag_character_names
 from dockb.services.structured_attribution import evaluate_chapter_structured_attribution
 from dockb.services.utterances import speaker_markup
 
@@ -302,6 +302,7 @@ def main(argv: list[str] | None = None) -> int:  # pylint: disable=too-many-loca
             if args.full:
                 mentions_repo.reset(owner, chapter_id=chapter.id)
             if chapter.category == "Chapter":
+                tag_character_names(chapter.id, owner=owner, mentions_repo=mentions_repo, chapter_repo=chapter_repo)
                 _run_dialogue_pass(chapter.id, owner=owner, chapter_repo=chapter_repo, sentence_repo=sentence_repo, full=args.full)
             evaluate_chapter_tier1(
                 chapter.id,
