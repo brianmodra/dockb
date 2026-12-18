@@ -250,3 +250,15 @@ it("shows the remembered point-of-view problems when a chapter opens, and looks 
   await settle();
   expect(api.getPovResults).toHaveBeenCalledTimes(1);
 });
+
+it("analyses the open chapter's paragraphs with /analyse-chapter-pov", async () => {
+  const { api } = await openShell();
+
+  await prompt("/analyse-chapter-pov");
+  await settle();
+
+  expect(api.analysePov).toHaveBeenCalledWith("c1", ["Mary sat."], "");
+  expect(api.sendPrompt).not.toHaveBeenCalled();
+  expect(document.querySelector(".pov-problem")?.textContent).toBe("Mary sat.");
+  expect(page()).toContain("Found 1 point-of-view problem in the chapter.");
+});

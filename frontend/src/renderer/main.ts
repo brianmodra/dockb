@@ -21,7 +21,7 @@ import {
 import { choiceOfEntry, dialogAttribution, runChangeSpeaker, type SpeakerChange } from "./layout/speakerDialog";
 import { EditPanel } from "./layout/editPanel";
 import { analyseOpenChapter } from "./layout/analyseChapter";
-import { analyseCaretParagraph } from "./layout/analysePov";
+import { analyseCaretParagraph, ChapterPovAnalysis } from "./layout/analysePov";
 import { runPromptCommand, type PromptCommand } from "./promptCommands";
 import { showRememberedPov } from "./layout/rememberedPov";
 import { ProofreadingController } from "./layout/proofreading";
@@ -113,6 +113,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
   let currentDocumentTitle: string | null = null;
   let runAnalyseChapter: () => void = () => {};
   let runAnalysePov: () => void = () => {};
+  let runAnalyseChapterPov: () => void = () => {};
   let runHighlight: (rawArgs: unknown) => Promise<void> = async () => {};
   let runQuote: (rawArgs: unknown) => void = () => {};
   let runChangeSpeakerButton: (rawArgs: unknown) => void = () => {};
@@ -124,6 +125,10 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     [
       "/analyse-chapter",
       { description: "find the open chapter's mentions and speakers again", run: () => runAnalyseChapter() },
+    ],
+    [
+      "/analyse-chapter-pov",
+      { description: "find where the open chapter breaks the narrative perspective", run: () => runAnalyseChapterPov() },
     ],
     [
       "/analyse-pov",
@@ -725,6 +730,15 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         return;
       }
       void analyseCaretParagraph({ api, editPanel, layout });
+    };
+
+    const chapterPovAnalysis = new ChapterPovAnalysis({ api, editPanel, onMessage });
+    runAnalyseChapterPov = (): void => {
+      if (!connectivity.isOnline()) {
+        layout.pushMessage("Unavailable offline.");
+        return;
+      }
+      void chapterPovAnalysis.run();
     };
 
     runAnalyseChapter = (): void => {

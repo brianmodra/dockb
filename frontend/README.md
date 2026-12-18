@@ -216,6 +216,12 @@ from white at the top left to a subtle grey at the bottom right, stays still.
   marked in the text (`../README_markdown_editor_ui.md` §5, "Marked text"). It needs the WYSIWYG view and a
   narrative perspective set on the document. An answer for a chapter that is no longer open is dropped,
   and one for a paragraph edited meanwhile is listed without marks.
+  `/analyse-chapter-pov` (`ChapterPovAnalysis`, same file) asks about every paragraph of the open chapter
+  that the server has no analysis of, in runs of neighbours of up to 8,000 characters, each with the
+  paragraph before it as context. Each batch is marked as it arrives. Progress and the number of problems
+  go to the message log, not the response area, because its spinner would hide the chat box for the whole
+  run. The chapter stays editable and can be left: the answers are remembered. A failed batch ends the
+  run, and running the command again goes on from there.
 - `rememberedPov.ts` — `showRememberedPov` marks the problems the server remembers from earlier analyses
   (`POST /api/ai/pov-results`). It runs when a chapter opens, after a save, and when the document's
   perspective or the chapter's POV character changes, because those decide which analyses still count.
