@@ -172,11 +172,7 @@ class AiChatService:  # pylint: disable=too-few-public-methods
         document_id: str | None = None,
     ) -> str:
         """One responses call with the configured model; MCP tool when it runs."""
-        key = os.environ.get(_KEY_ENV_VAR)
-        if not key or not key.strip():
-            raise MissingApiKeyError("OPENAI_API_KEY is not set")
-        model = model_setting(_MODEL_ENV_VAR, _DEFAULT_MODEL)
-        payload: dict[str, Any] = {"model": model}
+        payload: dict[str, Any] = {"model": chat_model()}
         if server_url and token:
             instructions = _INSTRUCTIONS.format(label=_MCP_SERVER_LABEL, server_url=server_url)
             instructions += _RESPONSE_SYNTAX_INSTRUCTIONS
@@ -201,23 +197,38 @@ class AiChatService:  # pylint: disable=too-few-public-methods
                     "schema": _RESPONSE_SCHEMA,
                 }
             }
-        payload["input"] = [{"role": "user", "content": [{"type": "input_text", "text": prompt}]}]
-        response = httpx2.post(
-            "https://api.openai.com/v1/responses",
-            headers={"Authorization": f"Bearer {key}"},
-            json=payload,
-            timeout=120.0,
-        )
-        _raise_for_status(response)
-        body = response.json()
-        log_usage("chat", model, body)
-        reply = _reply_from(body)
-        if not reply.strip():
-            detail = _incomplete_detail(body)
-            logger.warning("OpenAI responses call produced no reply: %s", detail)
-            raise RuntimeError(detail)
-        logger.info("AI reply: %s", reply)
-        return reply
+        return openai_reply(payload, prompt, purpose="chat")
+
+
+def chat_model() -> str:
+    """The model that answers the writer's own requests."""
+    return model_setting(_MODEL_ENV_VAR, _DEFAULT_MODEL)
+
+
+def openai_reply(payload: dict[str, Any], prompt: str, *, purpose: str) -> str:
+    """Send *prompt* as the one user message of a Responses-API call and return the reply text.
+
+    *payload* holds the rest of the call, its ``model`` included. The usage is logged under *purpose*.
+    """
+    key = os.environ.get(_KEY_ENV_VAR)
+    if not key or not key.strip():
+        raise MissingApiKeyError("OPENAI_API_KEY is not set")
+    response = httpx2.post(
+        "https://api.openai.com/v1/responses",
+        headers={"Authorization": f"Bearer {key}"},
+        json={**payload, "input": [{"role": "user", "content": [{"type": "input_text", "text": prompt}]}]},
+        timeout=120.0,
+    )
+    _raise_for_status(response)
+    body = response.json()
+    log_usage(purpose, payload["model"], body)
+    reply = _reply_from(body)
+    if not reply.strip():
+        detail = _incomplete_detail(body)
+        logger.warning("OpenAI responses call produced no reply: %s", detail)
+        raise RuntimeError(detail)
+    logger.info("AI reply: %s", reply)
+    return reply
 
 
 def _incomplete_detail(payload: Any) -> str:

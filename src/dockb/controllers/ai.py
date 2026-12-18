@@ -1,6 +1,6 @@
-"""AI chat route — POST /api/ai/chat.
+"""AI routes — POST /api/ai/chat and POST /api/ai/analyse-pov.
 
-One editor prompt in, one model reply out. The prompt is sent to the model
+Chat is one editor prompt in, one model reply out. The prompt is sent to the model
 as-is; the request's document_id (the manuscript the editor has open) rides in
 the call's instructions, never inside the prompt text. The OPENAI_API_KEY never
 leaves the server.
@@ -15,8 +15,13 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 
 from dockb.controllers.auth import get_owner
-from dockb.controllers.schemas.ai import ChatRequest, ChatResponse
+from dockb.controllers.schemas.ai import ChatRequest, ChatResponse, PovProblemWire, PovRequest, PovResponse
+from dockb.exceptions import ChapterNotFoundError
 from dockb.services.ai_chat import MissingApiKeyError
+from dockb.services.pov_analysis import NoNarrativePerspectiveError
+
+# The editor sends batches of about 8,000 characters, so only a runaway paragraph comes near this.
+MAX_POV_CHARS = 50_000
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 
@@ -30,6 +35,18 @@ def get_ai_service() -> Any:
 def set_ai_service(service: Any) -> None:
     global _ai_service  # noqa: PLW0603
     _ai_service = service
+
+
+_pov_service: Any = None
+
+
+def get_pov_service() -> Any:
+    return _pov_service
+
+
+def set_pov_service(service: Any) -> None:
+    global _pov_service  # noqa: PLW0603
+    _pov_service = service
 
 
 @router.post("/chat")
@@ -47,3 +64,31 @@ def chat(
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"ai_unavailable: {exc}") from exc
     return ChatResponse(reply=reply).model_dump()
+
+
+@router.post("/analyse-pov")
+def analyse_pov(
+    body: PovRequest,
+    svc: Any = Depends(get_pov_service),
+    owner: str = Depends(get_owner),
+) -> PovResponse:
+    if svc is None:
+        raise HTTPException(status_code=503, detail="pov_service_unavailable")
+    if len(body.preceding) + sum(map(len, body.paragraphs)) > MAX_POV_CHARS:
+        raise HTTPException(status_code=422, detail=f"the text is longer than {MAX_POV_CHARS} characters")
+    try:
+        results = svc.analyse(body.chapter_id, body.paragraphs, body.preceding, owner=owner)
+    except ChapterNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=f"chapter_not_found: {exc}") from exc
+    except NoNarrativePerspectiveError as exc:
+        raise HTTPException(status_code=409, detail=f"no_narrative_perspective: {exc}") from exc
+    except MissingApiKeyError as exc:
+        raise HTTPException(status_code=503, detail=f"ai_key_missing: {exc}") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"ai_unavailable: {exc}") from exc
+    return PovResponse(
+        paragraphs=[
+            [PovProblemWire(start=found.start, end=found.end, problem=found.problem, explanation=found.explanation) for found in problems]
+            for problems in results
+        ]
+    )

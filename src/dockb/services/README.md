@@ -148,6 +148,19 @@ waiting" the same structure as "he stopped waiting". A word the rules are unsure
 so some gerunds are missed. Text in any language but English gets no notes, because the model is
 English.
 
+### Point-of-view analysis
+
+`PovAnalysisService` (`services/pov_analysis.py`) answers `POST /api/ai/analyse-pov`. The model is given
+the document's narrative perspective with a definition of it, the chapter's POV character when one is
+set, and the paragraphs as numbered sentences. The definitions are ours, one for each code in
+`narrative_perspectives.py`, so that the model judges by one fixed meaning of, say, "Third Person Deep
+POV". Spoken dialogue is exempt, and the model is told to report problems without suggesting fixes.
+
+The server splits the sentences and turns the numbers in the answer into offsets, because the editor
+cannot tell where the sentences of unsaved text end. A problem naming a paragraph or sentence that was not
+sent is dropped. An answer that cannot be read is an error, so that it is never shown as "no problems".
+The call uses `DOCKB_CHAT_MODEL`, and its usage is logged with purpose `pov`.
+
 ### Glossary
 
 `GlossaryService` (`services/glossary_service.py`) owns the per-document accepted-word list and

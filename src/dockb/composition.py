@@ -16,7 +16,7 @@ from typing import Any
 import spacy
 from dotenv import load_dotenv
 
-from dockb.controllers.ai import set_ai_service
+from dockb.controllers.ai import set_ai_service, set_pov_service
 from dockb.controllers.app_state import set_after_hours_listener
 from dockb.controllers.auth import set_auth_service
 from dockb.controllers.chapters import set_ch_service
@@ -64,6 +64,7 @@ from dockb.services.glossary_service import GlossaryService
 from dockb.services.history_service import HistoryService
 from dockb.services.import_service import ImportService
 from dockb.services.mentions_scheduler import MentionsScheduler
+from dockb.services.pov_analysis import PovAnalysisService
 from dockb.services.proofreading import DEFAULT_LANGUAGE, ProofreadingService
 from dockb.services.session_context import SessionContext
 from dockb.services.word_notes import WordNotesService
@@ -307,6 +308,7 @@ def wire(  # pylint: disable=too-many-locals
         )
     )
     set_proofreading_service(_build_proofreading_service())
+    set_pov_service(PovAnalysisService(nlp, repos[Chapter]) if nlp is not None else None)
     set_word_notes_service(WordNotesService(nlp) if nlp is not None else None)
     set_doc_service(doc_svc)
     set_ch_service(ch_svc)

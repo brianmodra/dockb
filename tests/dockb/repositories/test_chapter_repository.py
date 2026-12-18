@@ -874,6 +874,34 @@ class TestFindDocumentId:
         assert chapter_repo.find_document_id("ch-1", _OWNER) is None
 
 
+class TestFindNarrativeContext:
+    """Behaviour of ChapterRepository.find_narrative_context()."""
+
+    def test_answers_the_perspective_and_the_pov_character(self, chapter_repo, neo4j_session):
+        character = {"title": "Karakas", "first_name": "Edgar", "surname": "Karakas", "nicknames": ["Ed"], "gender": "male"}
+        neo4j_session.run.return_value = [{"narrative_perspective": "first_person", "pov_character": character}]
+
+        assert chapter_repo.find_narrative_context("ch-1", _OWNER) == {
+            "narrative_perspective": "first_person",
+            "pov_character": character,
+        }
+
+        cypher, params = extract_call(neo4j_session)
+        assert "(d:Document {owner: $owner})" in cypher
+        assert "category: 'Character'" in cypher
+        assert params == {"chapter_id": "ch-1", "owner": _OWNER}
+
+    def test_an_unset_perspective_and_pov_read_as_empty(self, chapter_repo, neo4j_session):
+        neo4j_session.run.return_value = [{"narrative_perspective": None, "pov_character": None}]
+
+        assert chapter_repo.find_narrative_context("ch-1", _OWNER) == {"narrative_perspective": "", "pov_character": None}
+
+    def test_is_none_for_a_chapter_the_account_does_not_own(self, chapter_repo, neo4j_session):
+        neo4j_session.run.return_value = []
+
+        assert chapter_repo.find_narrative_context("ch-1", "mallory") is None
+
+
 # ---------------------------------------------------------------------------
 # reorder
 # ---------------------------------------------------------------------------

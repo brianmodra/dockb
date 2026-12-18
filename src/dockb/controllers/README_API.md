@@ -1187,6 +1187,27 @@ Errors: `422` for an empty prompt, `503` when the service is
 unwired or the key is missing, `502` when the model call fails or ends without a
 reply (carrying the provider's error or incomplete reason when present).
 
+### Point-of-view analysis
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/ai/analyse-pov` | Find where paragraphs break the document's narrative perspective |
+
+Session-gated, and it writes nothing. The body is `{ "chapter_id": "...", "paragraphs": ["He ran. ...", ...],
+"preceding": "..." }`. `paragraphs` is the text as the editor holds it, saved or not. `preceding` is the
+paragraph before the first of them; the model reads it for context and reports nothing in it, and it may
+be left out. The reply holds each paragraph's problems in the same order:
+
+```json
+{ "paragraphs": [[{ "start": 0, "end": 7, "problem": "Head hop", "explanation": "..." }]] }
+```
+
+Offsets are paragraph-relative and cover whole sentences. An empty list means no problem was found.
+Errors: `404` for a chapter the account does not own, `409` (`no_narrative_perspective`) when the
+document has no perspective set, `422` when there are no paragraphs or the text exceeds 50,000
+characters, `503` when no language model is loaded or the key is missing, and `502` when the model call
+fails or its answer cannot be read.
+
 ### Import
 
 | Method | Path | Purpose |

@@ -230,6 +230,13 @@ MATCH (c:Chapter {id: $chapter_id})-[:PART_OF]->(d:Document {owner: $owner})
 RETURN d.id AS document_id
 """
 
+_FIND_NARRATIVE_CONTEXT_CYPHER = """
+MATCH (c:Chapter {id: $chapter_id})-[:PART_OF]->(d:Document {owner: $owner})
+OPTIONAL MATCH (pov:Chapter {id: c.pov, category: 'Character'})-[:PART_OF]->(d)
+RETURN d.narrative_perspective AS narrative_perspective,
+  pov {.title, .first_name, .surname, .nicknames, .gender} AS pov_character
+"""
+
 _LOAD_CYPHER = """
 MATCH (c:Chapter {id: $chapter_id})-[:PART_OF]->(d:Document {owner: $owner})
 OPTIONAL MATCH (p:Paragraph)-[rp:PART_OF]->(c)
@@ -371,6 +378,20 @@ class ChapterRepository(BaseRepository[Chapter]):
         if not records:
             return None
         return str(records[0].get("document_id")) if records[0].get("document_id") is not None else None
+
+    def find_narrative_context(self, chapter_id: str, owner: str) -> dict[str, Any] | None:
+        """Return the document's ``narrative_perspective`` and the chapter's ``pov_character``.
+
+        The perspective is empty and the character None when the writer has not chosen one.
+        The answer is None when *owner* has no such chapter.
+        """
+        records = list(self._session.run(_FIND_NARRATIVE_CONTEXT_CYPHER, {"chapter_id": chapter_id, "owner": owner}))
+        if not records:
+            return None
+        return {
+            "narrative_perspective": str(records[0].get("narrative_perspective") or ""),
+            "pov_character": records[0].get("pov_character"),
+        }
 
     def find_characters_containing(self, document_id: str, text: str, owner: str) -> list[dict[str, str]]:
         """Return the Character chapters whose names contain *text*, best first.
