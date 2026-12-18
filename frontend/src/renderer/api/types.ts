@@ -52,6 +52,8 @@ export interface DocumentAttrs {
   author: string;
   /** Empty means no perspective has been chosen. */
   narrative_perspective: string;
+  /** Saved chapters have their point of view analysed with the after-hours AI work. */
+  nightly_pov_analysis: boolean;
 }
 
 /** One selectable narrative perspective: a stable code and its label. */

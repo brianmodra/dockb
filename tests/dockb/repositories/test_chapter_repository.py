@@ -879,12 +879,15 @@ class TestFindNarrativeContext:
 
     def test_answers_the_perspective_and_the_pov_character(self, chapter_repo, neo4j_session):
         character = {"title": "Karakas", "first_name": "Edgar", "surname": "Karakas", "nicknames": ["Ed"], "gender": "male"}
-        neo4j_session.run.return_value = [{"narrative_perspective": "first_person", "pov_character_id": "k1", "pov_character": character}]
+        neo4j_session.run.return_value = [
+            {"narrative_perspective": "first_person", "pov_character_id": "k1", "pov_character": character, "nightly_pov_analysis": True}
+        ]
 
         assert chapter_repo.find_narrative_context("ch-1", _OWNER) == {
             "narrative_perspective": "first_person",
             "pov_character_id": "k1",
             "pov_character": character,
+            "nightly_pov_analysis": True,
         }
 
         cypher, params = extract_call(neo4j_session)
@@ -899,6 +902,7 @@ class TestFindNarrativeContext:
             "narrative_perspective": "",
             "pov_character_id": None,
             "pov_character": None,
+            "nightly_pov_analysis": False,
         }
 
     def test_is_none_for_a_chapter_the_account_does_not_own(self, chapter_repo, neo4j_session):

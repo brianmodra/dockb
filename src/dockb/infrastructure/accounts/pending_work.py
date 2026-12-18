@@ -8,11 +8,12 @@ from datetime import datetime
 
 CHAPTER_ATTRIBUTION = "chapter_attribution"
 DOCUMENT_JUDGE = "document_judge"
+CHAPTER_POV = "chapter_pov"
 
 PENDING_WORK_SCHEMA_SQL = f"""
 CREATE TABLE IF NOT EXISTS pending_model_work (
     key          TEXT PRIMARY KEY,
-    kind         TEXT NOT NULL CHECK (kind IN ('{CHAPTER_ATTRIBUTION}', '{DOCUMENT_JUDGE}')),
+    kind         TEXT NOT NULL CHECK (kind IN ('{CHAPTER_ATTRIBUTION}', '{DOCUMENT_JUDGE}', '{CHAPTER_POV}')),
     owner        TEXT NOT NULL,
     document_id  TEXT,
     saved_at     TEXT NOT NULL
@@ -26,7 +27,9 @@ class PendingWork:
 
     *key* is the chapter the job belongs to: the saved manuscript chapter for
     ``CHAPTER_ATTRIBUTION``, or the changed character chapter for
-    ``DOCUMENT_JUDGE``, whose *document_id* names the document to judge.
+    ``DOCUMENT_JUDGE``, whose *document_id* names the document to judge. A
+    ``CHAPTER_POV`` key has a prefix before the chapter, because the same save
+    also schedules that chapter's attribution.
     """
 
     key: str
@@ -39,6 +42,19 @@ class PendingWork:
 def add_pending_model_work(connection: sqlite3.Connection) -> None:
     """Add the waiting-work table to an existing database."""
     connection.executescript(PENDING_WORK_SCHEMA_SQL)
+
+
+def allow_pov_work(connection: sqlite3.Connection) -> None:
+    """Rebuild the waiting-work table with the kinds it accepts now, because SQLite cannot alter a ``CHECK``."""
+    connection.executescript(f"""
+        BEGIN;
+        ALTER TABLE pending_model_work RENAME TO pending_model_work_before;
+        {PENDING_WORK_SCHEMA_SQL}
+        INSERT INTO pending_model_work (key, kind, owner, document_id, saved_at)
+        SELECT key, kind, owner, document_id, saved_at FROM pending_model_work_before;
+        DROP TABLE pending_model_work_before;
+        COMMIT;
+        """)
 
 
 class PendingWorkStoreMixin:

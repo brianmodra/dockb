@@ -22,6 +22,7 @@ class Document(DockbModel):
     author: str = ""
     owner: str = ""
     narrative_perspective: str = ""
+    nightly_pov_analysis: bool = False
     chapters: DockbCollection[Chapter] = Field(default_factory=DockbCollection)
 
     def get_text(self) -> str:

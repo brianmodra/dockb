@@ -463,11 +463,13 @@ response-area function that opens a chapter scrolled to a paragraph, is in
   (`PUT /api/app/state` forgets it as the last document).
 - **Edit document** (Settings → Document) — a modal pre-filled with the open document's
   title, author, and narrative perspective; the perspective field is a select containing
-  **None** and the codes from `GET /api/documents/narrative-perspectives`. It reads only the
+  **None** and the codes from `GET /api/documents/narrative-perspectives`. A checkbox, off by default,
+  has the point of view of saved chapters analysed every night with the rest of the AI work; it does
+  nothing while the perspective is **None**. The dialog reads only the
   document attrs (`GET /api/documents/{id}/attrs`) so the dialog does not wait on the full
   document. The edited values
-  stay in the modal until **Save** (disabled while the title is blank). **Save** sends all three
-  fields via `PUT /api/documents/{id}` — which renames the document's store directory when the
+  stay in the modal until **Save** (disabled while the title is blank). **Save** sends every
+  field via `PUT /api/documents/{id}` — which renames the document's store directory when the
   title changed — then reloads the chapter list; **Cancel** discards the edits, and when no
   document is open it asks the writer to open one first.
 - **User settings** (username menu → Settings) — a modal with a checkbox, **"Enable raw markdown

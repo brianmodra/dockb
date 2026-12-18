@@ -452,6 +452,15 @@ class TestDocumentService:  # pylint: disable=too-many-public-methods
         doc = self.svc.create("d1", title="T", author="A", owner=self._OWNER)
         assert doc.narrative_perspective == ""
 
+    def test_nightly_pov_analysis_is_off_until_it_is_chosen(self) -> None:
+        doc = self.svc.create("d1", title="T", author="A", owner=self._OWNER)
+        assert doc.nightly_pov_analysis is False
+        self.repo._store["d1"] = doc
+
+        updated = self.svc.update("d1", title="T", author="A", owner=self._OWNER, nightly_pov_analysis=True)
+
+        assert updated is not None and updated.nightly_pov_analysis is True
+
     def test_create_rejects_an_unknown_narrative_perspective(self) -> None:
         with pytest.raises(ValueError, match="(?i)narrative perspective"):
             self.svc.create("d1", title="T", author="A", owner=self._OWNER, narrative_perspective="unknown")

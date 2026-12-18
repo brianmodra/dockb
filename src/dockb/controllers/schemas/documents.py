@@ -27,6 +27,7 @@ class DocumentAttrs(BaseModel):
     title: str = Field(min_length=1)
     author: str
     narrative_perspective: str = ""
+    nightly_pov_analysis: bool = False
 
     @field_validator("title")
     @classmethod
@@ -58,6 +59,7 @@ class DocumentSummary(BaseModel):
     title: str
     author: str
     narrative_perspective: str = ""
+    nightly_pov_analysis: bool = False
 
 
 class DocumentInfo(BaseModel):

@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from dockb.infrastructure.accounts.pending_work import CHAPTER_ATTRIBUTION, DOCUMENT_JUDGE, PendingWork
+from dockb.infrastructure.accounts.pending_work import CHAPTER_ATTRIBUTION, CHAPTER_POV, DOCUMENT_JUDGE, PendingWork
 from dockb.infrastructure.accounts.store import _SCHEMA_VERSION, AccountStore
 
 _SECRET = "test-secret-key"
@@ -67,6 +67,36 @@ def test_an_unknown_kind_of_work_is_refused(tmp_path) -> None:
 
     with pytest.raises(sqlite3.IntegrityError):
         store.put_pending_work(PendingWork(key="c1", kind="something_else", owner="acct-1", saved_at=_SAVED))
+
+
+def test_migration_from_v13_accepts_pov_work_and_keeps_the_waiting_rows(tmp_path) -> None:
+    _store(tmp_path).create_user("abby", email="abby@example.com", display_name="Abby")
+    connection = sqlite3.connect(tmp_path / "dockb_app.db")
+    try:
+        connection.executescript("""
+            DROP TABLE pending_model_work;
+            CREATE TABLE pending_model_work (
+                key          TEXT PRIMARY KEY,
+                kind         TEXT NOT NULL CHECK (kind IN ('chapter_attribution', 'document_judge')),
+                owner        TEXT NOT NULL,
+                document_id  TEXT,
+                saved_at     TEXT NOT NULL
+            );
+            INSERT INTO pending_model_work VALUES ('k1', 'document_judge', 'acct-1', 'd1', '2026-12-13T15:00:00+00:00');
+            PRAGMA user_version = 13;
+            """)
+    finally:
+        connection.close()
+
+    migrated = _store(tmp_path)
+    pov_work = PendingWork(key="pov:c1", kind=CHAPTER_POV, owner="acct-1", saved_at=_SAVED + timedelta(days=30))
+    migrated.put_pending_work(pov_work)
+
+    waiting = datetime(2026, 12, 13, 15, 0, tzinfo=timezone.utc)
+    assert migrated.list_pending_work() == [
+        PendingWork(key="k1", kind="document_judge", owner="acct-1", saved_at=waiting, document_id="d1"),
+        pov_work,
+    ]
 
 
 def test_migration_from_v7_adds_the_waiting_work_table(tmp_path) -> None:

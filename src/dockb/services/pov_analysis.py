@@ -21,6 +21,7 @@ from spacy.language import Language
 
 from dockb.exceptions import ChapterNotFoundError
 from dockb.infrastructure.accounts.pov_analyses import PovAnalysis, PovProblem
+from dockb.models.paragraph import Paragraph
 from dockb.narrative_perspectives import NARRATIVE_PERSPECTIVES
 from dockb.services.ai_chat import chat_model, openai_reply
 
@@ -30,6 +31,8 @@ KEPT_UNSEEN = timedelta(days=180)
 
 # How much of two paragraphs' words must agree, in order, for one to count as an edit of the other.
 _EDITED_LIKENESS = 0.4
+
+_BATCH_CHARS = 8_000
 
 _FIRST_PERSON = (
     'The narrator is a character in the story and says "I". The text holds only what that character perceives, '
@@ -282,6 +285,22 @@ class PovAnalysisService:
             self._store.mark_pov_analyses_seen(chapter_id, judged_by, shown, self._clock())
         return list(map(RememberedPov, analysed, self._with_ignored(chapter_id, paragraphs, problems)))
 
+    def analyse_saved_chapter(self, chapter_id: str, *, owner: str) -> None:
+        """Judge the saved paragraphs not yet judged, if the chapter's document asks for that after hours.
+
+        Without a store the answers would be lost before anyone could see them, so nothing is asked.
+        """
+        context = self._chapter_repo.find_narrative_context(chapter_id, owner)
+        if self._store is None or context is None or not context["nightly_pov_analysis"] or not context["narrative_perspective"]:
+            return
+        chapter = self._chapter_repo.load(chapter_id, owner)
+        if chapter is None:
+            return
+        texts = [_text_in_editor(paragraph) for paragraph in chapter.paragraphs]
+        known = self.remembered(chapter_id, texts, owner=owner)
+        for batch, preceding in _unanalysed_batches(texts, [paragraph.analysed for paragraph in known]):
+            self.analyse(chapter_id, batch, preceding, owner=owner)
+
     def set_ignored(self, chapter_id: str, sentence: str, ignored: bool, *, owner: str) -> None:
         """Ignore every problem of *sentence* wherever the chapter holds it word for word, or stop ignoring them."""
         self._narrative_context(chapter_id, owner)
@@ -332,6 +351,34 @@ class PovAnalysisService:
 def _judged_by(context: dict[str, Any]) -> str:
     """The rules a chapter is judged under: an analysis made under any other rules says nothing about it."""
     return json.dumps([context["narrative_perspective"], context["pov_character_id"]])
+
+
+def _text_in_editor(paragraph: Paragraph) -> str:
+    """The paragraph's text as the editor holds it, which is how an analysis is found again."""
+    return paragraph.get_text().replace("\\\n", "\n").rstrip()
+
+
+def _unanalysed_batches(texts: list[str], analysed: list[bool]) -> list[tuple[list[str], str]]:
+    """The paragraphs not analysed, in runs of neighbours, each run with the paragraph before it.
+
+    A run holds at most ``_BATCH_CHARS``, unless one paragraph alone is longer. A blank paragraph neither
+    ends a run nor counts as the one before.
+    """
+    batches: list[tuple[list[str], str]] = []
+    preceding = ""
+    run_open = False
+    for text, is_analysed in zip(texts, analysed, strict=True):
+        if not text.strip():
+            continue
+        if is_analysed:
+            run_open = False
+        elif run_open and sum(map(len, batches[-1][0])) + len(text) <= _BATCH_CHARS:
+            batches[-1][0].append(text)
+        else:
+            batches.append(([text], preceding))
+            run_open = True
+        preceding = text
+    return batches
 
 
 def _analysis_before_edit(text: str, replaced: list[PovAnalysis]) -> PovAnalysis | None:

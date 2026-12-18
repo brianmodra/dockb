@@ -70,6 +70,7 @@ class MockDocumentService:
                 "title": d.title,
                 "author": d.author,
                 "narrative_perspective": d.narrative_perspective,
+                "nightly_pov_analysis": d.nightly_pov_analysis,
             }
             for d in self._docs.values()
         ]
@@ -86,6 +87,7 @@ class MockDocumentService:
             "title": doc.title,
             "author": doc.author,
             "narrative_perspective": doc.narrative_perspective,
+            "nightly_pov_analysis": doc.nightly_pov_analysis,
         }
 
     def open(self, document_id: str, owner: str = "") -> Document | None:
@@ -103,10 +105,12 @@ class MockDocumentService:
         author: str,
         owner: str = "",
         narrative_perspective: str = "",
+        nightly_pov_analysis: bool = False,
     ) -> Document:
         if any(d.title == title for d in self._docs.values()):
             raise DuplicateTitleError(title)
         doc = _make_doc(document_id, title, author, narrative_perspective)
+        doc.nightly_pov_analysis = nightly_pov_analysis
         self._docs[document_id] = doc
         return doc
 
@@ -117,6 +121,7 @@ class MockDocumentService:
         author: str,
         owner: str = "",
         narrative_perspective: str = "",
+        nightly_pov_analysis: bool = False,
     ) -> Document | None:
         doc = self._docs.get(document_id)
         if doc is None:
@@ -127,6 +132,7 @@ class MockDocumentService:
         doc.title = title
         doc.author = author
         doc.narrative_perspective = narrative_perspective
+        doc.nightly_pov_analysis = nightly_pov_analysis
         return doc
 
     def delete(self, document_id: str, owner: str = "") -> bool:
@@ -422,6 +428,7 @@ class TestDocumentRoutes:  # pylint: disable=too-many-public-methods
             "title": "Faith",
             "author": "Paul",
             "narrative_perspective": "first_person",
+            "nightly_pov_analysis": False,
         }
 
     def test_get_document_attrs_not_found(self) -> None:
@@ -525,6 +532,17 @@ class TestDocumentRoutes:  # pylint: disable=too-many-public-methods
         )
         assert resp.status_code == 200
         assert self.svc._docs["d1"].narrative_perspective == ""
+
+    def test_nightly_pov_analysis_travels_with_the_document(self) -> None:
+        attrs = {"id": "d1", "title": "Faith", "author": "Paul", "nightly_pov_analysis": True}
+        self.client.post("/api/documents", json={"attrs": attrs})
+        assert self.client.get("/api/documents/d1/attrs").json()["nightly_pov_analysis"] is True
+        assert self.client.get("/api/documents/d1").json()["attrs"]["nightly_pov_analysis"] is True
+        assert self.client.get("/api/documents").json()[0]["attrs"]["nightly_pov_analysis"] is True
+
+        self.client.put("/api/documents/d1", json={"attrs": {**attrs, "nightly_pov_analysis": False}})
+
+        assert self.client.get("/api/documents/d1/attrs").json()["nightly_pov_analysis"] is False
 
     def test_update_document_rejects_an_unknown_narrative_perspective(self) -> None:
         self.svc.create("d1", "Old", "Old")

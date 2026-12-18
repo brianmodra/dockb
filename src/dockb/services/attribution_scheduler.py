@@ -49,7 +49,7 @@ class _DirtyChapter:
 
 
 class AfterHoursScheduler:
-    """Run each saved chapter's model work after hours, once per chapter.
+    """Run each saved chapter's model work after hours, once per key however often the chapter is saved.
 
     A saved chapter's entry is due once the clock passes the first after-hours
     start following its last save, by its account's own setting. A job given

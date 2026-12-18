@@ -33,7 +33,7 @@ from dockb.exceptions import (
     DuplicateTitleError,
     ParagraphNotFoundError,
 )
-from dockb.infrastructure.accounts.pending_work import CHAPTER_ATTRIBUTION, DOCUMENT_JUDGE, PendingWork
+from dockb.infrastructure.accounts.pending_work import CHAPTER_ATTRIBUTION, CHAPTER_POV, DOCUMENT_JUDGE, PendingWork
 from dockb.infrastructure.document_store.journal import JournalRecord
 from dockb.infrastructure.document_store.store import ChapterRename, DocumentMetadata
 from dockb.infrastructure.markdown import front_matter
@@ -119,6 +119,16 @@ class PovRecordEraser(Protocol):  # pylint: disable=too-few-public-methods
         """Remove every kept point-of-view analysis and ignored sentence of the chapters."""
 
 
+class SavedChapterPovAnalysis(Protocol):  # pylint: disable=too-few-public-methods
+    """The point-of-view analysis that a saved chapter waits for."""
+
+    def analyse_saved_chapter(self, chapter_id: str, *, owner: str) -> None:
+        """Judge the chapter's paragraphs not yet judged, if its document asks for that."""
+
+
+_POV_WORK_KEY_PREFIX = "pov:"
+
+
 def _forget_pov_records(store: PovRecordEraser | None, chapter_ids: list[str]) -> None:
     """Remove deleted chapters' point-of-view records; a failure is only logged, because the chapters are already gone."""
     if store is None:
@@ -190,7 +200,7 @@ class DocumentService:
             updates["narrative_perspective"] = narrative_perspective
         return replace(existing, **updates)
 
-    def list_all(self, *, owner: str) -> list[dict[str, str]]:
+    def list_all(self, *, owner: str) -> list[dict[str, Any]]:
         """Return lightweight summaries for every document *owner* owns."""
         return self._document_repo.list_all(owner)
 
@@ -198,7 +208,7 @@ class DocumentService:
         """Load a full document hierarchy, or None when *owner* does not own it."""
         return self._document_repo.load(document_id, owner)
 
-    def get_attrs(self, document_id: str, *, owner: str) -> dict[str, str] | None:
+    def get_attrs(self, document_id: str, *, owner: str) -> dict[str, Any] | None:
         """Return a document's attrs only, without loading the hierarchy or touching the store.
 
         Mirrors the expensive ``get``/``open`` paths but reads just the document
@@ -282,6 +292,7 @@ class DocumentService:
         author: str,
         owner: str,
         narrative_perspective: str = "",
+        nightly_pov_analysis: bool = False,
     ) -> Document:
         """Create a new empty document owned by *owner* and commit it.
 
@@ -305,6 +316,7 @@ class DocumentService:
             author=author,
             owner=owner,
             narrative_perspective=narrative_perspective,
+            nightly_pov_analysis=nightly_pov_analysis,
             state=DataState.NEW,
         )
         uow = self._uow_factory.get_unit_of_work()
@@ -325,6 +337,7 @@ class DocumentService:
         author: str,
         owner: str,
         narrative_perspective: str = "",
+        nightly_pov_analysis: bool = False,
     ) -> Document | None:
         """Update document attrs, renaming the owned tree and refreshing the graph.
 
@@ -338,7 +351,7 @@ class DocumentService:
         never interleaves with a save of one of its chapters.
         """
         with self._document_locks.exclusive(document_id):
-            return self._update(document_id, title, author, owner, narrative_perspective)
+            return self._update(document_id, title, author, owner, narrative_perspective, nightly_pov_analysis)
 
     def _update(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         self,
@@ -347,6 +360,7 @@ class DocumentService:
         author: str,
         owner: str,
         narrative_perspective: str = "",
+        nightly_pov_analysis: bool = False,
     ) -> Document | None:
         doc = self._document_repo.load(document_id, owner)
         if doc is None:
@@ -359,6 +373,7 @@ class DocumentService:
         doc.title = title
         doc.author = author
         doc.narrative_perspective = narrative_perspective
+        doc.nightly_pov_analysis = nightly_pov_analysis
         doc.state = DataState.CHANGED
         store = self._store(owner)
         uow = self._uow_factory.get_unit_of_work()
@@ -543,8 +558,10 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         attribution_scheduler: AfterHoursScheduler | None = None,
         document_locks: DocumentLocks | None = None,
         pov_analyses: PovRecordEraser | None = None,
+        pov_analysis: SavedChapterPovAnalysis | None = None,
     ) -> None:
         self._pov_analyses = pov_analyses
+        self._pov_analysis = pov_analysis
         self._uow_factory = uow_factory
         self._chapter_repo = chapter_repo
         self._document_repo = document_repo
@@ -975,6 +992,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
                 ),
             )
             self._schedule_attribution(ch.id, owner=owner)
+            self._schedule_pov_analysis(ch.id, owner=owner)
 
     def _schedule_attribution(self, chapter_id: str, *, owner: str) -> None:
         """Schedule structured attribution for a saved manuscript chapter, to run after hours.
@@ -988,6 +1006,20 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         self._attribution_scheduler.schedule(
             chapter_id, self._chapter_attribution_job(chapter_id, owner=owner), owner=owner, kind=CHAPTER_ATTRIBUTION
         )
+
+    def _schedule_pov_analysis(self, chapter_id: str, *, owner: str) -> None:
+        """Schedule the point-of-view analysis of a saved manuscript chapter, to run after hours.
+
+        Every save schedules it, because the document's setting is read when the job runs: turning the
+        setting on covers the chapters already saved that day, and turning it off stops what waits.
+        """
+        if self._pov_analysis is not None:
+            self._attribution_scheduler.schedule(
+                _POV_WORK_KEY_PREFIX + chapter_id,
+                partial(self._pov_analysis.analyse_saved_chapter, chapter_id, owner=owner),
+                owner=owner,
+                kind=CHAPTER_POV,
+            )
 
     def _chapter_attribution_job(self, chapter_id: str, *, owner: str) -> Callable[[], object]:
         return partial(
@@ -1023,6 +1055,9 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
                 self._attribution_scheduler.restore(work, self._chapter_attribution_job(work.key, owner=work.owner))
             elif work.kind == DOCUMENT_JUDGE and work.document_id is not None:
                 self._attribution_scheduler.restore(work, self._document_judge_job(work.document_id, owner=work.owner))
+            elif work.kind == CHAPTER_POV and self._pov_analysis is not None:
+                chapter_id = work.key.removeprefix(_POV_WORK_KEY_PREFIX)
+                self._attribution_scheduler.restore(work, partial(self._pov_analysis.analyse_saved_chapter, chapter_id, owner=work.owner))
             else:
                 logger.warning("Dropping stored model work for %s: it cannot be rebuilt (kind %r)", work.key, work.kind)
                 self._attribution_scheduler.discard(work.key)

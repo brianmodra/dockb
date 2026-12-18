@@ -51,6 +51,7 @@ def list_documents(
                 "title": s["title"],
                 "author": s["author"],
                 "narrative_perspective": s["narrative_perspective"],
+                "nightly_pov_analysis": s["nightly_pov_analysis"],
             },
             "chapter_summaries": [],
         }
@@ -81,6 +82,7 @@ def create_document(
             author=body.attrs.author,
             owner=owner,
             narrative_perspective=body.attrs.narrative_perspective,
+            nightly_pov_analysis=body.attrs.nightly_pov_analysis,
         )
     except DuplicateTitleError as exc:
         raise HTTPException(status_code=409, detail=f"document_title_conflict: {exc}") from exc
@@ -143,6 +145,7 @@ def update_document(
             author=body.attrs.author,
             owner=owner,
             narrative_perspective=body.attrs.narrative_perspective,
+            nightly_pov_analysis=body.attrs.nightly_pov_analysis,
         )
     except DuplicateTitleError as exc:
         raise HTTPException(status_code=409, detail=f"document_title_conflict: {exc}") from exc

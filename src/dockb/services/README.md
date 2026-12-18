@@ -175,6 +175,18 @@ writer's work, so a failed write is only logged. `remembered` compares a chapter
   still there word for word.
 - A row goes when its chapter or document is deleted, or 180 days after it was last shown.
 
+A document can have its saved chapters analysed after hours (`nightly_pov_analysis`, off by default).
+Every save of a manuscript chapter schedules `analyse_saved_chapter` beside the chapter's attribution,
+under its own key. The job reads the setting when it runs, so turning it on covers the chapters already
+saved that day. Chapters not saved since are left to `/analyse-chapter-pov`. It asks only about
+paragraphs not analysed, in runs of neighbours of up to 8,000 characters, each with the paragraph
+before it as context. It reads the text as the editor shows it, with a plain newline for a hard line
+break, because an analysis is found again by that text. After a failed call the rest of the chapter
+waits for its next save.
+
+The setting is kept on the `Document` node and not in `document_metadata.yaml`: it decides what the
+account pays for and is no part of the manuscript, so an imported copy starts with it off.
+
 The writer can ignore a sentence (`set_ignored`). That is kept apart from the analyses, in
 `ignored_pov_sentences`, by chapter and the sentence's exact words, so it holds through a new analysis,
 an edit elsewhere in the paragraph and a change of perspective, and ends when the sentence is edited.

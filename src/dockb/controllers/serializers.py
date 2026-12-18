@@ -114,6 +114,7 @@ def serialize_document(document: Document) -> dict[str, Any]:
             title=document.title,
             author=document.author,
             narrative_perspective=document.narrative_perspective,
+            nightly_pov_analysis=document.nightly_pov_analysis,
         ),
         chapter_summaries=[serialize_chapter_summary(ch) for ch in document.chapters],
     ).model_dump()

@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 _NEW_CYPHER = """
 MERGE (d:Document {id: $document_id})
 SET d.title = $title, d.author = $author, d.owner = $owner, d.title_key = toLower($title),
-    d.narrative_perspective = $narrative_perspective
+    d.narrative_perspective = $narrative_perspective, d.nightly_pov_analysis = $nightly_pov_analysis
 WITH d
 UNWIND $chapters AS ch
 MERGE (chapter:Chapter {id: ch.id})
@@ -59,6 +59,7 @@ OPTIONAL MATCH (t:Token)-[rt:PART_OF]->(s)
 RETURN
   d.id AS document_id, d.title AS document_title, d.author AS document_author,
   d.narrative_perspective AS document_narrative_perspective,
+  d.nightly_pov_analysis AS document_nightly_pov_analysis,
   c.id AS chapter_id, rc.index AS chapter_index,
   c.title AS chapter_title, c.act AS chapter_act, c.category AS chapter_category,
   c.first_name AS chapter_first_name, c.surname AS chapter_surname, c.middle_names AS chapter_middle_names,
@@ -87,7 +88,8 @@ ORDER BY chapter_index, paragraph_index, sentence_index, token_index
 _LIST_ALL_CYPHER = """
 MATCH (d:Document {owner: $owner})
 RETURN d.id AS id, d.title AS title, d.author AS author,
-       d.narrative_perspective AS narrative_perspective
+       d.narrative_perspective AS narrative_perspective,
+       d.nightly_pov_analysis AS nightly_pov_analysis
 ORDER BY d.id
 """
 
@@ -98,13 +100,15 @@ WITH d, c, r ORDER BY r.index
 RETURN
   d.id AS document_id, d.title AS document_title, d.author AS document_author,
   d.narrative_perspective AS document_narrative_perspective,
+  d.nightly_pov_analysis AS document_nightly_pov_analysis,
   c.id AS chapter_id
 """
 
 _LOAD_ATTRS_CYPHER = """
 MATCH (d:Document {id: $document_id, owner: $owner})
 RETURN d.id AS id, d.title AS title, d.author AS author,
-       d.narrative_perspective AS narrative_perspective
+       d.narrative_perspective AS narrative_perspective,
+       d.nightly_pov_analysis AS nightly_pov_analysis
 """
 
 _FIND_SUMMARY_CYPHER = """
@@ -163,11 +167,12 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
             "author": model.author,
             "owner": model.owner,
             "narrative_perspective": model.narrative_perspective,
+            "nightly_pov_analysis": model.nightly_pov_analysis,
             "chapters": [{"id": ch.id, "index": i} for i, ch in enumerate(model.chapters)],
         }
 
-    def list_all(self, owner: str) -> list[dict[str, str]]:
-        """Return a ``{id, title, author, narrative_perspective}`` dict for every Document owned by *owner*.
+    def list_all(self, owner: str) -> list[dict[str, Any]]:
+        """Return each Document owned by *owner* as a dict of its id, title, author and settings.
 
         *owner* is an account id. A document with no owner — one created before
         ownership existed, or one imported without a stamp — is owned by nobody and
@@ -180,6 +185,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
                 "title": r["title"],
                 "author": r["author"],
                 "narrative_perspective": r.get("narrative_perspective") or "",
+                "nightly_pov_analysis": bool(r.get("nightly_pov_analysis")),
             }
             for r in records
         ]
@@ -250,8 +256,8 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
             return None
         return int(records[0].get("word_count") or 0)
 
-    def load_attrs(self, id: str, owner: str) -> dict[str, str] | None:  # pylint: disable=redefined-builtin
-        """Return a Document's ``{id, title, author, narrative_perspective}`` — nothing else.
+    def load_attrs(self, id: str, owner: str) -> dict[str, Any] | None:  # pylint: disable=redefined-builtin
+        """Return a Document's id, title, author and settings — nothing else.
 
         Deliberately reads only the ``Document`` node: no chapters, paragraphs,
         sentences or tokens. Callers that only need the attrs (for example the
@@ -267,6 +273,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
             "title": str(rec["title"]),
             "author": str(rec["author"]),
             "narrative_perspective": str(rec.get("narrative_perspective") or ""),
+            "nightly_pov_analysis": bool(rec.get("nightly_pov_analysis")),
         }
 
     def load_shell(self, id: str, owner: str) -> Document | None:  # pylint: disable=redefined-builtin
@@ -291,6 +298,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
             author=str(first.get("document_author") or ""),
             owner=owner,
             narrative_perspective=str(first.get("document_narrative_perspective") or ""),
+            nightly_pov_analysis=bool(first.get("document_nightly_pov_analysis")),
             state=DataState.SYNC,
         )
         seen: set[str] = set()
@@ -337,6 +345,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
             author=str(first.get("document_author") or ""),
             owner=owner,
             narrative_perspective=str(first.get("document_narrative_perspective") or ""),
+            nightly_pov_analysis=bool(first.get("document_nightly_pov_analysis")),
             state=DataState.SYNC,
         )
 

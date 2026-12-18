@@ -14,6 +14,9 @@ from spacy.language import Language
 
 from dockb.exceptions import ChapterNotFoundError
 from dockb.infrastructure.accounts.store import AccountStore
+from dockb.models.chapter import Chapter
+from dockb.models.paragraph import Paragraph
+from dockb.models.sentence import Sentence
 from dockb.narrative_perspectives import NARRATIVE_PERSPECTIVE_CODES
 from dockb.services.ai_chat import MissingApiKeyError
 from dockb.services.pov_analysis import (
@@ -27,16 +30,21 @@ _HALLWAY = "He did not struggle. The gun counselled him resistance would be unwi
 _KARAKAS = {"title": "Karakas", "first_name": "Edgar", "surname": "Karakas", "nicknames": ["Ed"], "gender": "male"}
 
 
-class _Chapters:  # pylint: disable=too-few-public-methods
+class _Chapters:
     def __init__(self, perspective: str = "third_person_deep_pov", pov_character: dict[str, Any] | None = None) -> None:
         self.context = {
             "narrative_perspective": perspective,
             "pov_character_id": "k1" if pov_character else None,
             "pov_character": pov_character,
+            "nightly_pov_analysis": True,
         }
+        self.chapter: Chapter | None = None
 
     def find_narrative_context(self, chapter_id: str, owner: str) -> dict[str, Any] | None:
         return self.context if (chapter_id, owner) == ("ch-1", "abby") else None
+
+    def load(self, _chapter_id: str, _owner: str) -> Chapter | None:
+        return self.chapter
 
 
 class _Model:  # pylint: disable=too-few-public-methods
@@ -411,3 +419,75 @@ class TestIgnoring:
             memory.service.set_ignored("ch-1", "He ran.", True, owner="mallory")
 
         assert not memory.store.list_ignored_pov_sentences("ch-1")
+
+
+def _saved_chapter(*texts: str) -> Chapter:
+    chapter = Chapter(id="ch-1", title="Opening 1", category="Chapter")
+    for text in texts:
+        paragraph = Paragraph()
+        paragraph.sentences.append(Sentence(text=text))
+        chapter.paragraphs.append(paragraph)
+    return chapter
+
+
+class TestAnalyseSavedChapter:
+    """After hours, a saved chapter's paragraphs that nobody has had analysed are."""
+
+    @pytest.fixture(name="memory")
+    def _memory(self, nlp: Language, tmp_path: Path) -> _Memory:
+        return _Memory(nlp, tmp_path)
+
+    @staticmethod
+    def _run(memory: _Memory, *texts: str) -> list[tuple[list[str], str]]:
+        """Analyse a chapter of *texts* and answer what each model call was asked to judge, after which paragraph."""
+        memory.chapters.chapter = _saved_chapter(*texts)
+        memory.model.calls.clear()
+        memory.service.analyse_saved_chapter("ch-1", owner="abby")
+        return [
+            (
+                ["".join(sentence["text"] for sentence in paragraph["sentences"]) for paragraph in prompt["paragraphs"]],
+                prompt["preceding_paragraph"],
+            )
+            for _instructions, prompt, _schema in memory.model.calls
+        ]
+
+    def test_asks_only_about_runs_of_paragraphs_not_yet_analysed(self, memory: _Memory) -> None:
+        memory.analyse("Two.")
+
+        assert self._run(memory, "One.", "Two.", "Three.", "", "Four.") == [(["One."], ""), (["Three.", "Four."], "Two.")]
+        assert self._run(memory, "One.", "Two.", "Three.", "", "Four.") == []
+
+    def test_what_it_finds_is_shown_when_the_chapter_is_opened(self, memory: _Memory) -> None:
+        memory.model.reply = json.dumps({"problems": [_problem(1, 1)]})
+        self._run(memory, "He ran.")
+
+        assert memory.remembered("He ran.") == [(True, ["He ran."])]
+
+    def test_splits_a_long_run_without_splitting_a_paragraph(self, memory: _Memory) -> None:
+        long, short = "a" * 5000, "b" * 3000
+
+        assert self._run(memory, long, short, "c") == [([long, short], ""), (["c"], short)]
+
+    def test_takes_the_text_as_the_editor_shows_it(self, memory: _Memory) -> None:
+        self._run(memory, "He ran.\\\nShe hid. ")
+
+        assert memory.remembered("He ran.\nShe hid.") == [(True, [])]
+
+    @pytest.mark.parametrize(("setting", "value"), [("nightly_pov_analysis", False), ("narrative_perspective", "")])
+    def test_asks_nothing_unless_the_document_wants_it_and_has_a_perspective(self, memory: _Memory, setting: str, value: object) -> None:
+        memory.chapters.context[setting] = value
+
+        assert self._run(memory, "He ran.") == []
+
+    def test_a_chapter_deleted_since_its_save_is_passed_over(self, memory: _Memory) -> None:
+        memory.service.analyse_saved_chapter("ch-1", owner="mallory")
+
+        assert not memory.model.calls
+
+    def test_asks_nothing_when_the_answers_could_not_be_kept(self, nlp: Language) -> None:
+        chapters, model = _Chapters(), _Model()
+        chapters.chapter = _saved_chapter("He ran.")
+
+        PovAnalysisService(nlp, chapters, complete=model).analyse_saved_chapter("ch-1", owner="abby")
+
+        assert not model.calls

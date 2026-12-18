@@ -147,7 +147,8 @@ Version 8 added `pending_model_work`, with `IF NOT EXISTS` as in version 3, and 
 `app_state.after_hours_start` and `app_state.time_zone`, with the `PRAGMA table_info` check.
 Version 10 added `app_state.editor_font`, and version 11 `app_state.editor_font_size`, each with
 the same check. Version 12 added `pov_analyses`, and version 13
-`ignored_pov_sentences`, both with `IF NOT EXISTS`.
+`ignored_pov_sentences`, both with `IF NOT EXISTS`. Version 14 rebuilt `pending_model_work` to accept
+`chapter_pov`, because SQLite cannot alter a `CHECK`.
 
 ### `app_state`
 
@@ -194,8 +195,8 @@ glossary rows away with its `users` row.
 
 | Column | Type | Notes |
 | --- | --- | --- |
-| `key` | TEXT | Primary key: the chapter the job belongs to. |
-| `kind` | TEXT | `chapter_attribution` (the saved chapter's speaker pass) or `document_judge` (a changed character's mention judge); any other value is refused by a `CHECK`. |
+| `key` | TEXT | Primary key: the chapter the job belongs to, after `pov:` for a `chapter_pov`, because one save schedules two jobs. |
+| `kind` | TEXT | `chapter_attribution` (the saved chapter's speaker pass), `chapter_pov` (its point-of-view analysis) or `document_judge` (a changed character's mention judge); any other value is refused by a `CHECK`. |
 | `owner` | TEXT | The account id the job runs for. |
 | `document_id` | TEXT | The document a `document_judge` judges; `NULL` otherwise. |
 | `saved_at` | TEXT | ISO-8601 UTC time of the chapter's last save, which decides the after-hours run the job waits for. |

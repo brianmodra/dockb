@@ -813,6 +813,7 @@ describe("renderer shell", () => {
       title: "Faith",
       author: "Paul",
       narrative_perspective: "first_person",
+      nightly_pov_analysis: true,
     }));
     const getNarrativePerspectives = vi.fn(async () => ({
       perspectives: [
@@ -866,6 +867,7 @@ describe("renderer shell", () => {
       title: "Hope",
       author: "Anna",
       narrative_perspective: "epistolary",
+      nightly_pov_analysis: true,
     });
   });
 

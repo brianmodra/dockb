@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from dockb.infrastructure.accounts.pending_work import CHAPTER_ATTRIBUTION, DOCUMENT_JUDGE, PendingWork
+from dockb.infrastructure.accounts.pending_work import CHAPTER_ATTRIBUTION, CHAPTER_POV, DOCUMENT_JUDGE, PendingWork
 from dockb.models.chapter import Chapter
 from dockb.services.crud_services import ChapterService
 
@@ -13,7 +13,9 @@ _OWNER = "acct-1"
 _NO_IDENTITY: tuple[str, str, tuple[str, ...], tuple[str, ...]] = ("", "", (), ())
 
 
-def _service(*, sentence_repo: MagicMock | None = None) -> tuple[ChapterService, MagicMock, MagicMock, MagicMock]:
+def _service(
+    *, sentence_repo: MagicMock | None = None, pov_analysis: MagicMock | None = None
+) -> tuple[ChapterService, MagicMock, MagicMock, MagicMock]:
     chapter_repo = MagicMock()
     mentions_repo = MagicMock()
     scheduler = MagicMock()
@@ -24,6 +26,7 @@ def _service(*, sentence_repo: MagicMock | None = None) -> tuple[ChapterService,
         mentions_scheduler=MagicMock(),
         mentions_sentence_repo=sentence_repo,
         attribution_scheduler=scheduler,
+        pov_analysis=pov_analysis,
     )
     return service, chapter_repo, mentions_repo, scheduler
 
@@ -50,6 +53,33 @@ def test_a_manuscript_chapter_save_schedules_attribution_for_that_chapter() -> N
     assert evaluate.call_args.kwargs["chapter_repo"] is chapter_repo
     assert evaluate.call_args.kwargs["sentence_repo"] is sentence_repo
     assert callable(evaluate.call_args.kwargs["refresh_markup"])
+
+
+def test_a_manuscript_chapter_save_schedules_its_pov_analysis_beside_the_attribution() -> None:
+    pov_analysis = MagicMock()
+    service, _chapter_repo, _mentions_repo, scheduler = _service(sentence_repo=MagicMock(), pov_analysis=pov_analysis)
+
+    service._trigger_mentions(  # pylint: disable=protected-access
+        Chapter(id="c1", title="Opening 1", category="Chapter"), "d1", _NO_IDENTITY, _OWNER
+    )
+
+    attribution, pov = scheduler.schedule.call_args_list
+    assert (attribution.args[0], attribution.kwargs["kind"]) == ("c1", CHAPTER_ATTRIBUTION)
+    assert pov.args[0] != "c1"
+    assert pov.kwargs == {"owner": _OWNER, "kind": CHAPTER_POV}
+    pov_analysis.analyse_saved_chapter.assert_not_called()
+    pov.args[1]()
+    pov_analysis.analyse_saved_chapter.assert_called_once_with("c1", owner=_OWNER)
+
+
+def test_a_character_save_schedules_no_pov_analysis() -> None:
+    service, _chapter_repo, _mentions_repo, scheduler = _service(sentence_repo=MagicMock(), pov_analysis=MagicMock())
+
+    service._trigger_mentions(  # pylint: disable=protected-access
+        Chapter(id="k1", title="Mary", category="Character", first_name="Mary"), "d1", _NO_IDENTITY, _OWNER
+    )
+
+    assert [call.kwargs["kind"] for call in scheduler.schedule.call_args_list] == [DOCUMENT_JUDGE]
 
 
 def test_a_character_identity_change_schedules_the_judge_for_the_document_under_that_character() -> None:
@@ -125,11 +155,27 @@ def test_stored_character_work_is_rebuilt_as_the_judge_of_its_document() -> None
     assert judge.call_args.kwargs["owner"] == _OWNER
 
 
+def test_stored_pov_work_is_rebuilt_as_the_analysis_of_the_chapter_it_was_scheduled_for() -> None:
+    pov_analysis = MagicMock()
+    service, _chapter_repo, _mentions_repo, scheduler = _service(sentence_repo=MagicMock(), pov_analysis=pov_analysis)
+    service._trigger_mentions(  # pylint: disable=protected-access
+        Chapter(id="c1", title="Opening 1", category="Chapter"), "d1", _NO_IDENTITY, _OWNER
+    )
+    work = PendingWork(key=scheduler.schedule.call_args.args[0], kind=CHAPTER_POV, owner=_OWNER, saved_at=_SAVED)
+
+    service.restore_pending_work([work])
+
+    assert scheduler.restore.call_args.args[0] == work
+    scheduler.restore.call_args.args[1]()
+    pov_analysis.analyse_saved_chapter.assert_called_once_with("c1", owner=_OWNER)
+
+
 @pytest.mark.parametrize(
     "work",
     [
         PendingWork(key="x1", kind="something_else", owner=_OWNER, saved_at=_SAVED),
         PendingWork(key="k1", kind=DOCUMENT_JUDGE, owner=_OWNER, saved_at=_SAVED, document_id=None),
+        PendingWork(key="pov:c1", kind=CHAPTER_POV, owner=_OWNER, saved_at=_SAVED),
     ],
 )
 def test_stored_work_that_cannot_be_rebuilt_is_dropped_with_a_warning(work: PendingWork, caplog) -> None:

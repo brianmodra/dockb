@@ -279,6 +279,7 @@ def wire(  # pylint: disable=too-many-locals
         attribution_scheduler=_attribution_scheduler,
         document_locks=document_locks,
         pov_analyses=account_store,
+        pov_analysis=PovAnalysisService(nlp, mentions_chapter_repo, store=account_store) if nlp is not None else None,
     )
     doc_svc = DocumentService(
         uow_factory=uow_factory,

@@ -93,6 +93,7 @@ export interface UpdateDocumentData {
   title: string;
   author: string;
   narrative_perspective?: string;
+  nightly_pov_analysis?: boolean;
 }
 
 export class ApiClient {

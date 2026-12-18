@@ -489,8 +489,8 @@ survives, because a mistyped password is no reason to retype the name. Then it r
 `runStartup` (restore last document, or pick one); File → Open opens the same
 select-document picker (`documentPicker.ts`
 `openDocumentPickerConfirm`) and loads the chosen document. File → Delete manages whole documents
-(delete with confirm); Settings → Document edits the open document's title, author, and narrative
-perspective; the chapter list's context menu renames the selected chapter. Mode, panel widths, and
+(delete with confirm); Settings → Document edits the open document's title, author, narrative
+perspective, and whether its point of view is analysed every night; the chapter list's context menu renames the selected chapter. Mode, panel widths, and
 last document persist via `GET/PUT /api/app/state`. Raw markdown mode is off by default and is
 enabled for the session from the user settings, which also disables the mode toggle while off.
 

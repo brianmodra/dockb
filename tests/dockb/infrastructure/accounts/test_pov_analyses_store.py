@@ -123,6 +123,6 @@ def test_migration_from_v11_adds_the_table_and_keeps_the_accounts(tmp_path) -> N
     assert migrated.get_user("abby") is not None
     connection = sqlite3.connect(tmp_path / "dockb_app.db")
     try:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == _SCHEMA_VERSION == 13
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == _SCHEMA_VERSION
     finally:
         connection.close()

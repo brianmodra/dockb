@@ -140,7 +140,8 @@ and a flat list of chapter summaries (attrs only, no child content):
     "id": "doc-uuid",
     "title": "Forgiveness",
     "author": "Wes Almond",
-    "narrative_perspective": "third_person_limited"
+    "narrative_perspective": "third_person_limited",
+    "nightly_pov_analysis": false
   },
   "chapter_summaries": [
     { "id": "ch-uuid-1", "title": "Chapter 1", "act": "", "category": "Chapter" }
@@ -149,6 +150,7 @@ and a flat list of chapter summaries (attrs only, no child content):
 ```
 
 `narrative_perspective` is the stored perspective code, or `""` when none is set.
+`nightly_pov_analysis` says whether saved chapters have their point of view analysed after hours.
 The list endpoint's summaries carry the same field.
 
 The FE loads a chapter via `GET /api/chapters/{id}` to get its full tree.
@@ -156,8 +158,8 @@ The FE loads a chapter via `GET /api/chapters/{id}` to get its full tree.
 ### Schema
 
 ```
-document: { attrs: { id: string, title: string, author: string, narrative_perspective: string }, chapter_summaries: chapter_summary* }
-document_summary: { id: string, title: string, author: string, narrative_perspective: string }
+document: { attrs: { id: string, title: string, author: string, narrative_perspective: string, nightly_pov_analysis: boolean }, chapter_summaries: chapter_summary* }
+document_summary: { id: string, title: string, author: string, narrative_perspective: string, nightly_pov_analysis: boolean }
 chapter_summary: { id: string, title: string, act: string, category: "Chapter" | "Character" }
 chapter:   { content: "paragraph+", attrs: { id: string, title: string, act: string, category: "Chapter" | "Character" } }
 paragraph: { content: "sentence+",  attrs: { id: string } }
@@ -426,7 +428,7 @@ it creates an empty document with the supplied attributes.
 The body of a POST method to the /api/document endpoint will conform to the following schema:
 
 ```
-document: { attrs: { id: string, title: string, author: string, narrative_perspective?: string } }
+document: { attrs: { id: string, title: string, author: string, narrative_perspective?: string, nightly_pov_analysis?: boolean } }
 ```
 `narrative_perspective` defaults to `""` (none). Any other value must be one of the codes from
 `GET /api/documents/narrative-perspectives`; an unknown code is rejected with `422`.
@@ -452,11 +454,12 @@ Note that the ID is passed in from the FE, not generated in the BE.
 The body of a PUT method to the /api/document endpoint will conform to the following schema:
 
 ```
-document: { attrs: { id?: string, title: string, author: string, narrative_perspective?: string } }
+document: { attrs: { id?: string, title: string, author: string, narrative_perspective?: string, nightly_pov_analysis?: boolean } }
 ```
 When using PUT, the ID is supplied in the URL, so is optional in the body of the PUT,
 but must be exactly the same if included. PUT replaces the document attributes: omitting
-`narrative_perspective`, or sending `""`, clears the stored perspective.
+`narrative_perspective`, or sending `""`, clears the stored perspective, and omitting
+`nightly_pov_analysis` turns it off.
 
 E.g.
 ``` json

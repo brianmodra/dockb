@@ -229,8 +229,8 @@ class TestListAllDocuments:
         ]
         result = document_repo.list_all("acct-1")
         assert result == [
-            {"id": "d-1", "title": "T1", "author": "A1", "narrative_perspective": "first_person"},
-            {"id": "d-2", "title": "T2", "author": "A2", "narrative_perspective": ""},
+            {"id": "d-1", "title": "T1", "author": "A1", "narrative_perspective": "first_person", "nightly_pov_analysis": False},
+            {"id": "d-2", "title": "T2", "author": "A2", "narrative_perspective": "", "nightly_pov_analysis": False},
         ]
 
     def test_returns_empty_list_when_no_documents(self, document_repo, neo4j_session):
@@ -532,6 +532,7 @@ class TestLoadDocumentAttrs:
             "title": "Faith",
             "author": "Paul",
             "narrative_perspective": "first_person",
+            "nightly_pov_analysis": False,
         }
 
     def test_missing_narrative_perspective_reads_as_empty(self, document_repo, neo4j_session):
@@ -669,3 +670,36 @@ class TestLoadShellDocuments:
         doc = document_repo.load_shell("d-1", "acct-1")
         assert doc is not None
         assert [ch.id for ch in doc.chapters] == ["c-1"]
+
+
+class TestNightlyPovAnalysis:
+    """The document's choice to have its point of view analysed after hours."""
+
+    def test_is_written(self, document_repo, neo4j_session, document):
+        document.state = DataState.NEW
+        document.nightly_pov_analysis = True
+        document_repo.save(document)
+
+        cypher, params = extract_call(neo4j_session)
+        assert "d.nightly_pov_analysis = $nightly_pov_analysis" in cypher
+        assert params["nightly_pov_analysis"] is True
+
+    @pytest.mark.parametrize(("stored", "read"), [(True, True), (None, False)])
+    def test_is_read_by_every_load(self, document_repo, neo4j_session, stored, read):
+        neo4j_session.run.return_value = [
+            {
+                "id": "d-1",
+                "title": "T",
+                "author": "A",
+                "document_id": "d-1",
+                "nightly_pov_analysis": stored,
+                "document_nightly_pov_analysis": stored,
+            }
+        ]
+
+        assert document_repo.load("d-1", "acct-1").nightly_pov_analysis is read
+        assert document_repo.load_shell("d-1", "acct-1").nightly_pov_analysis is read
+        assert document_repo.load_attrs("d-1", "acct-1")["nightly_pov_analysis"] is read
+        assert document_repo.list_all("acct-1")[0]["nightly_pov_analysis"] is read
+        for call in neo4j_session.run.call_args_list:
+            assert "d.nightly_pov_analysis AS " in call.args[0]
