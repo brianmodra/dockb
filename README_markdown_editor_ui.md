@@ -6,7 +6,7 @@ This document specifies the DockB writing window: menubar, chapter list, editor,
 right-hand reference shelf, and the dialogs behind each command. It records why each interaction
 behaves as it does, including chapter open/save, rename/move/renumber/POV, what the chapter list
 shows after each title and how it is filtered by a character's POV, mentions or speech, WYSIWYG and raw
-Markdown modes, proofreading corrections, AI chat, sign-in/recovery/two-factor flows, and the
+Markdown modes, proofreading corrections, the purple marks under gerunds and point-of-view problems, AI chat, sign-in/recovery/two-factor flows, and the
 setting for when the AI passes a chapter save causes may run, 22:00 in the writer's time zone by default.
 
 The browser is a thin API client; Electron adds a confined local Markdown cache for writing when the

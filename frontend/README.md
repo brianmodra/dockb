@@ -6,7 +6,7 @@ This is the guide for anyone working on DockB's editor: how to build and run it,
 each part of the window, and why it is built that way. The editor runs in a browser or as an
 Electron desktop app. Both talk to the server for signing in, editing documents and chapters,
 import, and proofreading, whose warnings appear as squiggles the writer can right-click for
-corrections. The desktop app adds a local copy of the chapters on disk and can carry on working
+corrections. Purple squiggles mark gerunds and the sentences that break the narrative perspective. The desktop app adds a local copy of the chapters on disk and can carry on working
 offline. The server keeps the manuscript and its history, and serves the editor from the same
 address as its API so the sign-in cookie reaches every request.
 
@@ -217,8 +217,7 @@ from white at the top left to a subtle grey at the bottom right, stays still.
   narrative perspective set on the document. An answer for a chapter that is no longer open is dropped,
   and one for a paragraph edited meanwhile is listed without marks.
   `/analyse-chapter-pov` (`ChapterPovAnalysis`, same file) asks about every paragraph of the open chapter
-  that the server has no analysis of, in runs of neighbours of up to 8,000 characters, each with the
-  paragraph before it as context. Each batch is marked as it arrives. Progress and the number of problems
+  that the server has no analysis of, and marks each batch as it arrives. Progress and the number of problems
   go to the message log, not the response area, because its spinner would hide the chat box for the whole
   run. The chapter stays editable and can be left: the answers are remembered. A failed batch ends the
   run, and running the command again goes on from there.

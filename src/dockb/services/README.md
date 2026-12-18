@@ -14,7 +14,8 @@ service method is told which account it acts for.
 The services also check the writer's spelling, grammar and style, one paragraph at a time, through
 a shared LanguageTool server in the writer's chosen language. Each document's accepted words and
 character names are not flagged, and a double quote that opens inside a quotation still open is
-reported as a warning. How character mentions and the speakers of quotes are worked out is in
+reported as a warning. They mark gerunds, and ask a language model which sentences break the document's
+narrative perspective; its answers are kept, so the same text is not paid for twice. How character mentions and the speakers of quotes are worked out is in
 [README_mentions.md](README_mentions.md) and [README_utterances.md](README_utterances.md).
 
 ### Publishing
@@ -179,8 +180,7 @@ A document can have its saved chapters analysed after hours (`nightly_pov_analys
 Every save of a manuscript chapter schedules `analyse_saved_chapter` beside the chapter's attribution,
 under its own key. The job reads the setting when it runs, so turning it on covers the chapters already
 saved that day. Chapters not saved since are left to `/analyse-chapter-pov`. It asks only about
-paragraphs not analysed, in runs of neighbours of up to 8,000 characters, each with the paragraph
-before it as context. It reads the text as the editor shows it, with a plain newline for a hard line
+paragraphs not analysed. It reads the text as the editor shows it, with a plain newline for a hard line
 break, because an analysis is found again by that text. After a failed call the rest of the chapter
 waits for its next save.
 
