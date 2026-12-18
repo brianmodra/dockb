@@ -5,7 +5,7 @@ import { baseKeymap, splitBlock } from "prosemirror-commands";
 import { keymap } from "prosemirror-keymap";
 import { history, redo, undo } from "prosemirror-history";
 import MarkdownIt from "markdown-it";
-import type { ProofreadingDiagnostic } from "../api/types";
+import type { PovProblem, ProofreadingDiagnostic } from "../api/types";
 import type { TextPoint } from "../state/chapterViewStore";
 import { characterMarkRanges, characterTextRanges, type SearchQuery } from "./characterSearch";
 import type { WordNotesFor } from "./wordNotes";
@@ -816,15 +816,22 @@ function characterMarksPlugin(key: PluginKey<CharacterMarks>, markName: string, 
 }
 
 const wordNotesKey = new PluginKey<DecorationSet>("word-notes");
+const povProblemsKey = new PluginKey<DecorationSet>("pov-problems");
 
-/** Mark the noted words; an edit moves the marks with the text and drops the mark of an edited word. */
-function wordNotesPlugin(): Plugin<DecorationSet> {
+/** What a note's decoration carries: the text it was made for, and what to tell the writer about it. */
+interface NoteSpec {
+  text: string;
+  message: string;
+}
+
+/** Show the marks set under *key*; an edit moves them with the text and drops the mark of edited text. */
+function notesPlugin(key: PluginKey<DecorationSet>): Plugin<DecorationSet> {
   return new Plugin<DecorationSet>({
-    key: wordNotesKey,
+    key,
     state: {
       init: () => DecorationSet.empty,
       apply: (tr, marks) => {
-        const replacement = tr.getMeta(wordNotesKey) as DecorationSet | undefined;
+        const replacement = tr.getMeta(key) as DecorationSet | undefined;
         if (replacement !== undefined) {
           return replacement;
         }
@@ -833,19 +840,30 @@ function wordNotesPlugin(): Plugin<DecorationSet> {
         }
         const moved = marks.map(tr.mapping, tr.doc);
         return moved.remove(
-          moved.find().filter((mark) => tr.doc.textBetween(mark.from, mark.to) !== (mark.spec as { word: string }).word),
+          moved.find().filter((mark) => textByPosition(tr.doc, mark.from, mark.to) !== (mark.spec as NoteSpec).text),
         );
       },
     },
     props: {
-      decorations: (state) => wordNotesKey.getState(state) ?? DecorationSet.empty,
+      decorations: (state) => key.getState(state) ?? DecorationSet.empty,
     },
   });
 }
 
-function wordNoteAt(target: EventTarget | null): string | null {
-  return target instanceof Element ? (target.closest<HTMLElement>(".word-note")?.dataset.wordNote ?? null) : null;
+/** The text between two positions, with one character for each position a paragraph's content takes up. */
+function textByPosition(node: Node, from: number, to: number): string {
+  return node.textBetween(from, to, " ", "\n");
 }
+
+/** A range of a paragraph's text to mark, and what to tell the writer about it. */
+interface ParagraphNote {
+  start: number;
+  end: number;
+  message: string;
+}
+
+/** A paragraph's point-of-view problems by its text; undefined where it has not been judged. */
+export type PovProblemsFor = (text: string) => PovProblem[] | undefined;
 
 const filteredWordsKey = new PluginKey<MarkedWords>("filtered-words");
 const searchWordsKey = new PluginKey<MarkedWords>("search-words");
@@ -922,7 +940,7 @@ export interface WysiwygViewOptions {
   /** Enter with the caret in a diagnostic: hand it to the caller instead of splitting. */
   onEnterDiagnostic?: (diagnostic: WysiwygDiagnostic) => void;
   /** Hears the description of the noted word under the pointer, and null once the pointer leaves it. */
-  onHoverWordNote?: (message: string | null) => void;
+  onHoverNote?: (message: string | null) => void;
 }
 
 export interface SelectionPoint {
@@ -1024,7 +1042,7 @@ function paragraphSpans(doc: Node): ParagraphSpan[] {
 }
 
 function spanText(span: ParagraphSpan): string {
-  return span.node.textBetween(0, span.node.content.size, " ");
+  return textByPosition(span.node, 0, span.node.content.size);
 }
 
 interface ProofreadingState {
@@ -1119,21 +1137,38 @@ export class WysiwygView {
     this.element.dataset.testid = "wysiwyg-view";
     this.element.addEventListener("mouseover", (event) => {
       this.hoverCharacter(characterNameAt(event.target));
-      this.hoverWordNote(wordNoteAt(event.target));
+      this.hoverNote(this.noteAt(event.target));
     });
     this.element.addEventListener("mouseleave", () => {
       this.hoverCharacter(null);
-      this.hoverWordNote(null);
+      this.hoverNote(null);
     });
   }
 
-  private hoveredWordNote: string | null = null;
+  private hoveredNote: string | null = null;
 
-  private hoverWordNote(message: string | null): void {
-    if (message !== this.hoveredWordNote) {
-      this.hoveredWordNote = message;
-      this.options.onHoverWordNote?.(message);
+  private hoverNote(message: string | null): void {
+    if (message !== this.hoveredNote) {
+      this.hoveredNote = message;
+      this.options.onHoverNote?.(message);
     }
+  }
+
+  /** What every note covering *target* says, a line for each, or null when it is in no marked text. */
+  private noteAt(target: EventTarget | null): string | null {
+    const mark = target instanceof Element ? target.closest(".pov-problem, .word-note") : null;
+    if (mark === null || !this.innerView) {
+      return null;
+    }
+    const { state } = this.innerView;
+    const position = this.innerView.posAtDOM(mark, 0);
+    const messages = [povProblemsKey, wordNotesKey].flatMap((key) =>
+      (key.getState(state) ?? DecorationSet.empty)
+        .find(position, position + 1)
+        .filter((note) => note.from <= position && position < note.to)
+        .map((note) => (note.spec as NoteSpec).message),
+    );
+    return messages.length > 0 ? messages.join("\n") : null;
   }
 
   /** Each paragraph's text, as the offsets of a word note count it. */
@@ -1143,27 +1178,65 @@ export class WysiwygView {
 
   /** Mark the words that *notesFor* names in each paragraph; a paragraph it has no answer for keeps its marks. */
   setWordNotes(notesFor: WordNotesFor): void {
+    this.setNotes(wordNotesKey, "word-note", notesFor);
+  }
+
+  /** Mark the sentences at fault in each paragraph; a paragraph *problemsFor* has no answer for keeps its marks. */
+  setPovProblems(problemsFor: PovProblemsFor): void {
+    this.setNotes(povProblemsKey, "pov-problem", (text) =>
+      problemsFor(text)?.map(({ start, end, problem, explanation }) => ({ start, end, message: `${problem}: ${explanation}` })),
+    );
+  }
+
+  clearPovProblems(): void {
+    this.setNotes(povProblemsKey, "pov-problem", () => []);
+  }
+
+  private setNotes(
+    key: PluginKey<DecorationSet>,
+    className: string,
+    notesFor: (text: string) => ParagraphNote[] | undefined,
+  ): void {
     if (!this.innerView) {
       return;
     }
     const { state } = this.innerView;
-    const shown = wordNotesKey.getState(state) ?? DecorationSet.empty;
+    const shown = key.getState(state) ?? DecorationSet.empty;
     const marks = paragraphSpans(state.doc).flatMap((span) => {
       const text = spanText(span);
       const notes = notesFor(text);
       if (notes === undefined) {
         return shown.find(span.contentStart, span.contentEnd);
       }
-      return notes.map((note) =>
-        Decoration.inline(
-          span.contentStart + note.start,
-          span.contentStart + note.end,
-          { class: "word-note", "data-word-note": note.message },
-          { word: text.slice(note.start, note.end) },
-        ),
-      );
+      return notes.map(({ start, end, message }) => {
+        const spec: NoteSpec = { text: text.slice(start, end), message };
+        return Decoration.inline(span.contentStart + start, span.contentStart + end, { class: className }, spec);
+      });
     });
-    this.innerView.dispatch(state.tr.setMeta(wordNotesKey, DecorationSet.create(state.doc, marks)));
+    this.innerView.dispatch(state.tr.setMeta(key, DecorationSet.create(state.doc, marks)));
+  }
+
+  /** The point-of-view marks on show, by the text of the paragraph they are in. */
+  private shownPovNotes(): Map<string, ParagraphNote[]> {
+    const notes = new Map<string, ParagraphNote[]>();
+    if (this.innerView) {
+      const { state } = this.innerView;
+      const shown = povProblemsKey.getState(state) ?? DecorationSet.empty;
+      for (const span of paragraphSpans(state.doc)) {
+        const marks = shown.find(span.contentStart, span.contentEnd);
+        if (marks.length > 0) {
+          notes.set(
+            spanText(span),
+            marks.map((mark) => ({
+              start: mark.from - span.contentStart,
+              end: mark.to - span.contentStart,
+              message: (mark.spec as NoteSpec).message,
+            })),
+          );
+        }
+      }
+    }
+    return notes;
   }
 
   private hoveredCharacter: string | null = null;
@@ -1483,12 +1556,12 @@ export class WysiwygView {
     this.lastFrontMatter = buffer.match(FRONT_MATTER_RE)?.[0] ?? null;
     this.mentionsByParagraph = paragraphMentions(buffer);
     this.hoveredCharacter = null;
-    this.hoverWordNote(null);
+    this.hoverNote(null);
     if (!this.innerView) {
       const state = EditorState.create({
         schema,
         doc: bufferToDocWithIds(display, ids, layouts, speakers),
-        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), wordNotesPlugin(), characterMarksPlugin(mentionHighlightKey, CHARACTER_NAME, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), characterMarksPlugin(filteredSpeechKey, SPEAKER, "filtered-speech"), markedWordsPlugin(filteredWordsKey, "filtered-words"), markedWordsPlugin(searchWordsKey, "search-words")],
+        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), notesPlugin(wordNotesKey), notesPlugin(povProblemsKey), characterMarksPlugin(mentionHighlightKey, CHARACTER_NAME, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), characterMarksPlugin(filteredSpeechKey, SPEAKER, "filtered-speech"), markedWordsPlugin(filteredWordsKey, "filtered-words"), markedWordsPlugin(searchWordsKey, "search-words")],
       });
       this.innerView = new EditorView(this.element, {
         state,
@@ -1512,13 +1585,15 @@ export class WysiwygView {
       this.applySearchWords();
       return;
     }
+    const povNotes = this.shownPovNotes();
     this.innerView.updateState(
       EditorState.create({
         schema,
         doc: bufferToDocWithIds(display, ids, layouts, speakers),
-        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), wordNotesPlugin(), characterMarksPlugin(mentionHighlightKey, CHARACTER_NAME, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), characterMarksPlugin(filteredSpeechKey, SPEAKER, "filtered-speech"), markedWordsPlugin(filteredWordsKey, "filtered-words"), markedWordsPlugin(searchWordsKey, "search-words")],
+        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), notesPlugin(wordNotesKey), notesPlugin(povProblemsKey), characterMarksPlugin(mentionHighlightKey, CHARACTER_NAME, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), characterMarksPlugin(filteredSpeechKey, SPEAKER, "filtered-speech"), markedWordsPlugin(filteredWordsKey, "filtered-words"), markedWordsPlugin(searchWordsKey, "search-words")],
       }),
     );
+    this.setNotes(povProblemsKey, "pov-problem", (text) => povNotes.get(text));
     this.applyFilteredMentions();
     this.applyFilteredSpeech();
     this.applyFilteredWords();

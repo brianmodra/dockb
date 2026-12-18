@@ -390,13 +390,13 @@ export class AppLayout {
   }
 
   /**
-   * Describe the word under the pointer until `clearHoverNote` gives the strip
+   * Describe the marked text under the pointer until `clearHoverNote` gives the strip
    * back what it held. A menu, the spinner and a completion list stay, because
    * the writer is in the middle of using them.
    */
   showHoverNote(text: string): void {
     if (this.responseArea.showHoverNote(text)) {
-      this.sizeResponse([{ text }]);
+      this.sizeResponse(text.split("\n").map((line) => ({ text: line })));
     }
   }
 

@@ -250,6 +250,13 @@ describe("theme colours", () => {
     expect(revealed).toContain("background: var(--handle-hover-tint)");
   });
 
+  it("underlines gerunds and point-of-view problems with one purple squiggle, which a red one overrides", () => {
+    const selector = ".edit-panel .word-note,\n.edit-panel .pov-problem";
+    expect(resolvedRuleBody(selector)).toContain("text-decoration: underline wavy #5740b0");
+    expect(ruleBody(selector)).not.toContain("background");
+    expect(css).toContain(".edit-panel .ProseMirror .proofreading-warning {");
+  });
+
   it("colours the chat box background #d0e0dd", () => {
     expect(resolvedRuleBody(".chat-line")).toContain("#d0e0dd");
   });

@@ -1085,9 +1085,13 @@ body {
   background: var(--accent-light-bright-sage);
 }
 
-.edit-panel .word-note {
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--accent-light-bright-indigo) 55%, transparent);
+/*
+ * Less specific than the proofreading squiggles, which win where both fall on one word because
+ * they are the ones the writer can click to correct.
+ */
+.edit-panel .word-note,
+.edit-panel .pov-problem {
+  text-decoration: underline wavy var(--accent-bright-indigo);
 }
 
 .edit-panel.is-busy {

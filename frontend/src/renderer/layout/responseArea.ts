@@ -243,7 +243,7 @@ export class ResponseArea {
   private onDismiss: (() => void) | null = null;
   /** Whether the strip holds something the writer is waiting for or choosing from. */
   private inUse = false;
-  private hoverNote: { line: HTMLElement; covered: ChildNode[]; wasHidden: boolean } | null = null;
+  private hoverNote: { lines: HTMLElement[]; covered: ChildNode[]; wasHidden: boolean } | null = null;
 
   constructor(options: ResponseAreaOptions = {}) {
     this.functions = options.functions ?? {};
@@ -301,17 +301,20 @@ export class ResponseArea {
     this.element.hidden = false;
   }
 
-  /** Cover what the strip holds with one line of text. Answers false, changing nothing, while the strip is in use. */
+  /** Cover what the strip holds with the lines of *text*. Answers false, changing nothing, while the strip is in use. */
   showHoverNote(text: string): boolean {
     if (this.inUse) {
       return false;
     }
     this.clearHoverNote();
-    const line = document.createElement("div");
-    line.className = "response-line";
-    line.textContent = text;
-    this.hoverNote = { line, covered: [...this.element.childNodes], wasHidden: this.element.hidden };
-    this.element.replaceChildren(line);
+    const lines = text.split("\n").map((lineText) => {
+      const line = document.createElement("div");
+      line.className = "response-line";
+      line.textContent = lineText;
+      return line;
+    });
+    this.hoverNote = { lines, covered: [...this.element.childNodes], wasHidden: this.element.hidden };
+    this.element.replaceChildren(...lines);
     this.element.hidden = false;
     return true;
   }
@@ -320,7 +323,7 @@ export class ResponseArea {
   clearHoverNote(): void {
     const note = this.hoverNote;
     this.hoverNote = null;
-    if (note !== null && note.line.parentElement === this.element) {
+    if (note !== null && note.lines[0].parentElement === this.element) {
       this.element.replaceChildren(...note.covered);
       this.element.hidden = note.wasHidden;
     }

@@ -343,6 +343,14 @@ export interface WordNotesResponse {
   paragraphs: WordNote[][];
 }
 
+/** A break of the document's narrative perspective, with paragraph-relative offsets. */
+export interface PovProblem {
+  start: number;
+  end: number;
+  problem: string;
+  explanation: string;
+}
+
 /** GET /api/check/languages response — the checker's selectable languages. */
 export interface ProofreadingLanguage {
   code: string;

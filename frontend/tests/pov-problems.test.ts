@@ -1,0 +1,140 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { DocumentContentResponse, PovProblem } from "../src/renderer/api/types";
+import { EditPanel } from "../src/renderer/layout/editPanel";
+import { WysiwygView } from "../src/renderer/layout/wysiwyg";
+
+const TEXT = "He ran. Running was fun. She hated him.";
+const gerundSentence: PovProblem = { start: 8, end: 24, problem: "Telling", explanation: "It sums up." };
+const headHop: PovProblem = { start: 25, end: 39, problem: "Head hop", explanation: "He cannot know." };
+
+const marked = (element: HTMLElement): string[] =>
+  Array.from(element.querySelectorAll<HTMLElement>(".pov-problem"), (mark) => mark.textContent ?? "");
+const hover = (element: Element): boolean => element.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
+
+describe("WysiwygView point-of-view problems", () => {
+  function mounted(content = `He left.\n\n${TEXT}`) {
+    const heard: Array<string | null> = [];
+    const onChange = vi.fn();
+    const view = new WysiwygView({ onChange, onHoverNote: (message) => heard.push(message) });
+    document.body.append(view.element);
+    view.setContent(content);
+    return { view, heard, onChange };
+  }
+  const show = (view: WysiwygView, ...problems: PovProblem[]): void =>
+    view.setPovProblems((text) => (text === TEXT ? problems : undefined));
+
+  it("marks the sentences at fault without changing the text", () => {
+    const { view, onChange } = mounted();
+    const before = view.content();
+
+    show(view, headHop);
+
+    expect(marked(view.element)).toEqual(["She hated him."]);
+    expect(view.content()).toBe(before);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("explains the sentence under the pointer until the pointer leaves it", () => {
+    const { view, heard } = mounted();
+    show(view, headHop);
+
+    hover(view.element.querySelector(".pov-problem")!);
+    hover(view.element.querySelector("p")!);
+
+    expect(heard).toEqual(["Head hop: He cannot know.", null]);
+  });
+
+  it("explains every problem of one sentence", () => {
+    const { view, heard } = mounted();
+    show(view, headHop, { ...headHop, problem: "Filter word", explanation: "It reports." });
+
+    hover(view.element.querySelector(".pov-problem")!);
+
+    expect(heard).toEqual(["Head hop: He cannot know.\nFilter word: It reports."]);
+  });
+
+  it("explains a gerund inside a marked sentence together with the sentence", () => {
+    const { view, heard } = mounted();
+    show(view, gerundSentence);
+    view.setWordNotes((text) => (text === TEXT ? [{ kind: "gerund", start: 8, end: 15, message: "A gerund." }] : undefined));
+
+    hover(view.element.querySelector(".word-note")!);
+
+    expect(heard).toEqual(["Telling: It sums up.\nA gerund."]);
+  });
+
+  it("drops only the mark of the sentence that is edited", () => {
+    const { view } = mounted(TEXT);
+    show(view, gerundSentence, headHop);
+
+    view.view.dispatch(view.view.state.tr.insertText("x", 30));
+
+    expect(marked(view.element)).toEqual(["Running was fun."]);
+  });
+
+  it("clears a paragraph judged again without problems, and leaves the others", () => {
+    const { view } = mounted(`He left.\n\n${TEXT}`);
+    view.setPovProblems((text) => (text === TEXT ? [headHop] : [{ ...headHop, start: 0, end: 8 }]));
+
+    show(view);
+
+    expect(marked(view.element)).toEqual(["He left."]);
+  });
+
+  it("keeps the marks when the same text is loaded again, and loses those of changed text", () => {
+    const { view } = mounted();
+    show(view, headHop);
+
+    view.setContent(`New first paragraph.\n\n${TEXT}`);
+    expect(marked(view.element)).toEqual(["She hated him."]);
+
+    view.setContent("He left.");
+    expect(marked(view.element)).toEqual([]);
+  });
+
+  it("clears them all", () => {
+    const { view } = mounted();
+    show(view, headHop);
+
+    view.clearPovProblems();
+
+    expect(marked(view.element)).toEqual([]);
+  });
+});
+
+describe("EditPanel point-of-view problems", () => {
+  async function opened() {
+    const panel = new EditPanel({
+      api: {
+        getChapterDocument: async (): Promise<DocumentContentResponse> => ({ content: `${TEXT}\n`, summary: null }),
+        saveChapterDocument: async (_id: string, content: string): Promise<DocumentContentResponse> => ({ content, summary: null }),
+      },
+    });
+    document.body.append(panel.element);
+    await panel.load("ch-1");
+    panel.setPovProblems(() => [headHop]);
+    return panel;
+  }
+
+  it("keeps the marks over a save and a visit to the raw view", async () => {
+    const panel = await opened();
+
+    await panel.save();
+    panel.setMode("raw");
+    panel.setMode("wysiwyg");
+
+    expect(marked(panel.element)).toEqual(["She hated him."]);
+  });
+
+  it("never carries a mark into another chapter, even onto the same words", async () => {
+    const panel = await opened();
+
+    await panel.load("ch-2");
+
+    expect(marked(panel.element)).toEqual([]);
+  });
+});

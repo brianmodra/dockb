@@ -112,9 +112,9 @@ describe("WordNotesController", () => {
 });
 
 describe("WysiwygView word notes", () => {
-  function mounted(onHoverWordNote?: (message: string | null) => void) {
+  function mounted(onHoverNote?: (message: string | null) => void) {
     const onChange = vi.fn();
-    const view = new WysiwygView({ onHoverWordNote, onChange });
+    const view = new WysiwygView({ onHoverNote, onChange });
     document.body.append(view.element);
     view.setContent("He left.\n\nRunning was fun.");
     const before = view.content();
@@ -147,6 +147,17 @@ describe("WysiwygView word notes", () => {
     view.view.dispatch(view.view.state.tr.insertText("x", start + 3));
 
     expect(marks(view)).toEqual([]);
+  });
+
+  it("marks the right word after a hard line break", () => {
+    const view = new WysiwygView({});
+    document.body.append(view.element);
+    view.setContent("He left.\\\nRunning was fun.");
+
+    expect(view.paragraphTexts()).toEqual(["He left.\nRunning was fun."]);
+    view.setWordNotes(() => [{ ...gerund, start: 9, end: 16 }]);
+
+    expect(marks(view).map((mark) => mark.textContent)).toEqual(["Running"]);
   });
 
   it("names the note under the pointer, and null once the pointer leaves it", () => {
@@ -203,6 +214,16 @@ describe("hover notes in the response area", () => {
     expect(strip(layout).textContent).toBe("A replyGo");
     strip(layout).querySelector("button")!.click();
     expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the lines of several notes apart", () => {
+    const layout = new AppLayout({});
+
+    layout.showHoverNote("Head hop: He cannot know.\nA gerund.");
+
+    expect(Array.from(strip(layout).children, (line) => line.textContent)).toEqual(["Head hop: He cannot know.", "A gerund."]);
+    layout.clearHoverNote();
+    expect(strip(layout).hidden).toBe(true);
   });
 
   it("never covers a menu or the spinner", () => {

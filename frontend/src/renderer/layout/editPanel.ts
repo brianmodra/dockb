@@ -35,6 +35,7 @@ import {
   speakerEntryIn,
   type ProofreadingParagraph,
   type FormatPatch,
+  type PovProblemsFor,
   type SelectionContext,
   type WysiwygDiagnostic,
 } from "./wysiwyg";
@@ -99,8 +100,8 @@ export class EditPanel {
   /** Hears a right-click that no squiggle or selected text claims. */
   onAttributesMenu?: (request: AttributesMenuRequest) => void;
   onEditActivity?: () => void;
-  /** Hears the description of the noted word under the pointer, and null once the pointer leaves it. */
-  onHoverWordNote?: (message: string | null) => void;
+  /** Hears what the marks under the pointer say, a line for each, and null once the pointer leaves them. */
+  onHoverNote?: (message: string | null) => void;
   /** Where each chapter's position is remembered; null keeps nothing. */
   viewStore: ChapterViewStore | null = null;
   /** Called with each chapter the writer opens, once its text is loaded. */
@@ -228,7 +229,7 @@ export class EditPanel {
       onEnterDiagnostic: (diagnostic) => {
         this.onDiagnostic?.(diagnostic);
       },
-      onHoverWordNote: (message) => this.onHoverWordNote?.(message),
+      onHoverNote: (message) => this.onHoverNote?.(message),
     });
     this.wysiwygHost.append(this.wysiwyg.element);
     this.wysiwygHost.addEventListener("contextmenu", (event) => this.openParagraphMenu(event));
@@ -892,6 +893,10 @@ export class EditPanel {
     this.wysiwyg.setWordNotes(notesFor);
   }
 
+  setPovProblems(problemsFor: PovProblemsFor): void {
+    this.wysiwyg.setPovProblems(problemsFor);
+  }
+
   getLanguage(): string {
     return this.wysiwyg.getLanguage();
   }
@@ -1021,6 +1026,7 @@ export class EditPanel {
       }
       if (this.chapterId !== chapterId) {
         this.resetSearch(true);
+        this.wysiwyg.clearPovProblems();
       }
       this.chapterId = chapterId;
       this.lastCanonicalText = content;

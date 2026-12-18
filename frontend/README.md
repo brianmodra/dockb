@@ -278,10 +278,11 @@ from white at the top left to a subtle grey at the bottom right, stays still.
   The dictionary view (`Settings → Dictionary…`) is
   where the whole list is seen and edited; no word reaches LanguageTool's shared dictionary.
 - `wordNotes.ts` — `WordNotesController` keeps the marked words of the whole chapter up to date
-  (`../README_markdown_editor_ui.md` §5, "Marked words"). It keeps the server's notes by paragraph
+  (`../README_markdown_editor_ui.md` §5, "Marked text"). It keeps the server's notes by paragraph
   text, so each pause sends only the paragraphs that changed. `WysiwygView.setWordNotes` draws them
-  and `onHoverWordNote` reports the one under the pointer; neither looks at a note's kind, so a new
-  kind from the server needs no change here.
+  without looking at a note's kind, so a new kind from the server needs no change here.
+  `WysiwygView.setPovProblems` draws point-of-view problems the same way, and `onHoverNote` reports
+  what every mark under the pointer says.
 - `characterAttributes.ts` / `attributesDialogs.ts` — the editor's right-click attributes forms
   (`../README_markdown_editor_ui.md`, "Attributes"). `EditPanel.showSavedFrontMatter` swaps only the front
   matter block, in the buffer and in the clean baseline, so unsaved text and its undo history survive.

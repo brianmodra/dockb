@@ -763,14 +763,15 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         language: () => editPanel.getLanguage(),
         onMessage: (text) => layout.pushMessage(text),
       });
-      editPanel.onHoverWordNote = (message) => {
-        if (message === null) {
-          layout.clearHoverNote();
-        } else {
-          layout.showHoverNote(message);
-        }
-      };
     }
+
+    editPanel.onHoverNote = (message) => {
+      if (message === null) {
+        layout.clearHoverNote();
+      } else {
+        layout.showHoverNote(message);
+      }
+    };
 
     editPanel.onEditActivity = () => {
       if (connectivity.isOnline()) {
