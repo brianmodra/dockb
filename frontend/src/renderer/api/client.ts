@@ -18,6 +18,7 @@ import type {
   MutationResponse,
   NarrativePerspectivesResponse,
   CharacterAttributes,
+  PovAnalysisResponse,
   PovResponse,
   ProofreadingCheckRequest,
   ProofreadingCheckResponse,
@@ -172,6 +173,14 @@ export class ApiClient {
     return request<WordNotesResponse>(this.url("/word-notes"), {
       method: "POST",
       body: JSON.stringify({ paragraphs, language }),
+    });
+  }
+
+  /** Find where *paragraphs* break the document's narrative perspective; *preceding* is only context for the first. */
+  async analysePov(chapterId: string, paragraphs: string[], preceding: string): Promise<PovAnalysisResponse> {
+    return request<PovAnalysisResponse>(this.url("/ai/analyse-pov"), {
+      method: "POST",
+      body: JSON.stringify({ chapter_id: chapterId, paragraphs, preceding }),
     });
   }
 

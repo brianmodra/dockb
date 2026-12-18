@@ -40,6 +40,9 @@ async function openShell(openFirstChapter = true) {
     getChapterDocument: vi.fn(async () => ({ content: CHAPTER, summary: null })),
     saveChapterDocument: vi.fn(async () => ({ content: CHAPTER, summary: null })),
     sendPrompt: vi.fn(async () => ({ reply: "hello" })),
+    analysePov: vi.fn(async () => ({
+      paragraphs: [[{ start: 0, end: 9, problem: "Head hop", explanation: "He cannot know." }]],
+    })),
     analyseChapter: vi.fn(
       () =>
         new Promise<{ complete: boolean }>((resolve, reject) => {
@@ -211,4 +214,19 @@ it.each([
   await analyseOpenChapter({ api, editPanel, onMessage: vi.fn(), onAnalysed: vi.fn() });
 
   expect(steps).toEqual(expected);
+});
+
+it("analyses the caret's paragraph and explains a marked sentence under the pointer", async () => {
+  const { api } = await openShell();
+
+  await prompt("/analyse-pov");
+
+  expect(api.analysePov).toHaveBeenCalledWith("c1", ["Mary sat."], "");
+  expect(api.sendPrompt).not.toHaveBeenCalled();
+  const strip = document.querySelector("[data-testid='panel-response']")!;
+  expect(strip.textContent).toBe("Head hop: He cannot know.");
+  const mark = document.querySelector(".pov-problem")!;
+  expect(mark.textContent).toBe("Mary sat.");
+  mark.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+  expect(strip.textContent).toBe("Head hop: He cannot know.");
 });

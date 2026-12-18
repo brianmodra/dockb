@@ -1176,6 +1176,22 @@ export class WysiwygView {
     return this.innerView ? paragraphSpans(this.innerView.state.doc).map((span) => spanText(span)) : [];
   }
 
+  /** The caret's paragraph and the one with text before it ("" when there is none); null when the caret's has no text. */
+  caretParagraph(): { text: string; preceding: string } | null {
+    if (!this.innerView) {
+      return null;
+    }
+    const { doc, selection } = this.innerView.state;
+    const spans = paragraphSpans(doc);
+    const span = this.paragraphAt(spans, selection.head);
+    const text = span === null ? "" : spanText(span);
+    if (span === null || text.trim() === "") {
+      return null;
+    }
+    const before = spans.slice(0, span.index).map(spanText);
+    return { text, preceding: before.reverse().find((candidate) => candidate.trim() !== "") ?? "" };
+  }
+
   /** Mark the words that *notesFor* names in each paragraph; a paragraph it has no answer for keeps its marks. */
   setWordNotes(notesFor: WordNotesFor): void {
     this.setNotes(wordNotesKey, "word-note", notesFor);

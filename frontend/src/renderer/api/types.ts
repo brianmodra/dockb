@@ -351,6 +351,11 @@ export interface PovProblem {
   explanation: string;
 }
 
+/** POST /api/ai/analyse-pov response — each requested paragraph's problems, in order. */
+export interface PovAnalysisResponse {
+  paragraphs: PovProblem[][];
+}
+
 /** GET /api/check/languages response — the checker's selectable languages. */
 export interface ProofreadingLanguage {
   code: string;

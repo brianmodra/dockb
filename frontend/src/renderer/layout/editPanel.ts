@@ -407,6 +407,10 @@ export class EditPanel {
     return this.wysiwyg.applyFormat(patch);
   }
 
+  getMode(): Mode {
+    return this.mode;
+  }
+
   setMode(mode: Mode): void {
     if (mode === this.mode) {
       return;
@@ -887,6 +891,10 @@ export class EditPanel {
 
   paragraphTexts(): string[] {
     return this.wysiwyg.paragraphTexts();
+  }
+
+  caretParagraph(): { text: string; preceding: string } | null {
+    return this.wysiwyg.caretParagraph();
   }
 
   setWordNotes(notesFor: WordNotesFor): void {

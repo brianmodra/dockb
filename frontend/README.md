@@ -211,6 +211,11 @@ from white at the top left to a subtle grey at the bottom right, stays still.
   and the chapter list again. Other chapters stay editable meanwhile. A failed analysis unlocks the
   chapter and is reported. The chapter is read again without the file cache's question, because the
   cached copy differs only by what the analysis wrote.
+  `/analyse-pov` (`analysePov.ts`) sends the paragraph holding the caret, saved or not, with the paragraph
+  before it as context, to `POST /api/ai/analyse-pov`. The problems are listed in the response area and
+  marked in the text (`../README_markdown_editor_ui.md` §5, "Marked text"). It needs the WYSIWYG view and a
+  narrative perspective set on the document. An answer for a chapter that is no longer open is dropped,
+  and one for a paragraph edited meanwhile is listed without marks.
 - `editPanel.ts` / `wysiwyg.ts` — CodeMirror raw and ProseMirror WYSIWYG views
   of the same canonical buffer; dirty = buffer vs last canonical, where the
   front matter (edited in the raw view, carried by both), paragraph layouts and `data-speakers` corrections count too (`layoutSignature`), so a

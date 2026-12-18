@@ -21,6 +21,7 @@ import {
 import { choiceOfEntry, dialogAttribution, runChangeSpeaker, type SpeakerChange } from "./layout/speakerDialog";
 import { EditPanel } from "./layout/editPanel";
 import { analyseOpenChapter } from "./layout/analyseChapter";
+import { analyseCaretParagraph } from "./layout/analysePov";
 import { runPromptCommand, type PromptCommand } from "./promptCommands";
 import { ProofreadingController } from "./layout/proofreading";
 import { LeftPanel } from "./layout/leftPanel";
@@ -110,6 +111,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
   let currentDocumentId: () => string | null = () => null;
   let currentDocumentTitle: string | null = null;
   let runAnalyseChapter: () => void = () => {};
+  let runAnalysePov: () => void = () => {};
   let runHighlight: (rawArgs: unknown) => Promise<void> = async () => {};
   let runQuote: (rawArgs: unknown) => void = () => {};
   let runChangeSpeakerButton: (rawArgs: unknown) => void = () => {};
@@ -121,6 +123,10 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     [
       "/analyse-chapter",
       { description: "find the open chapter's mentions and speakers again", run: () => runAnalyseChapter() },
+    ],
+    [
+      "/analyse-pov",
+      { description: "find where the cursor's paragraph breaks the narrative perspective", run: () => runAnalysePov() },
     ],
   ]);
   let proofreading: ProofreadingController | null = null;
@@ -701,6 +707,14 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
           showSpeakerNote(pendingSpeakerNoteObjects(choice, utteranceId));
         }
       });
+    };
+
+    runAnalysePov = (): void => {
+      if (!connectivity.isOnline()) {
+        layout.pushMessage("Unavailable offline.");
+        return;
+      }
+      void analyseCaretParagraph({ api, editPanel, layout });
     };
 
     runAnalyseChapter = (): void => {
