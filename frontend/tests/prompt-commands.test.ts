@@ -43,6 +43,9 @@ async function openShell(openFirstChapter = true) {
     analysePov: vi.fn(async () => ({
       paragraphs: [[{ start: 0, end: 9, problem: "Head hop", explanation: "He cannot know." }]],
     })),
+    getPovResults: vi.fn(async (_chapterId: string, paragraphs: string[]) => ({
+      paragraphs: paragraphs.map(() => ({ analysed: false, problems: [] as unknown[] })),
+    })),
     analyseChapter: vi.fn(
       () =>
         new Promise<{ complete: boolean }>((resolve, reject) => {
@@ -229,4 +232,21 @@ it("analyses the caret's paragraph and explains a marked sentence under the poin
   expect(mark.textContent).toBe("Mary sat.");
   mark.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
   expect(strip.textContent).toBe("Head hop: He cannot know.");
+});
+
+it("shows the remembered point-of-view problems when a chapter opens, and looks again after a save", async () => {
+  const { api } = await openShell(false);
+  api.getPovResults.mockResolvedValue({
+    paragraphs: [{ analysed: true, problems: [{ start: 0, end: 9, problem: "Head hop", explanation: "He cannot know." }] }],
+  });
+
+  await openRow(0);
+
+  expect(api.getPovResults).toHaveBeenCalledWith("c1", ["Mary sat.", ""]);
+  expect(document.querySelector(".pov-problem")?.textContent).toBe("Mary sat.");
+
+  api.getPovResults.mockClear();
+  document.querySelector<HTMLButtonElement>("[data-testid='save-button']")!.click();
+  await settle();
+  expect(api.getPovResults).toHaveBeenCalledTimes(1);
 });

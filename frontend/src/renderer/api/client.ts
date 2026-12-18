@@ -20,6 +20,7 @@ import type {
   CharacterAttributes,
   PovAnalysisResponse,
   PovResponse,
+  PovResultsResponse,
   ProofreadingCheckRequest,
   ProofreadingCheckResponse,
   ProofreadingLanguagesResponse,
@@ -181,6 +182,14 @@ export class ApiClient {
     return request<PovAnalysisResponse>(this.url("/ai/analyse-pov"), {
       method: "POST",
       body: JSON.stringify({ chapter_id: chapterId, paragraphs, preceding }),
+    });
+  }
+
+  /** What earlier point-of-view analyses say of a chapter's *paragraphs*, which must be all of them. */
+  async getPovResults(chapterId: string, paragraphs: string[]): Promise<PovResultsResponse> {
+    return request<PovResultsResponse>(this.url("/ai/pov-results"), {
+      method: "POST",
+      body: JSON.stringify({ chapter_id: chapterId, paragraphs }),
     });
   }
 

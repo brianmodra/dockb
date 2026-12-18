@@ -789,6 +789,19 @@ describe("ApiClient point-of-view analysis", () => {
   });
 });
 
+describe("ApiClient remembered point-of-view results", () => {
+  it("sends the whole chapter's paragraphs", async () => {
+    mockFetch(200, { paragraphs: [{ analysed: true, problems: [] }] });
+
+    await new ApiClient().getPovResults("ch-1", ["He ran."]);
+
+    const call = fetchCalls()[0];
+    expect(call.url).toBe("/api/ai/pov-results");
+    expect(call.init.method).toBe("POST");
+    expect(call.init.body).toBe(JSON.stringify({ chapter_id: "ch-1", paragraphs: ["He ran."] }));
+  });
+});
+
 describe("ApiClient session lifetime", () => {
   it("reports how long the current session has left", async () => {
     mockFetch(200, {

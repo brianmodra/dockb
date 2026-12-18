@@ -15,12 +15,13 @@ commit synchronously.
 from __future__ import annotations
 
 import logging
+import sqlite3
 import threading
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from functools import partial
-from typing import TYPE_CHECKING, Any, Literal, NamedTuple
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Protocol
 
 from dockb.exceptions import (
     ChapterAfterNotFoundError,
@@ -111,6 +112,23 @@ def _matching_identity(chapter: Chapter) -> _MatchingIdentity:
     return _MatchingIdentity(chapter.first_name, chapter.surname, tuple(chapter.middle_names), tuple(chapter.nicknames), chapter.gender)
 
 
+class PovAnalysisEraser(Protocol):  # pylint: disable=too-few-public-methods
+    """The account store's view that deletions need."""
+
+    def delete_pov_analyses(self, chapter_ids: list[str]) -> None:
+        """Remove every kept point-of-view analysis of the chapters."""
+
+
+def _forget_pov_analyses(store: PovAnalysisEraser | None, chapter_ids: list[str]) -> None:
+    """Remove deleted chapters' analyses; a failure is only logged, because the chapters are already gone."""
+    if store is None:
+        return
+    try:
+        store.delete_pov_analyses(chapter_ids)
+    except sqlite3.Error:
+        logger.exception("Could not remove the point-of-view analyses of deleted chapters")
+
+
 @dataclass
 class ChapterSaveResult:
     """What saving a chapter's owned markdown file returned: canonical text plus a change summary."""
@@ -140,6 +158,7 @@ class DocumentService:
         nlp: Language | None = None,
         document_locks: DocumentLocks | None = None,
         chapter_service: ChapterService | None = None,
+        pov_analyses: PovAnalysisEraser | None = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._document_repo = document_repo
@@ -147,6 +166,7 @@ class DocumentService:
         self._nlp = nlp
         self._document_locks = document_locks or DocumentLocks()
         self._chapter_service = chapter_service
+        self._pov_analyses = pov_analyses
 
     def _store(self, owner: str) -> DocumentStore | None:
         """Return *owner*'s document store, or None when no store is configured."""
@@ -466,6 +486,7 @@ class DocumentService:
             uow = self._uow_factory.get_unit_of_work()
             uow.register(doc)
             uow.commit()
+        _forget_pov_analyses(self._pov_analyses, [chapter.id for chapter in doc.chapters])
         return True
 
 
@@ -521,7 +542,9 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         mentions_sentence_repo: Any | None = None,
         attribution_scheduler: AfterHoursScheduler | None = None,
         document_locks: DocumentLocks | None = None,
+        pov_analyses: PovAnalysisEraser | None = None,
     ) -> None:
+        self._pov_analyses = pov_analyses
         self._uow_factory = uow_factory
         self._chapter_repo = chapter_repo
         self._document_repo = document_repo
@@ -1398,6 +1421,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
             uow = self._uow_factory.get_unit_of_work()
             uow.register(ch, document_id=document_id or "", owner=owner)
             uow.commit()
+        _forget_pov_analyses(self._pov_analyses, [chapter_id])
         return True
 
 

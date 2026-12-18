@@ -216,6 +216,9 @@ from white at the top left to a subtle grey at the bottom right, stays still.
   marked in the text (`../README_markdown_editor_ui.md` §5, "Marked text"). It needs the WYSIWYG view and a
   narrative perspective set on the document. An answer for a chapter that is no longer open is dropped,
   and one for a paragraph edited meanwhile is listed without marks.
+- `rememberedPov.ts` — `showRememberedPov` marks the problems the server remembers from earlier analyses
+  (`POST /api/ai/pov-results`). It runs when a chapter opens, after a save, and when the document's
+  perspective or the chapter's POV character changes, because those decide which analyses still count.
 - `editPanel.ts` / `wysiwyg.ts` — CodeMirror raw and ProseMirror WYSIWYG views
   of the same canonical buffer; dirty = buffer vs last canonical, where the
   front matter (edited in the raw view, carried by both), paragraph layouts and `data-speakers` corrections count too (`layoutSignature`), so a

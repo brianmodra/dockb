@@ -23,6 +23,7 @@ import { EditPanel } from "./layout/editPanel";
 import { analyseOpenChapter } from "./layout/analyseChapter";
 import { analyseCaretParagraph } from "./layout/analysePov";
 import { runPromptCommand, type PromptCommand } from "./promptCommands";
+import { showRememberedPov } from "./layout/rememberedPov";
 import { ProofreadingController } from "./layout/proofreading";
 import { LeftPanel } from "./layout/leftPanel";
 import { editCharacterAttributes, ensureFrontMatterSaved } from "./layout/characterAttributes";
@@ -473,6 +474,12 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     });
     layout.rightPanelEl().append(rightPanel.element);
 
+    const refreshPovMarks = (): void => {
+      if (connectivity.isOnline() && typeof api.getPovResults === "function") {
+        void showRememberedPov({ api, editPanel, onMessage });
+      }
+    };
+
     const panel = new LeftPanel({
       api: options.api,
       offline: () => !connectivity.isOnline(),
@@ -507,6 +514,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
           } else {
             void editPanel.load(chapterId);
           }
+          refreshPovMarks();
         }
       },
     });
@@ -516,6 +524,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       if (documentId !== null) {
         editPanel.viewStore?.setLastChapter(documentId, chapterId);
       }
+      refreshPovMarks();
     };
     layout.leftPanelEl().append(panel.element);
     const logManuscriptWordCount = (): void =>
@@ -524,6 +533,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       if (panel.showSavedChapter(chapterId, savedText)) {
         logManuscriptWordCount();
       }
+      refreshPovMarks();
     };
 
     const editChapterAttributes = async (chapterId: string): Promise<void> => {
@@ -965,6 +975,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         currentDocumentTitle = values.title;
         layout.pushMessage(`Updated "${values.title}".`);
         void panel.reload();
+        refreshPovMarks();
       } catch (error) {
         reportError("Edit document", error, (text) => layout.pushMessage(text));
       }

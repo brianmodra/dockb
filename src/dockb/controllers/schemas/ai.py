@@ -35,6 +35,26 @@ class PovProblemWire(BaseModel):
     explanation: str
 
 
+class PovResultsRequest(BaseModel):
+    """Every paragraph of a chapter as the editor holds it."""
+
+    chapter_id: str = Field(min_length=1)
+    paragraphs: list[str]
+
+
+class KnownPovWire(BaseModel):
+    """Whether a paragraph's text as it stands was judged, and the problems to show in it."""
+
+    analysed: bool
+    problems: list[PovProblemWire]
+
+
+class PovResultsResponse(BaseModel):
+    """What is known of each paragraph, in the order the paragraphs were sent."""
+
+    paragraphs: list[KnownPovWire]
+
+
 class PovResponse(BaseModel):
     """The problems of each requested paragraph, in the order the paragraphs were sent."""
 

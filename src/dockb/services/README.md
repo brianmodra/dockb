@@ -161,6 +161,20 @@ cannot tell where the sentences of unsaved text end. A problem naming a paragrap
 sent is dropped. An answer that cannot be read is an error, so that it is never shown as "no problems".
 The call uses `DOCKB_CHAT_MODEL`, and its usage is logged with purpose `pov`.
 
+Every answer is kept in the account store's `pov_analyses` table, one row per paragraph, so that
+reopening a chapter shows its problems without paying for them again. A paragraph without problems has
+a row too, because it counts as analysed. The store is a cache: losing it costs model calls, not the
+writer's work, so a failed write is only logged. `remembered` compares a chapter's paragraphs with it:
+
+- A row is found by the paragraph's exact text, so unsaved text can have one, and undoing an edit finds
+  the old one again.
+- It counts only while the document's perspective and the chapter's POV character are those it was
+  judged by.
+- An edited paragraph counts as not analysed. It takes after the newest analysis of text that has
+  left the chapter and that it resembles, and keeps that analysis's problems whose sentences are
+  still there word for word.
+- A row goes when its chapter or document is deleted, or 180 days after it was last shown.
+
 ### Glossary
 
 `GlossaryService` (`services/glossary_service.py`) owns the per-document accepted-word list and

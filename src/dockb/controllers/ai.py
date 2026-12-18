@@ -1,4 +1,4 @@
-"""AI routes — POST /api/ai/chat and POST /api/ai/analyse-pov.
+"""AI routes — POST /api/ai/chat, POST /api/ai/analyse-pov and POST /api/ai/pov-results.
 
 Chat is one editor prompt in, one model reply out. The prompt is sent to the model
 as-is; the request's document_id (the manuscript the editor has open) rides in
@@ -15,10 +15,20 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 
 from dockb.controllers.auth import get_owner
-from dockb.controllers.schemas.ai import ChatRequest, ChatResponse, PovProblemWire, PovRequest, PovResponse
+from dockb.controllers.schemas.ai import (
+    ChatRequest,
+    ChatResponse,
+    KnownPovWire,
+    PovProblemWire,
+    PovRequest,
+    PovResponse,
+    PovResultsRequest,
+    PovResultsResponse,
+)
+from dockb.controllers.word_notes import MAX_CHAPTER_CHARS
 from dockb.exceptions import ChapterNotFoundError
 from dockb.services.ai_chat import MissingApiKeyError
-from dockb.services.pov_analysis import NoNarrativePerspectiveError
+from dockb.services.pov_analysis import NoNarrativePerspectiveError, PovProblem
 
 # The editor sends batches of about 8,000 characters, so only a runaway paragraph comes near this.
 MAX_POV_CHARS = 50_000
@@ -86,9 +96,27 @@ def analyse_pov(
         raise HTTPException(status_code=503, detail=f"ai_key_missing: {exc}") from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"ai_unavailable: {exc}") from exc
-    return PovResponse(
-        paragraphs=[
-            [PovProblemWire(start=found.start, end=found.end, problem=found.problem, explanation=found.explanation) for found in problems]
-            for problems in results
-        ]
+    return PovResponse(paragraphs=[_problems_wire(problems) for problems in results])
+
+
+@router.post("/pov-results")
+def pov_results(
+    body: PovResultsRequest,
+    svc: Any = Depends(get_pov_service),
+    owner: str = Depends(get_owner),
+) -> PovResultsResponse:
+    if svc is None:
+        raise HTTPException(status_code=503, detail="pov_service_unavailable")
+    if sum(map(len, body.paragraphs)) > MAX_CHAPTER_CHARS:
+        raise HTTPException(status_code=422, detail=f"the text is longer than {MAX_CHAPTER_CHARS} characters")
+    try:
+        known = svc.remembered(body.chapter_id, body.paragraphs, owner=owner)
+    except ChapterNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=f"chapter_not_found: {exc}") from exc
+    return PovResultsResponse(
+        paragraphs=[KnownPovWire(analysed=paragraph.analysed, problems=_problems_wire(paragraph.problems)) for paragraph in known]
     )
+
+
+def _problems_wire(problems: list[PovProblem]) -> list[PovProblemWire]:
+    return [PovProblemWire(start=found.start, end=found.end, problem=found.problem, explanation=found.explanation) for found in problems]

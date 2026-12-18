@@ -356,6 +356,17 @@ export interface PovAnalysisResponse {
   paragraphs: PovProblem[][];
 }
 
+/** Whether a paragraph's text as it stands was judged, and the problems to show in it. */
+export interface KnownPov {
+  analysed: boolean;
+  problems: PovProblem[];
+}
+
+/** POST /api/ai/pov-results response — what is known of each requested paragraph, in order. */
+export interface PovResultsResponse {
+  paragraphs: KnownPov[];
+}
+
 /** GET /api/check/languages response — the checker's selectable languages. */
 export interface ProofreadingLanguage {
   code: string;

@@ -278,6 +278,7 @@ def wire(  # pylint: disable=too-many-locals
         mentions_scheduler=mentions_scheduler,
         attribution_scheduler=_attribution_scheduler,
         document_locks=document_locks,
+        pov_analyses=account_store,
     )
     doc_svc = DocumentService(
         uow_factory=uow_factory,
@@ -286,6 +287,7 @@ def wire(  # pylint: disable=too-many-locals
         nlp=nlp,
         document_locks=document_locks,
         chapter_service=ch_svc,
+        pov_analyses=account_store,
     )
     para_svc = ParagraphService(uow_factory=uow_factory, paragraph_repo=repos[Paragraph])
     sent_svc = SentenceService(uow_factory=uow_factory, sentence_repo=repos[Sentence])
@@ -308,7 +310,7 @@ def wire(  # pylint: disable=too-many-locals
         )
     )
     set_proofreading_service(_build_proofreading_service())
-    set_pov_service(PovAnalysisService(nlp, repos[Chapter]) if nlp is not None else None)
+    set_pov_service(PovAnalysisService(nlp, repos[Chapter], store=account_store) if nlp is not None else None)
     set_word_notes_service(WordNotesService(nlp) if nlp is not None else None)
     set_doc_service(doc_svc)
     set_ch_service(ch_svc)

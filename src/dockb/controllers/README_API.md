@@ -1192,8 +1192,9 @@ reply (carrying the provider's error or incomplete reason when present).
 | Method | Path | Purpose |
 |---|---|---|
 | `POST` | `/api/ai/analyse-pov` | Find where paragraphs break the document's narrative perspective |
+| `POST` | `/api/ai/pov-results` | Return what earlier analyses say of a chapter's paragraphs, without the model |
 
-Session-gated, and it writes nothing. The body is `{ "chapter_id": "...", "paragraphs": ["He ran. ...", ...],
+Session-gated, and it changes nothing in the manuscript. The body is `{ "chapter_id": "...", "paragraphs": ["He ran. ...", ...],
 "preceding": "..." }`. `paragraphs` is the text as the editor holds it, saved or not. `preceding` is the
 paragraph before the first of them; the model reads it for context and reports nothing in it, and it may
 be left out. The reply holds each paragraph's problems in the same order:
@@ -1207,6 +1208,19 @@ Errors: `404` for a chapter the account does not own, `409` (`no_narrative_persp
 document has no perspective set, `422` when there are no paragraphs or the text exceeds 50,000
 characters, `503` when no language model is loaded or the key is missing, and `502` when the model call
 fails or its answer cannot be read.
+
+`POST /api/ai/pov-results` takes `{ "chapter_id": "...", "paragraphs": [...] }` with every paragraph of the
+chapter as the editor holds it, and answers for each one in order:
+
+```json
+{ "paragraphs": [{ "analysed": true, "problems": [] }] }
+```
+
+`analysed` says whether exactly this text was judged under the document's current perspective and the
+chapter's current POV character; it is true for a blank paragraph. An edited paragraph is not analysed
+but can still carry the problems of its unedited sentences. With no perspective set, nothing is
+analysed. Errors: `404` as above, `422` over 500,000 characters, and `503` when no language model is
+loaded.
 
 ### Import
 

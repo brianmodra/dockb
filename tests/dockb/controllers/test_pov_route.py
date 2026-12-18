@@ -10,9 +10,10 @@ from fastapi.testclient import TestClient
 from dockb.app_factory import create_app
 from dockb.controllers.ai import MAX_POV_CHARS, set_pov_service
 from dockb.controllers.auth import get_current_user, get_owner
+from dockb.controllers.word_notes import MAX_CHAPTER_CHARS
 from dockb.exceptions import ChapterNotFoundError
 from dockb.services.ai_chat import MissingApiKeyError
-from dockb.services.pov_analysis import NoNarrativePerspectiveError, PovProblem
+from dockb.services.pov_analysis import NoNarrativePerspectiveError, PovProblem, RememberedPov
 
 _URL = "/api/ai/analyse-pov"
 _BODY = {"chapter_id": "ch-1", "paragraphs": ["He ran.", "She hid."], "preceding": "Ed woke."}
@@ -28,6 +29,12 @@ class _StubService:  # pylint: disable=too-few-public-methods
         if self.error is not None:
             raise self.error
         return [[PovProblem(0, 7, "Head hop", "He cannot know.")], []]
+
+    def remembered(self, chapter_id: str, paragraphs: list[str], *, owner: str) -> list[RememberedPov]:
+        self.calls.append((chapter_id, paragraphs, "", owner))
+        if self.error is not None:
+            raise self.error
+        return [RememberedPov(False, [PovProblem(0, 7, "Head hop", "He cannot know.")]), RememberedPov(True, [])]
 
 
 @pytest.fixture(name="service")
@@ -99,3 +106,41 @@ def test_answers_503_without_a_language_model(client: TestClient) -> None:
 def test_needs_a_session(service: _StubService) -> None:
     assert TestClient(create_app()).post(_URL, json=_BODY).status_code in {401, 503}
     assert not service.calls
+
+
+class TestPovResults:
+    """POST /api/ai/pov-results answers what is already known, without the model."""
+
+    _URL = "/api/ai/pov-results"
+    _BODY = {"chapter_id": "ch-1", "paragraphs": ["He ran.", "She hid."]}
+
+    def test_answers_what_is_known_of_each_paragraph(self, client: TestClient, service: _StubService) -> None:
+        response = client.post(self._URL, json=self._BODY)
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "paragraphs": [
+                {"analysed": False, "problems": [{"start": 0, "end": 7, "problem": "Head hop", "explanation": "He cannot know."}]},
+                {"analysed": True, "problems": []},
+            ]
+        }
+        assert service.calls == [("ch-1", ["He ran.", "She hid."], "", "abby")]
+
+    def test_an_unknown_chapter_answers_404(self, client: TestClient, service: _StubService) -> None:
+        service.error = ChapterNotFoundError("ch-1")
+
+        assert client.post(self._URL, json=self._BODY).status_code == 404
+
+    def test_takes_a_whole_chapter_but_not_more(self, client: TestClient, service: _StubService) -> None:
+        longer_than_one_analysis = {"chapter_id": "ch-1", "paragraphs": ["a" * MAX_POV_CHARS, "b"]}
+        assert client.post(self._URL, json=longer_than_one_analysis).status_code == 200
+
+        too_long = {"chapter_id": "ch-1", "paragraphs": ["a" * MAX_CHAPTER_CHARS, "b"]}
+        assert client.post(self._URL, json=too_long).status_code == 422
+        assert len(service.calls) == 1
+
+    def test_needs_the_service_and_a_session(self, client: TestClient, service: _StubService) -> None:
+        assert TestClient(create_app()).post(self._URL, json=self._BODY).status_code in {401, 503}
+        set_pov_service(None)
+        assert client.post(self._URL, json=self._BODY).status_code == 503
+        assert not service.calls

@@ -1,23 +1,35 @@
 """Where paragraphs break the narrative perspective their document is written from.
 
 The model names a problem's sentences by number, and the numbers are turned into character offsets
-here, because the editor does not know where the sentences of unsaved text end. Nothing is stored:
-the problems describe the text as it is sent, saved or not.
+here, because the editor does not know where the sentences of unsaved text end. Each answer is kept by
+the paragraph's text, saved or not, so that the same text is shown its problems again without the model.
 """
 
 from __future__ import annotations
 
 import json
+import logging
+import sqlite3
 from collections.abc import Callable
-from dataclasses import dataclass
-from typing import Any
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta, timezone
+from difflib import SequenceMatcher
+from typing import Any, Protocol
 
 from pydantic import BaseModel, ValidationError
 from spacy.language import Language
 
 from dockb.exceptions import ChapterNotFoundError
+from dockb.infrastructure.accounts.pov_analyses import PovAnalysis, PovProblem
 from dockb.narrative_perspectives import NARRATIVE_PERSPECTIVES
 from dockb.services.ai_chat import chat_model, openai_reply
+
+logger = logging.getLogger(__name__)
+
+KEPT_UNSEEN = timedelta(days=180)
+
+# How much of two paragraphs' words must agree, in order, for one to count as an edit of the other.
+_EDITED_LIKENESS = 0.4
 
 _FIRST_PERSON = (
     'The narrator is a character in the story and says "I". The text holds only what that character perceives, '
@@ -144,13 +156,27 @@ _ANSWER_SCHEMA: dict[str, Any] = {
 
 
 @dataclass(frozen=True)
-class PovProblem:
-    """One break of the perspective, anchored to paragraph-relative character offsets."""
+class RememberedPov:
+    """What is known of one paragraph: whether its text as it stands was judged, and the problems to show in it."""
 
-    start: int
-    end: int
-    problem: str
-    explanation: str
+    analysed: bool
+    problems: list[PovProblem]
+
+
+class PovAnalysisStore(Protocol):
+    """Where analyses are kept; AccountStore documents the methods."""
+
+    def put_pov_analyses(self, chapter_id: str, judged_by: str, analyses: list[PovAnalysis], analysed_at: datetime) -> None:
+        """Keep *analyses*."""
+
+    def list_pov_analyses(self, chapter_id: str, judged_by: str) -> list[PovAnalysis]:
+        """The kept analyses, newest first."""
+
+    def mark_pov_analyses_seen(self, chapter_id: str, judged_by: str, texts: list[str], seen_at: datetime) -> None:
+        """Record that the analyses of *texts* are in use."""
+
+    def delete_pov_analyses_unseen_since(self, cutoff: datetime) -> None:
+        """Remove what has not been in use since *cutoff*."""
 
 
 class NoNarrativePerspectiveError(Exception):
@@ -169,22 +195,34 @@ def _complete_with_chat_model(instructions: str, prompt: str, schema: dict[str, 
     )
 
 
-class PovAnalysisService:  # pylint: disable=too-few-public-methods
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class PovAnalysisService:
     """Asks the model where paragraphs break their document's narrative perspective."""
 
-    def __init__(self, nlp: Language, chapter_repo: Any, complete: Callable[[str, str, dict[str, Any]], str] | None = None) -> None:
+    def __init__(  # pylint: disable=too-many-arguments
+        self,
+        nlp: Language,
+        chapter_repo: Any,
+        *,
+        complete: Callable[[str, str, dict[str, Any]], str] = _complete_with_chat_model,
+        store: PovAnalysisStore | None = None,
+        clock: Callable[[], datetime] = _utc_now,
+    ) -> None:
         self._nlp = nlp
         self._chapter_repo = chapter_repo
-        self._complete = complete if complete is not None else _complete_with_chat_model
+        self._complete = complete
+        self._store = store
+        self._clock = clock
 
     def analyse(self, chapter_id: str, paragraphs: list[str], preceding: str, *, owner: str) -> list[list[PovProblem]]:
         """Each paragraph's problems in text order, in the paragraphs' order.
 
         *preceding* is the paragraph before the first one; the model reads it for context and judges nothing in it.
         """
-        context = self._chapter_repo.find_narrative_context(chapter_id, owner)
-        if context is None:
-            raise ChapterNotFoundError(chapter_id)
+        context = self._narrative_context(chapter_id, owner)
         perspective = context["narrative_perspective"]
         if not perspective:
             raise NoNarrativePerspectiveError("the document has no narrative perspective")
@@ -210,7 +248,54 @@ class PovAnalysisService:  # pylint: disable=too-few-public-methods
         answer = self._complete(_INSTRUCTIONS, json.dumps(prompt, ensure_ascii=False), _ANSWER_SCHEMA)
         for index, problems in zip(sent, _anchored(_parse(answer), sentences), strict=True):
             results[index] = problems
+        self._keep(chapter_id, _judged_by(context), [PovAnalysis(paragraphs[index], tuple(results[index])) for index in sent])
         return results
+
+    def remembered(self, chapter_id: str, paragraphs: list[str], *, owner: str) -> list[RememberedPov]:
+        """What earlier analyses say of each paragraph, without asking the model.
+
+        *paragraphs* is the whole chapter. A paragraph edited since it was judged counts as not analysed,
+        and keeps the problems of the sentences the edit left alone. A blank one needs no analysis.
+        """
+        context = self._narrative_context(chapter_id, owner)
+        judged_by = _judged_by(context)
+        kept = self._kept(chapter_id, judged_by) if context["narrative_perspective"] else []
+        by_text = {analysis.text: analysis for analysis in kept}
+        current_texts = set(paragraphs)
+        replaced = [analysis for analysis in kept if analysis.text not in current_texts]
+        shown: list[str] = []
+        results = []
+        for text in paragraphs:
+            analysis = by_text.get(text)
+            source = analysis if analysis is not None else _analysis_before_edit(text, replaced)
+            if source is not None:
+                shown.append(source.text)
+            results.append(RememberedPov(analysis is not None or not text.strip(), _problems_still_in(text, source)))
+        if self._store is not None and shown:
+            self._store.mark_pov_analyses_seen(chapter_id, judged_by, shown, self._clock())
+        return results
+
+    def _narrative_context(self, chapter_id: str, owner: str) -> dict[str, Any]:
+        context: dict[str, Any] | None = self._chapter_repo.find_narrative_context(chapter_id, owner)
+        if context is None:
+            raise ChapterNotFoundError(chapter_id)
+        return context
+
+    def _kept(self, chapter_id: str, judged_by: str) -> list[PovAnalysis]:
+        """The chapter's analyses that have not expired, newest first."""
+        if self._store is None:
+            return []
+        self._store.delete_pov_analyses_unseen_since(self._clock() - KEPT_UNSEEN)
+        return self._store.list_pov_analyses(chapter_id, judged_by)
+
+    def _keep(self, chapter_id: str, judged_by: str, analyses: list[PovAnalysis]) -> None:
+        """Keep *analyses*; a failure is only logged, because the writer is waiting for an answer already paid for."""
+        if self._store is None:
+            return
+        try:
+            self._store.put_pov_analyses(chapter_id, judged_by, analyses, self._clock())
+        except sqlite3.Error:
+            logger.exception("Could not keep the point-of-view analysis of chapter %s", chapter_id)
 
     def _sentence_ranges(self, text: str) -> list[tuple[int, int]]:
         """Where each sentence of *text* starts and ends, without the whitespace around it."""
@@ -221,6 +306,38 @@ class PovAnalysisService:  # pylint: disable=too-few-public-methods
                 start = text.index(words, sentence.start_char)
                 ranges.append((start, start + len(words)))
         return ranges
+
+
+def _judged_by(context: dict[str, Any]) -> str:
+    """The rules a chapter is judged under: an analysis made under any other rules says nothing about it."""
+    return json.dumps([context["narrative_perspective"], context["pov_character_id"]])
+
+
+def _analysis_before_edit(text: str, replaced: list[PovAnalysis]) -> PovAnalysis | None:
+    """The newest of *replaced*, analyses of text no longer in the chapter, that *text* looks like an edit of."""
+    if not any(_problems_still_in(text, analysis) for analysis in replaced):
+        return None
+    words = SequenceMatcher(None, autojunk=False)
+    words.set_seq2(text.split())
+    for analysis in replaced:
+        words.set_seq1(analysis.text.split())
+        if words.ratio() >= _EDITED_LIKENESS:
+            return analysis
+    return None
+
+
+def _problems_still_in(text: str, analysis: PovAnalysis | None) -> list[PovProblem]:
+    """The problems of *analysis* whose sentences *text* still holds word for word, anchored to *text*."""
+    if analysis is None:
+        return []
+    if analysis.text == text:
+        return list(analysis.problems)
+    moved = []
+    for problem in analysis.problems:
+        start = text.find(analysis.text[problem.start : problem.end])
+        if start != -1:
+            moved.append(replace(problem, start=start, end=start + problem.end - problem.start))
+    return moved
 
 
 def _parse(answer: str) -> _Answer:

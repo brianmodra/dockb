@@ -8,6 +8,7 @@ from __future__ import annotations
 
 # pylint: disable=too-many-lines
 import re
+import sqlite3
 import subprocess
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -346,6 +347,19 @@ def read_file(path: str | Path) -> str:
 # ---------------------------------------------------------------------------
 # DocumentService
 # ---------------------------------------------------------------------------
+
+
+class StubPovAnalyses:  # pylint: disable=too-few-public-methods
+    """Records whose analyses were removed."""
+
+    def __init__(self, broken: bool = False) -> None:
+        self.broken = broken
+        self.deleted: list[str] = []
+
+    def delete_pov_analyses(self, chapter_ids: list[str]) -> None:
+        if self.broken:
+            raise sqlite3.OperationalError("disk full")
+        self.deleted.extend(chapter_ids)
 
 
 class TestDocumentService:  # pylint: disable=too-many-public-methods
@@ -841,6 +855,18 @@ class TestDocumentService:  # pylint: disable=too-many-public-methods
         assert self.svc.delete("d1", owner=self._OWNER) is True
         assert doc.state == DataState.DELETED
         assert self.uow.committed
+
+    def test_delete_forgets_the_pov_analyses_of_its_chapters(self) -> None:
+        store = StubPovAnalyses()
+        svc = DocumentService(uow_factory=self.factory, document_repo=self.repo, pov_analyses=store)
+        doc = Document(owner=self._OWNER, id="d1", title="T", author="A", state=DataState.SYNC)
+        doc.chapters.append(Chapter(id="c1", title="Ch1"))
+        doc.chapters.append(Chapter(id="c2", title="Ch2"))
+        self.repo._store["d1"] = doc
+
+        svc.delete("d1", owner=self._OWNER)
+
+        assert store.deleted == ["c1", "c2"]
 
     def test_delete_removes_store_tree_first(self, tmp_path) -> None:
 
@@ -1766,6 +1792,22 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
         self.repo._store["c1"] = ch
         assert self.svc.delete("c1", owner=self._OWNER) is True
         assert ch.state == DataState.DELETED
+
+    def test_delete_forgets_the_chapters_pov_analyses(self) -> None:
+        store = StubPovAnalyses()
+        svc = ChapterService(uow_factory=self.factory, chapter_repo=self.repo, pov_analyses=store)
+        self.repo._store["c1"] = Chapter(id="c1", title="Ch1", state=DataState.SYNC)
+
+        assert svc.delete("missing", owner=self._OWNER) is False
+        assert svc.delete("c1", owner=self._OWNER) is True
+
+        assert store.deleted == ["c1"]
+
+    def test_delete_survives_analyses_that_cannot_be_removed(self) -> None:
+        svc = ChapterService(uow_factory=self.factory, chapter_repo=self.repo, pov_analyses=StubPovAnalyses(broken=True))
+        self.repo._store["c1"] = Chapter(id="c1", title="Ch1", state=DataState.SYNC)
+
+        assert svc.delete("c1", owner=self._OWNER) is True
 
     def test_delete_removes_store_file_when_document_resolved(self, tmp_path) -> None:
 

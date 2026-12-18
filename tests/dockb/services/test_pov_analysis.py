@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import sqlite3
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -10,6 +13,7 @@ import spacy
 from spacy.language import Language
 
 from dockb.exceptions import ChapterNotFoundError
+from dockb.infrastructure.accounts.store import AccountStore
 from dockb.narrative_perspectives import NARRATIVE_PERSPECTIVE_CODES
 from dockb.services.ai_chat import MissingApiKeyError
 from dockb.services.pov_analysis import (
@@ -25,7 +29,11 @@ _KARAKAS = {"title": "Karakas", "first_name": "Edgar", "surname": "Karakas", "ni
 
 class _Chapters:  # pylint: disable=too-few-public-methods
     def __init__(self, perspective: str = "third_person_deep_pov", pov_character: dict[str, Any] | None = None) -> None:
-        self.context = {"narrative_perspective": perspective, "pov_character": pov_character}
+        self.context = {
+            "narrative_perspective": perspective,
+            "pov_character_id": "k1" if pov_character else None,
+            "pov_character": pov_character,
+        }
 
     def find_narrative_context(self, chapter_id: str, owner: str) -> dict[str, Any] | None:
         return self.context if (chapter_id, owner) == ("ch-1", "abby") else None
@@ -234,3 +242,121 @@ class TestOpenAiCall:
 
         with pytest.raises(MissingApiKeyError):
             self._analyse(nlp)
+
+
+_START = datetime(2026, 12, 19, 9, 30, tzinfo=timezone.utc)
+
+
+class _Memory:
+    """One chapter's analyses kept in a real store, with a clock the test moves."""
+
+    def __init__(self, nlp: Language, tmp_path: Path) -> None:
+        self.store = AccountStore(base_dir=tmp_path, secret="test-secret-key")
+        self.chapters = _Chapters()
+        self.model = _Model()
+        self.now = _START
+        self.service = PovAnalysisService(nlp, self.chapters, complete=self.model, store=self.store, clock=lambda: self.now)
+
+    def analyse(self, text: str, *problems: dict[str, Any]) -> None:
+        self.model.reply = json.dumps({"problems": list(problems)})
+        self.service.analyse("ch-1", [text], "", owner="abby")
+        self.now += timedelta(minutes=1)
+
+    def remembered(self, *paragraphs: str) -> list[tuple[bool, list[str]]]:
+        found = self.service.remembered("ch-1", list(paragraphs), owner="abby")
+        return [(known.analysed, _marked(text, known.problems)) for text, known in zip(paragraphs, found, strict=True)]
+
+
+class TestRemembered:
+    """Earlier analyses are shown again for as long as they still describe the text."""
+
+    @pytest.fixture(name="memory")
+    def _memory(self, nlp: Language, tmp_path: Path) -> _Memory:
+        return _Memory(nlp, tmp_path)
+
+    def test_an_analysed_paragraph_is_known_with_its_problems(self, memory: _Memory) -> None:
+        memory.analyse(_HALLWAY, _problem(1, 2))
+
+        assert memory.remembered("New.", _HALLWAY) == [(False, []), (True, ["The gun counselled him resistance would be unwise."])]
+        assert len(memory.model.calls) == 1
+
+    def test_a_paragraph_judged_clean_is_known_too(self, memory: _Memory) -> None:
+        memory.analyse("He ran.")
+
+        assert memory.remembered("He ran.") == [(True, [])]
+
+    def test_a_blank_paragraph_needs_no_analysis(self, memory: _Memory) -> None:
+        assert memory.remembered(" ") == [(True, [])]
+
+    def test_an_edited_paragraph_keeps_the_problems_of_its_untouched_sentences(self, memory: _Memory) -> None:
+        memory.analyse(_HALLWAY, _problem(1, 1), _problem(1, 2))
+
+        edited = _HALLWAY.replace("He did not struggle.", "Nobody came to help him.")
+
+        assert memory.remembered(edited) == [(False, ["The gun counselled him resistance would be unwise."])]
+
+    def test_undoing_an_edit_brings_the_whole_analysis_back(self, memory: _Memory) -> None:
+        memory.analyse(_HALLWAY, _problem(1, 1))
+        memory.remembered(_HALLWAY.replace("struggle", "fight"))
+
+        assert memory.remembered(_HALLWAY) == [(True, ["He did not struggle."])]
+
+    def test_an_edited_paragraph_follows_its_latest_analysis(self, memory: _Memory) -> None:
+        memory.analyse("He ran off. She hated him. The door shut.", _problem(1, 2))
+        memory.analyse("He ran away. She hated him. The door shut.")
+
+        assert memory.remembered("He ran home. She hated him. The door shut.") == [(False, [])]
+
+    def test_a_sentence_repeated_in_an_unlike_paragraph_is_not_marked(self, memory: _Memory) -> None:
+        memory.analyse("He nodded. The rain had stopped before dawn and the streets were empty.", _problem(1, 1))
+
+        assert memory.remembered("Voss asked whether anyone objected to selling the house. He nodded.") == [(False, [])]
+
+    def test_a_paragraph_still_in_the_chapter_lends_nothing_to_one_like_it(self, memory: _Memory) -> None:
+        memory.analyse("He nodded. She left.", _problem(1, 1))
+
+        assert memory.remembered("He nodded. She left.", "He nodded. She stayed.")[1] == (False, [])
+
+    def test_another_perspective_or_pov_character_makes_it_unknown(self, memory: _Memory) -> None:
+        memory.analyse("He ran.", _problem(1, 1))
+
+        memory.chapters.context["narrative_perspective"] = "third_person_omniscient"
+        assert memory.remembered("He ran.") == [(False, [])]
+        memory.chapters.context["narrative_perspective"] = "third_person_deep_pov"
+        memory.chapters.context["pov_character_id"] = "k2"
+        assert memory.remembered("He ran.") == [(False, [])]
+        memory.chapters.context["pov_character_id"] = None
+        assert memory.remembered("He ran.") == [(True, ["He ran."])]
+
+    def test_without_a_perspective_nothing_is_known(self, memory: _Memory) -> None:
+        memory.chapters.context["narrative_perspective"] = ""
+
+        assert memory.remembered("He ran.") == [(False, [])]
+
+    def test_another_accounts_chapter_is_not_found(self, memory: _Memory) -> None:
+        with pytest.raises(ChapterNotFoundError):
+            memory.service.remembered("ch-1", ["He ran."], owner="mallory")
+
+    def test_an_analysis_expires_180_days_after_it_was_last_shown(self, memory: _Memory) -> None:
+        memory.analyse("He ran.")
+        memory.now += timedelta(days=179)
+        assert memory.remembered("He ran.") == [(True, [])]
+        memory.now += timedelta(days=179)
+        assert memory.remembered("He ran.") == [(True, [])]
+        memory.now += timedelta(days=181)
+        assert memory.remembered("He ran.") == [(False, [])]
+
+    def test_an_answer_that_cannot_be_kept_is_still_given(self, nlp: Language) -> None:
+        class _BrokenStore:  # pylint: disable=too-few-public-methods
+            def put_pov_analyses(self, *_args: Any) -> None:
+                raise sqlite3.OperationalError("disk full")
+
+        service = PovAnalysisService(nlp, _Chapters(), complete=_Model(_problem(1, 1)), store=_BrokenStore())
+
+        assert len(service.analyse("ch-1", ["He ran."], "", owner="abby")[0]) == 1
+
+    def test_without_a_store_nothing_is_known(self, nlp: Language) -> None:
+        service = PovAnalysisService(nlp, _Chapters(), complete=_Model())
+        service.analyse("ch-1", ["He ran."], "", owner="abby")
+
+        assert [known.analysed for known in service.remembered("ch-1", ["He ran."], owner="abby")] == [False]

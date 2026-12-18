@@ -25,6 +25,7 @@ infrastructure/accounts/
 ├── __init__.py
 ├── common.py               # usernames, timestamps, errors, TokenEncryptor
 ├── store.py                # AccountStore and the schema
+├── pov_analyses.py         # kept point-of-view analyses
 └── two_factor.py           # recovery tokens, challenges, email OTP, TOTP secret accessors
 ```
 
@@ -145,7 +146,7 @@ each with the same `PRAGMA table_info` check.
 Version 8 added `pending_model_work`, with `IF NOT EXISTS` as in version 3, and version 9
 `app_state.after_hours_start` and `app_state.time_zone`, with the `PRAGMA table_info` check.
 Version 10 added `app_state.editor_font`, and version 11 `app_state.editor_font_size`, each with
-the same check.
+the same check. Version 12 added `pov_analyses`, with `IF NOT EXISTS`.
 
 ### `app_state`
 
@@ -201,6 +202,21 @@ glossary rows away with its `users` row.
 The model work waiting for after hours (`services/attribution_scheduler.py`), so a restart keeps a
 day's saves. `owner` has no foreign key, because a write that failed on it would fail the save
 that caused it. A row is removed when its job is taken to run.
+
+### `pov_analyses`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `chapter_id` | TEXT | Part of the primary key: the chapter the paragraph is in. |
+| `judged_by` | TEXT | Part of the primary key: the rules the model judged by, opaque here. |
+| `text` | TEXT | Part of the primary key: the paragraph's whole text. |
+| `problems` | TEXT | JSON list of the problems found, with their offsets in `text`; empty when there were none. |
+| `analysed_at` | TEXT | ISO-8601 UTC time of the model's answer. |
+| `seen_at` | TEXT | ISO-8601 UTC time the analysis was last shown, which decides when it expires. |
+
+A cache of the model's point-of-view answers, so that text is not paid for twice. The service that
+reads it checks who owns the chapter, so a row names no account. `src/dockb/services/README.md`
+(Point-of-view analysis) says when a row is used and when it goes.
 
 ### `password_reset_tokens`
 

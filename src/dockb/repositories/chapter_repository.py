@@ -233,7 +233,7 @@ RETURN d.id AS document_id
 _FIND_NARRATIVE_CONTEXT_CYPHER = """
 MATCH (c:Chapter {id: $chapter_id})-[:PART_OF]->(d:Document {owner: $owner})
 OPTIONAL MATCH (pov:Chapter {id: c.pov, category: 'Character'})-[:PART_OF]->(d)
-RETURN d.narrative_perspective AS narrative_perspective,
+RETURN d.narrative_perspective AS narrative_perspective, pov.id AS pov_character_id,
   pov {.title, .first_name, .surname, .nicknames, .gender} AS pov_character
 """
 
@@ -380,7 +380,7 @@ class ChapterRepository(BaseRepository[Chapter]):
         return str(records[0].get("document_id")) if records[0].get("document_id") is not None else None
 
     def find_narrative_context(self, chapter_id: str, owner: str) -> dict[str, Any] | None:
-        """Return the document's ``narrative_perspective`` and the chapter's ``pov_character``.
+        """Return the document's ``narrative_perspective``, and the chapter's ``pov_character`` with its id.
 
         The perspective is empty and the character None when the writer has not chosen one.
         The answer is None when *owner* has no such chapter.
@@ -390,6 +390,7 @@ class ChapterRepository(BaseRepository[Chapter]):
             return None
         return {
             "narrative_perspective": str(records[0].get("narrative_perspective") or ""),
+            "pov_character_id": records[0].get("pov_character_id"),
             "pov_character": records[0].get("pov_character"),
         }
 
