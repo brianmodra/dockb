@@ -38,7 +38,13 @@ from .common import (
     reject_unknown_user as _reject_unknown_user,
 )
 from .pending_work import PENDING_WORK_SCHEMA_SQL, PendingWorkStoreMixin, add_pending_model_work
-from .pov_analyses import POV_ANALYSES_SCHEMA_SQL, PovAnalysisStoreMixin, add_pov_analyses
+from .pov_analyses import (
+    IGNORED_POV_SENTENCES_SCHEMA_SQL,
+    POV_ANALYSES_SCHEMA_SQL,
+    PovAnalysisStoreMixin,
+    add_ignored_pov_sentences,
+    add_pov_analyses,
+)
 from .two_factor import (
     TWO_FACTOR_KEY_CONTEXT,
     TWO_FACTOR_SCHEMA_SQL,
@@ -631,7 +637,7 @@ class AccountStore(TwoFactorStoreMixin, PendingWorkStoreMixin, PovAnalysisStoreM
             connection.close()
 
 
-_SCHEMA_VERSION = 12
+_SCHEMA_VERSION = 13
 
 # The app-state columns the editor writes through ``set_app_state``.
 APP_STATE_FIELDS = (
@@ -829,6 +835,7 @@ _MIGRATIONS: tuple[tuple[int, Callable[[sqlite3.Connection], None]], ...] = (
     (10, _add_editor_font),
     (11, _add_editor_font_size),
     (12, add_pov_analyses),
+    (13, add_ignored_pov_sentences),
 )
 
 _BASE_SCHEMA = """
@@ -884,4 +891,4 @@ CREATE TABLE IF NOT EXISTS document_glossary (
 );
 """
 
-_SCHEMA = _BASE_SCHEMA + TWO_FACTOR_SCHEMA_SQL + PENDING_WORK_SCHEMA_SQL + POV_ANALYSES_SCHEMA_SQL
+_SCHEMA = _BASE_SCHEMA + TWO_FACTOR_SCHEMA_SQL + PENDING_WORK_SCHEMA_SQL + POV_ANALYSES_SCHEMA_SQL + IGNORED_POV_SENTENCES_SCHEMA_SQL

@@ -67,17 +67,47 @@ def test_deleting_removes_only_the_named_chapters(tmp_path) -> None:
     for chapter_id in ("c1", "c2", "c3"):
         store.put_pov_analyses(chapter_id, "deep", [_FLAGGED], _NOW)
 
-    store.delete_pov_analyses(["c1", "c2"])
-    store.delete_pov_analyses([])
+    store.delete_pov_records(["c1", "c2"])
+    store.delete_pov_records([])
 
     assert [len(store.list_pov_analyses(chapter_id, "deep")) for chapter_id in ("c1", "c2", "c3")] == [0, 0, 1]
+
+
+def test_ignored_sentences_belong_to_their_chapter_and_can_be_taken_back(tmp_path) -> None:
+    store = _store(tmp_path)
+    store.set_pov_sentence_ignored("c1", "He ran.", True, _NOW)
+    store.set_pov_sentence_ignored("c1", "He ran.", True, _NOW)
+    store.set_pov_sentence_ignored("c1", "She hid.", True, _NOW)
+    store.set_pov_sentence_ignored("c1", "She hid.", False, _NOW)
+
+    assert _store(tmp_path).list_ignored_pov_sentences("c1") == {"He ran."}
+    assert not store.list_ignored_pov_sentences("c2")
+
+
+def test_ignoring_outlives_the_analyses_but_not_the_chapter(tmp_path) -> None:
+    store = _store(tmp_path)
+    store.set_pov_sentence_ignored("c1", "He ran.", True, _NOW)
+    store.delete_pov_analyses_unseen_since(_NOW + timedelta(days=1000))
+    assert store.list_ignored_pov_sentences("c1") == {"He ran."}
+
+    store.delete_pov_records(["c1"])
+
+    assert not store.list_ignored_pov_sentences("c1")
+
+
+def test_whether_a_problem_is_ignored_is_not_kept_with_the_analysis(tmp_path) -> None:
+    store = _store(tmp_path)
+    store.put_pov_analyses("c1", "deep", [PovAnalysis("He ran.", (PovProblem(0, 7, "Head hop", "No.", ignored=True),))], _NOW)
+
+    assert not store.list_pov_analyses("c1", "deep")[0].problems[0].ignored
 
 
 def test_migration_from_v11_adds_the_table_and_keeps_the_accounts(tmp_path) -> None:
     _store(tmp_path).create_user("abby", email="abby@example.com", display_name="Abby")
     connection = sqlite3.connect(tmp_path / "dockb_app.db")
     try:
-        connection.execute("DROP TABLE IF EXISTS pov_analyses")
+        connection.execute("DROP TABLE pov_analyses")
+        connection.execute("DROP TABLE ignored_pov_sentences")
         connection.execute("PRAGMA user_version = 11")
         connection.commit()
     finally:
@@ -86,10 +116,13 @@ def test_migration_from_v11_adds_the_table_and_keeps_the_accounts(tmp_path) -> N
     migrated = _store(tmp_path)
     migrated.put_pov_analyses("c1", "deep", [_FLAGGED], _NOW)
 
+    migrated.set_pov_sentence_ignored("c1", "He ran.", True, _NOW)
+
     assert migrated.list_pov_analyses("c1", "deep") == [_FLAGGED]
+    assert migrated.list_ignored_pov_sentences("c1") == {"He ran."}
     assert migrated.get_user("abby") is not None
     connection = sqlite3.connect(tmp_path / "dockb_app.db")
     try:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == _SCHEMA_VERSION == 12
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == _SCHEMA_VERSION == 13
     finally:
         connection.close()

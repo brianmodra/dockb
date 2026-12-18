@@ -862,6 +862,12 @@ interface ParagraphNote {
   message: string;
 }
 
+/** A sentence marked for its point of view, and what is said of it. */
+export interface MarkedPovSentence {
+  sentence: string;
+  messages: string[];
+}
+
 /** A paragraph's point-of-view problems by its text; undefined where it has not been judged. */
 export type PovProblemsFor = (text: string) => PovProblem[] | undefined;
 
@@ -1156,19 +1162,29 @@ export class WysiwygView {
 
   /** What every note covering *target* says, a line for each, or null when it is in no marked text. */
   private noteAt(target: EventTarget | null): string | null {
+    const notes = this.notesAt(target, [povProblemsKey, wordNotesKey]);
+    return notes.length > 0 ? notes.map((note) => note.message).join("\n") : null;
+  }
+
+  /** The marked sentence that *target* is in, or null when its text has no point-of-view mark. */
+  povSentenceAt(target: EventTarget | null): MarkedPovSentence | null {
+    const notes = this.notesAt(target, [povProblemsKey]);
+    return notes.length > 0 ? { sentence: notes[0].text, messages: notes.map((note) => note.message) } : null;
+  }
+
+  private notesAt(target: EventTarget | null, keys: Array<PluginKey<DecorationSet>>): NoteSpec[] {
     const mark = target instanceof Element ? target.closest(".pov-problem, .word-note") : null;
     if (mark === null || !this.innerView) {
-      return null;
+      return [];
     }
     const { state } = this.innerView;
     const position = this.innerView.posAtDOM(mark, 0);
-    const messages = [povProblemsKey, wordNotesKey].flatMap((key) =>
+    return keys.flatMap((key) =>
       (key.getState(state) ?? DecorationSet.empty)
         .find(position, position + 1)
         .filter((note) => note.from <= position && position < note.to)
-        .map((note) => (note.spec as NoteSpec).message),
+        .map((note) => note.spec as NoteSpec),
     );
-    return messages.length > 0 ? messages.join("\n") : null;
   }
 
   /** Each paragraph's text, as the offsets of a word note count it. */
@@ -1200,7 +1216,9 @@ export class WysiwygView {
   /** Mark the sentences at fault in each paragraph; a paragraph *problemsFor* has no answer for keeps its marks. */
   setPovProblems(problemsFor: PovProblemsFor): void {
     this.setNotes(povProblemsKey, "pov-problem", (text) =>
-      problemsFor(text)?.map(({ start, end, problem, explanation }) => ({ start, end, message: `${problem}: ${explanation}` })),
+      problemsFor(text)
+        ?.filter((problem) => !problem.ignored)
+        .map(({ start, end, problem, explanation }) => ({ start, end, message: `${problem}: ${explanation}` })),
     );
   }
 

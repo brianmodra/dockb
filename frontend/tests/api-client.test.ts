@@ -802,6 +802,19 @@ describe("ApiClient remembered point-of-view results", () => {
   });
 });
 
+describe("ApiClient ignored point-of-view sentences", () => {
+  it("sends the sentence and the choice", async () => {
+    mockFetch(200, { ignored: true });
+
+    await new ApiClient().setPovSentenceIgnored("ch-1", "He ran.", true);
+
+    const call = fetchCalls()[0];
+    expect(call.url).toBe("/api/ai/ignored-pov-sentences");
+    expect(call.init.method).toBe("PUT");
+    expect(call.init.body).toBe(JSON.stringify({ chapter_id: "ch-1", sentence: "He ran.", ignored: true }));
+  });
+});
+
 describe("ApiClient session lifetime", () => {
   it("reports how long the current session has left", async () => {
     mockFetch(200, {

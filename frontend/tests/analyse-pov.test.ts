@@ -6,7 +6,7 @@ import { analyseCaretParagraph } from "../src/renderer/layout/analysePov";
 import { EditPanel } from "../src/renderer/layout/editPanel";
 import { WysiwygView } from "../src/renderer/layout/wysiwyg";
 
-const headHop: PovProblem = { start: 8, end: 22, problem: "Head hop", explanation: "He cannot know." };
+const headHop: PovProblem = { start: 8, end: 22, problem: "Head hop", explanation: "He cannot know.", ignored: false };
 const CONTENT = "Ed woke.\n\nHe ran. She hated him.\n\nShe hid.\n";
 
 beforeEach(() => {

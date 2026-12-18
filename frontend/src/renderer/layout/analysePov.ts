@@ -3,8 +3,8 @@ import { ApiError } from "../api/http";
 import type { PovProblem } from "../api/types";
 import { reportError } from "../log";
 import type { EditPanel } from "./editPanel";
+import { povProblemLines } from "./ignorePov";
 import type { AppLayout } from "./layout";
-import type { ResponseObject } from "./responseArea";
 
 export interface AnalyseParagraphDeps {
   api: Pick<ApiClient, "analysePov">;
@@ -44,7 +44,9 @@ export async function analyseCaretParagraph({ api, editPanel, layout }: AnalyseP
     editPanel.setPovProblems((candidate) => (candidate === text ? problems : undefined));
     layout.showResponse([
       ...(edited ? [{ text: "The paragraph was edited while it was being analysed, so nothing is marked." }] : []),
-      ...problemLines(problems),
+      ...(problems.length === 0
+        ? [{ text: "No point-of-view problems found in this paragraph." }]
+        : povProblemLines(chapterId, { text, problems })),
     ]);
   } catch (error) {
     layout.cancelResponse();
@@ -90,7 +92,7 @@ export class ChapterPovAnalysis {
     const known = (await api.getPovResults(chapterId, texts)).paragraphs;
     const batches = unanalysedBatches(texts.map((text, index) => ({ text, analysed: known[index].analysed })));
     const total = batches.reduce((count, batch) => count + batch.texts.length, 0);
-    let problemCount = known.reduce((count, { analysed, problems }) => count + (analysed ? problems.length : 0), 0);
+    let problemCount = known.reduce((count, { analysed, problems }) => count + (analysed ? notIgnored(problems) : 0), 0);
     if (total > 0) {
       onMessage(`Analysing the point of view of ${counted(total, "paragraph")}.`);
     }
@@ -98,7 +100,7 @@ export class ChapterPovAnalysis {
     for (const batch of batches) {
       try {
         const { paragraphs } = await api.analysePov(chapterId, batch.texts, batch.preceding);
-        problemCount += paragraphs.flat().length;
+        problemCount += notIgnored(paragraphs.flat());
         if (editPanel.currentChapter() === chapterId) {
           const problemsByText = new Map(batch.texts.map((text, index) => [text, paragraphs[index]]));
           editPanel.setPovProblems((text) => problemsByText.get(text));
@@ -151,6 +153,10 @@ function unanalysedBatches(paragraphs: Array<{ text: string; analysed: boolean }
   return batches;
 }
 
+function notIgnored(problems: PovProblem[]): number {
+  return problems.filter((problem) => !problem.ignored).length;
+}
+
 function counted(count: number, noun: string): string {
   return `${count === 0 ? "no" : count} ${noun}${count === 1 ? "" : "s"}`;
 }
@@ -170,13 +176,6 @@ function chapterToAnalyse(
     return null;
   }
   return chapterId;
-}
-
-function problemLines(problems: PovProblem[]): ResponseObject[] {
-  if (problems.length === 0) {
-    return [{ text: "No point-of-view problems found in this paragraph." }];
-  }
-  return problems.map(({ problem, explanation }) => ({ text: `${problem}: ${explanation}` }));
 }
 
 function reportPovError(error: unknown, onMessage: (text: string) => void): void {

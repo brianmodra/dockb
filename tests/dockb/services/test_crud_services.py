@@ -356,7 +356,7 @@ class StubPovAnalyses:  # pylint: disable=too-few-public-methods
         self.broken = broken
         self.deleted: list[str] = []
 
-    def delete_pov_analyses(self, chapter_ids: list[str]) -> None:
+    def delete_pov_records(self, chapter_ids: list[str]) -> None:
         if self.broken:
             raise sqlite3.OperationalError("disk full")
         self.deleted.extend(chapter_ids)

@@ -4,8 +4,8 @@ import { EditPanel } from "../src/renderer/layout/editPanel";
 import { WysiwygView } from "../src/renderer/layout/wysiwyg";
 
 const TEXT = "He ran. Running was fun. She hated him.";
-const gerundSentence: PovProblem = { start: 8, end: 24, problem: "Telling", explanation: "It sums up." };
-const headHop: PovProblem = { start: 25, end: 39, problem: "Head hop", explanation: "He cannot know." };
+const gerundSentence: PovProblem = { start: 8, end: 24, problem: "Telling", explanation: "It sums up.", ignored: false };
+const headHop: PovProblem = { start: 25, end: 39, problem: "Head hop", explanation: "He cannot know.", ignored: false };
 
 const marked = (element: HTMLElement): string[] =>
   Array.from(element.querySelectorAll<HTMLElement>(".pov-problem"), (mark) => mark.textContent ?? "");
@@ -50,7 +50,7 @@ describe("WysiwygView point-of-view problems", () => {
 
   it("explains every problem of one sentence", () => {
     const { view, heard } = mounted();
-    show(view, headHop, { ...headHop, problem: "Filter word", explanation: "It reports." });
+    show(view, headHop, { ...headHop, problem: "Filter word", explanation: "It reports.", ignored: false });
 
     hover(view.element.querySelector(".pov-problem")!);
 
@@ -65,6 +65,14 @@ describe("WysiwygView point-of-view problems", () => {
     hover(view.element.querySelector(".word-note")!);
 
     expect(heard).toEqual(["Telling: It sums up.\nA gerund."]);
+  });
+
+  it("leaves an ignored sentence unmarked", () => {
+    const { view } = mounted();
+
+    show(view, { ...gerundSentence, ignored: true }, headHop);
+
+    expect(marked(view.element)).toEqual(["She hated him."]);
   });
 
   it("drops only the mark of the sentence that is edited", () => {
@@ -136,5 +144,59 @@ describe("EditPanel point-of-view problems", () => {
     await panel.load("ch-2");
 
     expect(marked(panel.element)).toEqual([]);
+  });
+});
+
+describe("right-clicking a point-of-view problem", () => {
+  async function openPanel() {
+    const onPovProblem = vi.fn();
+    const onAttributesMenu = vi.fn();
+    const onDiagnostic = vi.fn();
+    const panel = new EditPanel({
+      api: {
+        getChapterDocument: async () => ({ content: TEXT, summary: null }),
+        saveChapterDocument: async (_id: string, saved: string) => ({ content: saved, summary: null }),
+      },
+      onPovProblem,
+      onAttributesMenu,
+      onDiagnostic,
+    });
+    document.body.append(panel.element);
+    await panel.load("ch-1");
+    const wysiwyg = (panel as unknown as { wysiwyg: WysiwygView }).wysiwyg;
+    panel.setPovProblems(() => [headHop, { ...headHop, problem: "Filter word", explanation: "It reports." }]);
+    return { panel, wysiwyg, onPovProblem, onAttributesMenu, onDiagnostic };
+  }
+  const rightClick = (element: Element): boolean =>
+    element.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+
+  it("hands over the sentence with everything said of it, in place of the attributes menu", async () => {
+    const { panel, onPovProblem, onAttributesMenu } = await openPanel();
+
+    rightClick(panel.element.querySelector(".pov-problem")!);
+
+    expect(onPovProblem.mock.calls).toEqual([
+      [{ sentence: "She hated him.", messages: ["Head hop: He cannot know.", "Filter word: It reports."] }],
+    ]);
+    expect(onAttributesMenu).not.toHaveBeenCalled();
+  });
+
+  it("leaves unmarked text to the attributes menu", async () => {
+    const { panel, onPovProblem, onAttributesMenu } = await openPanel();
+
+    rightClick(panel.element.querySelector(".ProseMirror p")!);
+
+    expect(onPovProblem).not.toHaveBeenCalled();
+    expect(onAttributesMenu).toHaveBeenCalled();
+  });
+
+  it("gives way to a spelling squiggle on the word clicked", async () => {
+    const { panel, wysiwyg, onPovProblem, onDiagnostic } = await openPanel();
+    vi.spyOn(wysiwyg, "diagnosticAtPoint").mockReturnValue({ word: "hated" } as never);
+
+    rightClick(panel.element.querySelector(".pov-problem")!);
+
+    expect(onDiagnostic).toHaveBeenCalled();
+    expect(onPovProblem).not.toHaveBeenCalled();
   });
 });

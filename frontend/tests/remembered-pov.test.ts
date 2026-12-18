@@ -3,7 +3,7 @@ import type { PovProblem, PovResultsResponse } from "../src/renderer/api/types";
 import { showRememberedPov } from "../src/renderer/layout/rememberedPov";
 import type { PovProblemsFor } from "../src/renderer/layout/wysiwyg";
 
-const headHop: PovProblem = { start: 0, end: 7, problem: "Head hop", explanation: "He cannot know." };
+const headHop: PovProblem = { start: 0, end: 7, problem: "Head hop", explanation: "He cannot know.", ignored: false };
 
 afterEach(() => {
   vi.restoreAllMocks();

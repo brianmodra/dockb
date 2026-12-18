@@ -178,6 +178,12 @@ class PovAnalysisStore(Protocol):
     def delete_pov_analyses_unseen_since(self, cutoff: datetime) -> None:
         """Remove what has not been in use since *cutoff*."""
 
+    def set_pov_sentence_ignored(self, chapter_id: str, sentence: str, ignored: bool, changed_at: datetime) -> None:
+        """Ignore *sentence*, or stop ignoring it."""
+
+    def list_ignored_pov_sentences(self, chapter_id: str) -> set[str]:
+        """The chapter's ignored sentences."""
+
 
 class NoNarrativePerspectiveError(Exception):
     """The document has no narrative perspective to judge the text against."""
@@ -249,7 +255,7 @@ class PovAnalysisService:
         for index, problems in zip(sent, _anchored(_parse(answer), sentences), strict=True):
             results[index] = problems
         self._keep(chapter_id, _judged_by(context), [PovAnalysis(paragraphs[index], tuple(results[index])) for index in sent])
-        return results
+        return self._with_ignored(chapter_id, paragraphs, results)
 
     def remembered(self, chapter_id: str, paragraphs: list[str], *, owner: str) -> list[RememberedPov]:
         """What earlier analyses say of each paragraph, without asking the model.
@@ -257,23 +263,38 @@ class PovAnalysisService:
         *paragraphs* is the whole chapter. A paragraph edited since it was judged counts as not analysed,
         and keeps the problems of the sentences the edit left alone. A blank one needs no analysis.
         """
-        context = self._narrative_context(chapter_id, owner)
-        judged_by = _judged_by(context)
-        kept = self._kept(chapter_id, judged_by) if context["narrative_perspective"] else []
+        judged_by = _judged_by(self._narrative_context(chapter_id, owner))
+        kept = self._kept(chapter_id, judged_by)
         by_text = {analysis.text: analysis for analysis in kept}
         current_texts = set(paragraphs)
         replaced = [analysis for analysis in kept if analysis.text not in current_texts]
         shown: list[str] = []
-        results = []
+        analysed = []
+        problems = []
         for text in paragraphs:
             analysis = by_text.get(text)
             source = analysis if analysis is not None else _analysis_before_edit(text, replaced)
             if source is not None:
                 shown.append(source.text)
-            results.append(RememberedPov(analysis is not None or not text.strip(), _problems_still_in(text, source)))
+            analysed.append(analysis is not None or not text.strip())
+            problems.append(_problems_still_in(text, source))
         if self._store is not None and shown:
             self._store.mark_pov_analyses_seen(chapter_id, judged_by, shown, self._clock())
-        return results
+        return list(map(RememberedPov, analysed, self._with_ignored(chapter_id, paragraphs, problems)))
+
+    def set_ignored(self, chapter_id: str, sentence: str, ignored: bool, *, owner: str) -> None:
+        """Ignore every problem of *sentence* wherever the chapter holds it word for word, or stop ignoring them."""
+        self._narrative_context(chapter_id, owner)
+        if self._store is not None:
+            self._store.set_pov_sentence_ignored(chapter_id, sentence, ignored, self._clock())
+
+    def _with_ignored(self, chapter_id: str, paragraphs: list[str], problem_lists: list[list[PovProblem]]) -> list[list[PovProblem]]:
+        """*problem_lists*, one for each of *paragraphs*, with the problems of ignored sentences flagged."""
+        ignored = set() if self._store is None else self._store.list_ignored_pov_sentences(chapter_id)
+        return [
+            [replace(problem, ignored=text[problem.start : problem.end] in ignored) for problem in problems]
+            for text, problems in zip(paragraphs, problem_lists, strict=True)
+        ]
 
     def _narrative_context(self, chapter_id: str, owner: str) -> dict[str, Any]:
         context: dict[str, Any] | None = self._chapter_repo.find_narrative_context(chapter_id, owner)

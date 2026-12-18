@@ -19,9 +19,13 @@ _URL = "/api/ai/analyse-pov"
 _BODY = {"chapter_id": "ch-1", "paragraphs": ["He ran.", "She hid."], "preceding": "Ed woke."}
 
 
+_HEAD_HOP = {"start": 0, "end": 7, "problem": "Head hop", "explanation": "He cannot know.", "ignored": False}
+
+
 class _StubService:  # pylint: disable=too-few-public-methods
     def __init__(self) -> None:
         self.error: Exception | None = None
+        self.ignored: list[tuple[str, str, bool, str]] = []
         self.calls: list[tuple[str, list[str], str, str]] = []
 
     def analyse(self, chapter_id: str, paragraphs: list[str], preceding: str, *, owner: str) -> list[list[PovProblem]]:
@@ -35,6 +39,11 @@ class _StubService:  # pylint: disable=too-few-public-methods
         if self.error is not None:
             raise self.error
         return [RememberedPov(False, [PovProblem(0, 7, "Head hop", "He cannot know.")]), RememberedPov(True, [])]
+
+    def set_ignored(self, chapter_id: str, sentence: str, ignored: bool, *, owner: str) -> None:
+        self.ignored.append((chapter_id, sentence, ignored, owner))
+        if self.error is not None:
+            raise self.error
 
 
 @pytest.fixture(name="service")
@@ -57,7 +66,7 @@ def test_answers_each_paragraphs_problems_in_order(client: TestClient, service: 
     response = client.post(_URL, json=_BODY)
 
     assert response.status_code == 200
-    assert response.json() == {"paragraphs": [[{"start": 0, "end": 7, "problem": "Head hop", "explanation": "He cannot know."}], []]}
+    assert response.json() == {"paragraphs": [[_HEAD_HOP], []]}
     assert service.calls == [("ch-1", ["He ran.", "She hid."], "Ed woke.", "abby")]
 
 
@@ -120,7 +129,7 @@ class TestPovResults:
         assert response.status_code == 200
         assert response.json() == {
             "paragraphs": [
-                {"analysed": False, "problems": [{"start": 0, "end": 7, "problem": "Head hop", "explanation": "He cannot know."}]},
+                {"analysed": False, "problems": [_HEAD_HOP]},
                 {"analysed": True, "problems": []},
             ]
         }
@@ -144,3 +153,31 @@ class TestPovResults:
         set_pov_service(None)
         assert client.post(self._URL, json=self._BODY).status_code == 503
         assert not service.calls
+
+
+class TestIgnorePovSentence:
+    """PUT /api/ai/ignored-pov-sentences ignores a sentence or stops ignoring it."""
+
+    _URL = "/api/ai/ignored-pov-sentences"
+    _BODY = {"chapter_id": "ch-1", "sentence": "He ran.", "ignored": True}
+
+    def test_passes_the_choice_on_for_the_signed_in_account(self, client: TestClient, service: _StubService) -> None:
+        assert client.put(self._URL, json=self._BODY).json() == {"ignored": True}
+        assert client.put(self._URL, json={**self._BODY, "ignored": False}).json() == {"ignored": False}
+        assert service.ignored == [("ch-1", "He ran.", True, "abby"), ("ch-1", "He ran.", False, "abby")]
+
+    def test_an_unknown_chapter_answers_404(self, client: TestClient, service: _StubService) -> None:
+        service.error = ChapterNotFoundError("ch-1")
+
+        assert client.put(self._URL, json=self._BODY).status_code == 404
+
+    @pytest.mark.parametrize("sentence", ["", "a" * (MAX_POV_CHARS + 1)])
+    def test_refuses_an_empty_or_oversized_sentence(self, client: TestClient, service: _StubService, sentence: str) -> None:
+        assert client.put(self._URL, json={**self._BODY, "sentence": sentence}).status_code == 422
+        assert not service.ignored
+
+    def test_needs_the_service(self, client: TestClient, service: _StubService) -> None:
+        set_pov_service(None)
+
+        assert client.put(self._URL, json=self._BODY).status_code == 503
+        assert not service.ignored

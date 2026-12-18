@@ -25,7 +25,7 @@ infrastructure/accounts/
 ├── __init__.py
 ├── common.py               # usernames, timestamps, errors, TokenEncryptor
 ├── store.py                # AccountStore and the schema
-├── pov_analyses.py         # kept point-of-view analyses
+├── pov_analyses.py         # kept point-of-view analyses and ignored sentences
 └── two_factor.py           # recovery tokens, challenges, email OTP, TOTP secret accessors
 ```
 
@@ -146,7 +146,8 @@ each with the same `PRAGMA table_info` check.
 Version 8 added `pending_model_work`, with `IF NOT EXISTS` as in version 3, and version 9
 `app_state.after_hours_start` and `app_state.time_zone`, with the `PRAGMA table_info` check.
 Version 10 added `app_state.editor_font`, and version 11 `app_state.editor_font_size`, each with
-the same check. Version 12 added `pov_analyses`, with `IF NOT EXISTS`.
+the same check. Version 12 added `pov_analyses`, and version 13
+`ignored_pov_sentences`, both with `IF NOT EXISTS`.
 
 ### `app_state`
 
@@ -217,6 +218,17 @@ that caused it. A row is removed when its job is taken to run.
 A cache of the model's point-of-view answers, so that text is not paid for twice. The service that
 reads it checks who owns the chapter, so a row names no account. `src/dockb/services/README.md`
 (Point-of-view analysis) says when a row is used and when it goes.
+
+### `ignored_pov_sentences`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `chapter_id` | TEXT | Part of the primary key: the chapter the sentence is in. |
+| `sentence` | TEXT | Part of the primary key: the sentence word for word. |
+| `ignored_at` | TEXT | ISO-8601 UTC time the writer chose to ignore it. |
+
+The sentences whose point-of-view problems the writer does not want to see. Unlike `pov_analyses`,
+this is not a cache: a row goes only when the writer takes it back or the chapter is deleted.
 
 ### `password_reset_tokens`
 

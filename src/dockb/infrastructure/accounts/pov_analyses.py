@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import datetime
 
 POV_ANALYSES_SCHEMA_SQL = """
@@ -19,15 +19,29 @@ CREATE TABLE IF NOT EXISTS pov_analyses (
 );
 """
 
+IGNORED_POV_SENTENCES_SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS ignored_pov_sentences (
+    chapter_id  TEXT NOT NULL,
+    sentence    TEXT NOT NULL,
+    ignored_at  TEXT NOT NULL,
+    PRIMARY KEY (chapter_id, sentence)
+);
+"""
+
 
 @dataclass(frozen=True)
 class PovProblem:
-    """One break of the perspective, anchored to paragraph-relative character offsets."""
+    """One break of the perspective, anchored to paragraph-relative character offsets.
+
+    *ignored* says that the writer chose to leave its sentence as it is. It is not part of a kept
+    analysis, because the choice outlives the analysis.
+    """
 
     start: int
     end: int
     problem: str
     explanation: str
+    ignored: bool = False
 
 
 @dataclass(frozen=True)
@@ -43,8 +57,18 @@ def add_pov_analyses(connection: sqlite3.Connection) -> None:
     connection.executescript(POV_ANALYSES_SCHEMA_SQL)
 
 
+def add_ignored_pov_sentences(connection: sqlite3.Connection) -> None:
+    """Add the table of ignored sentences to an existing database."""
+    connection.executescript(IGNORED_POV_SENTENCES_SCHEMA_SQL)
+
+
+def _problems_json(problems: tuple[PovProblem, ...]) -> str:
+    kept_fields = ("start", "end", "problem", "explanation")
+    return json.dumps([{field: getattr(problem, field) for field in kept_fields} for problem in problems])
+
+
 class PovAnalysisStoreMixin:
-    """Accessors for the kept point-of-view analyses, for AccountStore.
+    """Accessors for the kept point-of-view analyses and the ignored sentences, for AccountStore.
 
     *judged_by* names the rules an analysis was made under. Times are aware UTC datetimes.
     """
@@ -64,10 +88,7 @@ class PovAnalysisStoreMixin:
                 analysed_at = excluded.analysed_at,
                 seen_at = excluded.seen_at
             """,
-            [
-                (chapter_id, judged_by, analysis.text, json.dumps([asdict(found) for found in analysis.problems]), time, time)
-                for analysis in analyses
-            ],
+            [(chapter_id, judged_by, analysis.text, _problems_json(analysis.problems), time, time) for analysis in analyses],
         )
 
     def list_pov_analyses(self, chapter_id: str, judged_by: str) -> list[PovAnalysis]:
@@ -93,9 +114,30 @@ class PovAnalysisStoreMixin:
         """Remove every analysis last seen before *cutoff*."""
         self._write_pov_rows("DELETE FROM pov_analyses WHERE seen_at < ?", [(cutoff.isoformat(),)])
 
-    def delete_pov_analyses(self, chapter_ids: list[str]) -> None:
-        """Remove every analysis of the chapters."""
-        self._write_pov_rows("DELETE FROM pov_analyses WHERE chapter_id = ?", [(chapter_id,) for chapter_id in chapter_ids])
+    def set_pov_sentence_ignored(self, chapter_id: str, sentence: str, ignored: bool, changed_at: datetime) -> None:
+        """Ignore the chapter's *sentence* from now on, or stop ignoring it."""
+        if ignored:
+            self._write_pov_rows(
+                "INSERT OR IGNORE INTO ignored_pov_sentences (chapter_id, sentence, ignored_at) VALUES (?, ?, ?)",
+                [(chapter_id, sentence, changed_at.isoformat())],
+            )
+        else:
+            self._write_pov_rows("DELETE FROM ignored_pov_sentences WHERE chapter_id = ? AND sentence = ?", [(chapter_id, sentence)])
+
+    def list_ignored_pov_sentences(self, chapter_id: str) -> set[str]:
+        """The sentences the writer ignores in the chapter."""
+        connection = self._connect()
+        try:
+            rows = connection.execute("SELECT sentence FROM ignored_pov_sentences WHERE chapter_id = ?", (chapter_id,)).fetchall()
+        finally:
+            connection.close()
+        return {row["sentence"] for row in rows}
+
+    def delete_pov_records(self, chapter_ids: list[str]) -> None:
+        """Remove every analysis and ignored sentence of the chapters."""
+        rows: list[tuple[str, ...]] = [(chapter_id,) for chapter_id in chapter_ids]
+        self._write_pov_rows("DELETE FROM pov_analyses WHERE chapter_id = ?", rows)
+        self._write_pov_rows("DELETE FROM ignored_pov_sentences WHERE chapter_id = ?", rows)
 
     def _write_pov_rows(self, statement: str, rows: list[tuple[str, ...]]) -> None:
         connection = self._connect()

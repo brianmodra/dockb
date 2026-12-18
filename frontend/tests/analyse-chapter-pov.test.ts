@@ -5,7 +5,7 @@ import type { PovProblem } from "../src/renderer/api/types";
 import { ChapterPovAnalysis } from "../src/renderer/layout/analysePov";
 import type { PovProblemsFor } from "../src/renderer/layout/wysiwyg";
 
-const headHop: PovProblem = { start: 0, end: 2, problem: "Head hop", explanation: "He cannot know." };
+const headHop: PovProblem = { start: 0, end: 2, problem: "Head hop", explanation: "He cannot know.", ignored: false };
 const COMMAND = "/analyse-chapter-pov";
 
 beforeEach(() => {
@@ -111,6 +111,16 @@ describe(COMMAND, () => {
       "Analysing the point of view of 2 paragraphs.",
       "Found 3 point-of-view problems in the chapter. Point at a purple underline to read about it.",
     ]);
+  });
+
+  it("leaves ignored problems out of the count", async () => {
+    const ignored = { ...headHop, ignored: true };
+    const { analysis, api, messages } = setup(["a", "b"], { a: [headHop, ignored] });
+    api.analysePov.mockResolvedValue({ paragraphs: [[ignored]] });
+
+    await analysis.run();
+
+    expect(messages.at(-1)).toContain("Found 1 point-of-view problem in the chapter.");
   });
 
   it("sends nothing when every paragraph is analysed", async () => {

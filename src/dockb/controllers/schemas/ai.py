@@ -33,6 +33,21 @@ class PovProblemWire(BaseModel):
     end: int
     problem: str
     explanation: str
+    ignored: bool
+
+
+class IgnorePovSentenceRequest(BaseModel):
+    """A sentence, word for word, whose problems the writer ignores or stops ignoring."""
+
+    chapter_id: str = Field(min_length=1)
+    sentence: str = Field(min_length=1)
+    ignored: bool
+
+
+class IgnorePovSentenceResponse(BaseModel):
+    """Whether the sentence is ignored now."""
+
+    ignored: bool
 
 
 class PovResultsRequest(BaseModel):

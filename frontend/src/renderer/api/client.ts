@@ -185,6 +185,14 @@ export class ApiClient {
     });
   }
 
+  /** Ignore the point-of-view problems of *sentence* in a chapter, or stop ignoring them. */
+  async setPovSentenceIgnored(chapterId: string, sentence: string, ignored: boolean): Promise<{ ignored: boolean }> {
+    return request<{ ignored: boolean }>(this.url("/ai/ignored-pov-sentences"), {
+      method: "PUT",
+      body: JSON.stringify({ chapter_id: chapterId, sentence, ignored }),
+    });
+  }
+
   /** What earlier point-of-view analyses say of a chapter's *paragraphs*, which must be all of them. */
   async getPovResults(chapterId: string, paragraphs: string[]): Promise<PovResultsResponse> {
     return request<PovResultsResponse>(this.url("/ai/pov-results"), {

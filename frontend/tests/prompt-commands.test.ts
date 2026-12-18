@@ -41,8 +41,9 @@ async function openShell(openFirstChapter = true) {
     saveChapterDocument: vi.fn(async () => ({ content: CHAPTER, summary: null })),
     sendPrompt: vi.fn(async () => ({ reply: "hello" })),
     analysePov: vi.fn(async () => ({
-      paragraphs: [[{ start: 0, end: 9, problem: "Head hop", explanation: "He cannot know." }]],
+      paragraphs: [[{ start: 0, end: 9, problem: "Head hop", explanation: "He cannot know.", ignored: false }]],
     })),
+    setPovSentenceIgnored: vi.fn(async () => ({ ignored: true })),
     getPovResults: vi.fn(async (_chapterId: string, paragraphs: string[]) => ({
       paragraphs: paragraphs.map(() => ({ analysed: false, problems: [] as unknown[] })),
     })),
@@ -237,7 +238,7 @@ it("analyses the caret's paragraph and explains a marked sentence under the poin
 it("shows the remembered point-of-view problems when a chapter opens, and looks again after a save", async () => {
   const { api } = await openShell(false);
   api.getPovResults.mockResolvedValue({
-    paragraphs: [{ analysed: true, problems: [{ start: 0, end: 9, problem: "Head hop", explanation: "He cannot know." }] }],
+    paragraphs: [{ analysed: true, problems: [{ start: 0, end: 9, problem: "Head hop", explanation: "He cannot know.", ignored: false }] }],
   });
 
   await openRow(0);
@@ -261,4 +262,31 @@ it("analyses the open chapter's paragraphs with /analyse-chapter-pov", async () 
   expect(api.sendPrompt).not.toHaveBeenCalled();
   expect(document.querySelector(".pov-problem")?.textContent).toBe("Mary sat.");
   expect(page()).toContain("Found 1 point-of-view problem in the chapter.");
+});
+
+it("ignores a right-clicked sentence and takes its mark away, and can stop ignoring it", async () => {
+  const { api } = await openShell();
+  const problem = { start: 0, end: 9, problem: "Head hop", explanation: "He cannot know.", ignored: false };
+  const strip = document.querySelector("[data-testid='panel-response']")!;
+  const click = async (label: string): Promise<void> => {
+    Array.from(strip.querySelectorAll("button")).find((button) => button.textContent === label)!.click();
+    await settle();
+  };
+  await prompt("/analyse-pov");
+  document.querySelector(".pov-problem")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  api.getPovResults.mockResolvedValue({ paragraphs: [{ analysed: true, problems: [{ ...problem, ignored: true }] }] });
+
+  await click("Ignore in this sentence");
+
+  expect(api.setPovSentenceIgnored).toHaveBeenCalledWith("c1", "Mary sat.", true);
+  expect(document.querySelector(".pov-problem")).toBeNull();
+
+  api.analysePov.mockResolvedValue({ paragraphs: [[{ ...problem, ignored: true }]] });
+  await prompt("/analyse-pov");
+  api.getPovResults.mockResolvedValue({ paragraphs: [{ analysed: true, problems: [problem] }] });
+  await click("Stop ignoring");
+
+  expect(api.setPovSentenceIgnored).toHaveBeenLastCalledWith("c1", "Mary sat.", false);
+  expect(document.querySelector(".pov-problem")?.textContent).toBe("Mary sat.");
+  expect(strip.textContent).toBe("Head hop: He cannot know.");
 });

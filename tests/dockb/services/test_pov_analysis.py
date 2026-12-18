@@ -347,9 +347,12 @@ class TestRemembered:
         assert memory.remembered("He ran.") == [(False, [])]
 
     def test_an_answer_that_cannot_be_kept_is_still_given(self, nlp: Language) -> None:
-        class _BrokenStore:  # pylint: disable=too-few-public-methods
+        class _BrokenStore:
             def put_pov_analyses(self, *_args: Any) -> None:
                 raise sqlite3.OperationalError("disk full")
+
+            def list_ignored_pov_sentences(self, _chapter_id: str) -> set[str]:
+                return set()
 
         service = PovAnalysisService(nlp, _Chapters(), complete=_Model(_problem(1, 1)), store=_BrokenStore())
 
@@ -360,3 +363,51 @@ class TestRemembered:
         service.analyse("ch-1", ["He ran."], "", owner="abby")
 
         assert [known.analysed for known in service.remembered("ch-1", ["He ran."], owner="abby")] == [False]
+
+
+class TestIgnoring:
+    """An ignored sentence's problems are still reported, but as ignored."""
+
+    @pytest.fixture(name="memory")
+    def _memory(self, nlp: Language, tmp_path: Path) -> _Memory:
+        return _Memory(nlp, tmp_path)
+
+    @staticmethod
+    def _ignored(memory: _Memory, text: str) -> list[tuple[str, bool]]:
+        [known] = memory.service.remembered("ch-1", [text], owner="abby")
+        return [(text[problem.start : problem.end], problem.ignored) for problem in known.problems]
+
+    def test_every_problem_of_the_sentence_is_ignored_and_no_other(self, memory: _Memory) -> None:
+        memory.analyse("He ran. She hid.", _problem(1, 1), _problem(1, 1), _problem(1, 2))
+
+        memory.service.set_ignored("ch-1", "He ran.", True, owner="abby")
+
+        assert self._ignored(memory, "He ran. She hid.") == [("He ran.", True), ("He ran.", True), ("She hid.", False)]
+
+    def test_ignoring_survives_a_new_analysis_and_an_edit_elsewhere_in_the_paragraph(self, memory: _Memory) -> None:
+        memory.service.set_ignored("ch-1", "He ran.", True, owner="abby")
+        memory.model.reply = json.dumps({"problems": [_problem(1, 1)]})
+
+        [problems] = memory.service.analyse("ch-1", ["He ran. She left."], "", owner="abby")
+
+        assert [problem.ignored for problem in problems] == [True]
+        assert self._ignored(memory, "He ran. She stayed.") == [("He ran.", True)]
+
+    def test_an_edited_sentence_is_no_longer_ignored(self, memory: _Memory) -> None:
+        memory.service.set_ignored("ch-1", "He ran.", True, owner="abby")
+        memory.analyse("He ran off.", _problem(1, 1))
+
+        assert self._ignored(memory, "He ran off.") == [("He ran off.", False)]
+
+    def test_stopping_brings_the_problem_back(self, memory: _Memory) -> None:
+        memory.analyse("He ran.", _problem(1, 1))
+        memory.service.set_ignored("ch-1", "He ran.", True, owner="abby")
+        memory.service.set_ignored("ch-1", "He ran.", False, owner="abby")
+
+        assert self._ignored(memory, "He ran.") == [("He ran.", False)]
+
+    def test_another_accounts_chapter_cannot_be_changed(self, memory: _Memory) -> None:
+        with pytest.raises(ChapterNotFoundError):
+            memory.service.set_ignored("ch-1", "He ran.", True, owner="mallory")
+
+        assert not memory.store.list_ignored_pov_sentences("ch-1")

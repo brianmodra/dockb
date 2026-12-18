@@ -222,6 +222,9 @@ from white at the top left to a subtle grey at the bottom right, stays still.
   go to the message log, not the response area, because its spinner would hide the chat box for the whole
   run. The chapter stays editable and can be left: the answers are remembered. A failed batch ends the
   run, and running the command again goes on from there.
+- `ignorePov.ts` — the buttons that ignore a sentence's point-of-view problems and stop ignoring them
+  (`PUT /api/ai/ignored-pov-sentences`). Every problem arrives with its `ignored` flag: the editor view
+  leaves ignored ones unmarked, and `/analyse-chapter-pov` leaves them out of its count.
 - `rememberedPov.ts` — `showRememberedPov` marks the problems the server remembers from earlier analyses
   (`POST /api/ai/pov-results`). It runs when a chapter opens, after a save, and when the document's
   perspective or the chapter's POV character changes, because those decide which analyses still count.

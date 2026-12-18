@@ -175,6 +175,12 @@ writer's work, so a failed write is only logged. `remembered` compares a chapter
   still there word for word.
 - A row goes when its chapter or document is deleted, or 180 days after it was last shown.
 
+The writer can ignore a sentence (`set_ignored`). That is kept apart from the analyses, in
+`ignored_pov_sentences`, by chapter and the sentence's exact words, so it holds through a new analysis,
+an edit elsewhere in the paragraph and a change of perspective, and ends when the sentence is edited.
+It never expires, because it is the writer's decision and not a cache. Ignored problems are still
+returned, with `ignored` set, so that the editor can offer to stop ignoring them.
+
 ### Glossary
 
 `GlossaryService` (`services/glossary_service.py`) owns the per-document accepted-word list and

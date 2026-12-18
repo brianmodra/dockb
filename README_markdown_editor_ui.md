@@ -372,8 +372,8 @@ and a replacement edits the canonical buffer in place.
 **Marked text.** In WYSIWYG mode the editor puts a purple squiggle under text that deserves a second
 look, throughout the open chapter. While the pointer is over it, the response strip says why, then
 shows again whatever it held. Where marks overlap, the strip gives each one a line. A proofreading
-squiggle on the same word is drawn instead of the purple one, because it is the one the writer can click
-to correct. There are two kinds, and neither ever reaches the file:
+squiggle on the same word is drawn instead of the purple one, and answers a right-click before it,
+because it is the one that corrects the text. There are two kinds, and neither ever reaches the file:
 
 - **Gerunds:** an -ing verb used as a noun, as in "before *leaving*", and not "she was running" or "the
   running water". They are worked out from the text on screen, saved or not, about 500 ms after the writer
@@ -382,6 +382,9 @@ to correct. There are two kinds, and neither ever reaches the file:
   sentence removes its squiggle, and judging a paragraph again replaces the paragraph's squiggles. They
   stay through a save and a visit to Raw MD. The server remembers them, so they are shown again whenever
   the chapter is opened, except on sentences edited since.
+  Right-clicking a marked sentence lists its problems in the response strip with an **Ignore in this
+  sentence** button, which takes the squiggle away for as long as the sentence's words stay the same.
+  `/analyse-pov` still lists ignored problems, with a **Stop ignoring** button.
   `src/dockb/services/README.md` (Point-of-view analysis) says how they are found.
 
 **Decorations** are ProseMirror's mechanism for rendering over text without changing it. A

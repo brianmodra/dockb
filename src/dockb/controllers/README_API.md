@@ -1193,6 +1193,7 @@ reply (carrying the provider's error or incomplete reason when present).
 |---|---|---|
 | `POST` | `/api/ai/analyse-pov` | Find where paragraphs break the document's narrative perspective |
 | `POST` | `/api/ai/pov-results` | Return what earlier analyses say of a chapter's paragraphs, without the model |
+| `PUT` | `/api/ai/ignored-pov-sentences` | Ignore a sentence's point-of-view problems, or stop ignoring them |
 
 Session-gated, and it changes nothing in the manuscript. The body is `{ "chapter_id": "...", "paragraphs": ["He ran. ...", ...],
 "preceding": "..." }`. `paragraphs` is the text as the editor holds it, saved or not. `preceding` is the
@@ -1200,7 +1201,7 @@ paragraph before the first of them; the model reads it for context and reports n
 be left out. The reply holds each paragraph's problems in the same order:
 
 ```json
-{ "paragraphs": [[{ "start": 0, "end": 7, "problem": "Head hop", "explanation": "..." }]] }
+{ "paragraphs": [[{ "start": 0, "end": 7, "problem": "Head hop", "explanation": "...", "ignored": false }]] }
 ```
 
 Offsets are paragraph-relative and cover whole sentences. An empty list means no problem was found.
@@ -1221,6 +1222,12 @@ chapter's current POV character; it is true for a blank paragraph. An edited par
 but can still carry the problems of its unedited sentences. With no perspective set, nothing is
 analysed. Errors: `404` as above, `422` over 500,000 characters, and `503` when no language model is
 loaded.
+
+`PUT /api/ai/ignored-pov-sentences` takes `{ "chapter_id": "...", "sentence": "He ran.", "ignored": true }`
+and answers `{ "ignored": true }`. `sentence` is the sentence word for word, and the choice covers it
+wherever the chapter holds it. Both routes above go on returning its problems, with `ignored` true.
+Errors: `404` as above, `422` for an empty sentence or one over 50,000 characters, and `503` when no
+language model is loaded.
 
 ### Import
 

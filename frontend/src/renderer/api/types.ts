@@ -349,6 +349,8 @@ export interface PovProblem {
   end: number;
   problem: string;
   explanation: string;
+  /** The writer chose to leave the sentence as it is. */
+  ignored: boolean;
 }
 
 /** POST /api/ai/analyse-pov response — each requested paragraph's problems, in order. */

@@ -23,6 +23,7 @@ import { EditPanel } from "./layout/editPanel";
 import { analyseOpenChapter } from "./layout/analyseChapter";
 import { analyseCaretParagraph, ChapterPovAnalysis } from "./layout/analysePov";
 import { runPromptCommand, type PromptCommand } from "./promptCommands";
+import { povProblemMenu, SET_POV_IGNORED_FUNCTION, setPovIgnored, type PovIgnoreChoice } from "./layout/ignorePov";
 import { showRememberedPov } from "./layout/rememberedPov";
 import { ProofreadingController } from "./layout/proofreading";
 import { LeftPanel } from "./layout/leftPanel";
@@ -114,6 +115,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
   let runAnalyseChapter: () => void = () => {};
   let runAnalysePov: () => void = () => {};
   let runAnalyseChapterPov: () => void = () => {};
+  let runSetPovIgnored: (choice: PovIgnoreChoice) => void = () => {};
   let runHighlight: (rawArgs: unknown) => Promise<void> = async () => {};
   let runQuote: (rawArgs: unknown) => void = () => {};
   let runChangeSpeakerButton: (rawArgs: unknown) => void = () => {};
@@ -288,6 +290,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       [PROOFREADING_FIX_PAIR_FUNCTION]: () => {
         proofreading?.applyActivePair();
       },
+      [SET_POV_IGNORED_FUNCTION]: (args) => runSetPovIgnored(args as PovIgnoreChoice),
       [SAVE_CHAPTER_FUNCTION]: () => {
         void editPanel?.save();
       },
@@ -730,6 +733,20 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         return;
       }
       void analyseCaretParagraph({ api, editPanel, layout });
+    };
+
+    editPanel.onPovProblem = (marked) => {
+      const chapterId = editPanel.currentChapter();
+      if (chapterId !== null) {
+        layout.showMenu(povProblemMenu(chapterId, marked));
+      }
+    };
+    runSetPovIgnored = (choice): void => {
+      if (!connectivity.isOnline()) {
+        layout.pushMessage("Unavailable offline.");
+        return;
+      }
+      void setPovIgnored({ api, onChanged: refreshPovMarks, onList: (objects) => layout.showResponse(objects), onMessage }, choice);
     };
 
     const chapterPovAnalysis = new ChapterPovAnalysis({ api, editPanel, onMessage });

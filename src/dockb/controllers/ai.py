@@ -1,4 +1,4 @@
-"""AI routes — POST /api/ai/chat, POST /api/ai/analyse-pov and POST /api/ai/pov-results.
+"""AI routes — POST /api/ai/chat, and the point-of-view routes.
 
 Chat is one editor prompt in, one model reply out. The prompt is sent to the model
 as-is; the request's document_id (the manuscript the editor has open) rides in
@@ -18,6 +18,8 @@ from dockb.controllers.auth import get_owner
 from dockb.controllers.schemas.ai import (
     ChatRequest,
     ChatResponse,
+    IgnorePovSentenceRequest,
+    IgnorePovSentenceResponse,
     KnownPovWire,
     PovProblemWire,
     PovRequest,
@@ -118,5 +120,25 @@ def pov_results(
     )
 
 
+@router.put("/ignored-pov-sentences")
+def ignore_pov_sentence(
+    body: IgnorePovSentenceRequest,
+    svc: Any = Depends(get_pov_service),
+    owner: str = Depends(get_owner),
+) -> IgnorePovSentenceResponse:
+    if svc is None:
+        raise HTTPException(status_code=503, detail="pov_service_unavailable")
+    if len(body.sentence) > MAX_POV_CHARS:
+        raise HTTPException(status_code=422, detail=f"the text is longer than {MAX_POV_CHARS} characters")
+    try:
+        svc.set_ignored(body.chapter_id, body.sentence, body.ignored, owner=owner)
+    except ChapterNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=f"chapter_not_found: {exc}") from exc
+    return IgnorePovSentenceResponse(ignored=body.ignored)
+
+
 def _problems_wire(problems: list[PovProblem]) -> list[PovProblemWire]:
-    return [PovProblemWire(start=found.start, end=found.end, problem=found.problem, explanation=found.explanation) for found in problems]
+    return [
+        PovProblemWire(start=found.start, end=found.end, problem=found.problem, explanation=found.explanation, ignored=found.ignored)
+        for found in problems
+    ]
