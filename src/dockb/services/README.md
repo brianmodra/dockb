@@ -157,8 +157,10 @@ set, and the paragraphs as numbered sentences. The definitions are ours, one for
 `narrative_perspectives.py`, so that the model judges by one fixed meaning of, say, "Third Person Deep
 POV". Spoken dialogue is exempt. The model is told to report problems without suggesting
 fixes, unless the document asks for suggestions (`pov_suggestions`, off by default): then `suggestion` holds a
-short note on which words to change and what could replace them. It is not a rewrite of the sentence, because the
-writer wants to write it, and it repeats nothing from `explanation`. It is kept with the analysis. Turning the
+short note on which words to change and what could replace them. Where that would not show
+the writer what to do, it offers one replacement, only if that is short and in the voice of the text. It never brings
+in a name the paragraphs sent do not use, because the reader may not have been told it yet, and it repeats nothing
+from `explanation`. It is kept with the analysis. Turning the
 setting on or off makes no analysis stale, because the judgement is the same and asking again costs money; a
 paragraph gets its suggestions when it is next analysed.
 

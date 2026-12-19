@@ -130,9 +130,16 @@ For each problem give:
 
 _SUGGESTION_INSTRUCTIONS = """- `suggestion`: a short, informal note on how to fix the break, as one writer would give another.
   Name the words to change and offer a few words that could take their place, for example: rather than "the space" ...
-  "mocked him", something like "there was only empty space". Never rewrite the whole sentence, never repeat what
-  `explanation` already says, and never give general advice such as "avoid figurative language". Leave it empty
-  when you have nothing to add.
+  "mocked him", something like "there was only empty space".
+  When naming the words to change would not show the writer what to do, give the one best replacement instead, for example:
+  try "Was he quick enough?". Do this only when the replacement is a short sentence or a part of the sentence, and
+  unmistakably in the tone and voice of the text around it. Otherwise say in a few words what makes the fix hard.
+  Never give more than one replacement, and never rewrite a long sentence whole.
+  The reader may not know yet what you know from `pov_character`. Never suggest a name, or any other fact about a
+  character, that `preceding_paragraph` and `paragraphs` do not use, and never suggest naming the character to
+  settle a pronoun unless they do.
+  Never repeat what `explanation` already says, and never give general advice such as "avoid figurative language". Leave
+  it empty when you have nothing to add.
 """
 
 
