@@ -123,6 +123,10 @@ Rules:
   tells it as that character's thought: "Maybe the guard would doze off", "They had forgotten the key".
 - Something another person does in plain sight is not a filter word: "The guard glanced away". A filter word tells of the
   viewpoint character's own seeing, hearing, feeling or thinking.
+- The words that name or describe what the viewpoint character perceives, such as "a burly fellow", are the author's choice
+  of that character's voice. Never report them for being colourful, old-fashioned, literary or not plain enough, or
+  because the character is under stress. Report a description only when it tells what the character cannot perceive or
+  know, shows the character from outside, or gives a thing intentions or feelings that the character would not give it.
 - Be exacting. Take every sentence of every paragraph in turn, and test it against each thing that the definition requires
   or rules out. Vivid, well-made or conventional prose breaks a perspective as easily as clumsy prose, so never pass over
   a sentence because it reads well. Report every break for which you can name the words that cause it, small ones included.
