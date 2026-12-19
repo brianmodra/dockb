@@ -156,7 +156,10 @@ the document's narrative perspective with a definition of it, the chapter's POV 
 set, and the paragraphs as numbered sentences. The definitions are ours, one for each code in
 `narrative_perspectives.py`, so that the model judges by one fixed meaning of, say, "Third Person Deep
 POV". Spoken dialogue is exempt, and so is the perspective's
-own pronoun for the viewpoint character, because the text may leave them unnamed on purpose. The model is told to report problems without suggesting
+own pronoun for the viewpoint character, because the text may leave them unnamed on purpose. For each problem the model
+must also argue that the sentence keeps the perspective, and then give a verdict: a break, pedantic or mistaken.
+Only breaks are kept, because the model is quick to criticise and a false mark costs the writer more than a missed
+one. The model is told to report problems without suggesting
 fixes, unless the document asks for suggestions (`pov_suggestions`, off by default): then `suggestion` holds a
 short note on which words to change and what could replace them. Where that would not show
 the writer what to do, it offers one replacement, only if that is short and in the voice of the text. It never brings

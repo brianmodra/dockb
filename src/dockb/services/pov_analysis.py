@@ -17,7 +17,7 @@ from copy import deepcopy
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ValidationError
 from spacy.language import Language
@@ -128,9 +128,16 @@ For each problem give:
 - `problem`: a short name for the kind of break, such as "Head hop" or "Filter word".
 - `explanation`: one or two sentences that quote the words at fault and say why they break the perspective. Do not say
   here how to fix or rewrite anything.
+- `defence`: now doubt yourself. In one sentence, make the strongest honest case that the sentence keeps the perspective:
+  it may be the viewpoint character's own thought, perception, guess or figure of speech told in the narration.
+- `verdict`: weigh `explanation` against `defence` as a second, sceptical editor would.
+  "mistaken" when the sentence does keep the perspective as defined, or the explanation misreads it;
+  "pedantic" when the break is so slight that an attentive reader would not be pulled out of the viewpoint;
+  "break" only when the explanation still holds and the break matters to a reader. When in doubt, do not answer "break".
 """
 
-_SUGGESTION_INSTRUCTIONS = """- `suggestion`: a short, informal note on how to fix the break, as one writer would give another.
+_SUGGESTION_INSTRUCTIONS = """- `suggestion`: empty unless `verdict` is "break".
+  For a break, a short, informal note on how to fix the break, as one writer would give another.
   Name the words to change and offer a few words that could take their place, for example: rather than "the space" ...
   "mocked him", something like "there was only empty space".
   When naming the words to change would not show the writer what to do, give the one best replacement instead, for example:
@@ -154,6 +161,7 @@ class _ReportedProblem(BaseModel):
     end_sentence_number: int
     problem: str
     explanation: str
+    verdict: Literal["break", "pedantic", "mistaken"]
     suggestion: str = ""
 
 
@@ -161,6 +169,7 @@ class _Answer(BaseModel):
     problems: list[_ReportedProblem]
 
 
+# The model writes the fields in this order, so it argues against a problem before it gives its verdict.
 _ANSWER_SCHEMA: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
@@ -178,6 +187,8 @@ _ANSWER_SCHEMA: dict[str, Any] = {
                     "end_sentence_number",
                     "problem",
                     "explanation",
+                    "defence",
+                    "verdict",
                 ],
                 "properties": {
                     "words_at_fault": {"type": "string"},
@@ -186,6 +197,8 @@ _ANSWER_SCHEMA: dict[str, Any] = {
                     "end_sentence_number": {"type": "integer"},
                     "problem": {"type": "string"},
                     "explanation": {"type": "string"},
+                    "defence": {"type": "string"},
+                    "verdict": {"type": "string", "enum": ["break", "pedantic", "mistaken"]},
                 },
             },
         }
@@ -470,10 +483,12 @@ def _anchored(answer: _Answer, texts: list[str], sentences: list[list[tuple[int,
     """The answer's problems by paragraph, in text order, with their numbers turned into offsets.
 
     *sentences* holds the sentence ranges of each of *texts*, the paragraphs sent. A problem naming any other
-    sentence is dropped.
+    sentence is dropped, and so is one whose verdict takes it back.
     """
     anchored: list[list[PovProblem]] = [[] for _ in sentences]
     for reported in answer.problems:
+        if reported.verdict != "break":
+            continue
         if not 1 <= reported.paragraph_number <= len(sentences):
             continue
         ranges = sentences[reported.paragraph_number - 1]
