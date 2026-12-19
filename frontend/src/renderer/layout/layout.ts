@@ -6,6 +6,7 @@ import { buildMenubar, type Menubar, type Mode } from "./menubar";
 import { createSaveIcon } from "./saveIcon";
 import { createSparklesIcon } from "./sparklesIcon";
 import { acceptCompletion, commandCompletion, type CommandCompletion } from "../promptCompletion";
+import { PromptHistory } from "../promptHistory";
 
 export interface AppLayoutOptions {
   initialMode?: Mode;
@@ -79,6 +80,7 @@ export class AppLayout {
   private responseArea: ResponseArea;
   private readonly chatLine: HTMLTextAreaElement;
   private readonly chatWrap: HTMLElement;
+  private readonly promptHistory = new PromptHistory();
   private lastPromptLines = 1;
   private completion: CommandCompletion | null = null;
   private completionIndex = 0;
@@ -136,7 +138,7 @@ export class AppLayout {
     });
     chat.addEventListener("blur", () => this.closeCompletion());
     chat.addEventListener("keydown", (event: KeyboardEvent) => {
-      if (this.handleCompletionKey(event)) {
+      if (this.handleCompletionKey(event) || this.recallPrompt(event)) {
         event.preventDefault();
         return;
       }
@@ -146,6 +148,7 @@ export class AppLayout {
         if (text !== "") {
           this.lastPromptLines = chat.value.split("\n").length;
           this.pushMessage(chat.value);
+          this.promptHistory.add(chat.value);
           chat.value = "";
           this.setChatHeight();
           chat.focus();
@@ -503,6 +506,27 @@ export class AppLayout {
       return true;
     }
     return false;
+  }
+
+  /** Put an earlier or later prompt in the chat box for an arrow that has no line to move to; true when one was. */
+  private recallPrompt(event: KeyboardEvent): boolean {
+    const { value, selectionStart, selectionEnd } = this.chatLine;
+    if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) {
+      return false;
+    }
+    let recalled: string | null = null;
+    if (event.key === "ArrowUp" && !value.slice(0, selectionStart).includes("\n")) {
+      recalled = this.promptHistory.older(value);
+    } else if (event.key === "ArrowDown" && !value.slice(selectionEnd).includes("\n")) {
+      recalled = this.promptHistory.newer();
+    }
+    if (recalled === null) {
+      return false;
+    }
+    this.chatLine.value = recalled;
+    this.chatLine.setSelectionRange(recalled.length, recalled.length);
+    this.setChatHeight();
+    return true;
   }
 
   cancelResponse(): void {
