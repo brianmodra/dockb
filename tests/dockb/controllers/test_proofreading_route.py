@@ -99,6 +99,19 @@ class TestCheckRoute:  # pylint: disable=too-many-public-methods
     def _wire(self, service: _StubService) -> None:
         set_proofreading_service(service)
 
+    def test_counts_an_emoji_as_the_editor_does(self) -> None:
+        pair = QuotePair(replacement="\u201c", partner_start=6, partner_end=7, partner_replacement="\u201d")
+        found = Diagnostic(rule_id="R", category="C", severity="warning", message="m", start=2, end=3, pair=pair)
+        service = _StubService([found])
+        self._wire(service)
+
+        body = {"text": '\U0001f600 "teh" cat', "language": "en-US", "focus": {"start": 3, "end": 8}}
+        (diagnostic,) = self.client.post("/api/check", json=body).json()["diagnostics"]
+
+        assert service.calls[0][2:4] == (2, 7)
+        assert (diagnostic["start"], diagnostic["end"]) == (3, 4)
+        assert (diagnostic["pair"]["partner_start"], diagnostic["pair"]["partner_end"]) == (7, 8)
+
     def test_returns_the_normalized_diagnostics(self) -> None:
         self._wire(
             _StubService(

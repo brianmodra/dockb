@@ -248,6 +248,14 @@ class TestCheck:
         assert DEFAULT_LANGUAGE in codes
 
 
+def test_a_match_holding_an_emoji_ends_where_its_text_does() -> None:
+    service, _ = _service(_FakeTool([_Match(offset=3, error_length=5)]))
+
+    (diagnostic,) = service.check("So a\U0001f600bc it is", "en-US")
+
+    assert (diagnostic.start, diagnostic.end) == (3, 7)
+
+
 class _RecordingFactory:  # pylint: disable=too-few-public-methods
     """Mimics the real tool factory while recording what it was asked to start."""
 

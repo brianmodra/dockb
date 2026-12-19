@@ -45,6 +45,15 @@ def test_answers_each_paragraphs_notes_in_order(client: TestClient, service: _St
     assert service.calls == [(["Running was fun.", "He left."], "en-GB")]
 
 
+def test_counts_an_emoji_as_the_editor_does(client: TestClient, service: _StubService) -> None:
+    body = {"paragraphs": ["Run \U0001f600 on.", "He left."], "language": "en-GB"}
+
+    notes = client.post("/api/word-notes", json=body).json()["paragraphs"][0]
+
+    assert service.calls[0][0] == body["paragraphs"]
+    assert [(note["start"], note["end"]) for note in notes] == [(0, 8)]
+
+
 def test_refuses_more_text_than_a_chapter_holds(client: TestClient, service: _StubService) -> None:
     response = client.post("/api/word-notes", json={"paragraphs": ["a" * MAX_CHAPTER_CHARS, "b"], "language": "en-US"})
 

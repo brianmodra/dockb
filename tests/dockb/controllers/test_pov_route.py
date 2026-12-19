@@ -70,8 +70,19 @@ def test_answers_each_paragraphs_problems_in_order(client: TestClient, service: 
     assert service.calls == [("ch-1", ["He ran.", "She hid."], "Ed woke.", "abby")]
 
 
+@pytest.mark.parametrize("url", [_URL, "/api/ai/pov-results"])
+@pytest.mark.usefixtures("service")
+def test_counts_an_emoji_as_the_editor_does(client: TestClient, url: str) -> None:
+    body = {"chapter_id": "ch-1", "paragraphs": ["\U0001f600 I ran.", "She hid."]}
+
+    first = client.post(url, json=body).json()["paragraphs"][0]
+
+    problems = first if url == _URL else first["problems"]
+    assert [(problem["start"], problem["end"]) for problem in problems] == [(0, 8)]
+
+
 def test_the_preceding_paragraph_is_optional(client: TestClient, service: _StubService) -> None:
-    assert client.post(_URL, json={"chapter_id": "ch-1", "paragraphs": ["He ran."]}).status_code == 200
+    assert client.post(_URL, json={"chapter_id": "ch-1", "paragraphs": ["He ran.", ""]}).status_code == 200
     assert service.calls[0][2] == ""
 
 

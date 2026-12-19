@@ -28,6 +28,7 @@ from dockb.controllers.schemas.ai import (
     PovResultsResponse,
 )
 from dockb.controllers.word_notes import MAX_CHAPTER_CHARS
+from dockb.editor_offsets import to_editor_offset
 from dockb.exceptions import ChapterNotFoundError
 from dockb.services.ai_chat import MissingApiKeyError
 from dockb.services.pov_analysis import NoNarrativePerspectiveError, PovProblem
@@ -98,7 +99,7 @@ def analyse_pov(
         raise HTTPException(status_code=503, detail=f"ai_key_missing: {exc}") from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"ai_unavailable: {exc}") from exc
-    return PovResponse(paragraphs=[_problems_wire(problems) for problems in results])
+    return PovResponse(paragraphs=list(map(_problems_wire, body.paragraphs, results)))
 
 
 @router.post("/pov-results")
@@ -116,7 +117,10 @@ def pov_results(
     except ChapterNotFoundError as exc:
         raise HTTPException(status_code=404, detail=f"chapter_not_found: {exc}") from exc
     return PovResultsResponse(
-        paragraphs=[KnownPovWire(analysed=paragraph.analysed, problems=_problems_wire(paragraph.problems)) for paragraph in known]
+        paragraphs=[
+            KnownPovWire(analysed=paragraph.analysed, problems=_problems_wire(text, paragraph.problems))
+            for text, paragraph in zip(body.paragraphs, known, strict=True)
+        ]
     )
 
 
@@ -137,8 +141,14 @@ def ignore_pov_sentence(
     return IgnorePovSentenceResponse(ignored=body.ignored)
 
 
-def _problems_wire(problems: list[PovProblem]) -> list[PovProblemWire]:
+def _problems_wire(text: str, problems: list[PovProblem]) -> list[PovProblemWire]:
     return [
-        PovProblemWire(start=found.start, end=found.end, problem=found.problem, explanation=found.explanation, ignored=found.ignored)
+        PovProblemWire(
+            start=to_editor_offset(text, found.start),
+            end=to_editor_offset(text, found.end),
+            problem=found.problem,
+            explanation=found.explanation,
+            ignored=found.ignored,
+        )
         for found in problems
     ]

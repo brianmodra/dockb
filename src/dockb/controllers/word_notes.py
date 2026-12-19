@@ -9,6 +9,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 
 from dockb.controllers.schemas.word_notes import WordNote, WordNotesRequest, WordNotesResponse
+from dockb.editor_offsets import to_editor_offset
 
 # The longest chapters run to some 20,000 characters, so this only stops a request that is no chapter.
 MAX_CHAPTER_CHARS = 500_000
@@ -35,7 +36,15 @@ def word_notes(body: WordNotesRequest, svc: Any = Depends(get_word_notes_service
         raise HTTPException(status_code=422, detail=f"the text is longer than {MAX_CHAPTER_CHARS} characters")
     return WordNotesResponse(
         paragraphs=[
-            [WordNote(kind=note.kind, start=note.start, end=note.end, message=note.message) for note in notes]
-            for notes in svc.notes(body.paragraphs, body.language)
+            [
+                WordNote(
+                    kind=note.kind,
+                    start=to_editor_offset(text, note.start),
+                    end=to_editor_offset(text, note.end),
+                    message=note.message,
+                )
+                for note in notes
+            ]
+            for text, notes in zip(body.paragraphs, svc.notes(body.paragraphs, body.language), strict=True)
         ]
     )

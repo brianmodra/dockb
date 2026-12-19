@@ -24,6 +24,7 @@ from typing import Any, cast
 
 from cachetools import TTLCache
 
+from dockb.editor_offsets import from_editor_offset, to_editor_offset
 from dockb.services.nested_quotes import NESTED_DOUBLE_QUOTE_MESSAGE, NESTED_DOUBLE_QUOTE_RULE, nested_double_quotes
 
 logger = logging.getLogger(__name__)
@@ -248,7 +249,8 @@ def _to_diagnostic(
     length = _as_int(getattr(match, "error_length", getattr(match, "length", 0)))
     if offset < 0 or offset >= len(text) or length <= 0:
         return None
-    end = min(offset + length, len(text))
+    # language_tool_python converts the offset to Python's count and leaves the length in LanguageTool's, which is the editor's.
+    end = from_editor_offset(text, to_editor_offset(text, offset) + length)
     if end <= offset:
         return None
     rule_id = str(getattr(match, "rule_id", "") or "")

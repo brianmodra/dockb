@@ -30,6 +30,7 @@ from dockb.controllers.schemas.proofreading import (
 from dockb.controllers.schemas.proofreading import (
     QuotePair as QuotePairWire,
 )
+from dockb.editor_offsets import from_editor_offset, to_editor_offset
 from dockb.exceptions import DocumentNotFoundError
 from dockb.services.proofreading import (
     ProofreadingDisabledError,
@@ -125,8 +126,8 @@ def check(  # pylint: disable=too-many-arguments,too-many-positional-arguments
             )
         except DocumentNotFoundError as exc:
             raise HTTPException(status_code=404, detail="document_not_found") from exc
-    focus_start = body.focus.start if body.focus is not None else None
-    focus_end = body.focus.end if body.focus is not None else None
+    focus_start = from_editor_offset(body.text, body.focus.start) if body.focus is not None else None
+    focus_end = from_editor_offset(body.text, body.focus.end) if body.focus is not None else None
     language = body.language or _language_for(auth, user, svc)
     try:
         diagnostics = svc.check(
@@ -152,14 +153,14 @@ def check(  # pylint: disable=too-many-arguments,too-many-positional-arguments
                 category=diagnostic.category,
                 severity=diagnostic.severity,
                 message=diagnostic.message,
-                start=diagnostic.start,
-                end=diagnostic.end,
+                start=to_editor_offset(body.text, diagnostic.start),
+                end=to_editor_offset(body.text, diagnostic.end),
                 replacements=list(diagnostic.replacements),
                 pair=(
                     QuotePairWire(
                         replacement=diagnostic.pair.replacement,
-                        partner_start=diagnostic.pair.partner_start,
-                        partner_end=diagnostic.pair.partner_end,
+                        partner_start=to_editor_offset(body.text, diagnostic.pair.partner_start),
+                        partner_end=to_editor_offset(body.text, diagnostic.pair.partner_end),
                         partner_replacement=diagnostic.pair.partner_replacement,
                     )
                     if diagnostic.pair is not None
