@@ -175,9 +175,15 @@ while the note is up replaces it for good.
 ## Caret notes — the marked text at the caret
 
 While the WYSIWYG caret is in marked text, or just before or after it, the strip has a line for each
-mark there. In a quote they come under the speaker (next section), and they are shown, cleared and
-kept from replacing anything else by the same rules. They are worked out again whenever the marks are
-drawn, so text marked while the caret is already in it is explained at once.
+mark there. Selected text gets none, so the sentences a reply's button highlights leave the reply in
+view. In an empty strip the lines come under the speaker of the quote (next section). A reply or a
+notice is covered by them, as by a hover note, and comes back once the caret leaves the marked text,
+because a reply stays until the next prompt and would otherwise keep every explanation away. A menu,
+the spinner and the command list are not covered. A reply that arrives while the caret is in marked text is
+shown, until the caret next moves. A hover note is drawn over a caret note.
+
+The lines are worked out again whenever the marks are drawn, so text marked while the caret is already
+in it is explained at once, unless the strip holds something else.
 
 ## `speaker` — the speaker of the quote at the caret
 

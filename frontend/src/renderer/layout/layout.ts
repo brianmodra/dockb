@@ -376,17 +376,21 @@ export class AppLayout {
   }
 
   /**
-   * Show a note about the text at the caret — only while the strip is empty or
-   * already holds a caret note, so it never replaces a menu, a reply, or the
-   * unsaved-changes notice. It never takes focus.
+   * Show *objects*, and then what the *marks* at the caret say, while the strip is empty or
+   * already holds a caret note. It never takes focus. A reply or a notice stays, covered by the
+   * marks until `clearCaretNote`; one that arrived since the caret last moved is not covered.
    */
-  showCaretNote(objects: ResponseObject[]): void {
+  showCaretNote(objects: ResponseObject[], marks: string[] = [], caretMoved = true): void {
     this.clearHoverNote();
-    if (!this.responseArea.element.hidden && !this.caretNoteShown) {
-      return;
+    const wasCovered = this.responseArea.isCoveredByCaretNote();
+    this.responseArea.clearCaretCover();
+    const markLines = marks.map((text) => ({ text }));
+    if (this.responseArea.element.hidden || this.caretNoteShown) {
+      this.showResponse([...objects, ...markLines]);
+      this.caretNoteShown = true;
+    } else if (marks.length > 0 && (caretMoved || wasCovered) && this.responseArea.coverWithCaretNote(marks.join("\n"))) {
+      this.sizeResponse(markLines);
     }
-    this.showResponse(objects);
-    this.caretNoteShown = true;
   }
 
   /**
@@ -406,11 +410,12 @@ export class AppLayout {
 
   /** Whether the strip is showing a caret note now. */
   hasCaretNote(): boolean {
-    return this.caretNoteShown;
+    return this.caretNoteShown || this.responseArea.isCoveredByCaretNote();
   }
 
   /** Clear the caret note, and nothing that it did not put in the strip. */
   clearCaretNote(): void {
+    this.responseArea.clearCaretCover();
     if (this.caretNoteShown) {
       this.cancelResponse();
     }

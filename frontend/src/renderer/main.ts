@@ -655,25 +655,25 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     };
 
     /** Say who speaks at the caret, as *speakerObjects* tell it, and what the marks there say. */
-    const showCaretNote = (speakerObjects: ResponseObject[]): void => {
-      const objects = [...speakerObjects, ...editPanel.notesAtCaret().map((text) => ({ text }))];
-      if (objects.length === 0) {
+    const showCaretNote = (speakerObjects: ResponseObject[], caretMoved = true): void => {
+      const marks = editPanel.notesAtCaret();
+      if (speakerObjects.length === 0 && marks.length === 0) {
         caretNoteKey = null;
         layout.clearCaretNote();
         return;
       }
-      const key = JSON.stringify(objects);
+      const key = JSON.stringify([speakerObjects, marks]);
       if (key === caretNoteKey && layout.hasCaretNote()) {
         return;
       }
       caretNoteKey = key;
-      layout.showCaretNote(objects);
+      layout.showCaretNote(speakerObjects, marks, caretMoved);
     };
 
-    const refreshCaretNote = (): void => {
+    const refreshCaretNote = (caretMoved: boolean): void => {
       const speaker = editPanel.speakerAtCaret();
       if (speaker === null) {
-        showCaretNote([]);
+        showCaretNote([], caretMoved);
         return;
       }
       const unsavedChoice = unsavedSpeakerChoice(speaker.utteranceId);
@@ -681,10 +681,11 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         unsavedChoice === null
           ? speakerNoteObjects(speaker.title, speaker.utteranceId)
           : pendingSpeakerNoteObjects(unsavedChoice, speaker.utteranceId),
+        caretMoved,
       );
     };
-    editPanel.onMarksDrawn = refreshCaretNote;
-    editPanel.element.addEventListener("click", refreshCaretNote);
+    editPanel.onMarksDrawn = () => refreshCaretNote(false);
+    editPanel.element.addEventListener("click", () => refreshCaretNote(true));
 
     runDialogAttributionButton = (rawArgs: unknown): void => {
       const documentId = currentDocumentId();
@@ -787,7 +788,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     editPanel.onSelectionChange = () => {
       layout.closeMenu();
       refreshMentionTabs();
-      refreshCaretNote();
+      refreshCaretNote(true);
     };
 
     if (

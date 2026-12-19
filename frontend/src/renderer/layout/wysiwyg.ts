@@ -1187,12 +1187,15 @@ export class WysiwygView {
     );
   }
 
-  /** What each note says whose text the caret is in, or just before or after. */
+  /** What each note says whose text the caret is in, or just before or after; nothing while text is selected. */
   notesAtCaret(): string[] {
     if (!this.innerView) {
       return [];
     }
     const { state } = this.innerView;
+    if (!state.selection.empty) {
+      return [];
+    }
     const caret = state.selection.head;
     return [povProblemsKey, wordNotesKey].flatMap((key) =>
       (key.getState(state) ?? DecorationSet.empty).find(caret, caret).map((note) => (note.spec as NoteSpec).message),

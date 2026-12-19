@@ -2,6 +2,7 @@ import { TextSelection } from "prosemirror-state";
 import { afterEach, expect, it, vi } from "vitest";
 import type { PovProblem, WordNote } from "../src/renderer/api/types";
 import { EditPanel } from "../src/renderer/layout/editPanel";
+import { AppLayout } from "../src/renderer/layout/layout";
 import { WysiwygView } from "../src/renderer/layout/wysiwyg";
 import { mountShell } from "../src/renderer/main";
 
@@ -33,6 +34,7 @@ const lines = (): string[] =>
 
 async function openChapter(problems: PovProblem[] = [HEAD_HOP]) {
   const setContent = vi.spyOn(WysiwygView.prototype, "setContent");
+  const closeMenu = vi.spyOn(AppLayout.prototype, "closeMenu");
   const load = vi.spyOn(EditPanel.prototype, "load");
   const known = { problems };
   const api = {
@@ -64,7 +66,8 @@ async function openChapter(problems: PovProblem[] = [HEAD_HOP]) {
     const { state } = wysiwyg.view;
     wysiwyg.view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, 1 + offset)));
   };
-  return { panel: load.mock.contexts[0] as EditPanel, wysiwyg, moveCaret };
+  const layout = closeMenu.mock.contexts[0] as AppLayout;
+  return { layout, panel: load.mock.contexts[0] as EditPanel, wysiwyg, moveCaret };
 }
 
 const hover = (element: Element): boolean => element.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
@@ -132,6 +135,64 @@ it("explains the marked text under the pointer and goes back to the text at the 
 
   hover(document.querySelector(".ProseMirror p")!);
   expect(lines()).toEqual([]);
+});
+
+it("covers a reply with the explanation while the caret is in the marked sentence", async () => {
+  const { layout, moveCaret } = await openChapter();
+  layout.showResponse([{ text: "A reply." }]);
+
+  moveCaret(AFTER_QUOTE);
+  expect(lines()).toEqual(["Head hop: He cannot know."]);
+
+  moveCaret(IN_PLAIN_TEXT);
+  expect(lines()).toEqual(["A reply."]);
+});
+
+it("goes back to the explanation at the caret, and then to the reply, after a hover", async () => {
+  const { layout, wysiwyg, moveCaret } = await openChapter();
+  wysiwyg.setWordNotes(() => [GERUND]);
+  layout.showResponse([{ text: "A reply." }]);
+  moveCaret(AFTER_QUOTE);
+
+  hover(document.querySelector(".word-note")!);
+  expect(lines()).toEqual(["Head hop: He cannot know.", "A gerund."]);
+  hover(document.querySelector(".ProseMirror p")!);
+  expect(lines()).toEqual(["Head hop: He cannot know."]);
+
+  moveCaret(IN_PLAIN_TEXT);
+  expect(lines()).toEqual(["A reply."]);
+});
+
+it("shows a reply that arrives while the caret is in a marked sentence, until the caret moves", async () => {
+  const { layout, panel, moveCaret } = await openChapter();
+  moveCaret(AFTER_QUOTE);
+
+  layout.showResponse([{ text: "A reply." }]);
+  panel.setPovProblems(() => [HEAD_HOP]);
+  expect(lines()).toEqual(["A reply."]);
+
+  moveCaret(AFTER_QUOTE + 1);
+  expect(lines()).toEqual(["Head hop: He cannot know."]);
+});
+
+it("leaves a reply on show while text is selected", async () => {
+  const { layout, wysiwyg } = await openChapter();
+  layout.showResponse([{ text: "A reply." }]);
+
+  const { state } = wysiwyg.view;
+  wysiwyg.view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, 9, TEXT.length + 1)));
+
+  expect(lines()).toEqual(["A reply."]);
+});
+
+it("leaves the spinner alone", async () => {
+  const { layout, moveCaret } = await openChapter();
+  layout.beginResponse();
+  const spinner = lines();
+
+  moveCaret(AFTER_QUOTE);
+
+  expect(lines()).toEqual(spinner);
 });
 
 it("says nothing of the marks in the raw view", async () => {
