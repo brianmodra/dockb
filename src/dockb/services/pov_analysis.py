@@ -116,8 +116,8 @@ Rules:
 - A character's direct thoughts are not a problem where the perspective allows that character's thoughts.
 - The pronoun that the perspective uses for the viewpoint character, such as "he" in third person, is never a problem in
   itself, even when it could mean someone else or the text has not named the character yet.
-- Report a break only when you can name what in the sentence causes it. When a sentence can fairly be read as keeping the
-  perspective, leave it out. Many paragraphs have no problems, and an empty list is a good answer.
+- Report every break for which you can name the words that cause it, the small ones too: `verdict` sorts them afterwards.
+  A paragraph can have several problems, or none.
 - Do not say where the text keeps the perspective.
 
 For each problem give:
@@ -128,12 +128,13 @@ For each problem give:
 - `problem`: a short name for the kind of break, such as "Head hop" or "Filter word".
 - `explanation`: one or two sentences that quote the words at fault and say why they break the perspective. Do not say
   here how to fix or rewrite anything.
-- `defence`: now doubt yourself. In one sentence, make the strongest honest case that the sentence keeps the perspective:
-  it may be the viewpoint character's own thought, perception, guess or figure of speech told in the narration.
-- `verdict`: weigh `explanation` against `defence` as a second, sceptical editor would.
-  "mistaken" when the sentence does keep the perspective as defined, or the explanation misreads it;
-  "pedantic" when the break is so slight that an attentive reader would not be pulled out of the viewpoint;
-  "break" only when the explanation still holds and the break matters to a reader. When in doubt, do not answer "break".
+- `defence`: in one sentence, the strongest honest case that the sentence keeps the perspective as defined.
+- `verdict`: weigh `explanation` against `defence` by the definition of the perspective.
+  "break" when the named words do what the definition rules out, even if the break is small or the sentence reads well;
+  "mistaken" when the explanation misreads the sentence, or the definition allows what it complains of;
+  "pedantic" when the complaint is true only on a forced reading and no careful editor of this perspective would raise it.
+  That a sentence could be the viewpoint character's own thought is a defence only when its words are ones that character
+  would think at that moment. When explanation and defence weigh the same, answer "break".
 """
 
 _SUGGESTION_INSTRUCTIONS = """- `suggestion`: empty unless `verdict` is "break".

@@ -158,8 +158,8 @@ set, and the paragraphs as numbered sentences. The definitions are ours, one for
 POV". Spoken dialogue is exempt, and so is the perspective's
 own pronoun for the viewpoint character, because the text may leave them unnamed on purpose. For each problem the model
 must also argue that the sentence keeps the perspective, and then give a verdict: a break, pedantic or mistaken.
-Only breaks are kept, because the model is quick to criticise and a false mark costs the writer more than a missed
-one. The model is told to report problems without suggesting
+Only breaks are kept, because the model is quick to criticise. It is asked to report small breaks too, and to call
+an even case a break, because it finds almost nothing when it is told to hold back both in reporting and in judging. The model is told to report problems without suggesting
 fixes, unless the document asks for suggestions (`pov_suggestions`, off by default): then `suggestion` holds a
 short note on which words to change and what could replace them. Where that would not show
 the writer what to do, it offers one replacement, only if that is short and in the voice of the text. It never brings
