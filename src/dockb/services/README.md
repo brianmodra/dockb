@@ -159,7 +159,9 @@ POV". Spoken dialogue is exempt, and so is the perspective's
 own pronoun for the viewpoint character, because the text may leave them unnamed on purpose. The model
 is asked to test every sentence and report small breaks too, and then to check each problem and take back those it got
 wrong. It is told which complaints are false alarms rather than to hold back, because it finds almost nothing when it is
-told to doubt itself. For the same reason a chapter is sent in batches of about 2,000 characters: in a long batch it passes
+told to doubt itself. A complaint about phrasing alone has two tests to pass, and the model writes both down before its
+verdict: the sentence must sound unnatural with the viewpoint character put in the first person, and a replacement must
+read better than the original. Examples of a fix must sound natural in the first person too. For the same reason a chapter is sent in batches of about 2,000 characters: in a long batch it passes
 over most problems. The model is told to report problems without suggesting
 fixes, unless the document asks for suggestions (`pov_suggestions`, off by default): then `suggestion` holds a
 short note on which words to change and what could replace them. `examples` holds up
