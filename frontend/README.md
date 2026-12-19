@@ -220,11 +220,11 @@ from white at the top left to a subtle grey at the bottom right, stays still.
   marked in the text (`../README_markdown_editor_ui.md` §5, "Marked text"). It needs the WYSIWYG view and a
   narrative perspective set on the document. An answer for a chapter that is no longer open is dropped,
   and one for a paragraph edited meanwhile is listed without marks.
-  `/analyse-chapter-pov` (`ChapterPovAnalysis`, same file) asks about every paragraph of the open chapter
-  that the server has no analysis of, and marks each batch as it arrives. Progress and the number of problems
+  `/analyse-chapter-pov` (`ChapterPovAnalysis`, same file) asks about every paragraph of the open chapter,
+  analysed before or not, and marks each batch as it arrives. Progress and the number of problems
   go to the message log, not the response area, because its spinner would hide the chat box for the whole
   run. The chapter stays editable and can be left: the answers are remembered. A failed batch ends the
-  run, and running the command again goes on from there.
+  run, and running the command again starts from the first paragraph.
 - `ignorePov.ts` — the buttons that ignore a sentence's point-of-view problems and stop ignoring them
   (`PUT /api/ai/ignored-pov-sentences`). Every problem arrives with its `ignored` flag: the editor view
   leaves ignored ones unmarked, and `/analyse-chapter-pov` leaves them out of its count.

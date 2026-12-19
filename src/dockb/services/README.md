@@ -186,8 +186,8 @@ writer's work, so a failed write is only logged. `remembered` compares a chapter
 A document can have its saved chapters analysed after hours (`nightly_pov_analysis`, off by default).
 Every save of a manuscript chapter schedules `analyse_saved_chapter` beside the chapter's attribution,
 under its own key. The job reads the setting when it runs, so turning it on covers the chapters already
-saved that day. Chapters not saved since are left to `/analyse-chapter-pov`. It asks only about
-paragraphs not analysed. It reads the text as the editor shows it, with a plain newline for a hard line
+saved that day. Chapters not saved since are left to `/analyse-chapter-pov`. Unlike that command, which
+asks about every paragraph again, the job asks only about paragraphs not analysed. It reads the text as the editor shows it, with a plain newline for a hard line
 break, because an analysis is found again by that text. After a failed call the rest of the chapter
 waits for its next save.
 

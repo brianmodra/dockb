@@ -15,14 +15,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** A chapter of *texts*, of which *known* were judged before, each with the problems given. */
-function setup(texts: string[], known: Record<string, PovProblem[]> = {}) {
+/** Each is too long to share a batch with another. */
+const [A, B, C] = ["a", "b", "c"].map((letter) => letter.repeat(5000));
+
+function setup(texts: string[]) {
   const chapter = { id: "ch-1" as string | null, texts, mode: "wysiwyg" as "raw" | "wysiwyg" };
   const marks = new Map<string, PovProblem[]>();
   const api = {
-    getPovResults: vi.fn(async (_chapterId: string, paragraphs: string[]) => ({
-      paragraphs: paragraphs.map((text) => ({ analysed: text in known || text.trim() === "", problems: known[text] ?? [] })),
-    })),
     analysePov: vi.fn<ApiClient["analysePov"]>(async (_chapterId, paragraphs) => ({
       paragraphs: paragraphs.map((): PovProblem[] => []),
     })),
@@ -50,27 +49,19 @@ function setup(texts: string[], known: Record<string, PovProblem[]> = {}) {
 }
 
 describe(COMMAND, () => {
-  it("sends each run of paragraphs not yet analysed, with the paragraph before it", async () => {
-    const { analysis, api, sent } = setup(["a", "b", "c", "d", "e"], { a: [], d: [headHop] });
+  it("sends every paragraph that has text, however often it is run", async () => {
+    const { analysis, sent } = setup(["a", "", "b", " ", "c"]);
 
     await analysis.run();
+    await analysis.run();
 
-    expect(api.getPovResults).toHaveBeenCalledWith("ch-1", ["a", "b", "c", "d", "e"]);
     expect(sent()).toEqual([
-      [["b", "c"], "a"],
-      [["e"], "d"],
+      [["a", "b", "c"], ""],
+      [["a", "b", "c"], ""],
     ]);
   });
 
-  it("neither sends a blank paragraph nor ends a run at it", async () => {
-    const { analysis, sent } = setup(["a", "", "b", " ", "c"], { a: [] });
-
-    await analysis.run();
-
-    expect(sent()).toEqual([[["b", "c"], "a"]]);
-  });
-
-  it("splits a run at 8,000 characters without ever splitting a paragraph", async () => {
+  it("splits the chapter at 8,000 characters without ever splitting a paragraph", async () => {
     const [x, y, z, huge] = ["x".repeat(5000), "y".repeat(3000), "z", "h".repeat(9000)];
     const { analysis, sent } = setup([x, y, z, huge, "end"]);
 
@@ -84,8 +75,8 @@ describe(COMMAND, () => {
     ]);
   });
 
-  it("marks each batch as it arrives and leaves the other paragraphs alone", async () => {
-    const { analysis, api, marks } = setup(["a", "b", "c"], { b: [] });
+  it("marks each batch as it arrives", async () => {
+    const { analysis, api, marks } = setup([A, B]);
     const marksBeforeEachBatch: string[][] = [];
     api.analysePov.mockImplementation(async () => {
       marksBeforeEachBatch.push([...marks.keys()]);
@@ -94,16 +85,18 @@ describe(COMMAND, () => {
 
     await analysis.run();
 
-    expect(marksBeforeEachBatch).toEqual([[], ["a"]]);
+    expect(marksBeforeEachBatch).toEqual([[], [A]]);
     expect([...marks]).toEqual([
-      ["a", [headHop]],
-      ["c", [headHop]],
+      [A, [headHop]],
+      [B, [headHop]],
     ]);
   });
 
-  it("says how much it is analysing and then how many problems the chapter has, old and new", async () => {
-    const { analysis, api, messages } = setup(["a", "b", "c"], { a: [headHop] });
-    api.analysePov.mockResolvedValue({ paragraphs: [[headHop, headHop], []] });
+  it("says how much it is analysing and then how many problems it found, without the ignored ones", async () => {
+    const { analysis, api, messages } = setup([A, B]);
+    api.analysePov
+      .mockResolvedValueOnce({ paragraphs: [[headHop, { ...headHop, ignored: true }]] })
+      .mockResolvedValueOnce({ paragraphs: [[headHop, headHop]] });
 
     await analysis.run();
 
@@ -113,27 +106,25 @@ describe(COMMAND, () => {
     ]);
   });
 
-  it("leaves ignored problems out of the count", async () => {
-    const ignored = { ...headHop, ignored: true };
-    const { analysis, api, messages } = setup(["a", "b"], { a: [headHop, ignored] });
-    api.analysePov.mockResolvedValue({ paragraphs: [[ignored]] });
+  it("says so when it finds no problem", async () => {
+    const { analysis, messages } = setup(["a"]);
 
     await analysis.run();
 
-    expect(messages.at(-1)).toContain("Found 1 point-of-view problem in the chapter.");
+    expect(messages.at(-1)).toBe("Found no point-of-view problems in the chapter.");
   });
 
-  it("sends nothing when every paragraph is analysed", async () => {
-    const { analysis, api, messages } = setup(["a"], { a: [] });
+  it("sends nothing from a chapter without text", async () => {
+    const { analysis, api, messages } = setup(["", " "]);
 
     await analysis.run();
 
     expect(api.analysePov).not.toHaveBeenCalled();
-    expect(messages).toEqual(["Every paragraph was already analysed. Found no point-of-view problems in the chapter."]);
+    expect(messages).toEqual(["The chapter has no text to analyse."]);
   });
 
   it("finishes a chapter that is no longer open without marking the one that is", async () => {
-    const { analysis, api, chapter, marks, messages } = setup(["a", "b", "c"], { b: [] });
+    const { analysis, api, chapter, marks, messages } = setup([A, B]);
     api.analysePov.mockImplementation(async () => {
       chapter.id = "ch-2";
       return { paragraphs: [[headHop]] };
@@ -147,15 +138,15 @@ describe(COMMAND, () => {
   });
 
   it("keeps what it found before a failure and says how far it got", async () => {
-    const { analysis, api, marks, messages } = setup(["a", "b", "c", "d"], { b: [] });
+    const { analysis, api, marks, messages } = setup([A, B, C]);
     api.analysePov.mockResolvedValueOnce({ paragraphs: [[headHop]] }).mockRejectedValueOnce(new Error("boom"));
 
     await analysis.run();
 
-    expect([...marks.keys()]).toEqual(["a"]);
+    expect([...marks.keys()]).toEqual([A]);
     expect(messages.slice(1)).toEqual([
       "Analyse point of view: boom",
-      "Analysed 1 of 3 paragraphs. Run /analyse-chapter-pov again for the rest.",
+      "Analysed 1 of 3 paragraphs. Running /analyse-chapter-pov again starts from the first one.",
     ]);
   });
 
@@ -193,6 +184,6 @@ describe(COMMAND, () => {
     await analysis.run();
 
     expect(messages).toEqual(["Switch to the WYSIWYG view to analyse point of view.", "Open a chapter to analyse it."]);
-    expect(api.getPovResults).not.toHaveBeenCalled();
+    expect(api.analysePov).not.toHaveBeenCalled();
   });
 });

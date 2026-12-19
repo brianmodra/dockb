@@ -469,7 +469,8 @@ response-area function that opens a chapter scrolled to a paragraph, is in
   has the point of view of saved chapters analysed every night with the rest of the AI work; it does
   nothing while the perspective is **None**. The checkbox under it, **Allow the LLM to reply with
   suggestions**, also off by default, lets every point-of-view analysis, nightly or not, say how to fix
-  a sentence at fault. A paragraph analysed before it was ticked gets them once `/analyse-pov` is run on it. The dialog reads only the
+  a sentence at fault. A paragraph analysed before it was ticked gets them once `/analyse-pov` is run on it
+  or `/analyse-chapter-pov` on its chapter. The dialog reads only the
   document attrs (`GET /api/documents/{id}/attrs`) so the dialog does not wait on the full
   document. The edited values
   stay in the modal until **Save** (disabled while the title is blank). **Save** sends every

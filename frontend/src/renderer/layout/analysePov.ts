@@ -13,7 +13,7 @@ export interface AnalyseParagraphDeps {
 }
 
 export interface AnalyseChapterPovDeps {
-  api: Pick<ApiClient, "analysePov" | "getPovResults">;
+  api: Pick<ApiClient, "analysePov">;
   editPanel: Pick<EditPanel, "currentChapter" | "getMode" | "paragraphTexts" | "setPovProblems">;
   onMessage: (text: string) => void;
 }
@@ -55,8 +55,8 @@ export async function analyseCaretParagraph({ api, editPanel, layout }: AnalyseP
 }
 
 /**
- * The `/analyse-chapter-pov` command: mark where the open chapter breaks the document's narrative perspective,
- * asking the model only about paragraphs it has not judged.
+ * The `/analyse-chapter-pov` command: mark where the open chapter breaks the document's narrative perspective.
+ * It asks about every paragraph, judged before or not, because the writer runs it to have a fresh answer.
  *
  * The writer can go on editing, or open another chapter, while it runs: the server remembers every answer, so
  * the chapter shows them when it is opened again.
@@ -89,13 +89,14 @@ export class ChapterPovAnalysis {
   private async analyse(chapterId: string): Promise<void> {
     const { api, editPanel, onMessage } = this.deps;
     const texts = editPanel.paragraphTexts();
-    const known = (await api.getPovResults(chapterId, texts)).paragraphs;
-    const batches = unanalysedBatches(texts.map((text, index) => ({ text, analysed: known[index].analysed })));
+    const batches = batchesOf(texts.filter((text) => text.trim() !== ""));
     const total = batches.reduce((count, batch) => count + batch.texts.length, 0);
-    let problemCount = known.reduce((count, { analysed, problems }) => count + (analysed ? notIgnored(problems) : 0), 0);
-    if (total > 0) {
-      onMessage(`Analysing the point of view of ${counted(total, "paragraph")}.`);
+    if (total === 0) {
+      onMessage("The chapter has no text to analyse.");
+      return;
     }
+    onMessage(`Analysing the point of view of ${counted(total, "paragraph")}.`);
+    let problemCount = 0;
     let done = 0;
     for (const batch of batches) {
       try {
@@ -108,7 +109,7 @@ export class ChapterPovAnalysis {
       } catch (error) {
         reportPovError(error, onMessage);
         if (done > 0) {
-          onMessage(`Analysed ${done} of ${counted(total, "paragraph")}. Run /analyse-chapter-pov again for the rest.`);
+          onMessage(`Analysed ${done} of ${counted(total, "paragraph")}. Running /analyse-chapter-pov again starts from the first one.`);
         }
         return;
       }
@@ -117,7 +118,6 @@ export class ChapterPovAnalysis {
     const stillOpen = editPanel.currentChapter() === chapterId;
     onMessage(
       [
-        ...(total === 0 ? ["Every paragraph was already analysed."] : []),
         `Found ${counted(problemCount, "point-of-view problem")} in the chapter${stillOpen ? "" : " that was open before"}.`,
         ...(stillOpen && problemCount > 0 ? ["Point at a purple underline to read about it."] : []),
       ].join(" "),
@@ -130,26 +130,18 @@ interface PovBatch {
   preceding: string;
 }
 
-/** The paragraphs not analysed, in runs of neighbours of at most `BATCH_CHARS`, unless one paragraph alone is longer. */
-function unanalysedBatches(paragraphs: Array<{ text: string; analysed: boolean }>): PovBatch[] {
+/** The paragraphs in order, in batches of at most `BATCH_CHARS`, unless one paragraph alone is longer. */
+function batchesOf(paragraphs: string[]): PovBatch[] {
   const batches: PovBatch[] = [];
-  let open: PovBatch | null = null;
-  let openChars = 0;
-  let preceding = "";
-  for (const { text, analysed } of paragraphs.filter((paragraph) => paragraph.text.trim() !== "")) {
-    if (analysed) {
-      open = null;
-    } else {
-      if (open === null || openChars + text.length > BATCH_CHARS) {
-        open = { texts: [], preceding };
-        openChars = 0;
-        batches.push(open);
-      }
-      open.texts.push(text);
-      openChars += text.length;
+  let batchChars = 0;
+  paragraphs.forEach((text, index) => {
+    if (index === 0 || batchChars + text.length > BATCH_CHARS) {
+      batches.push({ texts: [], preceding: paragraphs[index - 1] ?? "" });
+      batchChars = 0;
     }
-    preceding = text;
-  }
+    batches[batches.length - 1].texts.push(text);
+    batchChars += text.length;
+  });
   return batches;
 }
 
