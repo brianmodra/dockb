@@ -997,6 +997,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
           author: attrs.author,
           narrative_perspective: attrs.narrative_perspective,
           nightly_pov_analysis: attrs.nightly_pov_analysis,
+          pov_suggestions: attrs.pov_suggestions,
           perspectives,
         });
         if (values === null) {
@@ -1009,6 +1010,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
           author: values.author,
           narrative_perspective: values.narrative_perspective,
           nightly_pov_analysis: values.nightly_pov_analysis,
+          pov_suggestions: values.pov_suggestions,
         });
         if (oldTitle !== values.title) {
           await fileCache.renameDocument(oldTitle, values.title);

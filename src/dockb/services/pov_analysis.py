@@ -13,6 +13,7 @@ import logging
 import re
 import sqlite3
 from collections.abc import Callable
+from copy import deepcopy
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
@@ -115,7 +116,7 @@ Rules:
 - A character's direct thoughts are not a problem where the perspective allows that character's thoughts.
 - Report a break only when you can name what in the sentence causes it. When a sentence can fairly be read as keeping the
   perspective, leave it out. Many paragraphs have no problems, and an empty list is a good answer.
-- Do not say where the text keeps the perspective, and do not suggest how to fix or rewrite anything.
+- Do not say where the text keeps the perspective.
 
 For each problem give:
 - `words_at_fault`: the consecutive words that cause the break, copied exactly from the sentence they are in.
@@ -123,7 +124,14 @@ For each problem give:
   sentence that holds `words_at_fault`. The sentence numbers are equal unless the
   break only exists across consecutive sentences.
 - `problem`: a short name for the kind of break, such as "Head hop" or "Filter word".
-- `explanation`: one or two sentences that quote the words at fault and say why they break the perspective.
+- `explanation`: one or two sentences that quote the words at fault and say why they break the perspective. Do not say
+  here how to fix or rewrite anything.
+"""
+
+_SUGGESTION_INSTRUCTIONS = """- `suggested`: up to three different rewrites that remove the break. Each one is the whole of the
+  numbered sentence or sentences, ready to take their place: in the language, tense and voice of the text, keeping its events and as many of
+  its words as possible, and breaking the perspective nowhere else. Give the text of the rewrite alone, with no comment.
+  Leave the list empty when no rewrite is worth making.
 """
 
 
@@ -136,6 +144,7 @@ class _ReportedProblem(BaseModel):
     end_sentence_number: int
     problem: str
     explanation: str
+    suggested: list[str] = []
 
 
 class _Answer(BaseModel):
@@ -172,6 +181,17 @@ _ANSWER_SCHEMA: dict[str, Any] = {
         }
     },
 }
+
+
+def _schema_with_suggestions() -> dict[str, Any]:
+    schema = deepcopy(_ANSWER_SCHEMA)
+    problem = schema["properties"]["problems"]["items"]
+    problem["required"].append("suggested")
+    problem["properties"]["suggested"] = {"type": "array", "items": {"type": "string"}}
+    return schema
+
+
+_ANSWER_SCHEMA_WITH_SUGGESTIONS = _schema_with_suggestions()
 
 
 @dataclass(frozen=True)
@@ -270,7 +290,12 @@ class PovAnalysisService:
                 for number, (index, ranges) in enumerate(zip(sent, sentences, strict=True), 1)
             ],
         }
-        answer = self._complete(_INSTRUCTIONS, json.dumps(prompt, ensure_ascii=False), _ANSWER_SCHEMA)
+        suggesting = context["pov_suggestions"]
+        answer = self._complete(
+            _INSTRUCTIONS + _SUGGESTION_INSTRUCTIONS if suggesting else _INSTRUCTIONS,
+            json.dumps(prompt, ensure_ascii=False),
+            _ANSWER_SCHEMA_WITH_SUGGESTIONS if suggesting else _ANSWER_SCHEMA,
+        )
         for index, problems in zip(sent, _anchored(_parse(answer), [paragraphs[index] for index in sent], sentences), strict=True):
             results[index] = problems
         self._keep(chapter_id, _judged_by(context), [PovAnalysis(paragraphs[index], tuple(results[index])) for index in sent])
@@ -445,7 +470,8 @@ def _anchored(answer: _Answer, texts: list[str], sentences: list[list[tuple[int,
         if not 1 <= reported.start_sentence_number <= reported.end_sentence_number <= len(ranges):
             continue
         paragraph, start, end = _place_of(reported, texts, sentences)
-        anchored[paragraph].append(PovProblem(start, end, reported.problem, reported.explanation))
+        suggested = tuple(" ".join(rewrite.split()) for rewrite in reported.suggested if rewrite.strip())
+        anchored[paragraph].append(PovProblem(start, end, reported.problem, reported.explanation, suggested=suggested))
     return [sorted(problems, key=lambda problem: problem.start) for problems in anchored]
 
 

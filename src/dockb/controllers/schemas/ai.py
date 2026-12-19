@@ -34,6 +34,7 @@ class PovProblemWire(BaseModel):
     problem: str
     explanation: str
     ignored: bool
+    suggested: list[str]
 
 
 class IgnorePovSentenceRequest(BaseModel):

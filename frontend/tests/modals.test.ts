@@ -139,25 +139,29 @@ describe("modals", () => {
       author: "Brian",
       narrative_perspective: "epistolary",
       nightly_pov_analysis: false,
+      pov_suggestions: false,
     });
     expect(modal()).toBeNull();
   });
 
-  it("editDocumentModal offers the nightly point-of-view analysis, off unless it was chosen", async () => {
-    const checkbox = (): HTMLInputElement =>
-      modal()!.querySelector<HTMLInputElement>("[data-testid='nightly-pov-checkbox']")!;
+  it.each([
+    ["nightly_pov_analysis", "nightly-pov-checkbox", "Analyse the point of view of saved chapters every night"],
+    ["pov_suggestions", "pov-suggestions-checkbox", "Allow the LLM to reply with suggestions"],
+  ] as const)("editDocumentModal offers %s, off unless it was chosen", async (setting, testid, label) => {
+    const checkbox = (): HTMLInputElement => modal()!.querySelector<HTMLInputElement>(`[data-testid='${testid}']`)!;
     const save = (): void => modal()!.querySelectorAll<HTMLButtonElement>("[data-testid='modal-button']")[1].click();
 
     const first = editDocumentModal({ title: "Faith", author: "Paul" });
     expect(checkbox().checked).toBe(false);
+    expect(checkbox().parentElement!.textContent).toBe(label);
     checkbox().checked = true;
     save();
-    expect((await first)?.nightly_pov_analysis).toBe(true);
+    expect((await first)?.[setting]).toBe(true);
 
-    const second = editDocumentModal({ title: "Faith", author: "Paul", nightly_pov_analysis: true });
+    const second = editDocumentModal({ title: "Faith", author: "Paul", [setting]: true });
     expect(checkbox().checked).toBe(true);
     save();
-    expect((await second)?.nightly_pov_analysis).toBe(true);
+    expect((await second)?.[setting]).toBe(true);
   });
 
   it("editDocumentModal resolves the None perspective as an empty code", async () => {

@@ -45,6 +45,7 @@ class _MockDocService:
                 "author": d.author,
                 "narrative_perspective": d.narrative_perspective,
                 "nightly_pov_analysis": d.nightly_pov_analysis,
+                "pov_suggestions": d.pov_suggestions,
             }
             for d in self._docs.values()
         ]
@@ -63,6 +64,7 @@ class _MockDocService:
         owner: str = "",
         narrative_perspective: str = "",
         nightly_pov_analysis: bool = False,
+        pov_suggestions: bool = False,
     ) -> Document:
         doc = Document(
             id=document_id,
@@ -82,6 +84,7 @@ class _MockDocService:
         owner: str = "",
         narrative_perspective: str = "",
         nightly_pov_analysis: bool = False,
+        pov_suggestions: bool = False,
     ) -> Document | None:
         doc = self._docs.get(document_id)
         if doc is None:

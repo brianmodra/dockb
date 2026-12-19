@@ -21,7 +21,8 @@ logger = logging.getLogger(__name__)
 _NEW_CYPHER = """
 MERGE (d:Document {id: $document_id})
 SET d.title = $title, d.author = $author, d.owner = $owner, d.title_key = toLower($title),
-    d.narrative_perspective = $narrative_perspective, d.nightly_pov_analysis = $nightly_pov_analysis
+    d.narrative_perspective = $narrative_perspective, d.nightly_pov_analysis = $nightly_pov_analysis,
+    d.pov_suggestions = $pov_suggestions
 WITH d
 UNWIND $chapters AS ch
 MERGE (chapter:Chapter {id: ch.id})
@@ -60,6 +61,7 @@ RETURN
   d.id AS document_id, d.title AS document_title, d.author AS document_author,
   d.narrative_perspective AS document_narrative_perspective,
   d.nightly_pov_analysis AS document_nightly_pov_analysis,
+  d.pov_suggestions AS document_pov_suggestions,
   c.id AS chapter_id, rc.index AS chapter_index,
   c.title AS chapter_title, c.act AS chapter_act, c.category AS chapter_category,
   c.first_name AS chapter_first_name, c.surname AS chapter_surname, c.middle_names AS chapter_middle_names,
@@ -89,7 +91,8 @@ _LIST_ALL_CYPHER = """
 MATCH (d:Document {owner: $owner})
 RETURN d.id AS id, d.title AS title, d.author AS author,
        d.narrative_perspective AS narrative_perspective,
-       d.nightly_pov_analysis AS nightly_pov_analysis
+       d.nightly_pov_analysis AS nightly_pov_analysis,
+       d.pov_suggestions AS pov_suggestions
 ORDER BY d.id
 """
 
@@ -101,6 +104,7 @@ RETURN
   d.id AS document_id, d.title AS document_title, d.author AS document_author,
   d.narrative_perspective AS document_narrative_perspective,
   d.nightly_pov_analysis AS document_nightly_pov_analysis,
+  d.pov_suggestions AS document_pov_suggestions,
   c.id AS chapter_id
 """
 
@@ -108,7 +112,8 @@ _LOAD_ATTRS_CYPHER = """
 MATCH (d:Document {id: $document_id, owner: $owner})
 RETURN d.id AS id, d.title AS title, d.author AS author,
        d.narrative_perspective AS narrative_perspective,
-       d.nightly_pov_analysis AS nightly_pov_analysis
+       d.nightly_pov_analysis AS nightly_pov_analysis,
+       d.pov_suggestions AS pov_suggestions
 """
 
 _FIND_SUMMARY_CYPHER = """
@@ -168,6 +173,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
             "owner": model.owner,
             "narrative_perspective": model.narrative_perspective,
             "nightly_pov_analysis": model.nightly_pov_analysis,
+            "pov_suggestions": model.pov_suggestions,
             "chapters": [{"id": ch.id, "index": i} for i, ch in enumerate(model.chapters)],
         }
 
@@ -186,6 +192,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
                 "author": r["author"],
                 "narrative_perspective": r.get("narrative_perspective") or "",
                 "nightly_pov_analysis": bool(r.get("nightly_pov_analysis")),
+                "pov_suggestions": bool(r.get("pov_suggestions")),
             }
             for r in records
         ]
@@ -274,6 +281,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
             "author": str(rec["author"]),
             "narrative_perspective": str(rec.get("narrative_perspective") or ""),
             "nightly_pov_analysis": bool(rec.get("nightly_pov_analysis")),
+            "pov_suggestions": bool(rec.get("pov_suggestions")),
         }
 
     def load_shell(self, id: str, owner: str) -> Document | None:  # pylint: disable=redefined-builtin
@@ -299,6 +307,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
             owner=owner,
             narrative_perspective=str(first.get("document_narrative_perspective") or ""),
             nightly_pov_analysis=bool(first.get("document_nightly_pov_analysis")),
+            pov_suggestions=bool(first.get("document_pov_suggestions")),
             state=DataState.SYNC,
         )
         seen: set[str] = set()
@@ -346,6 +355,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
             owner=owner,
             narrative_perspective=str(first.get("document_narrative_perspective") or ""),
             nightly_pov_analysis=bool(first.get("document_nightly_pov_analysis")),
+            pov_suggestions=bool(first.get("document_pov_suggestions")),
             state=DataState.SYNC,
         )
 

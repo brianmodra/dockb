@@ -8,6 +8,7 @@ import MarkdownIt from "markdown-it";
 import type { PovProblem, ProofreadingDiagnostic } from "../api/types";
 import type { TextPoint } from "../state/chapterViewStore";
 import { characterMarkRanges, characterTextRanges, type SearchQuery } from "./characterSearch";
+import { povProblemText } from "./povProblemText";
 import type { WordNotesFor } from "./wordNotes";
 import { mergedRanges, type WordRange, wordRanges } from "./wordMatch";
 
@@ -1169,7 +1170,7 @@ export class WysiwygView {
   /** The marked sentence that *target* is in, or null when its text has no point-of-view mark. */
   povSentenceAt(target: EventTarget | null): MarkedPovSentence | null {
     const notes = this.notesAt(target, [povProblemsKey]);
-    return notes.length > 0 ? { sentence: notes[0].text, messages: notes.map((note) => note.message) } : null;
+    return notes.length > 0 ? { sentence: notes[0].text, messages: notes.flatMap((note) => note.message.split("\n")) } : null;
   }
 
   private notesAt(target: EventTarget | null, keys: Array<PluginKey<DecorationSet>>): NoteSpec[] {
@@ -1187,7 +1188,7 @@ export class WysiwygView {
     );
   }
 
-  /** What each note says whose text the caret is in, or just before or after; nothing while text is selected. */
+  /** The lines of each note whose text the caret is in, or just before or after; nothing while text is selected. */
   notesAtCaret(): string[] {
     if (!this.innerView) {
       return [];
@@ -1198,7 +1199,7 @@ export class WysiwygView {
     }
     const caret = state.selection.head;
     return [povProblemsKey, wordNotesKey].flatMap((key) =>
-      (key.getState(state) ?? DecorationSet.empty).find(caret, caret).map((note) => (note.spec as NoteSpec).message),
+      (key.getState(state) ?? DecorationSet.empty).find(caret, caret).flatMap((note) => (note.spec as NoteSpec).message.split("\n")),
     );
   }
 
@@ -1233,7 +1234,7 @@ export class WysiwygView {
     this.setNotes(povProblemsKey, "pov-problem", (text) =>
       problemsFor(text)
         ?.filter((problem) => !problem.ignored)
-        .map(({ start, end, problem, explanation }) => ({ start, end, message: `${problem}: ${explanation}` })),
+        .map((problem) => ({ start: problem.start, end: problem.end, message: povProblemText(problem).join("\n") })),
     );
   }
 

@@ -293,6 +293,7 @@ class DocumentService:
         owner: str,
         narrative_perspective: str = "",
         nightly_pov_analysis: bool = False,
+        pov_suggestions: bool = False,
     ) -> Document:
         """Create a new empty document owned by *owner* and commit it.
 
@@ -317,6 +318,7 @@ class DocumentService:
             owner=owner,
             narrative_perspective=narrative_perspective,
             nightly_pov_analysis=nightly_pov_analysis,
+            pov_suggestions=pov_suggestions,
             state=DataState.NEW,
         )
         uow = self._uow_factory.get_unit_of_work()
@@ -338,6 +340,7 @@ class DocumentService:
         owner: str,
         narrative_perspective: str = "",
         nightly_pov_analysis: bool = False,
+        pov_suggestions: bool = False,
     ) -> Document | None:
         """Update document attrs, renaming the owned tree and refreshing the graph.
 
@@ -351,7 +354,7 @@ class DocumentService:
         never interleaves with a save of one of its chapters.
         """
         with self._document_locks.exclusive(document_id):
-            return self._update(document_id, title, author, owner, narrative_perspective, nightly_pov_analysis)
+            return self._update(document_id, title, author, owner, narrative_perspective, nightly_pov_analysis, pov_suggestions)
 
     def _update(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         self,
@@ -361,6 +364,7 @@ class DocumentService:
         owner: str,
         narrative_perspective: str = "",
         nightly_pov_analysis: bool = False,
+        pov_suggestions: bool = False,
     ) -> Document | None:
         doc = self._document_repo.load(document_id, owner)
         if doc is None:
@@ -374,6 +378,7 @@ class DocumentService:
         doc.author = author
         doc.narrative_perspective = narrative_perspective
         doc.nightly_pov_analysis = nightly_pov_analysis
+        doc.pov_suggestions = pov_suggestions
         doc.state = DataState.CHANGED
         store = self._store(owner)
         uow = self._uow_factory.get_unit_of_work()

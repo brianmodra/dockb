@@ -1,6 +1,7 @@
 import type { ApiClient } from "../api/client";
 import type { PovProblem } from "../api/types";
 import { reportError } from "../log";
+import { povProblemText } from "./povProblemText";
 import type { ResponseObject } from "./responseArea";
 import type { MarkedPovSentence } from "./wysiwyg";
 
@@ -36,19 +37,20 @@ export function povProblemMenu(chapterId: string, { sentence, messages }: Marked
   ];
 }
 
-/** A line for each problem of *listed*; the last one of an ignored sentence has the button to stop ignoring it. */
+/** The lines of each problem of *listed*; the last one of an ignored sentence has the button to stop ignoring it. */
 export function povProblemLines(chapterId: string, listed: ListedParagraph): ResponseObject[] {
-  return listed.problems.map(({ start, end, problem, explanation, ignored }, index) => {
-    const text = `${problem}: ${explanation}`;
+  return listed.problems.flatMap((problem, index) => {
+    const { start, end, ignored } = problem;
+    const lines: ResponseObject[] = povProblemText(problem).map((text) => ({ text }));
     if (!ignored) {
-      return { text };
+      return lines;
     }
-    const line = { text: `Ignored: ${text}` };
-    if (listed.problems[index + 1]?.start === start) {
-      return line;
+    lines[0].text = `Ignored: ${lines[0].text}`;
+    if (listed.problems[index + 1]?.start !== start) {
+      const args: PovIgnoreChoice = { chapterId, sentence: listed.text.slice(start, end), ignored: false, listed };
+      lines[lines.length - 1].button = { label: "Stop ignoring", function: SET_POV_IGNORED_FUNCTION, args };
     }
-    const args: PovIgnoreChoice = { chapterId, sentence: listed.text.slice(start, end), ignored: false, listed };
-    return { ...line, button: { label: "Stop ignoring", function: SET_POV_IGNORED_FUNCTION, args } };
+    return lines;
   });
 }
 

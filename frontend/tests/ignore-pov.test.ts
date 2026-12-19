@@ -47,6 +47,22 @@ it("lists an ignored sentence's problems as ignored, with one button to stop", (
   ]);
 });
 
+it("lists each suggestion under its problem, and the button under the last", () => {
+  const problems = [
+    { ...telling, suggested: ["He fled.", "He left."] },
+    { ...headHop, suggested: ["She glared."] },
+  ];
+  const shown = { text: TEXT, problems };
+
+  expect(povProblemLines("ch-1", shown)).toEqual([
+    { text: "Telling: It sums up." },
+    { text: "Suggestion: He fled." },
+    { text: "Suggestion: He left." },
+    { text: "Ignored: Head hop: He cannot know." },
+    { text: "Suggestion: She glared.", button: { label: "Stop ignoring", function: SET_POV_IGNORED_FUNCTION, args: { ...stop, listed: shown } } },
+  ]);
+});
+
 it("stores the choice and then has the marks drawn again", async () => {
   const given = deps();
 

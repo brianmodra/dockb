@@ -252,7 +252,14 @@ def test_serialize_document_empty():
     doc = _make_document("d-1", "Book", "Author")
     d = serialize_document(doc)
     assert d == {
-        "attrs": {"id": "d-1", "title": "Book", "author": "Author", "narrative_perspective": "", "nightly_pov_analysis": False},
+        "attrs": {
+            "id": "d-1",
+            "title": "Book",
+            "author": "Author",
+            "narrative_perspective": "",
+            "nightly_pov_analysis": False,
+            "pov_suggestions": False,
+        },
         "chapter_summaries": [],
     }
 

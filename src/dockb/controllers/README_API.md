@@ -141,7 +141,8 @@ and a flat list of chapter summaries (attrs only, no child content):
     "title": "Forgiveness",
     "author": "Wes Almond",
     "narrative_perspective": "third_person_limited",
-    "nightly_pov_analysis": false
+    "nightly_pov_analysis": false,
+    "pov_suggestions": false
   },
   "chapter_summaries": [
     { "id": "ch-uuid-1", "title": "Chapter 1", "act": "", "category": "Chapter" }
@@ -150,16 +151,16 @@ and a flat list of chapter summaries (attrs only, no child content):
 ```
 
 `narrative_perspective` is the stored perspective code, or `""` when none is set.
-`nightly_pov_analysis` says whether saved chapters have their point of view analysed after hours.
-The list endpoint's summaries carry the same field.
+`nightly_pov_analysis` says whether saved chapters have their point of view analysed after hours, and
+`pov_suggestions` whether the analysis may suggest rewrites. The list endpoint's summaries carry the same fields.
 
 The FE loads a chapter via `GET /api/chapters/{id}` to get its full tree.
 
 ### Schema
 
 ```
-document: { attrs: { id: string, title: string, author: string, narrative_perspective: string, nightly_pov_analysis: boolean }, chapter_summaries: chapter_summary* }
-document_summary: { id: string, title: string, author: string, narrative_perspective: string, nightly_pov_analysis: boolean }
+document: { attrs: { id: string, title: string, author: string, narrative_perspective: string, nightly_pov_analysis: boolean, pov_suggestions: boolean }, chapter_summaries: chapter_summary* }
+document_summary: { id: string, title: string, author: string, narrative_perspective: string, nightly_pov_analysis: boolean, pov_suggestions: boolean }
 chapter_summary: { id: string, title: string, act: string, category: "Chapter" | "Character" }
 chapter:   { content: "paragraph+", attrs: { id: string, title: string, act: string, category: "Chapter" | "Character" } }
 paragraph: { content: "sentence+",  attrs: { id: string } }
@@ -434,7 +435,7 @@ it creates an empty document with the supplied attributes.
 The body of a POST method to the /api/document endpoint will conform to the following schema:
 
 ```
-document: { attrs: { id: string, title: string, author: string, narrative_perspective?: string, nightly_pov_analysis?: boolean } }
+document: { attrs: { id: string, title: string, author: string, narrative_perspective?: string, nightly_pov_analysis?: boolean, pov_suggestions?: boolean } }
 ```
 `narrative_perspective` defaults to `""` (none). Any other value must be one of the codes from
 `GET /api/documents/narrative-perspectives`; an unknown code is rejected with `422`.
@@ -460,12 +461,12 @@ Note that the ID is passed in from the FE, not generated in the BE.
 The body of a PUT method to the /api/document endpoint will conform to the following schema:
 
 ```
-document: { attrs: { id?: string, title: string, author: string, narrative_perspective?: string, nightly_pov_analysis?: boolean } }
+document: { attrs: { id?: string, title: string, author: string, narrative_perspective?: string, nightly_pov_analysis?: boolean, pov_suggestions?: boolean } }
 ```
 When using PUT, the ID is supplied in the URL, so is optional in the body of the PUT,
 but must be exactly the same if included. PUT replaces the document attributes: omitting
 `narrative_perspective`, or sending `""`, clears the stored perspective, and omitting
-`nightly_pov_analysis` turns it off.
+`nightly_pov_analysis` or `pov_suggestions` turns it off.
 
 E.g.
 ``` json
@@ -1210,10 +1211,12 @@ paragraph before the first of them; the model reads it for context and reports n
 be left out. The reply holds each paragraph's problems in the same order:
 
 ```json
-{ "paragraphs": [[{ "start": 0, "end": 7, "problem": "Head hop", "explanation": "...", "ignored": false }]] }
+{ "paragraphs": [[{ "start": 0, "end": 7, "problem": "Head hop", "explanation": "...", "ignored": false, "suggested": [] }]] }
 ```
 
 Offsets are paragraph-relative (see **Text offsets**) and cover whole sentences. An empty list means no problem was found.
+`suggested` holds up to three rewrites of those sentences when the document's `pov_suggestions` is on, and
+is empty otherwise.
 Errors: `404` for a chapter the account does not own, `409` (`no_narrative_perspective`) when the
 document has no perspective set, `422` when there are no paragraphs or the text exceeds 50,000
 characters, `503` when no language model is loaded or the key is missing, and `502` when the model call

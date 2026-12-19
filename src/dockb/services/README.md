@@ -155,7 +155,11 @@ English.
 the document's narrative perspective with a definition of it, the chapter's POV character when one is
 set, and the paragraphs as numbered sentences. The definitions are ours, one for each code in
 `narrative_perspectives.py`, so that the model judges by one fixed meaning of, say, "Third Person Deep
-POV". Spoken dialogue is exempt, and the model is told to report problems without suggesting fixes.
+POV". Spoken dialogue is exempt. The model is told to report problems without suggesting
+fixes, unless the document asks for suggestions (`pov_suggestions`, off by default): then it may give up to
+three rewrites of the sentences at fault, in `suggested`. They are kept with the analysis. Turning the
+setting on or off makes no analysis stale, because the judgement is the same and asking again costs money; a
+paragraph gets suggestions when it is next analysed.
 
 The server splits the sentences and turns the numbers in the answer into offsets, because the editor
 cannot tell where the sentences of unsaved text end. The model also copies the words at fault, because it can
@@ -186,8 +190,8 @@ paragraphs not analysed. It reads the text as the editor shows it, with a plain 
 break, because an analysis is found again by that text. After a failed call the rest of the chapter
 waits for its next save.
 
-The setting is kept on the `Document` node and not in `document_metadata.yaml`: it decides what the
-account pays for and is no part of the manuscript, so an imported copy starts with it off.
+Both settings are kept on the `Document` node and not in `document_metadata.yaml`: they decide what the
+account pays for and are no part of the manuscript, so an imported copy starts with them off.
 
 The writer can ignore a sentence (`set_ignored`). That is kept apart from the analyses, in
 `ignored_pov_sentences`, by chapter and the sentence's exact words, so it holds through a new analysis,

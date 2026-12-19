@@ -133,6 +133,7 @@ export interface EditDocumentResult {
   author: string;
   narrative_perspective: string;
   nightly_pov_analysis: boolean;
+  pov_suggestions: boolean;
 }
 
 const EDITOR_FONT_LABELS: Array<[EditorFont, string]> = [
@@ -301,7 +302,19 @@ export interface EditDocumentOptions {
   author: string;
   narrative_perspective?: string;
   nightly_pov_analysis?: boolean;
+  pov_suggestions?: boolean;
   perspectives?: NarrativePerspective[];
+}
+
+function labelledCheckbox(testid: string, text: string, checked: boolean): { label: HTMLLabelElement; checkbox: HTMLInputElement } {
+  const checkbox = document.createElement("input");
+  checkbox.type = "checkbox";
+  checkbox.dataset.testid = testid;
+  checkbox.checked = checked;
+  const label = document.createElement("label");
+  label.className = "modal-field-label";
+  label.append(checkbox, document.createTextNode(text));
+  return { label, checkbox };
 }
 
 export function editDocumentModal(options: EditDocumentOptions): Promise<EditDocumentResult | null> {
@@ -353,18 +366,20 @@ export function editDocumentModal(options: EditDocumentOptions): Promise<EditDoc
     perspectiveLabel.textContent = "Narrative perspective";
     perspectiveLabel.append(perspectiveSelect);
 
-    const nightlyPov = document.createElement("input");
-    nightlyPov.type = "checkbox";
-    nightlyPov.dataset.testid = "nightly-pov-checkbox";
-    nightlyPov.checked = options.nightly_pov_analysis ?? false;
-
-    const nightlyPovLabel = document.createElement("label");
-    nightlyPovLabel.className = "modal-field-label";
-    nightlyPovLabel.append(nightlyPov, document.createTextNode("Analyse the point of view of saved chapters every night"));
+    const nightlyPov = labelledCheckbox(
+      "nightly-pov-checkbox",
+      "Analyse the point of view of saved chapters every night",
+      options.nightly_pov_analysis ?? false,
+    );
+    const povSuggestions = labelledCheckbox(
+      "pov-suggestions-checkbox",
+      "Allow the LLM to reply with suggestions",
+      options.pov_suggestions ?? false,
+    );
 
     const body = document.createElement("div");
     body.className = "modal-fields";
-    body.append(titleLabel, authorLabel, perspectiveLabel, nightlyPovLabel);
+    body.append(titleLabel, authorLabel, perspectiveLabel, nightlyPov.label, povSuggestions.label);
 
     const save = document.createElement("button");
     save.type = "button";
@@ -401,7 +416,8 @@ export function editDocumentModal(options: EditDocumentOptions): Promise<EditDoc
         title: titleInput.value,
         author: authorInput.value,
         narrative_perspective: perspectiveSelect.value,
-        nightly_pov_analysis: nightlyPov.checked,
+        nightly_pov_analysis: nightlyPov.checkbox.checked,
+        pov_suggestions: povSuggestions.checkbox.checked,
       });
     });
 

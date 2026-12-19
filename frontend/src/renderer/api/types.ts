@@ -54,6 +54,8 @@ export interface DocumentAttrs {
   narrative_perspective: string;
   /** Saved chapters have their point of view analysed with the after-hours AI work. */
   nightly_pov_analysis: boolean;
+  /** The model may suggest rewrites of the sentences that break the perspective. */
+  pov_suggestions: boolean;
 }
 
 /** One selectable narrative perspective: a stable code and its label. */
@@ -353,6 +355,8 @@ export interface PovProblem {
   explanation: string;
   /** The writer chose to leave the sentence as it is. */
   ignored: boolean;
+  /** Rewrites of the sentence without the break, when the document asks for them. */
+  suggested?: string[];
 }
 
 /** POST /api/ai/analyse-pov response — each requested paragraph's problems, in order. */

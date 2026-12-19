@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS ignored_pov_sentences (
 class PovProblem:
     """One break of the perspective, anchored to paragraph-relative character offsets.
 
+    *suggested* holds rewrites of its sentence without the break, when the document asks for them.
     *ignored* says that the writer chose to leave its sentence as it is. It is not part of a kept
     analysis, because the choice outlives the analysis.
     """
@@ -42,6 +43,7 @@ class PovProblem:
     problem: str
     explanation: str
     ignored: bool = False
+    suggested: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -63,8 +65,12 @@ def add_ignored_pov_sentences(connection: sqlite3.Connection) -> None:
 
 
 def _problems_json(problems: tuple[PovProblem, ...]) -> str:
-    kept_fields = ("start", "end", "problem", "explanation")
+    kept_fields = ("start", "end", "problem", "explanation", "suggested")
     return json.dumps([{field: getattr(problem, field) for field in kept_fields} for problem in problems])
+
+
+def _problems_from_json(stored: str) -> tuple[PovProblem, ...]:
+    return tuple(PovProblem(**{**found, "suggested": tuple(found.get("suggested", ()))}) for found in json.loads(stored))
 
 
 class PovAnalysisStoreMixin:
@@ -101,7 +107,7 @@ class PovAnalysisStoreMixin:
             ).fetchall()
         finally:
             connection.close()
-        return [PovAnalysis(row["text"], tuple(PovProblem(**found) for found in json.loads(row["problems"]))) for row in rows]
+        return [PovAnalysis(row["text"], _problems_from_json(row["problems"])) for row in rows]
 
     def mark_pov_analyses_seen(self, chapter_id: str, judged_by: str, texts: list[str], seen_at: datetime) -> None:
         """Record that the analyses of *texts* were still in use at *seen_at*."""

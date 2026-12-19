@@ -229,8 +229,22 @@ class TestListAllDocuments:
         ]
         result = document_repo.list_all("acct-1")
         assert result == [
-            {"id": "d-1", "title": "T1", "author": "A1", "narrative_perspective": "first_person", "nightly_pov_analysis": False},
-            {"id": "d-2", "title": "T2", "author": "A2", "narrative_perspective": "", "nightly_pov_analysis": False},
+            {
+                "id": "d-1",
+                "title": "T1",
+                "author": "A1",
+                "narrative_perspective": "first_person",
+                "nightly_pov_analysis": False,
+                "pov_suggestions": False,
+            },
+            {
+                "id": "d-2",
+                "title": "T2",
+                "author": "A2",
+                "narrative_perspective": "",
+                "nightly_pov_analysis": False,
+                "pov_suggestions": False,
+            },
         ]
 
     def test_returns_empty_list_when_no_documents(self, document_repo, neo4j_session):
@@ -533,6 +547,7 @@ class TestLoadDocumentAttrs:
             "author": "Paul",
             "narrative_perspective": "first_person",
             "nightly_pov_analysis": False,
+            "pov_suggestions": False,
         }
 
     def test_missing_narrative_perspective_reads_as_empty(self, document_repo, neo4j_session):
@@ -672,34 +687,35 @@ class TestLoadShellDocuments:
         assert [ch.id for ch in doc.chapters] == ["c-1"]
 
 
-class TestNightlyPovAnalysis:
-    """The document's choice to have its point of view analysed after hours."""
+@pytest.mark.parametrize("setting", ["nightly_pov_analysis", "pov_suggestions"])
+class TestPovSettings:
+    """The document's choices about its point-of-view analysis."""
 
-    def test_is_written(self, document_repo, neo4j_session, document):
+    def test_is_written(self, document_repo, neo4j_session, document, setting):
         document.state = DataState.NEW
-        document.nightly_pov_analysis = True
+        setattr(document, setting, True)
         document_repo.save(document)
 
         cypher, params = extract_call(neo4j_session)
-        assert "d.nightly_pov_analysis = $nightly_pov_analysis" in cypher
-        assert params["nightly_pov_analysis"] is True
+        assert f"d.{setting} = ${setting}" in cypher
+        assert params[setting] is True
 
     @pytest.mark.parametrize(("stored", "read"), [(True, True), (None, False)])
-    def test_is_read_by_every_load(self, document_repo, neo4j_session, stored, read):
+    def test_is_read_by_every_load(self, document_repo, neo4j_session, setting, stored, read):
         neo4j_session.run.return_value = [
             {
                 "id": "d-1",
                 "title": "T",
                 "author": "A",
                 "document_id": "d-1",
-                "nightly_pov_analysis": stored,
-                "document_nightly_pov_analysis": stored,
+                setting: stored,
+                f"document_{setting}": stored,
             }
         ]
 
-        assert document_repo.load("d-1", "acct-1").nightly_pov_analysis is read
-        assert document_repo.load_shell("d-1", "acct-1").nightly_pov_analysis is read
-        assert document_repo.load_attrs("d-1", "acct-1")["nightly_pov_analysis"] is read
-        assert document_repo.list_all("acct-1")[0]["nightly_pov_analysis"] is read
+        assert getattr(document_repo.load("d-1", "acct-1"), setting) is read
+        assert getattr(document_repo.load_shell("d-1", "acct-1"), setting) is read
+        assert document_repo.load_attrs("d-1", "acct-1")[setting] is read
+        assert document_repo.list_all("acct-1")[0][setting] is read
         for call in neo4j_session.run.call_args_list:
-            assert "d.nightly_pov_analysis AS " in call.args[0]
+            assert f"d.{setting} AS " in call.args[0]

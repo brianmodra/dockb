@@ -126,3 +126,22 @@ def test_migration_from_v11_adds_the_table_and_keeps_the_accounts(tmp_path) -> N
         assert connection.execute("PRAGMA user_version").fetchone()[0] == _SCHEMA_VERSION
     finally:
         connection.close()
+
+
+def test_suggestions_are_kept(tmp_path) -> None:
+    suggesting = PovAnalysis("He ran.", (PovProblem(0, 7, "Head hop", "No.", suggested=("He fled.", "He left.")),))
+
+    _store(tmp_path).put_pov_analyses("c1", "deep", [suggesting], _NOW)
+
+    assert _store(tmp_path).list_pov_analyses("c1", "deep") == [suggesting]
+
+
+def test_an_analysis_kept_before_there_were_suggestions_reads_back_without_any(tmp_path) -> None:
+    store = _store(tmp_path)
+    store.put_pov_analyses("c1", "deep", [_FLAGGED], _NOW)
+    with sqlite3.connect(tmp_path / "dockb_app.db") as connection:
+        connection.execute(
+            "UPDATE pov_analyses SET problems = ?", ('[{"start": 0, "end": 7, "problem": "Head hop", "explanation": "He “cannot” know."}]',)
+        )
+
+    assert store.list_pov_analyses("c1", "deep") == [_FLAGGED]

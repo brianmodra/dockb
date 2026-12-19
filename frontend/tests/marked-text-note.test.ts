@@ -195,6 +195,22 @@ it("leaves the spinner alone", async () => {
   expect(lines()).toEqual(spinner);
 });
 
+it("lists the suggestions for the sentence at the caret, under the pointer and in its menu", async () => {
+  const { moveCaret } = await openChapter([{ ...HEAD_HOP, suggested: ["She left.", "Out she went."] }]);
+  const explained = ["Head hop: He cannot know.", "Suggestion: She left.", "Suggestion: Out she went."];
+
+  moveCaret(AFTER_QUOTE);
+  expect(lines()).toEqual(explained);
+
+  moveCaret(IN_PLAIN_TEXT);
+  const mark = document.querySelector(".pov-problem")!;
+  hover(mark);
+  expect(lines()).toEqual(explained);
+
+  mark.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  expect(lines()).toEqual([...explained, "Ignore in this sentence"]);
+});
+
 it("says nothing of the marks in the raw view", async () => {
   const { panel, moveCaret } = await openChapter();
   moveCaret(AFTER_QUOTE);

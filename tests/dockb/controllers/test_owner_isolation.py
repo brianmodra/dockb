@@ -68,6 +68,7 @@ class StubDocumentService(_Recording):
         owner: str = "",
         narrative_perspective: str = "",
         nightly_pov_analysis: bool = False,
+        pov_suggestions: bool = False,
     ) -> None:
         self._record("create", owner=owner, document_id=document_id)
 
@@ -88,6 +89,7 @@ class StubDocumentService(_Recording):
         owner: str = "",
         narrative_perspective: str = "",
         nightly_pov_analysis: bool = False,
+        pov_suggestions: bool = False,
     ) -> None:
         self._record("update", owner=owner, document_id=document_id)
 

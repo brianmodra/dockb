@@ -98,7 +98,14 @@ def test_document_response_empty_chapters():
 def test_document_summary():
     s = DocumentSummary(id="d-1", title="Faith", author="Paul")
     d = s.model_dump()
-    assert d == {"id": "d-1", "title": "Faith", "author": "Paul", "narrative_perspective": "", "nightly_pov_analysis": False}
+    assert d == {
+        "id": "d-1",
+        "title": "Faith",
+        "author": "Paul",
+        "narrative_perspective": "",
+        "nightly_pov_analysis": False,
+        "pov_suggestions": False,
+    }
 
 
 def test_document_summary_carries_the_narrative_perspective():

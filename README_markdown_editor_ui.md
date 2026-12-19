@@ -385,6 +385,8 @@ because it is the one that corrects the text. There are two kinds, and neither e
   the chapter is opened, except on sentences edited since.
   Right-clicking a marked sentence lists its problems in the response strip with an **Ignore in this
   sentence** button, which takes the squiggle away for as long as the sentence's words stay the same.
+  Wherever a problem is explained, each rewrite suggested for it follows on a line of its own; none is
+  applied to the text.
   `/analyse-pov` still lists ignored problems, with a **Stop ignoring** button.
   `src/dockb/services/README.md` (Point-of-view analysis) says how they are found.
 
@@ -466,7 +468,9 @@ response-area function that opens a chapter scrolled to a paragraph, is in
   title, author, and narrative perspective; the perspective field is a select containing
   **None** and the codes from `GET /api/documents/narrative-perspectives`. A checkbox, off by default,
   has the point of view of saved chapters analysed every night with the rest of the AI work; it does
-  nothing while the perspective is **None**. The dialog reads only the
+  nothing while the perspective is **None**. The checkbox under it, **Allow the LLM to reply with
+  suggestions**, also off by default, lets every point-of-view analysis, nightly or not, suggest rewrites of
+  a sentence at fault. A paragraph analysed before it was ticked gets them once `/analyse-pov` is run on it. The dialog reads only the
   document attrs (`GET /api/documents/{id}/attrs`) so the dialog does not wait on the full
   document. The edited values
   stay in the modal until **Save** (disabled while the title is blank). **Save** sends every
