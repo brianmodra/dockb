@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS ignored_pov_sentences (
 class PovProblem:
     """One break of the perspective, anchored to paragraph-relative character offsets.
 
-    *suggested* holds rewrites of its sentence without the break, when the document asks for them.
+    *suggestion* says how to fix it, when the document asks for that and the model had something to add.
     *ignored* says that the writer chose to leave its sentence as it is. It is not part of a kept
     analysis, because the choice outlives the analysis.
     """
@@ -43,7 +43,7 @@ class PovProblem:
     problem: str
     explanation: str
     ignored: bool = False
-    suggested: tuple[str, ...] = ()
+    suggestion: str = ""
 
 
 @dataclass(frozen=True)
@@ -64,13 +64,16 @@ def add_ignored_pov_sentences(connection: sqlite3.Connection) -> None:
     connection.executescript(IGNORED_POV_SENTENCES_SCHEMA_SQL)
 
 
+_KEPT_FIELDS = ("start", "end", "problem", "explanation", "suggestion")
+
+
 def _problems_json(problems: tuple[PovProblem, ...]) -> str:
-    kept_fields = ("start", "end", "problem", "explanation", "suggested")
-    return json.dumps([{field: getattr(problem, field) for field in kept_fields} for problem in problems])
+    return json.dumps([{field: getattr(problem, field) for field in _KEPT_FIELDS} for problem in problems])
 
 
 def _problems_from_json(stored: str) -> tuple[PovProblem, ...]:
-    return tuple(PovProblem(**{**found, "suggested": tuple(found.get("suggested", ()))}) for found in json.loads(stored))
+    """The problems in *stored*, where a row may lack a field of ``_KEPT_FIELDS`` or hold one that is no longer used."""
+    return tuple(PovProblem(**{field: found[field] for field in _KEPT_FIELDS if field in found}) for found in json.loads(stored))
 
 
 class PovAnalysisStoreMixin:

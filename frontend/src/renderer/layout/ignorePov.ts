@@ -1,11 +1,10 @@
 import type { ApiClient } from "../api/client";
 import type { PovProblem } from "../api/types";
 import { reportError } from "../log";
+import { povProblemText } from "./povProblemText";
 import type { ResponseObject } from "./responseArea";
-import type { MarkedPovSentence } from "./wysiwyg";
 
 export const SET_POV_IGNORED_FUNCTION = "set-pov-ignored";
-export const REPLACE_SENTENCE_FUNCTION = "replace-sentence";
 
 /** A paragraph whose problems the response area lists. */
 interface ListedParagraph {
@@ -18,14 +17,7 @@ export interface PovIgnoreChoice {
   chapterId: string;
   sentence: string;
   ignored: boolean;
-  listed?: ListedParagraph;
-}
-
-/** What a suggestion's button carries: the text it replaces, and where that started when the menu opened. */
-export interface SentenceReplacement {
-  from: number;
-  text: string;
-  rewrite: string;
+  listed: ListedParagraph;
 }
 
 export interface SetPovIgnoredDeps {
@@ -35,35 +27,20 @@ export interface SetPovIgnoredDeps {
   onMessage: (text: string) => void;
 }
 
-/** The menu for a right-clicked sentence: each problem with the rewrites to choose from, and the button to ignore them. */
-export function povProblemMenu(chapterId: string, { sentence, problems }: MarkedPovSentence): ResponseObject[] {
-  const args: PovIgnoreChoice = { chapterId, sentence, ignored: true };
-  return [
-    ...problems.flatMap(({ from, text, message, suggested }) => [
-      { text: message },
-      ...(suggested.length > 0 ? [{ text: "Replace the sentence with:" }] : []),
-      ...suggested.map((rewrite) => {
-        const replacement: SentenceReplacement = { from, text, rewrite };
-        return { button: { label: rewrite, function: REPLACE_SENTENCE_FUNCTION, args: replacement } };
-      }),
-    ]),
-    { button: { label: "Ignore in this sentence", function: SET_POV_IGNORED_FUNCTION, args } },
-  ];
-}
-
-/** A line for each problem of *listed*; the last one of an ignored sentence has the button to stop ignoring it. */
+/** The lines of each problem of *listed*; the last line of each sentence has the button to ignore it or stop ignoring it. */
 export function povProblemLines(chapterId: string, listed: ListedParagraph): ResponseObject[] {
-  return listed.problems.map(({ start, end, problem, explanation, ignored }, index) => {
-    const text = `${problem}: ${explanation}`;
-    if (!ignored) {
-      return { text };
+  return listed.problems.flatMap((problem, index) => {
+    const { start, end, ignored } = problem;
+    const lines: ResponseObject[] = povProblemText(problem).map((text) => ({ text }));
+    if (ignored) {
+      lines[0].text = `Ignored: ${lines[0].text}`;
     }
-    const line = { text: `Ignored: ${text}` };
-    if (listed.problems[index + 1]?.start === start) {
-      return line;
+    if (listed.problems[index + 1]?.start !== start) {
+      const args: PovIgnoreChoice = { chapterId, sentence: listed.text.slice(start, end), ignored: !ignored, listed };
+      const label = ignored ? "Stop ignoring" : "Ignore in this sentence";
+      lines[lines.length - 1].button = { label, function: SET_POV_IGNORED_FUNCTION, args };
     }
-    const args: PovIgnoreChoice = { chapterId, sentence: listed.text.slice(start, end), ignored: false, listed };
-    return { ...line, button: { label: "Stop ignoring", function: SET_POV_IGNORED_FUNCTION, args } };
+    return lines;
   });
 }
 
@@ -79,10 +56,8 @@ export async function setPovIgnored(
     return;
   }
   onChanged();
-  if (listed !== undefined) {
-    const problems = listed.problems.map((problem) =>
-      listed.text.slice(problem.start, problem.end) === sentence ? { ...problem, ignored } : problem,
-    );
-    onList(povProblemLines(chapterId, { text: listed.text, problems }));
-  }
+  const problems = listed.problems.map((problem) =>
+    listed.text.slice(problem.start, problem.end) === sentence ? { ...problem, ignored } : problem,
+  );
+  onList(povProblemLines(chapterId, { text: listed.text, problems }));
 }

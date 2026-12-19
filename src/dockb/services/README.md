@@ -156,10 +156,11 @@ the document's narrative perspective with a definition of it, the chapter's POV 
 set, and the paragraphs as numbered sentences. The definitions are ours, one for each code in
 `narrative_perspectives.py`, so that the model judges by one fixed meaning of, say, "Third Person Deep
 POV". Spoken dialogue is exempt. The model is told to report problems without suggesting
-fixes, unless the document asks for suggestions (`pov_suggestions`, off by default): then it may give up to
-three rewrites of the sentences at fault, in `suggested`. They are kept with the analysis. Turning the
+fixes, unless the document asks for suggestions (`pov_suggestions`, off by default): then `suggestion` holds a
+short note on which words to change and what could replace them. It is not a rewrite of the sentence, because the
+writer wants to write it, and it repeats nothing from `explanation`. It is kept with the analysis. Turning the
 setting on or off makes no analysis stale, because the judgement is the same and asking again costs money; a
-paragraph gets suggestions when it is next analysed.
+paragraph gets its suggestions when it is next analysed.
 
 The server splits the sentences and turns the numbers in the answer into offsets, because the editor
 cannot tell where the sentences of unsaved text end. The model also copies the words at fault, because it can

@@ -231,21 +231,21 @@ def test_suggestions_are_asked_for_only_when_the_document_allows_them(nlp: Langu
 
     plain, _, plain_schema = model.calls[0]
     suggesting, _, suggesting_schema = model.calls[1]
-    assert "`suggested`" not in plain
-    assert "`suggested`" in suggesting
+    assert "`suggestion`" not in plain
+    assert "`suggestion`" in suggesting
     fields = [schema["properties"]["problems"]["items"] for schema in (plain_schema, suggesting_schema)]
-    assert "suggested" not in fields[0]["properties"]
-    assert fields[1]["properties"]["suggested"] == {"type": "array", "items": {"type": "string"}}
+    assert "suggestion" not in fields[0]["properties"]
+    assert fields[1]["properties"]["suggestion"] == {"type": "string"}
     for field in fields:
         assert set(field["required"]) == set(field["properties"])
 
 
-def test_suggestions_come_with_the_problem_each_on_one_line(nlp: Language) -> None:
-    reported = {**_problem(1, 2), "suggested": ["He had better not resist.", " ", "Best not\nresist. "]}
+def test_a_suggestion_comes_with_its_problem_on_one_line(nlp: Language) -> None:
+    reported = {**_problem(1, 2), "suggestion": ' something like\n"it was no use" '}
 
     (problems,) = _analyse(nlp, _Model(reported), _HALLWAY)
 
-    assert problems[0].suggested == ("He had better not resist.", "Best not resist.")
+    assert problems[0].suggestion == 'something like "it was no use"'
 
 
 def test_every_perspective_is_defined() -> None:

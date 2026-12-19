@@ -149,7 +149,7 @@ def _problems_wire(text: str, problems: list[PovProblem]) -> list[PovProblemWire
             problem=found.problem,
             explanation=found.explanation,
             ignored=found.ignored,
-            suggested=list(found.suggested),
+            suggestion=found.suggestion,
         )
         for found in problems
     ]

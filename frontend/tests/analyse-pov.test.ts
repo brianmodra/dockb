@@ -7,6 +7,10 @@ import { EditPanel } from "../src/renderer/layout/editPanel";
 import { WysiwygView } from "../src/renderer/layout/wysiwyg";
 
 const headHop: PovProblem = { start: 8, end: 22, problem: "Head hop", explanation: "He cannot know.", ignored: false };
+const headHopLine = {
+  text: "Head hop: He cannot know.",
+  button: expect.objectContaining({ label: "Ignore in this sentence" }) as unknown,
+};
 const CONTENT = "Ed woke.\n\nHe ran. She hated him.\n\nShe hid.\n";
 
 beforeEach(() => {
@@ -56,7 +60,7 @@ describe("/analyse-pov", () => {
     expect(analysePov).toHaveBeenCalledWith("ch-1", ["He ran. She hated him."], "Ed woke.");
     expect(marked(editPanel)).toEqual(["She hated him."]);
     expect(layout.beginResponse.mock.invocationCallOrder[0]).toBeLessThan(layout.showResponse.mock.invocationCallOrder[0]);
-    expect(layout.showResponse).toHaveBeenCalledWith([{ text: "Head hop: He cannot know." }]);
+    expect(layout.showResponse).toHaveBeenCalledWith([headHopLine]);
   });
 
   it("sends nothing before the first paragraph", async () => {
@@ -105,7 +109,7 @@ describe("/analyse-pov", () => {
     expect(marked(editPanel)).toEqual([]);
     expect(layout.showResponse).toHaveBeenCalledWith([
       { text: "The paragraph was edited while it was being analysed, so nothing is marked." },
-      { text: "Head hop: He cannot know." },
+      headHopLine,
     ]);
   });
 

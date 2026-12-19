@@ -152,7 +152,7 @@ and a flat list of chapter summaries (attrs only, no child content):
 
 `narrative_perspective` is the stored perspective code, or `""` when none is set.
 `nightly_pov_analysis` says whether saved chapters have their point of view analysed after hours, and
-`pov_suggestions` whether the analysis may suggest rewrites. The list endpoint's summaries carry the same fields.
+`pov_suggestions` whether the analysis may suggest fixes. The list endpoint's summaries carry the same fields.
 
 The FE loads a chapter via `GET /api/chapters/{id}` to get its full tree.
 
@@ -1211,12 +1211,12 @@ paragraph before the first of them; the model reads it for context and reports n
 be left out. The reply holds each paragraph's problems in the same order:
 
 ```json
-{ "paragraphs": [[{ "start": 0, "end": 7, "problem": "Head hop", "explanation": "...", "ignored": false, "suggested": [] }]] }
+{ "paragraphs": [[{ "start": 0, "end": 7, "problem": "Head hop", "explanation": "...", "ignored": false, "suggestion": "" }]] }
 ```
 
 Offsets are paragraph-relative (see **Text offsets**) and cover whole sentences. An empty list means no problem was found.
-`suggested` holds up to three rewrites of those sentences when the document's `pov_suggestions` is on, and
-is empty otherwise.
+`suggestion` says how to fix the problem when the document's `pov_suggestions` is on and the model had something
+to add, and is empty otherwise.
 Errors: `404` for a chapter the account does not own, `409` (`no_narrative_perspective`) when the
 document has no perspective set, `422` when there are no paragraphs or the text exceeds 50,000
 characters, `503` when no language model is loaded or the key is missing, and `502` when the model call

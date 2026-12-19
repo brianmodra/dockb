@@ -19,7 +19,14 @@ _URL = "/api/ai/analyse-pov"
 _BODY = {"chapter_id": "ch-1", "paragraphs": ["He ran.", "She hid."], "preceding": "Ed woke."}
 
 
-_HEAD_HOP = {"start": 0, "end": 7, "problem": "Head hop", "explanation": "He cannot know.", "ignored": False, "suggested": ["He left."]}
+_HEAD_HOP = {
+    "start": 0,
+    "end": 7,
+    "problem": "Head hop",
+    "explanation": "He cannot know.",
+    "ignored": False,
+    "suggestion": "say what he sees",
+}
 
 
 class _StubService:  # pylint: disable=too-few-public-methods
@@ -32,13 +39,16 @@ class _StubService:  # pylint: disable=too-few-public-methods
         self.calls.append((chapter_id, paragraphs, preceding, owner))
         if self.error is not None:
             raise self.error
-        return [[PovProblem(0, 7, "Head hop", "He cannot know.", suggested=("He left.",))], []]
+        return [[PovProblem(0, 7, "Head hop", "He cannot know.", suggestion="say what he sees")], []]
 
     def remembered(self, chapter_id: str, paragraphs: list[str], *, owner: str) -> list[RememberedPov]:
         self.calls.append((chapter_id, paragraphs, "", owner))
         if self.error is not None:
             raise self.error
-        return [RememberedPov(False, [PovProblem(0, 7, "Head hop", "He cannot know.", suggested=("He left.",))]), RememberedPov(True, [])]
+        return [
+            RememberedPov(False, [PovProblem(0, 7, "Head hop", "He cannot know.", suggestion="say what he sees")]),
+            RememberedPov(True, []),
+        ]
 
     def set_ignored(self, chapter_id: str, sentence: str, ignored: bool, *, owner: str) -> None:
         self.ignored.append((chapter_id, sentence, ignored, owner))

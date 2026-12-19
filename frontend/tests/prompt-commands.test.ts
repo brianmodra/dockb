@@ -228,7 +228,7 @@ it("analyses the caret's paragraph and explains a marked sentence under the poin
   expect(api.analysePov).toHaveBeenCalledWith("c1", ["Mary sat."], "");
   expect(api.sendPrompt).not.toHaveBeenCalled();
   const strip = document.querySelector("[data-testid='panel-response']")!;
-  expect(strip.textContent).toBe("Head hop: He cannot know.");
+  expect(strip.textContent).toBe("Head hop: He cannot know.Ignore in this sentence");
   const mark = document.querySelector(".pov-problem")!;
   expect(mark.textContent).toBe("Mary sat.");
   mark.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
@@ -264,7 +264,7 @@ it("analyses the open chapter's paragraphs with /analyse-chapter-pov", async () 
   expect(page()).toContain("Found 1 point-of-view problem in the chapter.");
 });
 
-it("ignores a right-clicked sentence and takes its mark away, and can stop ignoring it", async () => {
+it("ignores a listed sentence and takes its mark away, and can stop ignoring it", async () => {
   const { api } = await openShell();
   const problem = { start: 0, end: 9, problem: "Head hop", explanation: "He cannot know.", ignored: false };
   const strip = document.querySelector("[data-testid='panel-response']")!;
@@ -273,20 +273,18 @@ it("ignores a right-clicked sentence and takes its mark away, and can stop ignor
     await settle();
   };
   await prompt("/analyse-pov");
-  document.querySelector(".pov-problem")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
   api.getPovResults.mockResolvedValue({ paragraphs: [{ analysed: true, problems: [{ ...problem, ignored: true }] }] });
 
   await click("Ignore in this sentence");
 
   expect(api.setPovSentenceIgnored).toHaveBeenCalledWith("c1", "Mary sat.", true);
   expect(document.querySelector(".pov-problem")).toBeNull();
+  expect(strip.textContent).toBe("Ignored: Head hop: He cannot know.Stop ignoring");
 
-  api.analysePov.mockResolvedValue({ paragraphs: [[{ ...problem, ignored: true }]] });
-  await prompt("/analyse-pov");
   api.getPovResults.mockResolvedValue({ paragraphs: [{ analysed: true, problems: [problem] }] });
   await click("Stop ignoring");
 
   expect(api.setPovSentenceIgnored).toHaveBeenLastCalledWith("c1", "Mary sat.", false);
   expect(document.querySelector(".pov-problem")?.textContent).toBe("Mary sat.");
-  expect(strip.textContent).toBe("Head hop: He cannot know.");
+  expect(strip.textContent).toBe("Head hop: He cannot know.Ignore in this sentence");
 });

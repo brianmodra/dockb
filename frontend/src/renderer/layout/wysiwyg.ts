@@ -8,6 +8,7 @@ import MarkdownIt from "markdown-it";
 import type { PovProblem, ProofreadingDiagnostic } from "../api/types";
 import type { TextPoint } from "../state/chapterViewStore";
 import { characterMarkRanges, characterTextRanges, type SearchQuery } from "./characterSearch";
+import { povProblemText } from "./povProblemText";
 import type { WordNotesFor } from "./wordNotes";
 import { mergedRanges, type WordRange, wordRanges } from "./wordMatch";
 
@@ -822,7 +823,6 @@ const povProblemsKey = new PluginKey<DecorationSet>("pov-problems");
 interface NoteSpec {
   text: string;
   message: string;
-  suggested: string[];
 }
 
 /** Show the marks set under *key*; an edit moves them with the text and drops the mark of edited text. */
@@ -861,21 +861,6 @@ interface ParagraphNote {
   start: number;
   end: number;
   message: string;
-  suggested?: string[];
-}
-
-/** One problem of a marked sentence: the text it covers, where that starts in the document, and rewrites of it. */
-export interface MarkedPovProblem {
-  from: number;
-  text: string;
-  message: string;
-  suggested: string[];
-}
-
-/** A sentence marked for its point of view, and what is said of it. */
-export interface MarkedPovSentence {
-  sentence: string;
-  problems: MarkedPovProblem[];
 }
 
 /** A paragraph's point-of-view problems by its text; undefined where it has not been judged. */
@@ -1176,13 +1161,7 @@ export class WysiwygView {
     return notes.length > 0 ? notes.map((note) => note.message).join("\n") : null;
   }
 
-  /** The marked sentence that *target* is in, or null when its text has no point-of-view mark. */
-  povSentenceAt(target: EventTarget | null): MarkedPovSentence | null {
-    const notes = this.notesAt(target, [povProblemsKey]);
-    return notes.length > 0 ? { sentence: notes[0].text, problems: notes } : null;
-  }
-
-  private notesAt(target: EventTarget | null, keys: Array<PluginKey<DecorationSet>>): MarkedPovProblem[] {
+  private notesAt(target: EventTarget | null, keys: Array<PluginKey<DecorationSet>>): NoteSpec[] {
     const mark = target instanceof Element ? target.closest(".pov-problem, .word-note") : null;
     if (mark === null || !this.innerView) {
       return [];
@@ -1193,11 +1172,11 @@ export class WysiwygView {
       (key.getState(state) ?? DecorationSet.empty)
         .find(position, position + 1)
         .filter((note) => note.from <= position && position < note.to)
-        .map((note) => ({ from: note.from, ...(note.spec as NoteSpec) })),
+        .map((note) => note.spec as NoteSpec),
     );
   }
 
-  /** What each note says whose text the caret is in, or just before or after; nothing while text is selected. */
+  /** The lines of each note whose text the caret is in, or just before or after; nothing while text is selected. */
   notesAtCaret(): string[] {
     if (!this.innerView) {
       return [];
@@ -1208,7 +1187,7 @@ export class WysiwygView {
     }
     const caret = state.selection.head;
     return [povProblemsKey, wordNotesKey].flatMap((key) =>
-      (key.getState(state) ?? DecorationSet.empty).find(caret, caret).map((note) => (note.spec as NoteSpec).message),
+      (key.getState(state) ?? DecorationSet.empty).find(caret, caret).flatMap((note) => (note.spec as NoteSpec).message.split("\n")),
     );
   }
 
@@ -1243,32 +1222,8 @@ export class WysiwygView {
     this.setNotes(povProblemsKey, "pov-problem", (text) =>
       problemsFor(text)
         ?.filter((problem) => !problem.ignored)
-        .map(({ start, end, problem, explanation, suggested }) => ({ start, end, message: `${problem}: ${explanation}`, suggested })),
+        .map((problem) => ({ start: problem.start, end: problem.end, message: povProblemText(problem).join("\n") })),
     );
-  }
-
-  /**
-   * Replace *text*, which starts at *from*, with *rewrite* in one undoable step. Answers false, changing
-   * nothing, when the document no longer holds *text* there. Only the part that differs is replaced, so the
-   * words around it keep their formatting and speaker.
-   */
-  replaceText(from: number, text: string, rewrite: string): boolean {
-    const state = this.innerView?.state;
-    const to = from + text.length;
-    if (!this.innerView || !state || to > state.doc.content.size || textByPosition(state.doc, from, to) !== text) {
-      return false;
-    }
-    const shorter = Math.min(text.length, rewrite.length);
-    let before = 0;
-    while (before < shorter && text[before] === rewrite[before]) {
-      before += 1;
-    }
-    let after = 0;
-    while (after < shorter - before && text[text.length - 1 - after] === rewrite[rewrite.length - 1 - after]) {
-      after += 1;
-    }
-    this.innerView.dispatch(state.tr.insertText(rewrite.slice(before, rewrite.length - after), from + before, to - after));
-    return true;
   }
 
   clearPovProblems(): void {
@@ -1291,8 +1246,8 @@ export class WysiwygView {
       if (notes === undefined) {
         return shown.find(span.contentStart, span.contentEnd);
       }
-      return notes.map(({ start, end, message, suggested = [] }) => {
-        const spec: NoteSpec = { text: text.slice(start, end), message, suggested };
+      return notes.map(({ start, end, message }) => {
+        const spec: NoteSpec = { text: text.slice(start, end), message };
         return Decoration.inline(span.contentStart + start, span.contentStart + end, { class: className }, spec);
       });
     });
@@ -1314,7 +1269,6 @@ export class WysiwygView {
               start: mark.from - span.contentStart,
               end: mark.to - span.contentStart,
               message: (mark.spec as NoteSpec).message,
-              suggested: (mark.spec as NoteSpec).suggested,
             })),
           );
         }

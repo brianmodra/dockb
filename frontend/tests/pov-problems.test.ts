@@ -1,4 +1,3 @@
-import { undo } from "prosemirror-history";
 import { TextSelection } from "prosemirror-state";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DocumentContentResponse, PovProblem } from "../src/renderer/api/types";
@@ -86,40 +85,6 @@ describe("WysiwygView point-of-view problems", () => {
     expect(told(25)).toEqual([]);
   });
 
-  it("replaces a sentence in one undoable step, keeping the formatting of the words left alone", () => {
-    const { view } = mounted('He <span style="font-style: italic">ran</span> far. She hid.');
-    const before = view.content();
-
-    expect(view.replaceText(1, "He ran far.", "He ran off.")).toBe(true);
-
-    expect(view.paragraphTexts()).toEqual(["He ran off. She hid."]);
-    expect(view.element.querySelector("p")!.innerHTML).toContain("ran</");
-    undo(view.view.state, view.view.dispatch);
-    expect(view.content()).toBe(before);
-  });
-
-  it.each([
-    ["He ran. He ran.", "He ran."],
-    ["He ran.", "He ran. He ran."],
-    ["He ran.", "Off."],
-    ["He ran.", "He ran."],
-  ])("replaces %s with exactly %s", (text, rewrite) => {
-    const { view } = mounted(`${text} She hid.`);
-
-    view.replaceText(1, text, rewrite);
-
-    expect(view.paragraphTexts()).toEqual([`${rewrite} She hid.`]);
-  });
-
-  it("replaces nothing when the text is no longer there", () => {
-    const { view } = mounted("He ran. She hid.");
-
-    expect(view.replaceText(2, "He ran.", "He fled.")).toBe(false);
-    expect(view.replaceText(1, "He ran. She hid. Gone.", "He fled.")).toBe(false);
-
-    expect(view.paragraphTexts()).toEqual(["He ran. She hid."]);
-  });
-
   it("leaves an ignored sentence unmarked", () => {
     const { view } = mounted();
 
@@ -200,59 +165,20 @@ describe("EditPanel point-of-view problems", () => {
   });
 });
 
-describe("right-clicking a point-of-view problem", () => {
-  async function openPanel() {
-    const onPovProblem = vi.fn();
-    const onAttributesMenu = vi.fn();
-    const onDiagnostic = vi.fn();
-    const panel = new EditPanel({
-      api: {
-        getChapterDocument: async () => ({ content: TEXT, summary: null }),
-        saveChapterDocument: async (_id: string, saved: string) => ({ content: saved, summary: null }),
-      },
-      onPovProblem,
-      onAttributesMenu,
-      onDiagnostic,
-    });
-    document.body.append(panel.element);
-    await panel.load("ch-1");
-    const wysiwyg = (panel as unknown as { wysiwyg: WysiwygView }).wysiwyg;
-    panel.setPovProblems(() => [headHop, { ...headHop, problem: "Filter word", explanation: "It reports.", suggested: ["She glared."] }]);
-    return { panel, wysiwyg, onPovProblem, onAttributesMenu, onDiagnostic };
-  }
-  const rightClick = (element: Element): boolean =>
-    element.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
-
-  it("hands over the sentence with everything said of it, in place of the attributes menu", async () => {
-    const { panel, onPovProblem, onAttributesMenu } = await openPanel();
-
-    rightClick(panel.element.querySelector(".pov-problem")!);
-
-    expect(onPovProblem.mock.calls).toEqual([
-      [{ sentence: "She hated him.", problems: [
-        { from: 26, text: "She hated him.", message: "Head hop: He cannot know.", suggested: [] },
-        { from: 26, text: "She hated him.", message: "Filter word: It reports.", suggested: ["She glared."] },
-      ] }],
-    ]);
-    expect(onAttributesMenu).not.toHaveBeenCalled();
+it("answers a right-click on a marked sentence as on any other text", async () => {
+  const onAttributesMenu = vi.fn();
+  const panel = new EditPanel({
+    api: {
+      getChapterDocument: async () => ({ content: TEXT, summary: null }),
+      saveChapterDocument: async (_id: string, saved: string) => ({ content: saved, summary: null }),
+    },
+    onAttributesMenu,
   });
+  document.body.append(panel.element);
+  await panel.load("ch-1");
+  panel.setPovProblems(() => [headHop]);
 
-  it("leaves unmarked text to the attributes menu", async () => {
-    const { panel, onPovProblem, onAttributesMenu } = await openPanel();
+  panel.element.querySelector(".pov-problem")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
 
-    rightClick(panel.element.querySelector(".ProseMirror p")!);
-
-    expect(onPovProblem).not.toHaveBeenCalled();
-    expect(onAttributesMenu).toHaveBeenCalled();
-  });
-
-  it("gives way to a spelling squiggle on the word clicked", async () => {
-    const { panel, wysiwyg, onPovProblem, onDiagnostic } = await openPanel();
-    vi.spyOn(wysiwyg, "diagnosticAtPoint").mockReturnValue({ word: "hated" } as never);
-
-    rightClick(panel.element.querySelector(".pov-problem")!);
-
-    expect(onDiagnostic).toHaveBeenCalled();
-    expect(onPovProblem).not.toHaveBeenCalled();
-  });
+  expect(onAttributesMenu).toHaveBeenCalledTimes(1);
 });

@@ -24,12 +24,9 @@ import { analyseOpenChapter } from "./layout/analyseChapter";
 import { analyseCaretParagraph, ChapterPovAnalysis } from "./layout/analysePov";
 import { runPromptCommand, type PromptCommand } from "./promptCommands";
 import {
-  povProblemMenu,
-  REPLACE_SENTENCE_FUNCTION,
   SET_POV_IGNORED_FUNCTION,
   setPovIgnored,
   type PovIgnoreChoice,
-  type SentenceReplacement,
 } from "./layout/ignorePov";
 import { showRememberedPov } from "./layout/rememberedPov";
 import { ProofreadingController } from "./layout/proofreading";
@@ -298,12 +295,6 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         proofreading?.applyActivePair();
       },
       [SET_POV_IGNORED_FUNCTION]: (args) => runSetPovIgnored(args as PovIgnoreChoice),
-      [REPLACE_SENTENCE_FUNCTION]: (args) => {
-        const { from, text, rewrite } = args as SentenceReplacement;
-        if (!editPanel?.replaceText(from, text, rewrite)) {
-          layout.pushMessage("The sentence has changed since the menu was opened, so it was not replaced.");
-        }
-      },
       [SAVE_CHAPTER_FUNCTION]: () => {
         void editPanel?.save();
       },
@@ -756,12 +747,6 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       void analyseCaretParagraph({ api, editPanel, layout });
     };
 
-    editPanel.onPovProblem = (marked) => {
-      const chapterId = editPanel.currentChapter();
-      if (chapterId !== null) {
-        layout.showMenu(povProblemMenu(chapterId, marked));
-      }
-    };
     runSetPovIgnored = (choice): void => {
       if (!connectivity.isOnline()) {
         layout.pushMessage("Unavailable offline.");

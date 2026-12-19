@@ -373,7 +373,7 @@ and a replacement edits the canonical buffer in place.
 look, throughout the open chapter. While the pointer is over it, the response strip says why, then
 shows again whatever it held. The strip also says why while the caret is in the marked text, covering
 a reply but not a menu (`frontend/src/renderer/layout/README_response_area.md`, "Caret notes"). Where marks overlap, the strip gives each one a line. A proofreading
-squiggle on the same word is drawn instead of the purple one, and answers a right-click before it,
+squiggle on the same word is drawn instead of the purple one,
 because it is the one that corrects the text. There are two kinds, and neither ever reaches the file:
 
 - **Gerunds:** an -ing verb used as a noun, as in "before *leaving*", and not "she was running" or "the
@@ -383,12 +383,10 @@ because it is the one that corrects the text. There are two kinds, and neither e
   sentence removes its squiggle, and judging a paragraph again replaces the paragraph's squiggles. They
   stay through a save and a visit to Raw MD. The server remembers them, so they are shown again whenever
   the chapter is opened, except on sentences edited since.
-  Right-clicking a marked sentence lists its problems in the response strip with an **Ignore in this
-  sentence** button, which takes the squiggle away for as long as the sentence's words stay the same.
-  The same menu, and nothing else, offers the rewrites suggested for each problem, a button each. Clicking one
-  replaces the sentence in one undoable step; the words the rewrite keeps at either end keep their formatting.
-  It replaces nothing if the sentence has changed since the menu was opened.
-  `/analyse-pov` still lists ignored problems, with a **Stop ignoring** button.
+  When the document asks for suggestions, a line under each explanation says how to fix it.
+  `/analyse-pov` lists a paragraph's problems, each sentence with an **Ignore in this sentence** button, which
+  takes the squiggle away for as long as the sentence's words stay the same. Ignored problems stay in the
+  list, with a **Stop ignoring** button. Right-clicking a marked sentence does what it does on unmarked text.
   `src/dockb/services/README.md` (Point-of-view analysis) says how they are found.
 
 **Decorations** are ProseMirror's mechanism for rendering over text without changing it. A
@@ -470,7 +468,7 @@ response-area function that opens a chapter scrolled to a paragraph, is in
   **None** and the codes from `GET /api/documents/narrative-perspectives`. A checkbox, off by default,
   has the point of view of saved chapters analysed every night with the rest of the AI work; it does
   nothing while the perspective is **None**. The checkbox under it, **Allow the LLM to reply with
-  suggestions**, also off by default, lets every point-of-view analysis, nightly or not, suggest rewrites of
+  suggestions**, also off by default, lets every point-of-view analysis, nightly or not, say how to fix
   a sentence at fault. A paragraph analysed before it was ticked gets them once `/analyse-pov` is run on it. The dialog reads only the
   document attrs (`GET /api/documents/{id}/attrs`) so the dialog does not wait on the full
   document. The edited values

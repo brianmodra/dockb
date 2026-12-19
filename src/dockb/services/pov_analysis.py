@@ -128,10 +128,11 @@ For each problem give:
   here how to fix or rewrite anything.
 """
 
-_SUGGESTION_INSTRUCTIONS = """- `suggested`: up to three different rewrites that remove the break. Each one is the whole of the
-  numbered sentence or sentences, ready to take their place: in the language, tense and voice of the text, keeping its events and as many of
-  its words as possible, and breaking the perspective nowhere else. Give the text of the rewrite alone, with no comment.
-  Leave the list empty when no rewrite is worth making.
+_SUGGESTION_INSTRUCTIONS = """- `suggestion`: a short, informal note on how to fix the break, as one writer would give another.
+  Name the words to change and offer a few words that could take their place, for example: rather than "the space" ...
+  "mocked him", something like "there was only empty space". Never rewrite the whole sentence, never repeat what
+  `explanation` already says, and never give general advice such as "avoid figurative language". Leave it empty
+  when you have nothing to add.
 """
 
 
@@ -144,7 +145,7 @@ class _ReportedProblem(BaseModel):
     end_sentence_number: int
     problem: str
     explanation: str
-    suggested: list[str] = []
+    suggestion: str = ""
 
 
 class _Answer(BaseModel):
@@ -186,8 +187,8 @@ _ANSWER_SCHEMA: dict[str, Any] = {
 def _schema_with_suggestions() -> dict[str, Any]:
     schema = deepcopy(_ANSWER_SCHEMA)
     problem = schema["properties"]["problems"]["items"]
-    problem["required"].append("suggested")
-    problem["properties"]["suggested"] = {"type": "array", "items": {"type": "string"}}
+    problem["required"].append("suggestion")
+    problem["properties"]["suggestion"] = {"type": "string"}
     return schema
 
 
@@ -470,8 +471,8 @@ def _anchored(answer: _Answer, texts: list[str], sentences: list[list[tuple[int,
         if not 1 <= reported.start_sentence_number <= reported.end_sentence_number <= len(ranges):
             continue
         paragraph, start, end = _place_of(reported, texts, sentences)
-        suggested = tuple(" ".join(rewrite.split()) for rewrite in reported.suggested if rewrite.strip())
-        anchored[paragraph].append(PovProblem(start, end, reported.problem, reported.explanation, suggested=suggested))
+        suggestion = " ".join(reported.suggestion.split())
+        anchored[paragraph].append(PovProblem(start, end, reported.problem, reported.explanation, suggestion=suggestion))
     return [sorted(problems, key=lambda problem: problem.start) for problems in anchored]
 
 

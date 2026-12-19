@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { PovProblem } from "../src/renderer/api/types";
-import { povProblemLines, povProblemMenu, REPLACE_SENTENCE_FUNCTION, SET_POV_IGNORED_FUNCTION, setPovIgnored } from "../src/renderer/layout/ignorePov";
+import { povProblemLines, SET_POV_IGNORED_FUNCTION, setPovIgnored } from "../src/renderer/layout/ignorePov";
 
 const TEXT = "He ran. She hated him.";
 const telling: PovProblem = { start: 0, end: 7, problem: "Telling", explanation: "It sums up.", ignored: false };
 const headHop: PovProblem = { start: 8, end: 22, problem: "Head hop", explanation: "He cannot know.", ignored: true };
 const filterWord: PovProblem = { ...headHop, problem: "Filter word", explanation: "It reports." };
 const listed = { text: TEXT, problems: [telling, headHop, filterWord] };
+const buttonFor = (label: string, sentence: string, ignored: boolean, list = listed) => ({
+  button: { label, function: SET_POV_IGNORED_FUNCTION, args: { chapterId: "ch-1", sentence, ignored, listed: list } },
+});
 const stop = { chapterId: "ch-1", sentence: "She hated him.", ignored: false, listed };
 
 beforeEach(() => {
@@ -25,53 +28,30 @@ function deps() {
   };
 }
 
-it("offers each problem's rewrites under it, and then to ignore the sentence", () => {
-  const problems = [
-    { from: 4, text: "He ran.", message: "Telling: It sums up.", suggested: ["He fled.", "He left."] },
-    { from: 4, text: "He ran.", message: "Head hop: No.", suggested: [] },
-  ];
-  const replaceWith = (rewrite: string) => ({
-    button: { label: rewrite, function: REPLACE_SENTENCE_FUNCTION, args: { from: 4, text: "He ran.", rewrite } },
-  });
-
-  expect(povProblemMenu("ch-1", { sentence: "He ran.", problems })).toEqual([
-    { text: "Telling: It sums up." },
-    { text: "Replace the sentence with:" },
-    replaceWith("He fled."),
-    replaceWith("He left."),
-    { text: "Head hop: No." },
-    {
-      button: {
-        label: "Ignore in this sentence",
-        function: SET_POV_IGNORED_FUNCTION,
-        args: { chapterId: "ch-1", sentence: "He ran.", ignored: true },
-      },
-    },
-  ]);
-});
-
-it("lists an ignored sentence's problems as ignored, with one button to stop", () => {
+it("lists each problem, with one button for each sentence to ignore it or stop ignoring it", () => {
   expect(povProblemLines("ch-1", listed)).toEqual([
-    { text: "Telling: It sums up." },
+    { text: "Telling: It sums up.", ...buttonFor("Ignore in this sentence", "He ran.", true) },
     { text: "Ignored: Head hop: He cannot know." },
-    { text: "Ignored: Filter word: It reports.", button: { label: "Stop ignoring", function: SET_POV_IGNORED_FUNCTION, args: stop } },
+    { text: "Ignored: Filter word: It reports.", ...buttonFor("Stop ignoring", "She hated him.", false) },
   ]);
 });
 
-it("leaves the suggestions out of the list", () => {
-  expect(povProblemLines("ch-1", { text: TEXT, problems: [{ ...telling, suggested: ["He fled."] }] })).toEqual([
+it("lists how to fix a problem under it, and the button under that", () => {
+  const advised = { text: TEXT, problems: [{ ...telling, suggestion: 'something like "he fled"' }] };
+
+  expect(povProblemLines("ch-1", advised)).toEqual([
     { text: "Telling: It sums up." },
+    { text: 'Suggestion: something like "he fled"', ...buttonFor("Ignore in this sentence", "He ran.", true, advised) },
   ]);
 });
 
 it("stores the choice and then has the marks drawn again", async () => {
   const given = deps();
 
-  await setPovIgnored(given, { chapterId: "ch-1", sentence: "He ran.", ignored: true });
+  await setPovIgnored(given, { chapterId: "ch-1", sentence: "He ran.", ignored: true, listed });
 
   expect(given.api.setPovSentenceIgnored).toHaveBeenCalledWith("ch-1", "He ran.", true);
   expect(given.onChanged).toHaveBeenCalledTimes(1);
-  expect(given.onList).not.toHaveBeenCalled();
 });
 
 it("lists the paragraph again once its sentence is no longer ignored", async () => {
@@ -79,10 +59,11 @@ it("lists the paragraph again once its sentence is no longer ignored", async () 
 
   await setPovIgnored(given, stop);
 
+  const relisted = { text: TEXT, problems: listed.problems.map((problem) => ({ ...problem, ignored: false })) };
   expect(given.onList).toHaveBeenCalledWith([
-    { text: "Telling: It sums up." },
+    { text: "Telling: It sums up.", ...buttonFor("Ignore in this sentence", "He ran.", true, relisted) },
     { text: "Head hop: He cannot know." },
-    { text: "Filter word: It reports." },
+    { text: "Filter word: It reports.", ...buttonFor("Ignore in this sentence", "She hated him.", true, relisted) },
   ]);
 });
 

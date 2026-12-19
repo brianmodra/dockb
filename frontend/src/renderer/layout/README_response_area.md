@@ -11,8 +11,7 @@ registered:
 - the menu over selected text, which changes inline formatting and, for a whole paragraph, its
   quote layout, and for a quote opens the speaker dialog;
 - the corrections offered for a proofreading squiggle;
-- the point-of-view problems of a sentence or paragraph, with buttons to replace
-  a sentence with a suggested rewrite, and to ignore its problems or stop ignoring them;
+- the point-of-view problems of a paragraph, with buttons to ignore those of a sentence or stop ignoring them;
 - the unsaved-changes notice;
 - a note naming who speaks the quote at the caret, with a button that opens the speaker dialog;
 - what the marks on the text under the pointer or at the caret say;

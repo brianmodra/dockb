@@ -5,6 +5,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from dockb.infrastructure.accounts.pov_analyses import PovAnalysis, PovProblem
 from dockb.infrastructure.accounts.store import _SCHEMA_VERSION, AccountStore
 
@@ -129,19 +131,19 @@ def test_migration_from_v11_adds_the_table_and_keeps_the_accounts(tmp_path) -> N
 
 
 def test_suggestions_are_kept(tmp_path) -> None:
-    suggesting = PovAnalysis("He ran.", (PovProblem(0, 7, "Head hop", "No.", suggested=("He fled.", "He left.")),))
+    suggesting = PovAnalysis("He ran.", (PovProblem(0, 7, "Head hop", "No.", suggestion="say what he sees"),))
 
     _store(tmp_path).put_pov_analyses("c1", "deep", [suggesting], _NOW)
 
     assert _store(tmp_path).list_pov_analyses("c1", "deep") == [suggesting]
 
 
-def test_an_analysis_kept_before_there_were_suggestions_reads_back_without_any(tmp_path) -> None:
+@pytest.mark.parametrize("rewrites", ["", ', "suggested": ["He fled."]'])
+def test_an_analysis_kept_without_advice_reads_back_without_a_suggestion(tmp_path, rewrites: str) -> None:
     store = _store(tmp_path)
     store.put_pov_analyses("c1", "deep", [_FLAGGED], _NOW)
+    stored = '[{"start": 0, "end": 7, "problem": "Head hop", "explanation": "He “cannot” know."' + rewrites + "}]"
     with sqlite3.connect(tmp_path / "dockb_app.db") as connection:
-        connection.execute(
-            "UPDATE pov_analyses SET problems = ?", ('[{"start": 0, "end": 7, "problem": "Head hop", "explanation": "He “cannot” know."}]',)
-        )
+        connection.execute("UPDATE pov_analyses SET problems = ?", (stored,))
 
     assert store.list_pov_analyses("c1", "deep") == [_FLAGGED]

@@ -32,15 +32,10 @@ async function settle(): Promise<void> {
 const lines = (): string[] =>
   Array.from(document.querySelectorAll<HTMLElement>(".response-area:not([hidden]) > *"), (line) => line.textContent ?? "");
 
-const stripButton = (label: string): HTMLButtonElement =>
-  Array.from(document.querySelectorAll<HTMLButtonElement>(".response-area button")).find((button) => button.textContent === label)!;
-const press = (label: string): void => stripButton(label).click();
-
 async function openChapter(problems: PovProblem[] = [HEAD_HOP]) {
   const setContent = vi.spyOn(WysiwygView.prototype, "setContent");
   const closeMenu = vi.spyOn(AppLayout.prototype, "closeMenu");
   const load = vi.spyOn(EditPanel.prototype, "load");
-  const known = { problems };
   const api = {
     getAuthConfig: vi.fn(async () => ({ login_required: false, providers: [] })),
     getMe: vi.fn(async () => ({
@@ -56,10 +51,7 @@ async function openChapter(problems: PovProblem[] = [HEAD_HOP]) {
     getDocumentAttrs: vi.fn(async () => ({ id: "d1", title: "", author: "", narrative_perspective: "" })),
     getDocumentMentions: vi.fn(async () => ({ mentions: {} })),
     getChapterDocument: vi.fn(async () => ({ content: CONTENT, summary: null })),
-    getPovResults: vi.fn(async () => ({ paragraphs: [{ analysed: true, problems: known.problems }] })),
-    setPovSentenceIgnored: vi.fn(async () => {
-      known.problems = known.problems.map((problem) => ({ ...problem, ignored: true }));
-    }),
+    getPovResults: vi.fn(async () => ({ paragraphs: [{ analysed: true, problems }] })),
   };
   mountShell(document.body, { api: api as never, bridge: { openExternal: vi.fn() } as never });
   await settle();
@@ -116,13 +108,10 @@ it("explains text that is marked while the caret is already in it", async () => 
 });
 
 it("stops explaining a sentence at the caret once it is ignored", async () => {
-  const { moveCaret } = await openChapter();
+  const { panel, moveCaret } = await openChapter();
   moveCaret(AFTER_QUOTE);
-  const mark = document.querySelector(".pov-problem")!;
 
-  mark.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
-  press("Ignore in this sentence");
-  await settle();
+  panel.setPovProblems(() => [{ ...HEAD_HOP, ignored: true }]);
 
   expect(document.querySelector(".pov-problem")).toBeNull();
   expect(lines()).toEqual([]);
@@ -197,43 +186,20 @@ it("leaves the spinner alone", async () => {
   expect(lines()).toEqual(spinner);
 });
 
-it("offers the suggestions only on a right-click, and replaces the sentence with the one chosen", async () => {
-  const { wysiwyg, moveCaret } = await openChapter([{ ...HEAD_HOP, suggested: ["She left.", "Out she went."] }]);
-  const explained = ["Head hop: He cannot know."];
-  const [, ...otherParagraphs] = wysiwyg.paragraphTexts();
+it("says how to fix the sentence under its explanation, at the caret and under the pointer", async () => {
+  const { layout, moveCaret } = await openChapter([{ ...HEAD_HOP, suggestion: "say what he sees of it" }]);
+  const explained = ["Head hop: He cannot know.", "Suggestion: say what he sees of it"];
+
   moveCaret(AFTER_QUOTE);
   expect(lines()).toEqual(explained);
   moveCaret(IN_PLAIN_TEXT);
-  const mark = document.querySelector(".pov-problem")!;
-  hover(mark);
+  hover(document.querySelector(".pov-problem")!);
   expect(lines()).toEqual(explained);
 
-  mark.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
-  expect(lines()).toEqual([
-    ...explained,
-    "Replace the sentence with:",
-    "She left.",
-    "Out she went.",
-    "Ignore in this sentence",
-  ]);
-  press("Out she went.");
-
-  expect(wysiwyg.paragraphTexts()).toEqual(["He ran. Out she went.", ...otherParagraphs]);
-  expect(document.querySelector(".pov-problem")).toBeNull();
-  expect(lines()).toEqual([]);
-});
-
-it("leaves a sentence alone that changed while its menu was open, and says so", async () => {
-  const { wysiwyg } = await openChapter([{ ...HEAD_HOP, suggested: ["She left."] }]);
-  document.querySelector(".pov-problem")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
-  const button = stripButton("She left.");
-
-  wysiwyg.view.dispatch(wysiwyg.view.state.tr.insertText("x", 12));
-  const changed = wysiwyg.paragraphTexts();
-  button.click();
-
-  expect(wysiwyg.paragraphTexts()).toEqual(changed);
-  expect(document.body.textContent).toContain("it was not replaced");
+  hover(document.querySelector(".ProseMirror p")!);
+  layout.showResponse([{ text: "A reply." }]);
+  moveCaret(AFTER_QUOTE);
+  expect(lines()).toEqual(explained);
 });
 
 it("says nothing of the marks in the raw view", async () => {
