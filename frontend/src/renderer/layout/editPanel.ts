@@ -35,6 +35,7 @@ import {
   speakerEntryIn,
   type ProofreadingParagraph,
   type FormatPatch,
+  type MarkedPovSentence,
   type PovProblemsFor,
   type SelectionContext,
   type WysiwygDiagnostic,
@@ -70,6 +71,8 @@ export interface EditPanelOptions {
   onSelectionActions?: (context: SelectionContext) => void;
   onSelectionChange?: () => void;
   onDiagnostic?: (diagnostic: WysiwygDiagnostic) => void;
+  /** Right-click on a sentence marked for its point of view. */
+  onPovProblem?: (marked: MarkedPovSentence) => void;
   onAttributesMenu?: (request: AttributesMenuRequest) => void;
 }
 
@@ -97,6 +100,8 @@ export class EditPanel {
   onSelectionActions?: (context: SelectionContext) => void;
   onSelectionChange?: () => void;
   onDiagnostic?: (diagnostic: WysiwygDiagnostic) => void;
+  /** Right-click on a sentence marked for its point of view. */
+  onPovProblem?: (marked: MarkedPovSentence) => void;
   /** Hears a right-click that no squiggle or selected text claims. */
   onAttributesMenu?: (request: AttributesMenuRequest) => void;
   onEditActivity?: () => void;
@@ -146,6 +151,7 @@ export class EditPanel {
     this.onSelectionChange = options.onSelectionChange;
     this.onAttributesMenu = options.onAttributesMenu;
     this.onDiagnostic = options.onDiagnostic;
+    this.onPovProblem = options.onPovProblem;
 
     this.element = document.createElement("div");
     this.element.className = "edit-panel";
@@ -250,8 +256,8 @@ export class EditPanel {
 
   /**
    * Right-click: hand selected text to the caller, which offers its actions in
-   * the response area, and otherwise the proofreading squiggle under the pointer. Selected
-   * text comes first so that foreign words, which are all squiggles, can be
+   * the response area, and otherwise the squiggle under the pointer, a proofreading one
+   * before a point-of-view one. Selected text comes first so that foreign words, which are all squiggles, can be
    * formatted. A click that finds neither is left for the attributes menu.
    */
   private openParagraphMenu(event: MouseEvent): void {
@@ -266,6 +272,11 @@ export class EditPanel {
       event.preventDefault();
       this.onDiagnostic?.(diagnostic);
       return;
+    }
+    const povSentence = this.wysiwyg.povSentenceAt(event.target);
+    if (povSentence !== null) {
+      event.preventDefault();
+      this.onPovProblem?.(povSentence);
     }
   }
 

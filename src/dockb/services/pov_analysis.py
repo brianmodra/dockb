@@ -35,7 +35,10 @@ KEPT_UNSEEN = timedelta(days=180)
 # How much of two paragraphs' words must agree, in order, for one to count as an edit of the other.
 _EDITED_LIKENESS = 0.4
 
-_BATCH_CHARS = 8_000
+# The model reports far fewer problems for each paragraph when it is sent many at once.
+_BATCH_CHARS = 2_000
+
+_MOST_EXAMPLES = 5
 
 # One character for one, so that offsets into the plain text hold for the original.
 _PLAIN_QUOTES = str.maketrans("\u201c\u201d\u2018\u2019", "\"\"''")
@@ -116,8 +119,14 @@ Rules:
 - A character's direct thoughts are not a problem where the perspective allows that character's thoughts.
 - The pronoun that the perspective uses for the viewpoint character, such as "he" in third person, is never a problem in
   itself, even when it could mean someone else or the text has not named the character yet.
-- Report every break for which you can name the words that cause it, the small ones too: `verdict` sorts them afterwards.
-  A paragraph can have several problems, or none.
+- What the viewpoint character guesses, hopes, plans or works out about other people is not a head hop when the narration
+  tells it as that character's thought: "Maybe the guard would doze off", "They had forgotten the key".
+- Something another person does in plain sight is not a filter word: "The guard glanced away". A filter word tells of the
+  viewpoint character's own seeing, hearing, feeling or thinking.
+- Be exacting. Take every sentence of every paragraph in turn, and test it against each thing that the definition requires
+  or rules out. Vivid, well-made or conventional prose breaks a perspective as easily as clumsy prose, so never pass over
+  a sentence because it reads well. Report every break for which you can name the words that cause it, small ones included.
+  A sentence can have several, and under a deep or limited perspective a paragraph of narration without any is unusual.
 - Do not say where the text keeps the perspective.
 
 For each problem give:
@@ -128,28 +137,24 @@ For each problem give:
 - `problem`: a short name for the kind of break, such as "Head hop" or "Filter word".
 - `explanation`: one or two sentences that quote the words at fault and say why they break the perspective. Do not say
   here how to fix or rewrite anything.
-- `defence`: in one sentence, the strongest honest case that the sentence keeps the perspective as defined.
-- `verdict`: weigh `explanation` against `defence` by the definition of the perspective.
-  "break" when the named words do what the definition rules out, even if the break is small or the sentence reads well;
-  "mistaken" when the explanation misreads the sentence, or the definition allows what it complains of;
-  "pedantic" when the complaint is true only on a forced reading and no careful editor of this perspective would raise it.
-  That a sentence could be the viewpoint character's own thought is a defence only when its words are ones that character
-  would think at that moment. When explanation and defence weigh the same, answer "break".
+- `verdict`: check your own work. Answer "mistaken" only when the explanation misreads the sentence, one of the rules above
+  exempts it, or the definition plainly allows it. Otherwise answer "break", however small the break is.
 """
 
 _SUGGESTION_INSTRUCTIONS = """- `suggestion`: empty unless `verdict` is "break".
   For a break, a short, informal note on how to fix the break, as one writer would give another.
   Name the words to change and offer a few words that could take their place, for example: rather than "the space" ...
   "mocked him", something like "there was only empty space".
-  When naming the words to change would not show the writer what to do, give the one best replacement instead, for example:
-  try "Was he quick enough?". Do this only when the replacement is a short sentence or a part of the sentence, and
-  unmistakably in the tone and voice of the text around it. Otherwise say in a few words what makes the fix hard.
-  Never give more than one replacement, and never rewrite a long sentence whole.
+  Never rewrite a long sentence whole here. When the fix is hard, say in a few words what makes it hard.
   The reader may not know yet what you know from `pov_character`. Never suggest a name, or any other fact about a
   character, that `preceding_paragraph` and `paragraphs` do not use, and never suggest naming the character to
   settle a pronoun unless they do.
   Never repeat what `explanation` already says, and never give general advice such as "avoid figurative language". Leave
   it empty when you have nothing to add.
+- `examples`: up to five different replacements for the words at fault, the best one first; an empty list unless `verdict` is
+  "break". Each is a short sentence or a part of the sentence, ready to use, and unmistakably in the tone and voice
+  of the text around it. What was said above about names and facts holds here too. Give fewer, or none, rather than one
+  that is out of voice, and give the replacement alone, with no comment.
 """
 
 
@@ -162,15 +167,16 @@ class _ReportedProblem(BaseModel):
     end_sentence_number: int
     problem: str
     explanation: str
-    verdict: Literal["break", "pedantic", "mistaken"]
+    verdict: Literal["break", "mistaken"]
     suggestion: str = ""
+    examples: list[str] = []
 
 
 class _Answer(BaseModel):
     problems: list[_ReportedProblem]
 
 
-# The model writes the fields in this order, so it argues against a problem before it gives its verdict.
+# The model writes the fields in this order, so it has explained a problem before it gives its verdict.
 _ANSWER_SCHEMA: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
@@ -188,7 +194,6 @@ _ANSWER_SCHEMA: dict[str, Any] = {
                     "end_sentence_number",
                     "problem",
                     "explanation",
-                    "defence",
                     "verdict",
                 ],
                 "properties": {
@@ -198,8 +203,7 @@ _ANSWER_SCHEMA: dict[str, Any] = {
                     "end_sentence_number": {"type": "integer"},
                     "problem": {"type": "string"},
                     "explanation": {"type": "string"},
-                    "defence": {"type": "string"},
-                    "verdict": {"type": "string", "enum": ["break", "pedantic", "mistaken"]},
+                    "verdict": {"type": "string", "enum": ["break", "mistaken"]},
                 },
             },
         }
@@ -210,8 +214,9 @@ _ANSWER_SCHEMA: dict[str, Any] = {
 def _schema_with_suggestions() -> dict[str, Any]:
     schema = deepcopy(_ANSWER_SCHEMA)
     problem = schema["properties"]["problems"]["items"]
-    problem["required"].append("suggestion")
+    problem["required"] += ["suggestion", "examples"]
     problem["properties"]["suggestion"] = {"type": "string"}
+    problem["properties"]["examples"] = {"type": "array", "items": {"type": "string"}}
     return schema
 
 
@@ -330,8 +335,14 @@ class PovAnalysisService:
 
         *paragraphs* is the whole chapter. A paragraph edited since it was judged counts as not analysed,
         and keeps the problems of the sentences the edit left alone. A blank one needs no analysis.
+        Suggestions and examples are left out while the document does not ask for them.
         """
-        judged_by = _judged_by(self._narrative_context(chapter_id, owner))
+        context = self._narrative_context(chapter_id, owner)
+        known = self._known(chapter_id, paragraphs, _judged_by(context))
+        return known if context["pov_suggestions"] else [replace(one, problems=_without_fixes(one.problems)) for one in known]
+
+    def _known(self, chapter_id: str, paragraphs: list[str], judged_by: str) -> list[RememberedPov]:
+        """As ``remembered``, for analyses made under *judged_by*, with every suggestion that was kept."""
         kept = self._kept(chapter_id, judged_by)
         by_text = {analysis.text: analysis for analysis in kept}
         current_texts = set(paragraphs)
@@ -473,6 +484,10 @@ def _problems_still_in(text: str, analysis: PovAnalysis | None) -> list[PovProbl
     return moved
 
 
+def _without_fixes(problems: list[PovProblem]) -> list[PovProblem]:
+    return [replace(problem, suggestion="", examples=()) for problem in problems]
+
+
 def _parse(answer: str) -> _Answer:
     try:
         return _Answer.model_validate_json(answer)
@@ -497,7 +512,8 @@ def _anchored(answer: _Answer, texts: list[str], sentences: list[list[tuple[int,
             continue
         paragraph, start, end = _place_of(reported, texts, sentences)
         suggestion = " ".join(reported.suggestion.split())
-        anchored[paragraph].append(PovProblem(start, end, reported.problem, reported.explanation, suggestion=suggestion))
+        examples = tuple(dict.fromkeys(" ".join(example.split()) for example in reported.examples if example.strip()))[:_MOST_EXAMPLES]
+        anchored[paragraph].append(PovProblem(start, end, reported.problem, reported.explanation, suggestion=suggestion, examples=examples))
     return [sorted(problems, key=lambda problem: problem.start) for problems in anchored]
 
 

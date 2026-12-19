@@ -61,8 +61,8 @@ describe(COMMAND, () => {
     ]);
   });
 
-  it("splits the chapter at 8,000 characters without ever splitting a paragraph", async () => {
-    const [x, y, z, huge] = ["x".repeat(5000), "y".repeat(3000), "z", "h".repeat(9000)];
+  it("splits the chapter at 2,000 characters without ever splitting a paragraph", async () => {
+    const [x, y, z, huge] = ["x".repeat(1200), "y".repeat(800), "z", "h".repeat(2500)];
     const { analysis, sent } = setup([x, y, z, huge, "end"]);
 
     await analysis.run();

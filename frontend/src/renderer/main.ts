@@ -24,9 +24,12 @@ import { analyseOpenChapter } from "./layout/analyseChapter";
 import { analyseCaretParagraph, ChapterPovAnalysis } from "./layout/analysePov";
 import { runPromptCommand, type PromptCommand } from "./promptCommands";
 import {
+  povProblemMenu,
   SET_POV_IGNORED_FUNCTION,
   setPovIgnored,
+  SHOW_POV_EXAMPLES_FUNCTION,
   type PovIgnoreChoice,
+  type PovMenuSubject,
 } from "./layout/ignorePov";
 import { showRememberedPov } from "./layout/rememberedPov";
 import { ProofreadingController } from "./layout/proofreading";
@@ -129,7 +132,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
   let loadDocumentMentions: (documentId: string) => void = () => {};
   const promptCommands: ReadonlyMap<string, PromptCommand> = new Map([
     [
-      "/analyse-chapter",
+      "/analyse-chapter-mentions",
       { description: "find the open chapter's mentions and speakers again", run: () => runAnalyseChapter() },
     ],
     [
@@ -295,6 +298,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         proofreading?.applyActivePair();
       },
       [SET_POV_IGNORED_FUNCTION]: (args) => runSetPovIgnored(args as PovIgnoreChoice),
+      [SHOW_POV_EXAMPLES_FUNCTION]: (args) => layout.showMenu(povProblemMenu(args as PovMenuSubject, true)),
       [SAVE_CHAPTER_FUNCTION]: () => {
         void editPanel?.save();
       },
@@ -747,6 +751,12 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       void analyseCaretParagraph({ api, editPanel, layout });
     };
 
+    editPanel.onPovProblem = (marked) => {
+      const chapterId = editPanel.currentChapter();
+      if (chapterId !== null) {
+        layout.showMenu(povProblemMenu({ chapterId, marked }));
+      }
+    };
     runSetPovIgnored = (choice): void => {
       if (!connectivity.isOnline()) {
         layout.pushMessage("Unavailable offline.");

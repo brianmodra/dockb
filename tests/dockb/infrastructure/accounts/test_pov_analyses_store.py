@@ -131,7 +131,9 @@ def test_migration_from_v11_adds_the_table_and_keeps_the_accounts(tmp_path) -> N
 
 
 def test_suggestions_are_kept(tmp_path) -> None:
-    suggesting = PovAnalysis("He ran.", (PovProblem(0, 7, "Head hop", "No.", suggestion="say what he sees"),))
+    suggesting = PovAnalysis(
+        "He ran.", (PovProblem(0, 7, "Head hop", "No.", suggestion="say what he sees", examples=("He fled.", "Off he went.")),)
+    )
 
     _store(tmp_path).put_pov_analyses("c1", "deep", [suggesting], _NOW)
 

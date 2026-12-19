@@ -89,7 +89,7 @@ it("lists the commands for an unknown one, and never sends a command to the mode
   await prompt("/analyze");
 
   expect(page()).toContain('Unknown command "/analyze"');
-  expect(page()).toContain("/analyse-chapter — ");
+  expect(page()).toContain("/analyse-chapter-mentions — ");
   expect(api.sendPrompt).not.toHaveBeenCalled();
 });
 
@@ -103,7 +103,7 @@ it("still sends other prompts to the model", async () => {
 
 it("locks the chapter while it is analysed, then shows the server's version", async () => {
   const { api, finish } = await openShell();
-  await prompt("/analyse-chapter");
+  await prompt("/analyse-chapter-mentions");
 
   expect(api.analyseChapter).toHaveBeenCalledWith("c1");
   expect(api.saveChapterDocument).not.toHaveBeenCalled();
@@ -125,9 +125,9 @@ it("locks the chapter while it is analysed, then shows the server's version", as
 
 it("refuses a second analysis of the chapter being analysed", async () => {
   const { api } = await openShell();
-  await prompt("/analyse-chapter");
+  await prompt("/analyse-chapter-mentions");
 
-  await prompt("/analyse-chapter");
+  await prompt("/analyse-chapter-mentions");
 
   expect(api.analyseChapter).toHaveBeenCalledTimes(1);
   expect(page()).toContain("This chapter is already being analysed.");
@@ -135,7 +135,7 @@ it("refuses a second analysis of the chapter being analysed", async () => {
 
 it("says so when the model did not judge the whole chapter, and still shows the server's version", async () => {
   const { api, finish } = await openShell();
-  await prompt("/analyse-chapter");
+  await prompt("/analyse-chapter-mentions");
   api.getChapterDocument.mockClear();
 
   finish(false);
@@ -148,7 +148,7 @@ it("says so when the model did not judge the whole chapter, and still shows the 
 
 it("unlocks the chapter and reports an analysis that failed", async () => {
   const { fail } = await openShell();
-  await prompt("/analyse-chapter");
+  await prompt("/analyse-chapter-mentions");
 
   fail(new ApiError(503, "the analysis cannot run: OPENAI_API_KEY is not set"));
   await settle();
@@ -160,7 +160,7 @@ it("unlocks the chapter and reports an analysis that failed", async () => {
 
 it("leaves another chapter editable during the analysis, and does not replace it afterwards", async () => {
   const { api, finish } = await openShell();
-  await prompt("/analyse-chapter");
+  await prompt("/analyse-chapter-mentions");
 
   await openRow(1);
   expect(isLocked()).toBe(false);
@@ -177,7 +177,7 @@ it("leaves another chapter editable during the analysis, and does not replace it
 it("asks for a chapter when none is open", async () => {
   const { api } = await openShell(false);
 
-  await prompt("/analyse-chapter");
+  await prompt("/analyse-chapter-mentions");
 
   expect(page()).toContain("Open a chapter to analyse it.");
   expect(api.analyseChapter).not.toHaveBeenCalled();
@@ -250,6 +250,21 @@ it("shows the remembered point-of-view problems when a chapter opens, and looks 
   document.querySelector<HTMLButtonElement>("[data-testid='save-button']")!.click();
   await settle();
   expect(api.getPovResults).toHaveBeenCalledTimes(1);
+});
+
+it("ignores a right-clicked sentence and takes its mark away", async () => {
+  const { api } = await openShell();
+  await prompt("/analyse-pov");
+  document.querySelector(".pov-problem")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  const problem = { start: 0, end: 9, problem: "Head hop", explanation: "He cannot know.", ignored: true };
+  api.getPovResults.mockResolvedValue({ paragraphs: [{ analysed: true, problems: [problem] }] });
+
+  const strip = document.querySelector("[data-testid='panel-response']")!;
+  Array.from(strip.querySelectorAll("button")).find((button) => button.textContent === "Ignore in this sentence")!.click();
+  await settle();
+
+  expect(api.setPovSentenceIgnored).toHaveBeenCalledWith("c1", "Mary sat.", true);
+  expect(document.querySelector(".pov-problem")).toBeNull();
 });
 
 it("analyses the open chapter's paragraphs with /analyse-chapter-pov", async () => {

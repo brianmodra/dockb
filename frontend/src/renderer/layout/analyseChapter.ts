@@ -10,7 +10,7 @@ export interface AnalyseChapterDeps {
   onAnalysed: () => void;
 }
 
-/** The `/analyse-chapter` command: save the open chapter, then keep it locked while the server judges it afresh. */
+/** The `/analyse-chapter-mentions` command: save the open chapter, then keep it locked while the server judges it afresh. */
 export async function analyseOpenChapter({ api, editPanel, onMessage, onAnalysed }: AnalyseChapterDeps): Promise<void> {
   const chapterId = editPanel.currentChapter();
   if (chapterId === null) {

@@ -165,20 +165,59 @@ describe("EditPanel point-of-view problems", () => {
   });
 });
 
-it("answers a right-click on a marked sentence as on any other text", async () => {
-  const onAttributesMenu = vi.fn();
-  const panel = new EditPanel({
-    api: {
-      getChapterDocument: async () => ({ content: TEXT, summary: null }),
-      saveChapterDocument: async (_id: string, saved: string) => ({ content: saved, summary: null }),
-    },
-    onAttributesMenu,
+describe("right-clicking a point-of-view problem", () => {
+  async function openPanel() {
+    const onPovProblem = vi.fn();
+    const onAttributesMenu = vi.fn();
+    const onDiagnostic = vi.fn();
+    const panel = new EditPanel({
+      api: {
+        getChapterDocument: async () => ({ content: TEXT, summary: null }),
+        saveChapterDocument: async (_id: string, saved: string) => ({ content: saved, summary: null }),
+      },
+      onPovProblem,
+      onAttributesMenu,
+      onDiagnostic,
+    });
+    document.body.append(panel.element);
+    await panel.load("ch-1");
+    const wysiwyg = (panel as unknown as { wysiwyg: WysiwygView }).wysiwyg;
+    panel.setPovProblems(() => [headHop, { ...headHop, problem: "Filter word", explanation: "It reports.", examples: ["She glared."] }]);
+    return { panel, wysiwyg, onPovProblem, onAttributesMenu, onDiagnostic };
+  }
+  const rightClick = (element: Element): boolean =>
+    element.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+
+  it("hands over the sentence with everything said of it, in place of the attributes menu", async () => {
+    const { panel, onPovProblem, onAttributesMenu } = await openPanel();
+
+    rightClick(panel.element.querySelector(".pov-problem")!);
+
+    expect(onPovProblem.mock.calls).toEqual([
+      [{ sentence: "She hated him.", problems: [
+        { message: "Head hop: He cannot know.", examples: [] },
+        { message: "Filter word: It reports.", examples: ["She glared."] },
+      ] }],
+    ]);
+    expect(onAttributesMenu).not.toHaveBeenCalled();
   });
-  document.body.append(panel.element);
-  await panel.load("ch-1");
-  panel.setPovProblems(() => [headHop]);
 
-  panel.element.querySelector(".pov-problem")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  it("leaves unmarked text to the attributes menu", async () => {
+    const { panel, onPovProblem, onAttributesMenu } = await openPanel();
 
-  expect(onAttributesMenu).toHaveBeenCalledTimes(1);
+    rightClick(panel.element.querySelector(".ProseMirror p")!);
+
+    expect(onPovProblem).not.toHaveBeenCalled();
+    expect(onAttributesMenu).toHaveBeenCalled();
+  });
+
+  it("gives way to a spelling squiggle on the word clicked", async () => {
+    const { panel, wysiwyg, onPovProblem, onDiagnostic } = await openPanel();
+    vi.spyOn(wysiwyg, "diagnosticAtPoint").mockReturnValue({ word: "hated" } as never);
+
+    rightClick(panel.element.querySelector(".pov-problem")!);
+
+    expect(onDiagnostic).toHaveBeenCalled();
+    expect(onPovProblem).not.toHaveBeenCalled();
+  });
 });

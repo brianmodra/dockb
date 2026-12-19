@@ -823,6 +823,7 @@ const povProblemsKey = new PluginKey<DecorationSet>("pov-problems");
 interface NoteSpec {
   text: string;
   message: string;
+  examples: string[];
 }
 
 /** Show the marks set under *key*; an edit moves them with the text and drops the mark of edited text. */
@@ -861,6 +862,13 @@ interface ParagraphNote {
   start: number;
   end: number;
   message: string;
+  examples?: string[];
+}
+
+/** A sentence marked for its point of view, and what is said of it. */
+export interface MarkedPovSentence {
+  sentence: string;
+  problems: Array<{ message: string; examples: string[] }>;
 }
 
 /** A paragraph's point-of-view problems by its text; undefined where it has not been judged. */
@@ -1161,6 +1169,14 @@ export class WysiwygView {
     return notes.length > 0 ? notes.map((note) => note.message).join("\n") : null;
   }
 
+  /** The marked sentence that *target* is in, or null when its text has no point-of-view mark. */
+  povSentenceAt(target: EventTarget | null): MarkedPovSentence | null {
+    const notes = this.notesAt(target, [povProblemsKey]);
+    return notes.length > 0
+      ? { sentence: notes[0].text, problems: notes.map(({ message, examples }) => ({ message, examples })) }
+      : null;
+  }
+
   private notesAt(target: EventTarget | null, keys: Array<PluginKey<DecorationSet>>): NoteSpec[] {
     const mark = target instanceof Element ? target.closest(".pov-problem, .word-note") : null;
     if (mark === null || !this.innerView) {
@@ -1222,7 +1238,7 @@ export class WysiwygView {
     this.setNotes(povProblemsKey, "pov-problem", (text) =>
       problemsFor(text)
         ?.filter((problem) => !problem.ignored)
-        .map((problem) => ({ start: problem.start, end: problem.end, message: povProblemText(problem).join("\n") })),
+        .map((problem) => ({ start: problem.start, end: problem.end, message: povProblemText(problem).join("\n"), examples: problem.examples })),
     );
   }
 
@@ -1246,8 +1262,8 @@ export class WysiwygView {
       if (notes === undefined) {
         return shown.find(span.contentStart, span.contentEnd);
       }
-      return notes.map(({ start, end, message }) => {
-        const spec: NoteSpec = { text: text.slice(start, end), message };
+      return notes.map(({ start, end, message, examples = [] }) => {
+        const spec: NoteSpec = { text: text.slice(start, end), message, examples };
         return Decoration.inline(span.contentStart + start, span.contentStart + end, { class: className }, spec);
       });
     });
@@ -1269,6 +1285,7 @@ export class WysiwygView {
               start: mark.from - span.contentStart,
               end: mark.to - span.contentStart,
               message: (mark.spec as NoteSpec).message,
+              examples: (mark.spec as NoteSpec).examples,
             })),
           );
         }

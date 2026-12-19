@@ -373,7 +373,7 @@ and a replacement edits the canonical buffer in place.
 look, throughout the open chapter. While the pointer is over it, the response strip says why, then
 shows again whatever it held. The strip also says why while the caret is in the marked text, covering
 a reply but not a menu (`frontend/src/renderer/layout/README_response_area.md`, "Caret notes"). Where marks overlap, the strip gives each one a line. A proofreading
-squiggle on the same word is drawn instead of the purple one,
+squiggle on the same word is drawn instead of the purple one, and answers a right-click before it,
 because it is the one that corrects the text. There are two kinds, and neither ever reaches the file:
 
 - **Gerunds:** an -ing verb used as a noun, as in "before *leaving*", and not "she was running" or "the
@@ -384,9 +384,11 @@ because it is the one that corrects the text. There are two kinds, and neither e
   stay through a save and a visit to Raw MD. The server remembers them, so they are shown again whenever
   the chapter is opened, except on sentences edited since.
   When the document asks for suggestions, a line under each explanation says how to fix it.
-  `/analyse-pov` lists a paragraph's problems, each sentence with an **Ignore in this sentence** button, which
-  takes the squiggle away for as long as the sentence's words stay the same. Ignored problems stay in the
-  list, with a **Stop ignoring** button. Right-clicking a marked sentence does what it does on unmarked text.
+  Right-clicking a marked sentence shows the same with an **Ignore in this sentence** button, which
+  takes the squiggle away for as long as the sentence's words stay the same. An **Examples**
+  button beside it, there when the model gave any, lists up to five replacements for the words at fault, as text to read
+  and not as buttons. `/analyse-pov` lists a paragraph's problems with the same button to ignore them. Ignored
+  problems stay in that list, with a **Stop ignoring** button.
   `src/dockb/services/README.md` (Point-of-view analysis) says how they are found.
 
 **Decorations** are ProseMirror's mechanism for rendering over text without changing it. A

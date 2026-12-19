@@ -19,7 +19,8 @@ export interface AnalyseChapterPovDeps {
 }
 
 const NO_PERSPECTIVE_STATUS = 409;
-const BATCH_CHARS = 8_000;
+/** The model reports far fewer problems for each paragraph when it is sent many at once. */
+const BATCH_CHARS = 2_000;
 
 /** The `/analyse-pov` command: mark and list where the caret's paragraph breaks the document's narrative perspective. */
 export async function analyseCaretParagraph({ api, editPanel, layout }: AnalyseParagraphDeps): Promise<void> {

@@ -11,7 +11,8 @@ registered:
 - the menu over selected text, which changes inline formatting and, for a whole paragraph, its
   quote layout, and for a quote opens the speaker dialog;
 - the corrections offered for a proofreading squiggle;
-- the point-of-view problems of a paragraph, with buttons to ignore those of a sentence or stop ignoring them;
+- the point-of-view problems of a sentence or paragraph, with buttons to ignore those of a sentence or stop ignoring
+  them, and to read examples of a fix;
 - the unsaved-changes notice;
 - a note naming who speaks the quote at the caret, with a button that opens the speaker dialog;
 - what the marks on the text under the pointer or at the caret say;
@@ -97,7 +98,7 @@ The selection and squiggle menus share one keyboard model, implemented in
 its first button — highlighted, not clicked, exactly as a mouse hover highlights it. The left and
 right arrow keys move the highlight between buttons, clamped at each end; Enter activates the
 highlighted button; and Escape, or activating any button, closes the menu and returns focus to the
-editor. An AI chat reply is *not* a menu: its buttons neither take focus nor react to the arrow
+editor, unless the button opens another menu. An AI chat reply is *not* a menu: its buttons neither take focus nor react to the arrow
 keys, so the writer can keep typing in the chat box.
 
 ## `highlight` — the registry's first function

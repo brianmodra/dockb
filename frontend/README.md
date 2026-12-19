@@ -209,7 +209,7 @@ from white at the top left to a subtle grey at the bottom right, stays still.
   (`promptHistory.ts`). Pressing it again goes further back, and the down arrow comes forward, ending with
   the text that was being typed. In a prompt of several lines the arrows first move between the lines. The
   prompts are forgotten when the app is closed.
-  `/analyse-chapter` (`analyseChapter.ts`) saves the open chapter if it has local changes, and stops
+  `/analyse-chapter-mentions` (`analyseChapter.ts`) saves the open chapter if it has local changes, and stops
   if that save fails. It then keeps the chapter greyed out and read-only while
   `POST /api/chapters/{id}/analyse` runs, and afterwards reads the chapter, the document's mentions
   and the chapter list again. Other chapters stay editable meanwhile. A failed analysis unlocks the

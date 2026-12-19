@@ -400,7 +400,8 @@ export class ResponseArea {
           this.onDismiss = null;
         }
         handler(spec.args);
-        if (onDismiss) {
+        const openedAnotherMenu = this.menuActive;
+        if (onDismiss && !openedAnotherMenu) {
           this.clear();
           onDismiss();
         }

@@ -1211,12 +1211,12 @@ paragraph before the first of them; the model reads it for context and reports n
 be left out. The reply holds each paragraph's problems in the same order:
 
 ```json
-{ "paragraphs": [[{ "start": 0, "end": 7, "problem": "Head hop", "explanation": "...", "ignored": false, "suggestion": "" }]] }
+{ "paragraphs": [[{ "start": 0, "end": 7, "problem": "Head hop", "explanation": "...", "ignored": false, "suggestion": "", "examples": [] }]] }
 ```
 
 Offsets are paragraph-relative (see **Text offsets**) and cover whole sentences. An empty list means no problem was found.
 `suggestion` says how to fix the problem when the document's `pov_suggestions` is on and the model had something
-to add, and is empty otherwise.
+to add, and is empty otherwise. `examples` holds up to five replacements for the words at fault, under the same conditions.
 Errors: `404` for a chapter the account does not own, `409` (`no_narrative_perspective`) when the
 document has no perspective set, `422` when there are no paragraphs or the text exceeds 50,000
 characters, `503` when no language model is loaded or the key is missing, and `502` when the model call
