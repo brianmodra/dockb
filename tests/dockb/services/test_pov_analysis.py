@@ -57,8 +57,9 @@ class _Model:  # pylint: disable=too-few-public-methods
         return self.reply
 
 
-def _problem(paragraph: int, start: int, end: int | None = None, problem: str = "Personification") -> dict[str, Any]:
+def _problem(paragraph: int, start: int, end: int | None = None, problem: str = "Personification", words: str = "") -> dict[str, Any]:
     return {
+        "words_at_fault": words,
         "paragraph_number": paragraph,
         "start_sentence_number": start,
         "end_sentence_number": start if end is None else end,
@@ -92,6 +93,52 @@ def test_a_problem_may_span_sentences(nlp: Language) -> None:
     (problems,) = _analyse(nlp, _Model(_problem(1, 1, 2)), _HALLWAY)
 
     assert _marked(_HALLWAY, problems) == ["He did not struggle. The gun counselled him resistance would be unwise."]
+
+
+_STREET = "His footsteps echoed in the street. He peered into the darkness that would be gardens. It felt wrong. He felt ill."
+
+
+@pytest.mark.parametrize(
+    ("reported", "marked"),
+    [
+        (_problem(1, 1, words="that would be gardens"), "He peered into the darkness that would be gardens."),
+        (_problem(1, 1, words='"That would  be gardens."'), "He peered into the darkness that would be gardens."),
+        (_problem(1, 1, words="felt"), "It felt wrong."),
+        (_problem(1, 4, words="felt"), "He felt ill."),
+        (_problem(1, 1, words="foot"), "His footsteps echoed in the street."),
+        (_problem(1, 1, words="gardens. It felt"), "He peered into the darkness that would be gardens. It felt wrong."),
+        (_problem(1, 1, 2, words="darkness"), "His footsteps echoed in the street. He peered into the darkness that would be gardens."),
+        (_problem(1, 1, words="words found nowhere"), "His footsteps echoed in the street."),
+        (_problem(1, 1, words="..."), "His footsteps echoed in the street."),
+    ],
+)
+def test_a_problem_goes_to_the_sentence_holding_its_words(nlp: Language, reported: dict[str, Any], marked: str) -> None:
+    (problems,) = _analyse(nlp, _Model(reported), _STREET)
+
+    assert _marked(_STREET, problems) == [marked]
+
+
+def test_words_are_found_whatever_the_shape_of_their_quotation_marks(nlp: Language) -> None:
+    text = "He ran. She didn\u2019t know that."
+
+    (problems,) = _analyse(nlp, _Model(_problem(1, 1, words="didn't know")), text)
+
+    assert _marked(text, problems) == ["She didn\u2019t know that."]
+
+
+def test_part_of_a_word_does_not_move_a_problem(nlp: Language) -> None:
+    text = "He ran. She was heartfelt."
+
+    (problems,) = _analyse(nlp, _Model(_problem(1, 1, words="felt")), text)
+
+    assert _marked(text, problems) == ["He ran."]
+
+
+def test_a_problem_filed_under_the_wrong_paragraph_goes_to_the_one_holding_its_words(nlp: Language) -> None:
+    results = _analyse(nlp, _Model(_problem(1, 1, words="gun counselled")), "He ran.", _HALLWAY)
+
+    assert results[0] == []
+    assert _marked(_HALLWAY, results[1]) == ["The gun counselled him resistance would be unwise."]
 
 
 def test_whitespace_around_a_sentence_is_not_marked(nlp: Language) -> None:

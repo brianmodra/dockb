@@ -1,7 +1,8 @@
 """Where paragraphs break the narrative perspective their document is written from.
 
-The model names a problem's sentences by number, and the numbers are turned into character offsets
-here, because the editor does not know where the sentences of unsaved text end. Each answer is kept by
+The model names a problem's sentences by number and copies the words at fault. The numbers are turned into
+character offsets here, because the editor does not know where the sentences of unsaved text end, and the
+words correct a wrong number. Each answer is kept by
 the paragraph's text, saved or not, so that the same text is shown its problems again without the model.
 """
 
@@ -9,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -33,6 +35,9 @@ KEPT_UNSEEN = timedelta(days=180)
 _EDITED_LIKENESS = 0.4
 
 _BATCH_CHARS = 8_000
+
+# One character for one, so that offsets into the plain text hold for the original.
+_PLAIN_QUOTES = str.maketrans("\u201c\u201d\u2018\u2019", "\"\"''")
 
 _FIRST_PERSON = (
     'The narrator is a character in the story and says "I". The text holds only what that character perceives, '
@@ -113,7 +118,9 @@ Rules:
 - Do not say where the text keeps the perspective, and do not suggest how to fix or rewrite anything.
 
 For each problem give:
-- `paragraph_number`, and `start_sentence_number` and `end_sentence_number` within that paragraph. They are equal unless the
+- `words_at_fault`: the consecutive words that cause the break, copied exactly from the sentence they are in.
+- `paragraph_number`, and `start_sentence_number` and `end_sentence_number` within that paragraph: the numbers of the
+  sentence that holds `words_at_fault`. The sentence numbers are equal unless the
   break only exists across consecutive sentences.
 - `problem`: a short name for the kind of break, such as "Head hop" or "Filter word".
 - `explanation`: one or two sentences that quote the words at fault and say why they break the perspective.
@@ -123,6 +130,7 @@ For each problem give:
 class _ReportedProblem(BaseModel):
     """One problem as the model answers it, naming sentences by number."""
 
+    words_at_fault: str
     paragraph_number: int
     start_sentence_number: int
     end_sentence_number: int
@@ -144,8 +152,16 @@ _ANSWER_SCHEMA: dict[str, Any] = {
             "items": {
                 "type": "object",
                 "additionalProperties": False,
-                "required": ["paragraph_number", "start_sentence_number", "end_sentence_number", "problem", "explanation"],
+                "required": [
+                    "words_at_fault",
+                    "paragraph_number",
+                    "start_sentence_number",
+                    "end_sentence_number",
+                    "problem",
+                    "explanation",
+                ],
                 "properties": {
+                    "words_at_fault": {"type": "string"},
                     "paragraph_number": {"type": "integer"},
                     "start_sentence_number": {"type": "integer"},
                     "end_sentence_number": {"type": "integer"},
@@ -255,7 +271,7 @@ class PovAnalysisService:
             ],
         }
         answer = self._complete(_INSTRUCTIONS, json.dumps(prompt, ensure_ascii=False), _ANSWER_SCHEMA)
-        for index, problems in zip(sent, _anchored(_parse(answer), sentences), strict=True):
+        for index, problems in zip(sent, _anchored(_parse(answer), [paragraphs[index] for index in sent], sentences), strict=True):
             results[index] = problems
         self._keep(chapter_id, _judged_by(context), [PovAnalysis(paragraphs[index], tuple(results[index])) for index in sent])
         return self._with_ignored(chapter_id, paragraphs, results)
@@ -415,10 +431,11 @@ def _parse(answer: str) -> _Answer:
         raise RuntimeError("the model's answer could not be read") from exc
 
 
-def _anchored(answer: _Answer, sentences: list[list[tuple[int, int]]]) -> list[list[PovProblem]]:
+def _anchored(answer: _Answer, texts: list[str], sentences: list[list[tuple[int, int]]]) -> list[list[PovProblem]]:
     """The answer's problems by paragraph, in text order, with their numbers turned into offsets.
 
-    *sentences* holds the sentence ranges of each paragraph sent. A problem naming any other sentence is dropped.
+    *sentences* holds the sentence ranges of each of *texts*, the paragraphs sent. A problem naming any other
+    sentence is dropped.
     """
     anchored: list[list[PovProblem]] = [[] for _ in sentences]
     for reported in answer.problems:
@@ -427,7 +444,36 @@ def _anchored(answer: _Answer, sentences: list[list[tuple[int, int]]]) -> list[l
         ranges = sentences[reported.paragraph_number - 1]
         if not 1 <= reported.start_sentence_number <= reported.end_sentence_number <= len(ranges):
             continue
-        start = ranges[reported.start_sentence_number - 1][0]
-        end = ranges[reported.end_sentence_number - 1][1]
-        anchored[reported.paragraph_number - 1].append(PovProblem(start, end, reported.problem, reported.explanation))
+        paragraph, start, end = _place_of(reported, texts, sentences)
+        anchored[paragraph].append(PovProblem(start, end, reported.problem, reported.explanation))
     return [sorted(problems, key=lambda problem: problem.start) for problems in anchored]
+
+
+def _place_of(reported: _ReportedProblem, texts: list[str], sentences: list[list[tuple[int, int]]]) -> tuple[int, int, int]:
+    """The index of the paragraph a problem is in, and the start and end of its sentences there.
+
+    The model can number the wrong sentence while quoting the right one, so the sentences holding the quoted
+    words win over the numbered ones. The numbers stand when they hold the words, or when nothing does.
+    """
+    named = reported.paragraph_number - 1
+    start = sentences[named][reported.start_sentence_number - 1][0]
+    end = sentences[named][reported.end_sentence_number - 1][1]
+    found = _occurrences(reported.words_at_fault, texts[named])
+    if any(start <= first and last <= end for first, last in found):
+        return named, start, end
+    for paragraph in sorted(range(len(texts)), key=lambda index: abs(index - named)):
+        found = _occurrences(reported.words_at_fault, texts[paragraph])
+        if found:
+            first, last = min(found, key=lambda place: abs(place[0] - start)) if paragraph == named else found[0]
+            holding = [(begin, stop) for begin, stop in sentences[paragraph] if begin < last and first < stop]
+            return paragraph, holding[0][0], holding[-1][1]
+    return named, start, end
+
+
+def _occurrences(words: str, text: str) -> list[tuple[int, int]]:
+    """Where *text* holds *words* as whole words, whatever their case, spacing and shape of quotation marks."""
+    wanted = re.sub(r"^\W+|\W+$", "", words.translate(_PLAIN_QUOTES)).split()
+    if not wanted:
+        return []
+    pattern = r"(?<!\w)" + r"\s+".join(map(re.escape, wanted)) + r"(?!\w)"
+    return [match.span() for match in re.finditer(pattern, text.translate(_PLAIN_QUOTES), re.IGNORECASE)]

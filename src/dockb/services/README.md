@@ -158,7 +158,9 @@ set, and the paragraphs as numbered sentences. The definitions are ours, one for
 POV". Spoken dialogue is exempt, and the model is told to report problems without suggesting fixes.
 
 The server splits the sentences and turns the numbers in the answer into offsets, because the editor
-cannot tell where the sentences of unsaved text end. A problem naming a paragraph or sentence that was not
+cannot tell where the sentences of unsaved text end. The model also copies the words at fault, because it can
+give the number of one sentence and explain another: when the numbered sentence does not hold those words,
+the problem goes to the nearest sentence that does. A problem naming a paragraph or sentence that was not
 sent is dropped. An answer that cannot be read is an error, so that it is never shown as "no problems".
 The call uses `DOCKB_CHAT_MODEL`, and its usage is logged with purpose `pov`.
 
