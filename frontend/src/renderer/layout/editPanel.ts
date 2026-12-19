@@ -107,6 +107,8 @@ export class EditPanel {
   onEditActivity?: () => void;
   /** Hears what the marks under the pointer say, a line for each, and null once the pointer leaves them. */
   onHoverNote?: (message: string | null) => void;
+  /** Hears that the marks on the text were drawn again, which can change what is said of the text at the caret. */
+  onMarksDrawn?: () => void;
   /** Where each chapter's position is remembered; null keeps nothing. */
   viewStore: ChapterViewStore | null = null;
   /** Called with each chapter the writer opens, once its text is loaded. */
@@ -333,6 +335,11 @@ export class EditPanel {
   /** The speaker mark at the WYSIWYG caret; the raw view has no marks, so it answers null. */
   speakerAtCaret(): CaretSpeaker | null {
     return this.mode === "wysiwyg" ? this.wysiwyg.speakerAtCaret() : null;
+  }
+
+  /** What the marks at the WYSIWYG caret say; the raw view shows no marks. */
+  notesAtCaret(): string[] {
+    return this.mode === "wysiwyg" ? this.wysiwyg.notesAtCaret() : [];
   }
 
   /** The WYSIWYG text of the quote with *utteranceId*, joined across its lines. */
@@ -912,10 +919,12 @@ export class EditPanel {
 
   setWordNotes(notesFor: WordNotesFor): void {
     this.wysiwyg.setWordNotes(notesFor);
+    this.onMarksDrawn?.();
   }
 
   setPovProblems(problemsFor: PovProblemsFor): void {
     this.wysiwyg.setPovProblems(problemsFor);
+    this.onMarksDrawn?.();
   }
 
   getLanguage(): string {

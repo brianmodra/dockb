@@ -14,7 +14,7 @@ registered:
 - the point-of-view problems of a sentence or paragraph, with a button to ignore them or stop ignoring them;
 - the unsaved-changes notice;
 - a note naming who speaks the quote at the caret, with a button that opens the speaker dialog;
-- what the marks on the text under the pointer say;
+- what the marks on the text under the pointer or at the caret say;
 - the prompt commands a word typed after `/` in the chat box could complete to.
 
 Menus are keyboard-navigable, and every new editor menu belongs in the strip rather than in a
@@ -172,6 +172,13 @@ leaving that text. It does nothing while the
 strip holds a menu, the spinner or the command list, because the writer is using those. Anything shown
 while the note is up replaces it for good.
 
+## Caret notes — the marked text at the caret
+
+While the WYSIWYG caret is in marked text, or just before or after it, the strip has a line for each
+mark there. In a quote they come under the speaker (next section), and they are shown, cleared and
+kept from replacing anything else by the same rules. They are worked out again whenever the marks are
+drawn, so text marked while the caret is already in it is explained at once.
+
 ## `speaker` — the speaker of the quote at the caret
 
 The utterances and their speakers are specified in `src/dockb/services/README_utterances.md`.
@@ -202,7 +209,7 @@ Spoken by Mary
   the editor does not find quotes itself. Its mark arrives with the reply to the next save.
 - Something else shown in the strip, such as a menu, a reply or the unsaved-changes notice, takes
   the line's place. The line returns when the writer next clicks in the quote, or moves the caret
-  within it, once the strip is free. A save also clears the line.
+  within it, once the strip is free. A save also clears the line, until the marks on the text are next drawn.
 
 **Change speaker** carries args `{ utterance_id }`, the mark's `utterance`, which identifies the
 quote however the document has shifted since.

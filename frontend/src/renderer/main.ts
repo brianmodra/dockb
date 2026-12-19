@@ -450,7 +450,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     stateController = controller;
     editPanel.onMessage = (text) => layout.pushMessage(text);
     editPanel.onDirtyChange = (dirty) => layout.setDirty(dirty);
-    let speakerNoteKey: string | null = null;
+    let caretNoteKey: string | null = null;
     /**
      * Where the `data-speakers` entry of each quote opened in the speaker dialog
      * belongs, by utterance id, because a speaker mark does not carry it. A save
@@ -461,7 +461,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       if (count > UNSAVED_CHANGES_THRESHOLD) {
         layout.showResponse(unsavedChangesObjects(count));
       } else if (count === 0) {
-        speakerNoteKey = null;
+        caretNoteKey = null;
         quotePlaces.clear();
         layout.cancelResponse();
       }
@@ -654,30 +654,37 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       return unsaved && choiceOfEntry(unsaved.entry);
     };
 
-    const showSpeakerNote = (objects: ResponseObject[]): void => {
-      const key = JSON.stringify(objects);
-      if (key === speakerNoteKey && layout.hasCaretNote()) {
-        return;
-      }
-      speakerNoteKey = key;
-      layout.showCaretNote(objects);
-    };
-
-    const refreshSpeakerNote = (): void => {
-      const speaker = editPanel.speakerAtCaret();
-      if (speaker === null) {
-        speakerNoteKey = null;
+    /** Say who speaks at the caret, as *speakerObjects* tell it, and what the marks there say. */
+    const showCaretNote = (speakerObjects: ResponseObject[]): void => {
+      const objects = [...speakerObjects, ...editPanel.notesAtCaret().map((text) => ({ text }))];
+      if (objects.length === 0) {
+        caretNoteKey = null;
         layout.clearCaretNote();
         return;
       }
+      const key = JSON.stringify(objects);
+      if (key === caretNoteKey && layout.hasCaretNote()) {
+        return;
+      }
+      caretNoteKey = key;
+      layout.showCaretNote(objects);
+    };
+
+    const refreshCaretNote = (): void => {
+      const speaker = editPanel.speakerAtCaret();
+      if (speaker === null) {
+        showCaretNote([]);
+        return;
+      }
       const unsavedChoice = unsavedSpeakerChoice(speaker.utteranceId);
-      showSpeakerNote(
+      showCaretNote(
         unsavedChoice === null
           ? speakerNoteObjects(speaker.title, speaker.utteranceId)
           : pendingSpeakerNoteObjects(unsavedChoice, speaker.utteranceId),
       );
     };
-    editPanel.element.addEventListener("click", refreshSpeakerNote);
+    editPanel.onMarksDrawn = refreshCaretNote;
+    editPanel.element.addEventListener("click", refreshCaretNote);
 
     runDialogAttributionButton = (rawArgs: unknown): void => {
       const documentId = currentDocumentId();
@@ -697,7 +704,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         onMessage: (text) => layout.pushMessage(text),
       }).then((written) => {
         if (written !== null) {
-          showSpeakerNote(pendingSpeakerNoteObjects(written.choice, written.utteranceId));
+          showCaretNote(pendingSpeakerNoteObjects(written.choice, written.utteranceId));
         }
       });
     };
@@ -722,7 +729,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         onMessage: (text) => layout.pushMessage(text),
       }).then((choice) => {
         if (choice !== null && typeof utteranceId === "string") {
-          showSpeakerNote(pendingSpeakerNoteObjects(choice, utteranceId));
+          showCaretNote(pendingSpeakerNoteObjects(choice, utteranceId));
         }
       });
     };
@@ -780,7 +787,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     editPanel.onSelectionChange = () => {
       layout.closeMenu();
       refreshMentionTabs();
-      refreshSpeakerNote();
+      refreshCaretNote();
     };
 
     if (

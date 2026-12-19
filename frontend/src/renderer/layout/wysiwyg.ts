@@ -1187,6 +1187,18 @@ export class WysiwygView {
     );
   }
 
+  /** What each note says whose text the caret is in, or just before or after. */
+  notesAtCaret(): string[] {
+    if (!this.innerView) {
+      return [];
+    }
+    const { state } = this.innerView;
+    const caret = state.selection.head;
+    return [povProblemsKey, wordNotesKey].flatMap((key) =>
+      (key.getState(state) ?? DecorationSet.empty).find(caret, caret).map((note) => (note.spec as NoteSpec).message),
+    );
+  }
+
   /** Each paragraph's text, as the offsets of a word note count it. */
   paragraphTexts(): string[] {
     return this.innerView ? paragraphSpans(this.innerView.state.doc).map((span) => spanText(span)) : [];

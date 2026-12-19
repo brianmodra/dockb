@@ -1,3 +1,4 @@
+import { TextSelection } from "prosemirror-state";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DocumentContentResponse, PovProblem } from "../src/renderer/api/types";
 import { EditPanel } from "../src/renderer/layout/editPanel";
@@ -65,6 +66,23 @@ describe("WysiwygView point-of-view problems", () => {
     hover(view.element.querySelector(".word-note")!);
 
     expect(heard).toEqual(["Telling: It sums up.\nA gerund."]);
+  });
+
+  it("tells what every mark at the caret says, from just before the text to just after it", () => {
+    const { view } = mounted(TEXT);
+    show(view, gerundSentence);
+    view.setWordNotes(() => [{ kind: "gerund", start: 8, end: 15, message: "A gerund." }]);
+    const told = (offset: number): string[] => {
+      view.view.dispatch(view.view.state.tr.setSelection(TextSelection.create(view.view.state.doc, 1 + offset)));
+      return view.notesAtCaret();
+    };
+
+    expect(told(7)).toEqual([]);
+    expect(told(8)).toEqual(["Telling: It sums up.", "A gerund."]);
+    expect(told(15)).toEqual(["Telling: It sums up.", "A gerund."]);
+    expect(told(16)).toEqual(["Telling: It sums up."]);
+    expect(told(24)).toEqual(["Telling: It sums up."]);
+    expect(told(25)).toEqual([]);
   });
 
   it("leaves an ignored sentence unmarked", () => {
