@@ -114,6 +114,8 @@ Rules:
 - Report only breaks of the defined perspective. Ignore grammar, spelling, style and plot.
 - Words a character speaks aloud, inside quotation marks, are exempt: people may say anything. The narration around them is not.
 - A character's direct thoughts are not a problem where the perspective allows that character's thoughts.
+- The pronoun that the perspective uses for the viewpoint character, such as "he" in third person, is never a problem in
+  itself, even when it could mean someone else or the text has not named the character yet.
 - Report a break only when you can name what in the sentence causes it. When a sentence can fairly be read as keeping the
   perspective, leave it out. Many paragraphs have no problems, and an empty list is a good answer.
 - Do not say where the text keeps the perspective.
