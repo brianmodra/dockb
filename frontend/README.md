@@ -247,8 +247,7 @@ from white at the top left to a subtle grey at the bottom right, stays still.
   offer its corrections; opening the menu over selected text (right-click, or
   Enter with a selection) hands the selection's context to the same strip to
   offer formatting actions, quote actions when the whole paragraph is
-  selected, and the speaker dialog when the text is in double quotes (see `layout/README_response_area.md`), while an
-  empty selection opens the attributes menu; a quoted paragraph renders
+  selected, and the speaker dialog when the text is in double quotes (see `layout/README_response_area.md`); a quoted paragraph renders
   indented (`4ch`) and its span carries `data-layout-kind="quoted"` and
   `data-layout-variant` in the canonical text (legacy `data-quote-type` is still
   read). Inline formatting is one ProseMirror `format` mark: the editor parses
@@ -303,7 +302,7 @@ from white at the top left to a subtle grey at the bottom right, stays still.
   without looking at a note's kind, so a new kind from the server needs no change here.
   `WysiwygView.setPovProblems` draws point-of-view problems the same way, and `onHoverNote` reports
   what every mark under the pointer says.
-- `characterAttributes.ts` / `attributesDialogs.ts` — the editor's right-click attributes forms
+- `characterAttributes.ts` / `attributesDialogs.ts` — the forms behind the chapter list's **Chapter attributes**
   (`../README_markdown_editor_ui.md`, "Attributes"). `EditPanel.showSavedFrontMatter` swaps only the front
   matter block, in the buffer and in the clean baseline, so unsaved text and its undo history survive.
 - `rawProofreading.ts` — maps the canonical paragraph under the raw cursor onto

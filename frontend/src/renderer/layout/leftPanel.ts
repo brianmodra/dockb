@@ -33,6 +33,8 @@ export interface LeftPanelOptions {
   onMessage?: (text: string) => void;
   onPovChanged?: (chapterId: string, povTitle: string | null) => void;
   onReadonly?: (chapterId: string, title: string) => void;
+  /** Chapter attributes was chosen for a chapter. */
+  onAttributes?: (chapterId: string, category: "Chapter" | "Character") => void;
   /** Hears the title of the character a Mentions filter matched, or null when no Mentions filter is set. */
   onMentionsFilter?: (title: string | null) => void;
   /** Hears the title of the character a Spoken filter matched, or null when no Spoken filter is set. */
@@ -58,6 +60,7 @@ export class LeftPanel {
   private onMessage?: (text: string) => void;
   private onPovChanged?: (chapterId: string, povTitle: string | null) => void;
   private onReadonly?: (chapterId: string, title: string) => void;
+  private onAttributes?: (chapterId: string, category: "Chapter" | "Character") => void;
   private onMentionsFilter?: (title: string | null) => void;
   private onSpokenFilter?: (title: string | null) => void;
   private onWordFilter?: (words: string | null) => void;
@@ -82,6 +85,7 @@ export class LeftPanel {
     this.onMessage = options.onMessage;
     this.onPovChanged = options.onPovChanged;
     this.onReadonly = options.onReadonly;
+    this.onAttributes = options.onAttributes;
     this.onMentionsFilter = options.onMentionsFilter;
     this.onSpokenFilter = options.onSpokenFilter;
     this.onWordFilter = options.onWordFilter;
@@ -346,6 +350,11 @@ export class LeftPanel {
       { label: "Edit", onSelect: () => this.onEdit?.(chapterId) },
       { label: "Read-only view", onSelect: () => this.onReadonly?.(chapterId, chapter.title) },
       { label: "Rename", disabled: offline, onSelect: () => void this.rename(chapterId, chapter.title) },
+      {
+        label: "Chapter attributes",
+        disabled: offline,
+        onSelect: () => this.onAttributes?.(chapterId, chapter.category ?? "Chapter"),
+      },
     ];
     if (chapter.category === "Character") {
       // A character is neither moved within the manuscript nor numbered.

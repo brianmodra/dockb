@@ -35,7 +35,6 @@ import { showRememberedPov } from "./layout/rememberedPov";
 import { ProofreadingController } from "./layout/proofreading";
 import { LeftPanel } from "./layout/leftPanel";
 import { editCharacterAttributes, ensureFrontMatterSaved } from "./layout/characterAttributes";
-import { openContextMenu } from "./layout/contextMenu";
 import { CHARACTER_TEMPLATE } from "./layout/newChapterDialog";
 import { ChapterViewStore } from "./state/chapterViewStore";
 import { RightPanel, type ShelfChapter } from "./layout/rightPanel";
@@ -512,6 +511,13 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       onReadonly: (chapterId, title) => {
         rightPanel.addWriterChapter(chapterId, title);
       },
+      onAttributes: (chapterId, category) => {
+        if (category === "Character") {
+          void editCharacterAttributes(chapterId, { api, editor: editPanel, onMessage: (text) => layout.pushMessage(text) });
+        } else {
+          void editChapterAttributes(chapterId);
+        }
+      },
       onDeleted: (chapterId) => editPanel.viewStore?.remove(chapterId),
       onCreated: (chapterId, category) => {
         void editPanel.open(chapterId).then(() => {
@@ -553,7 +559,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     };
 
     const editChapterAttributes = async (chapterId: string): Promise<void> => {
-      if (!(await ensureFrontMatterSaved(editPanel)) || !(await panel.editAttributes(chapterId))) {
+      if (!(await ensureFrontMatterSaved(chapterId, editPanel)) || !(await panel.editAttributes(chapterId))) {
         return;
       }
       try {
@@ -562,22 +568,6 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       } catch (error) {
         reportError("Attributes", error, (text) => layout.pushMessage(text));
       }
-    };
-    editPanel.onAttributesMenu = ({ chapterId, category, x, y }) => {
-      const disabled = !connectivity.isOnline();
-      const item =
-        category === "Character"
-          ? {
-              label: "Character attributes",
-              onSelect: () =>
-                void editCharacterAttributes(chapterId, {
-                  api,
-                  editor: editPanel,
-                  onMessage: (text) => layout.pushMessage(text),
-                }),
-            }
-          : { label: "Attributes", onSelect: () => void editChapterAttributes(chapterId) };
-      openContextMenu(x, y, [{ ...item, disabled }]);
     };
     const wordFrequency = new WordFrequencyDialog({
       countWords: (documentId) => api.getWordFrequency(documentId),

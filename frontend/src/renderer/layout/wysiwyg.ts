@@ -1670,10 +1670,6 @@ export class WysiwygView {
     this.lastFrontMatter = `${block}\n`;
   }
 
-  hasSelection(): boolean {
-    return this.innerView !== null && !this.innerView.state.selection.empty;
-  }
-
   plainContent(): string {
     return this.innerView ? docToString(this.innerView.state.doc) : "";
   }

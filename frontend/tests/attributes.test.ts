@@ -1,5 +1,4 @@
 import { EditorView } from "@codemirror/view";
-import { TextSelection } from "prosemirror-state";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CharacterAttributes } from "../src/renderer/api/types";
 import type { FileCache } from "../src/renderer/state/fileCache";
@@ -101,53 +100,6 @@ async function settle(): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
 }
-
-describe.each(["raw", "wysiwyg"] as const)("the attributes menu in the %s view", (mode) => {
-  it.each([
-    [CHARACTER, "Character"],
-    [MANUSCRIPT, "Chapter"],
-  ])("is asked for where nothing is selected", async (content, category) => {
-    const onAttributesMenu = vi.fn();
-    await openPanel(content, mode, { onAttributesMenu });
-
-    const event = rightClick(host(mode));
-
-    expect(event.defaultPrevented).toBe(true);
-    expect(onAttributesMenu).toHaveBeenCalledWith({ chapterId: "k1", category, x: 5, y: 6 });
-  });
-
-  it("gives way to selected text", async () => {
-    const onAttributesMenu = vi.fn();
-    const onSelectionActions = vi.fn();
-    const panel = await openPanel(CHARACTER, mode, { onAttributesMenu, onSelectionActions });
-    if (mode === "raw") {
-      rawView(panel).dispatch({ selection: { anchor: 1, head: 4 } });
-    } else {
-      const view = wysiwygOf(panel).view;
-      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1, 4)));
-    }
-
-    const event = rightClick(host(mode));
-
-    expect(onAttributesMenu).not.toHaveBeenCalled();
-    expect(onSelectionActions).toHaveBeenCalledTimes(mode === "raw" ? 0 : 1);
-    expect(event.defaultPrevented).toBe(mode === "wysiwyg");
-  });
-
-  it("gives way to a squiggle", async () => {
-    const onAttributesMenu = vi.fn();
-    const onDiagnostic = vi.fn();
-    const panel = await openPanel(CHARACTER, mode, { onAttributesMenu, onDiagnostic });
-    const diagnostic = { word: "teh" } as never;
-    vi.spyOn(wysiwygOf(panel), "diagnosticAtPoint").mockReturnValue(diagnostic);
-    vi.spyOn(panel as unknown as { rawDiagnosticAtPoint: () => unknown }, "rawDiagnosticAtPoint").mockReturnValue(diagnostic);
-
-    rightClick(host(mode));
-
-    expect(onDiagnostic).toHaveBeenCalledWith(diagnostic);
-    expect(onAttributesMenu).not.toHaveBeenCalled();
-  });
-});
 
 describe.each(["raw", "wysiwyg"] as const)("EditPanel.showSavedFrontMatter in the %s view", (mode) => {
   it("leaves a clean chapter clean, with the new header", async () => {
@@ -309,7 +261,15 @@ describe("editCharacterAttributes", () => {
   });
 });
 
-describe("the shell's attributes menu", () => {
+describe("Chapter attributes in the chapter list's menu", () => {
+  const rowOf = (chapterId: string): Element => document.querySelector(`[data-testid='chapter-row'][data-chapter-id='${chapterId}']`)!;
+
+  async function chooseAttributes(chapterId = "c1"): Promise<void> {
+    rightClick(rowOf(chapterId));
+    menuItems().find((item) => item.textContent === "Chapter attributes")!.click();
+    await settle();
+  }
+
   async function openChapter(overrides: Record<string, unknown> = {}) {
     const rows = [
       { id: "c1", title: "Opening 1", act: "", index: 0, category: "Chapter", pov: "Jael" },
@@ -344,28 +304,65 @@ describe("the shell's attributes menu", () => {
     await settle();
     document.querySelector<HTMLElement>("[data-testid='chapter-row']")!.click();
     await settle();
-    rightClick(host("wysiwyg"));
     return api;
   }
 
   async function openForm(overrides: Record<string, unknown> = {}) {
     const api = await openChapter(overrides);
-    menuItems()[0].click();
-    await settle();
+    await chooseAttributes();
     return api;
   }
 
-  it("offers Character attributes alone for a character chapter", async () => {
-    await openChapter({ getChapterDocument: vi.fn(async () => ({ content: CHARACTER, summary: null })) });
+  it("is not offered in the editor", async () => {
+    await openChapter();
 
-    expect(menuItems().map((item) => item.textContent)).toEqual(["Character attributes"]);
+    expect(rightClick(host("wysiwyg")).defaultPrevented).toBe(false);
+    expect(menuItems()).toEqual([]);
+  });
+
+  it("asks who the character is for a character chapter", async () => {
+    const getCharacterAttributes = vi.fn(async () => STORED);
+    await openChapter({
+      listChapters: vi.fn(async () => [{ id: "k1", title: "Jael", act: "", index: 0, category: "Character" }]),
+      getCharacterAttributes,
+    });
+
+    await chooseAttributes("k1");
+
+    expect(getCharacterAttributes).toHaveBeenCalledWith("k1");
+    expect(field("character-first-name").value).toBe("Jael");
+  });
+
+  it("applies to the chapter chosen in the list, and leaves the open one as it is", async () => {
+    const api = await openChapter();
+    const header = document.querySelector("[data-testid='chapter-header']")!.textContent;
+
+    await chooseAttributes("c2");
+    expect(field("chapter-title").value).toBe("Opening 2");
+    field("chapter-title").value = "Storm 2";
+    await press("OK");
+
+    expect(api.updateChapter).toHaveBeenCalledWith("c2", { title: "Storm 2" });
+    expect(document.querySelector("[data-testid='chapter-header']")!.textContent).toBe(header);
+  });
+
+  it("asks to save unsaved front matter only for the chapter it is in", async () => {
+    const hasUnsaved = vi.spyOn(EditPanel.prototype, "hasUnsavedFrontMatter");
+    await openChapter();
+    hasUnsaved.mockReturnValue(true);
+
+    await chooseAttributes("c2");
+    expect(field("chapter-title").value).toBe("Opening 2");
+    await press("Cancel");
+
+    await chooseAttributes("c1");
+    expect(field("chapter-title")).toBeNull();
+    expect(document.querySelector("[data-testid='modal-title']")!.textContent).toBe("Unsaved front matter");
   });
 
   it("applies a manuscript chapter's title and POV at once", async () => {
     const api = await openChapter();
-    expect(menuItems().map((item) => item.textContent)).toEqual(["Attributes"]);
-    menuItems()[0].click();
-    await settle();
+    await chooseAttributes();
     expect(field("chapter-title").value).toBe("Opening 1");
     expect(field("chapter-pov").value).toBe("Jael");
     api.getChapterDocument.mockResolvedValue({
@@ -388,8 +385,7 @@ describe("the shell's attributes menu", () => {
     api.listChapters.mockResolvedValue([
       { id: "c1", title: "Opening 1", act: "", index: 0, category: "Chapter", pov: "Tobi" },
     ]);
-    menuItems()[0].click();
-    await settle();
+    await chooseAttributes();
 
     expect(field("chapter-pov").value).toBe("Tobi");
   });

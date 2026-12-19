@@ -168,7 +168,6 @@ describe("EditPanel point-of-view problems", () => {
 describe("right-clicking a point-of-view problem", () => {
   async function openPanel() {
     const onPovProblem = vi.fn();
-    const onAttributesMenu = vi.fn();
     const onDiagnostic = vi.fn();
     const panel = new EditPanel({
       api: {
@@ -176,20 +175,19 @@ describe("right-clicking a point-of-view problem", () => {
         saveChapterDocument: async (_id: string, saved: string) => ({ content: saved, summary: null }),
       },
       onPovProblem,
-      onAttributesMenu,
       onDiagnostic,
     });
     document.body.append(panel.element);
     await panel.load("ch-1");
     const wysiwyg = (panel as unknown as { wysiwyg: WysiwygView }).wysiwyg;
     panel.setPovProblems(() => [headHop, { ...headHop, problem: "Filter word", explanation: "It reports.", examples: ["She glared."] }]);
-    return { panel, wysiwyg, onPovProblem, onAttributesMenu, onDiagnostic };
+    return { panel, wysiwyg, onPovProblem, onDiagnostic };
   }
   const rightClick = (element: Element): boolean =>
     element.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
 
-  it("hands over the sentence with everything said of it, in place of the attributes menu", async () => {
-    const { panel, onPovProblem, onAttributesMenu } = await openPanel();
+  it("hands over the sentence with everything said of it", async () => {
+    const { panel, onPovProblem } = await openPanel();
 
     rightClick(panel.element.querySelector(".pov-problem")!);
 
@@ -199,16 +197,14 @@ describe("right-clicking a point-of-view problem", () => {
         { message: "Filter word: It reports.", examples: ["She glared."] },
       ] }],
     ]);
-    expect(onAttributesMenu).not.toHaveBeenCalled();
   });
 
-  it("leaves unmarked text to the attributes menu", async () => {
-    const { panel, onPovProblem, onAttributesMenu } = await openPanel();
+  it("does nothing for unmarked text", async () => {
+    const { panel, onPovProblem } = await openPanel();
 
     rightClick(panel.element.querySelector(".ProseMirror p")!);
 
     expect(onPovProblem).not.toHaveBeenCalled();
-    expect(onAttributesMenu).toHaveBeenCalled();
   });
 
   it("gives way to a spelling squiggle on the word clicked", async () => {

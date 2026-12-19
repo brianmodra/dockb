@@ -12,12 +12,12 @@ export interface CharacterAttributesOptions {
 }
 
 /**
- * Save the editor's unsaved front matter, if the writer agrees to; false when
- * it is still unsaved. A form starts from the stored attributes and replaces
+ * Save the unsaved front matter of *chapterId*, if it is the one in the editor and
+ * the writer agrees to; false when it is still unsaved. A form starts from the stored attributes and replaces
  * the front matter, so it would drop what the writer typed there.
  */
-export async function ensureFrontMatterSaved(editor: EditPanel): Promise<boolean> {
-  if (!editor.hasUnsavedFrontMatter()) {
+export async function ensureFrontMatterSaved(chapterId: string, editor: EditPanel): Promise<boolean> {
+  if (editor.currentChapter() !== chapterId || !editor.hasUnsavedFrontMatter()) {
     return true;
   }
   const confirmed = await confirmModal({
@@ -31,7 +31,7 @@ export async function ensureFrontMatterSaved(editor: EditPanel): Promise<boolean
 /** Let the writer change who the character of *chapterId* is, and save it at once. */
 export async function editCharacterAttributes(chapterId: string, options: CharacterAttributesOptions): Promise<void> {
   const { api, editor, onMessage } = options;
-  if (!(await ensureFrontMatterSaved(editor))) {
+  if (!(await ensureFrontMatterSaved(chapterId, editor))) {
     return;
   }
   let attributes: CharacterAttributes;

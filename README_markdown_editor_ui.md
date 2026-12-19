@@ -144,8 +144,8 @@ turns the mode toggle on, and the choice is stored per user, so it holds in late
   Beyond the current document, other documents appear here too — place descriptions, world
   building, supporting research — to be defined later.
 - Width is user-resizable via the vertical seam.
-- Right-clicking a chapter opens the context menu: **Edit, Rename, New chapter, Move, Renumber,
-  POV, Delete** for a manuscript chapter; a character chapter offers **New character** in place of
+- Right-clicking a chapter opens the context menu: **Edit, Read-only view, Rename,
+  Chapter attributes, New chapter, Move, Renumber, POV, Delete** for a manuscript chapter; a character chapter offers **New character** in place of
   **New chapter** and drops **Move**, **Renumber**, and **POV** (they
   are not a manuscript's to move or number, and a character has no point of view). **POV** opens
   a name modal: the typed name is matched case-insensitively against the document's characters —
@@ -283,17 +283,17 @@ turns the mode toggle on, and the choice is stored per user, so it holds in late
 
 ### Attributes (decided)
 
-- Right-clicking in the editor, in either mode, opens a menu with one entry: **Character
-  attributes** for a character chapter, **Attributes** for a manuscript chapter. A squiggle, or
-  selected text, keeps its own right-click instead (§5). The entry is disabled offline.
+- **Chapter attributes** in the chapter list's context menu opens a form for the right-clicked chapter, open in
+  the editor or not: **Character attributes** for a character chapter, **Attributes** for a manuscript
+  chapter. The entry is disabled offline.
 - **Character attributes** asks for first name, middle names, surname, nicknames (both lists
   separated by commas), age, location, and gender. It never renames the chapter.
 - **Attributes** asks for the title and the POV character, whose name is matched as the chapter
   list's **POV** does. A blank or used title changes nothing; an unknown POV is refused before
   the title is changed.
-- **OK** stores the attributes at once. Unsaved text stays in the editor, unsaved, and the
+- **OK** stores the attributes at once. If the chapter is open, unsaved text stays in the editor, unsaved, and the
   identity line shows the new values. A refused value keeps the form open with a warning.
-- Unsaved front matter must be saved before either form opens, because the form starts from the
+- Unsaved front matter of the same chapter must be saved before either form opens, because the form starts from the
   stored values and would drop what was typed.
 
 ## 5. Edit panel (decided)

@@ -73,15 +73,6 @@ export interface EditPanelOptions {
   onDiagnostic?: (diagnostic: WysiwygDiagnostic) => void;
   /** Right-click on a sentence marked for its point of view. */
   onPovProblem?: (marked: MarkedPovSentence) => void;
-  onAttributesMenu?: (request: AttributesMenuRequest) => void;
-}
-
-/** A right-click on the open chapter, at a point of the window. */
-export interface AttributesMenuRequest {
-  chapterId: string;
-  category: "Chapter" | "Character";
-  x: number;
-  y: number;
 }
 
 export class EditPanel {
@@ -102,8 +93,6 @@ export class EditPanel {
   onDiagnostic?: (diagnostic: WysiwygDiagnostic) => void;
   /** Right-click on a sentence marked for its point of view. */
   onPovProblem?: (marked: MarkedPovSentence) => void;
-  /** Hears a right-click that no squiggle or selected text claims. */
-  onAttributesMenu?: (request: AttributesMenuRequest) => void;
   onEditActivity?: () => void;
   /** Hears what the marks under the pointer say, a line for each, and null once the pointer leaves them. */
   onHoverNote?: (message: string | null) => void;
@@ -149,7 +138,6 @@ export class EditPanel {
     this.onChangeCount = options.onChangeCount;
     this.onSelectionActions = options.onSelectionActions;
     this.onSelectionChange = options.onSelectionChange;
-    this.onAttributesMenu = options.onAttributesMenu;
     this.onDiagnostic = options.onDiagnostic;
     this.onPovProblem = options.onPovProblem;
 
@@ -185,7 +173,6 @@ export class EditPanel {
     // A scroll event does not bubble, and the raw view scrolls inside its own element.
     scroll.addEventListener("scroll", () => this.refreshSearchSteps(), { capture: true });
     scroll.addEventListener("scroll", () => this.scheduleRememberView());
-    scroll.addEventListener("contextmenu", (event) => this.requestAttributesMenu(event));
 
     const state = EditorState.create({
       doc: "",
@@ -256,9 +243,9 @@ export class EditPanel {
 
   /**
    * Right-click: hand selected text to the caller, which offers its actions in
-   * the response area, and otherwise the squiggle under the pointer, a proofreading one
-   * before a point-of-view one. Selected text comes first so that foreign words, which are all squiggles, can be
-   * formatted. A click that finds neither is left for the attributes menu.
+   * the response area, and otherwise the squiggle under the pointer, a
+   * proofreading one before a point-of-view one. Selected text comes first so
+   * that foreign words, which are all squiggles, can be formatted.
    */
   private openParagraphMenu(event: MouseEvent): void {
     const context = this.wysiwyg.selectionContext();
@@ -278,22 +265,6 @@ export class EditPanel {
       event.preventDefault();
       this.onPovProblem?.(povSentence);
     }
-  }
-
-  /** The views' own right-click handlers run first and prevent the default of a click they answer. */
-  private requestAttributesMenu(event: MouseEvent): void {
-    const textSelected = this.mode === "raw" ? !this.view.state.selection.main.empty : this.wysiwyg.hasSelection();
-    if (event.defaultPrevented || textSelected || this.frozen || this.chapterId === null || !this.onAttributesMenu) {
-      return;
-    }
-    event.preventDefault();
-    const { category } = frontMatterFields(this.lastCanonicalText ?? "");
-    this.onAttributesMenu({
-      chapterId: this.chapterId,
-      category: category === "Character" ? "Character" : "Chapter",
-      x: event.clientX,
-      y: event.clientY,
-    });
   }
 
   private openRawParagraphMenu(event: MouseEvent): void {
