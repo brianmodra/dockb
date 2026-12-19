@@ -385,8 +385,9 @@ because it is the one that corrects the text. There are two kinds, and neither e
   the chapter is opened, except on sentences edited since.
   Right-clicking a marked sentence lists its problems in the response strip with an **Ignore in this
   sentence** button, which takes the squiggle away for as long as the sentence's words stay the same.
-  Wherever a problem is explained, each rewrite suggested for it follows on a line of its own; none is
-  applied to the text.
+  The same menu, and nothing else, offers the rewrites suggested for each problem, a button each. Clicking one
+  replaces the sentence in one undoable step; the words the rewrite keeps at either end keep their formatting.
+  It replaces nothing if the sentence has changed since the menu was opened.
   `/analyse-pov` still lists ignored problems, with a **Stop ignoring** button.
   `src/dockb/services/README.md` (Point-of-view analysis) says how they are found.
 

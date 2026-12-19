@@ -927,6 +927,11 @@ export class EditPanel {
     this.onMarksDrawn?.();
   }
 
+  /** Replace *text* at *from* in the WYSIWYG view; false when it is no longer there or the panel takes no edits. */
+  replaceText(from: number, text: string, rewrite: string): boolean {
+    return this.mode === "wysiwyg" && !this.frozen && this.wysiwyg.replaceText(from, text, rewrite);
+  }
+
   getLanguage(): string {
     return this.wysiwyg.getLanguage();
   }

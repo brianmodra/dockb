@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { PovProblem } from "../src/renderer/api/types";
-import { povProblemLines, povProblemMenu, SET_POV_IGNORED_FUNCTION, setPovIgnored } from "../src/renderer/layout/ignorePov";
+import { povProblemLines, povProblemMenu, REPLACE_SENTENCE_FUNCTION, SET_POV_IGNORED_FUNCTION, setPovIgnored } from "../src/renderer/layout/ignorePov";
 
 const TEXT = "He ran. She hated him.";
 const telling: PovProblem = { start: 0, end: 7, problem: "Telling", explanation: "It sums up.", ignored: false };
@@ -25,9 +25,20 @@ function deps() {
   };
 }
 
-it("offers to ignore the sentence under what is said of it", () => {
-  expect(povProblemMenu("ch-1", { sentence: "He ran.", messages: ["Telling: It sums up.", "Head hop: No."] })).toEqual([
+it("offers each problem's rewrites under it, and then to ignore the sentence", () => {
+  const problems = [
+    { from: 4, text: "He ran.", message: "Telling: It sums up.", suggested: ["He fled.", "He left."] },
+    { from: 4, text: "He ran.", message: "Head hop: No.", suggested: [] },
+  ];
+  const replaceWith = (rewrite: string) => ({
+    button: { label: rewrite, function: REPLACE_SENTENCE_FUNCTION, args: { from: 4, text: "He ran.", rewrite } },
+  });
+
+  expect(povProblemMenu("ch-1", { sentence: "He ran.", problems })).toEqual([
     { text: "Telling: It sums up." },
+    { text: "Replace the sentence with:" },
+    replaceWith("He fled."),
+    replaceWith("He left."),
     { text: "Head hop: No." },
     {
       button: {
@@ -47,19 +58,9 @@ it("lists an ignored sentence's problems as ignored, with one button to stop", (
   ]);
 });
 
-it("lists each suggestion under its problem, and the button under the last", () => {
-  const problems = [
-    { ...telling, suggested: ["He fled.", "He left."] },
-    { ...headHop, suggested: ["She glared."] },
-  ];
-  const shown = { text: TEXT, problems };
-
-  expect(povProblemLines("ch-1", shown)).toEqual([
+it("leaves the suggestions out of the list", () => {
+  expect(povProblemLines("ch-1", { text: TEXT, problems: [{ ...telling, suggested: ["He fled."] }] })).toEqual([
     { text: "Telling: It sums up." },
-    { text: "Suggestion: He fled." },
-    { text: "Suggestion: He left." },
-    { text: "Ignored: Head hop: He cannot know." },
-    { text: "Suggestion: She glared.", button: { label: "Stop ignoring", function: SET_POV_IGNORED_FUNCTION, args: { ...stop, listed: shown } } },
   ]);
 });
 

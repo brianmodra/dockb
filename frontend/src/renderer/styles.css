@@ -1387,6 +1387,11 @@ body {
   white-space: normal;
 }
 
+.response-area .btn {
+  margin: 0 3px 3px 0;
+  text-align: left;
+}
+
 .command-completion {
   color: var(--ink-strong);
 }

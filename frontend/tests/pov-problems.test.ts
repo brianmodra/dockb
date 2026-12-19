@@ -1,3 +1,4 @@
+import { undo } from "prosemirror-history";
 import { TextSelection } from "prosemirror-state";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DocumentContentResponse, PovProblem } from "../src/renderer/api/types";
@@ -83,6 +84,40 @@ describe("WysiwygView point-of-view problems", () => {
     expect(told(16)).toEqual(["Telling: It sums up."]);
     expect(told(24)).toEqual(["Telling: It sums up."]);
     expect(told(25)).toEqual([]);
+  });
+
+  it("replaces a sentence in one undoable step, keeping the formatting of the words left alone", () => {
+    const { view } = mounted('He <span style="font-style: italic">ran</span> far. She hid.');
+    const before = view.content();
+
+    expect(view.replaceText(1, "He ran far.", "He ran off.")).toBe(true);
+
+    expect(view.paragraphTexts()).toEqual(["He ran off. She hid."]);
+    expect(view.element.querySelector("p")!.innerHTML).toContain("ran</");
+    undo(view.view.state, view.view.dispatch);
+    expect(view.content()).toBe(before);
+  });
+
+  it.each([
+    ["He ran. He ran.", "He ran."],
+    ["He ran.", "He ran. He ran."],
+    ["He ran.", "Off."],
+    ["He ran.", "He ran."],
+  ])("replaces %s with exactly %s", (text, rewrite) => {
+    const { view } = mounted(`${text} She hid.`);
+
+    view.replaceText(1, text, rewrite);
+
+    expect(view.paragraphTexts()).toEqual([`${rewrite} She hid.`]);
+  });
+
+  it("replaces nothing when the text is no longer there", () => {
+    const { view } = mounted("He ran. She hid.");
+
+    expect(view.replaceText(2, "He ran.", "He fled.")).toBe(false);
+    expect(view.replaceText(1, "He ran. She hid. Gone.", "He fled.")).toBe(false);
+
+    expect(view.paragraphTexts()).toEqual(["He ran. She hid."]);
   });
 
   it("leaves an ignored sentence unmarked", () => {
@@ -182,7 +217,7 @@ describe("right-clicking a point-of-view problem", () => {
     document.body.append(panel.element);
     await panel.load("ch-1");
     const wysiwyg = (panel as unknown as { wysiwyg: WysiwygView }).wysiwyg;
-    panel.setPovProblems(() => [headHop, { ...headHop, problem: "Filter word", explanation: "It reports." }]);
+    panel.setPovProblems(() => [headHop, { ...headHop, problem: "Filter word", explanation: "It reports.", suggested: ["She glared."] }]);
     return { panel, wysiwyg, onPovProblem, onAttributesMenu, onDiagnostic };
   }
   const rightClick = (element: Element): boolean =>
@@ -194,7 +229,10 @@ describe("right-clicking a point-of-view problem", () => {
     rightClick(panel.element.querySelector(".pov-problem")!);
 
     expect(onPovProblem.mock.calls).toEqual([
-      [{ sentence: "She hated him.", messages: ["Head hop: He cannot know.", "Filter word: It reports."] }],
+      [{ sentence: "She hated him.", problems: [
+        { from: 26, text: "She hated him.", message: "Head hop: He cannot know.", suggested: [] },
+        { from: 26, text: "She hated him.", message: "Filter word: It reports.", suggested: ["She glared."] },
+      ] }],
     ]);
     expect(onAttributesMenu).not.toHaveBeenCalled();
   });
