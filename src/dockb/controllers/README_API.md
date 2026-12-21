@@ -1147,11 +1147,11 @@ does not leave stale words behind. `503` when the glossary service is unwired.
 |---|---|---|
 | `POST` | `/api/word-notes` | Find the words in a chapter's paragraphs that the editor marks for a second look |
 
-Session-gated, and it writes nothing. The body is `{ "paragraphs": ["They stopped talking.", ...],
+Session-gated, and it writes nothing. The body is `{ "paragraphs": ["His approaching the door made her nervous.", ...],
 "language": "en-US" }`, and the reply holds each paragraph's notes in the same order:
 
 ```json
-{ "paragraphs": [[{ "kind": "gerund", "start": 13, "end": 20, "message": "\"talking\" is a gerund: ..." }]] }
+{ "paragraphs": [[{ "kind": "gerund", "start": 0, "end": 15, "message": "\"His approaching\" turns an action into a thing. ..." }]] }
 ```
 
 Offsets are paragraph-relative (see **Text offsets**). `message` is the text the editor shows. A language other than English

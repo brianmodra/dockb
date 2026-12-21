@@ -1,4 +1,4 @@
-"""Tests for the word notes: gerunds found in a chapter's paragraphs."""
+"""Tests for the word notes: actions that a chapter's paragraphs turn into things."""
 
 from __future__ import annotations
 
@@ -19,75 +19,110 @@ def _marked(service: WordNotesService, text: str) -> list[str]:
 
 
 @pytest.mark.parametrize(
-    ("text", "gerunds"),
+    ("text", "marked"),
     [
-        ("Running was her escape.", ["Running"]),
-        ("Before leaving, he locked the door.", ["leaving"]),
-        ("He was tired of waiting.", ["waiting"]),
-        ("They stopped talking.", ["talking"]),
-        ("She avoided looking at him.", ["looking"]),
-        ("She enjoyed walking alone.", ["walking"]),
-        ("By lying and cheating, he lost her.", ["lying", "cheating"]),
-        ("After having eaten, he slept.", ["having"]),
-        ("He was afraid of being watched.", ["being"]),
-        ("Kiral is scared of flying, and trying to hide it.", ["flying"]),
-        ("She loved reading and writing.", ["reading", "writing"]),
+        ("His approaching the building worried her.", ["His approaching"]),
+        ("His approaching the door made her nervous.", ["His approaching"]),
+        ("Her continuing to argue annoyed him.", ["Her continuing"]),
+        (
+            "His continuing to question her despite her repeated refusals was beginning to irritate her.",
+            ["His continuing"],
+        ),
+        ("I hope that you appreciate my offering you this opportunity.", ["my offering"]),
+        ("Her being late annoyed him.", ["Her being"]),
     ],
 )
-def test_marks_an_ing_word_used_as_a_noun(service: WordNotesService, text: str, gerunds: list[str]) -> None:
-    assert _marked(service, text) == gerunds
+def test_marks_an_owned_action_with_its_own_object(service: WordNotesService, text: str, marked: list[str]) -> None:
+    assert _marked(service, text) == marked
+
+
+@pytest.mark.parametrize(
+    ("text", "marked"),
+    [
+        ("The prospect of fighting frightened him.", ["prospect of fighting"]),
+        ("The thought of leaving her made him sick.", ["thought of leaving"]),
+        ("His way of speaking irritated her.", ["way of speaking"]),
+        ("The idea of going home appealed to her.", ["idea of going"]),
+        ("His habit of biting his nails annoyed her.", ["habit of biting"]),
+    ],
+)
+def test_marks_an_abstract_subject_made_of_an_action(service: WordNotesService, text: str, marked: list[str]) -> None:
+    assert _marked(service, text) == marked
 
 
 @pytest.mark.parametrize(
     "text",
     [
+        "He hated waiting.",
+        "She enjoyed singing.",
+        "Perhaps leaving was the answer.",
+        "He was tired of pretending.",
+        "She left without looking back.",
+        "He kept questioning her.",
+        "He wouldn't stop complaining.",
+        "The shouting stopped.",
+        "His breathing slowed.",
+        "Her crying woke the baby.",
+        "She heard his breathing.",
+        "They do not appreciate my singing.",
+        "He hated her smoking in the house.",
+        "She considers her life's work editing.",
+        "Sal's one desire was eliminating her rival.",
+        "My cat's favorite activity is sleeping.",
+        "The smell of cooking filled the house.",
+        "The sound of crying came from upstairs.",
+        "He couldn't bear the thought of leaving her.",
+        "There was no way of knowing.",
+        "In the middle of eating, he stopped.",
+        "A corkscrew is a tool for taking corks out of bottles.",
+        "His disdain for telecommuting was widely known.",
+        "Running is her favorite form of exercise.",
+        "Being the boss made Jeff feel uneasy.",
+        "She got the money by selling the car.",
         "She was running home.",
-        "It was raining and blowing.",
         "The running water was cold.",
         "Smiling, she left.",
-        "The man sitting there laughed.",
         "He stood waiting.",
-        "He sat looking at the sea.",
-        "He saw her standing there.",
-        "The sound of a car idling woke her.",
+        "She watched his hands moving across the keys.",
+        "His heart was pounding in his chest.",
         "The door closed, leaving him alone.",
-        "While walking home, he fell.",
-        "The meeting was dull.",
-        "In the morning he left.",
-        "Nothing is missing.",
-        "According to him, nothing happened.",
-        "She had been going to leave.",
+        "After having eaten, he slept.",
+        "He was afraid of being watched.",
     ],
 )
-def test_leaves_every_other_ing_word_alone(service: WordNotesService, text: str) -> None:
+def test_leaves_ordinary_ing_words_alone(service: WordNotesService, text: str) -> None:
     assert not _marked(service, text)
 
 
 @pytest.mark.parametrize(
     ("text", "message"),
     [
-        ("Running was her escape.", '"Running" is a gerund: an -ing verb used as a noun. Here it is the subject of "was".'),
         (
-            "Before leaving, he locked the door.",
-            '"leaving" is a gerund: an -ing verb used as a noun. Here it is the object of the preposition "Before".',
+            "His approaching the building worried her.",
+            '"His approaching" turns an action into a thing. It is usually more direct with "he" as the one who acts '
+            'and "approach" as the verb.',
         ),
-        ("They stopped talking.", '"talking" is a gerund: an -ing verb used as a noun. Here it is the object of "stopped".'),
-        ("She enjoyed walking alone.", '"walking" is a gerund: an -ing verb used as a noun. Here it is the object of "enjoyed".'),
         (
-            "He was afraid of being watched.",
-            '"being" is a gerund: an -ing verb used as a noun. Here it is the object of the preposition "of".',
+            "Tom's approaching the building worried her.",
+            '"Tom\'s approaching" turns an action into a thing. It is usually more direct with "Tom" as the one who acts '
+            'and "approach" as the verb.',
+        ),
+        (
+            "The prospect of fighting frightened him.",
+            '"prospect of fighting" turns an action into a thing. It is usually more direct to say who would '
+            '"fight", with "fight" as the verb.',
         ),
     ],
 )
-def test_describes_the_word_and_the_part_it_plays(service: WordNotesService, text: str, message: str) -> None:
+def test_explains_the_mark(service: WordNotesService, text: str, message: str) -> None:
     (notes,) = service.notes([text], "en-US")
     assert [(note.kind, note.message) for note in notes] == [("gerund", message)]
 
 
 def test_answers_each_paragraph_in_order(service: WordNotesService) -> None:
-    texts = ["He left.", "", "They stopped talking."]
+    texts = ["He left.", "", "His approaching the door made her nervous."]
     assert [len(notes) for notes in service.notes(texts, "en-GB")] == [0, 0, 1]
 
 
 def test_finds_nothing_in_a_language_the_model_does_not_know(service: WordNotesService) -> None:
-    assert service.notes(["They stopped talking.", "Before leaving, he slept."], "de") == [[], []]
+    assert service.notes(["His approaching the door made her nervous."], "de") == [[]]

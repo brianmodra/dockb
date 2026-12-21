@@ -215,7 +215,7 @@ class TestWireServices:
 
         wire(MagicMock(), document_base_dir=tmp_path, accounts_base_dir=tmp_path)
         try:
-            (notes,) = get_word_notes_service().notes(["They stopped talking."], "en-US")
+            (notes,) = get_word_notes_service().notes(["His approaching the door made her nervous."], "en-US")
             assert [note.kind for note in notes] == ["gerund"]
         finally:
             unwire()

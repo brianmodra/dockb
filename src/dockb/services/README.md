@@ -14,8 +14,8 @@ service method is told which account it acts for.
 The services also check the writer's spelling, grammar and style, one paragraph at a time, through
 a shared LanguageTool server in the writer's chosen language. Each document's accepted words and
 character names are not flagged, and a double quote that opens inside a quotation still open is
-reported as a warning. They mark gerunds, and ask a language model which sentences break the document's
-narrative perspective; its answers are kept, so the same text is not paid for twice. How character mentions and the speakers of quotes are worked out is in
+reported as a warning. They mark actions turned into things, and ask a language model which sentences break the document's
+narrative perspective or are weakened by an -ing word; its answers are kept, so the same text is not paid for twice. How character mentions and the speakers of quotes are worked out is in
 [README_mentions.md](README_mentions.md) and [README_utterances.md](README_utterances.md).
 
 ### Publishing
@@ -142,12 +142,20 @@ chapter that the editor marks for a second look. Each note is a range, a kind an
 to the writer. Nothing is stored, because the notes must describe text that is not saved yet, and
 because parsing a chapter takes well under a second. A new kind is one more finder in `_FINDERS`.
 
-Gerunds are the one kind. spaCy tags every -ing verb alike (`VBG`), so a word counts as a gerund by the
-part it plays: a subject before its verb, the object of a preposition, or the object of a verb that
-takes a gerund, such as "stop" or "enjoy". The verbs are listed because the parser gives "he stood
-waiting" the same structure as "he stopped waiting". A word the rules are unsure of is left unmarked,
-so some gerunds are missed. Text in any language but English gets no notes, because the model is
-English.
+The one kind, `gerund`, marks an action turned into a thing, which reads less directly than a verb with
+the person who acts as its subject. Most gerunds are fine ("he hated waiting", "she left without looking
+back"), so only two shapes are marked, and the rules are cautious: a false alarm teaches the writer to
+ignore the marks, while a missed case is left to the point-of-view analysis, which looks for the same fault.
+
+- An owned action with an object of its own: "**His approaching** the door made her nervous", "**Her
+  continuing** to argue annoyed him". Without the object, an owned -ing word is usually a sound or a habit
+  that reads naturally ("his breathing slowed"), so "his constant complaining" is missed.
+- An abstract noun as the subject, followed by "of" and an -ing word: "The **prospect of fighting**
+  frightened him", "His **way of speaking** irritated her". The nouns are listed, because "the smell of
+  cooking" has the same shape, and the noun must be the subject, because "he could not bear the thought of
+  leaving" reads naturally.
+
+Text in any language but English gets no notes, because the model is English.
 
 ### Point-of-view analysis
 
@@ -155,7 +163,10 @@ English.
 the document's narrative perspective with a definition of it, the chapter's POV character when one is
 set, and the paragraphs as numbered sentences. The definitions are ours, one for each code in
 `narrative_perspectives.py`, so that the model judges by one fixed meaning of, say, "Third Person Deep
-POV". Spoken dialogue is exempt, and so is the perspective's
+POV". The same request makes a second check, whatever the perspective: an -ing word that turns an action into a
+thing, adds nothing, or dangles from the wrong subject. It catches what the cautious word notes leave unmarked, and
+it comes back as a problem like any other, under one of three fixed names. The instructions describe each fault
+and list the ordinary uses of -ing words that are never faults, because most -ing words are fine. Spoken dialogue is exempt, and so is the perspective's
 own pronoun for the viewpoint character, because the text may leave them unnamed on purpose. The model
 is asked to test every sentence and report small breaks too, and then to check each problem and take back those it got
 wrong. It is told which complaints are false alarms rather than to hold back, because it finds almost nothing when it is
