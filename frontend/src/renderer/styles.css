@@ -1282,10 +1282,12 @@ body {
   z-index: 20;
   max-width: 40em;
   padding: 0.3em 0.6em;
+  border: 1px solid #999;
   border-radius: 4px;
   background: rgb(255 255 255 / 90%);
   color: #4b1a6b;
-  font-size: 0.85rem;
+  font-family: Helvetica, Arial, sans-serif;
+  font-size: 1em;
   white-space: pre-line;
   pointer-events: none;
   transform: translateY(calc(-100% - 4px));

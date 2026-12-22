@@ -57,6 +57,10 @@ async function openChapter(problems: PovProblem[] = [HEAD_HOP]) {
   await settle();
   document.querySelector<HTMLElement>("[data-testid='chapter-row']")!.click();
   await settle();
+  if (problems.length > 0) {
+    // The remembered problems arrive after several awaits, more than a fixed number of ticks covers on a busy machine.
+    await vi.waitFor(() => expect(document.querySelector(".pov-problem")).not.toBeNull());
+  }
   const wysiwyg = setContent.mock.contexts[0] as WysiwygView;
   const moveCaret = (offset: number): void => {
     const { state } = wysiwyg.view;
