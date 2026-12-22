@@ -1283,8 +1283,8 @@ body {
   max-width: 40em;
   padding: 0.3em 0.6em;
   border-radius: 4px;
-  background: rgb(128 128 128 / 80%);
-  color: #d00;
+  background: rgb(255 255 255 / 90%);
+  color: #4b1a6b;
   font-size: 0.85rem;
   white-space: pre-line;
   pointer-events: none;
