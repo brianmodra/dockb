@@ -10,6 +10,7 @@ import pytest
 from dockb.models.base import DataState
 from dockb.models.formatting import Family, Style
 from dockb.models.paragraph import Paragraph
+from dockb.models.scene_break import SceneBreak
 
 _OWNER = "acct-1"
 
@@ -275,7 +276,8 @@ class TestSaveDeletedChapter:  # pylint: disable=too-few-public-methods
         chapter_repo.save(chapter, document_id="d1", owner=_OWNER)
 
         cypher, params = extract_call(neo4j_session)
-        assert "OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(p)\nDETACH DELETE u, t, s, p, c" in cypher
+        assert "OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(p)" in cypher
+        assert "DETACH DELETE sb, u, t, s, p, c" in cypher
         assert params["chapter_id"] == chapter.id
 
 
@@ -1060,3 +1062,61 @@ class TestOwnershipScoping:
         cypher, params = extract_call(neo4j_session)
         assert "(d:Document {id: $document_id, owner: $owner})" in cypher
         assert params["owner"] == _OWNER
+
+
+class TestSceneBreaks:
+    """A chapter's scene breaks are written after its paragraphs and read back with it."""
+
+    def _chapter_with_a_break(self, chapter, state: DataState):
+        chapter.state = state
+        chapter.paragraphs.append(Paragraph(id="p-1"))
+        chapter.paragraphs.append(Paragraph(id="p-2"))
+        chapter.scene_breaks = [SceneBreak(id="s-1", before_paragraph_id="p-2")]
+        return chapter
+
+    @pytest.mark.parametrize("state", [DataState.NEW, DataState.CHANGED])
+    def test_a_saved_chapter_writes_its_breaks_after_its_paragraphs(self, chapter_repo, neo4j_session, chapter, state):
+        chapter_repo.save(self._chapter_with_a_break(chapter, state), document_id="d1", owner=_OWNER)
+
+        assert neo4j_session.run.call_count == 2
+        cypher, params = extract_call(neo4j_session, 1)
+        assert "MERGE (sb:SceneBreak {id: b.id})" in cypher
+        assert "MERGE (sb)-[:PRECEDES]->(p)" in cypher
+        assert params["scene_breaks"] == [{"id": "s-1", "before": "p-2"}]
+        assert (params["chapter_id"], params["owner"]) == (chapter.id, _OWNER)
+
+    def test_breaks_the_chapter_no_longer_has_are_deleted(self, chapter_repo, neo4j_session, chapter):
+        chapter.state = DataState.CHANGED
+
+        chapter_repo.save(chapter, document_id="d1", owner=_OWNER)
+
+        cypher, params = extract_call(neo4j_session, 1)
+        assert "DETACH DELETE gone" in cypher
+        assert params["scene_breaks"] == []
+
+    def test_an_unchanged_chapter_writes_nothing(self, chapter_repo, neo4j_session, chapter):
+        chapter_repo.save(self._chapter_with_a_break(chapter, DataState.SYNC), document_id="d1", owner=_OWNER)
+
+        neo4j_session.run.assert_not_called()
+
+    def test_a_deleted_chapter_takes_its_breaks_with_it(self, chapter_repo, neo4j_session, chapter):
+        chapter.state = DataState.DELETED
+
+        chapter_repo.save(chapter, document_id="d1", owner=_OWNER)
+
+        cypher, _ = extract_call(neo4j_session)
+        assert "(sb:SceneBreak)-[:PART_OF]->(c)" in cypher
+        assert neo4j_session.run.call_count == 1
+
+    def test_load_reads_the_breaks(self, chapter_repo, neo4j_session):
+        neo4j_session.run.return_value = [
+            {"chapter_id": "ch-1", "paragraph_id": "p-1", "paragraph_index": 0, "chapter_scene_breaks": [["s-1", "p-2"]]},
+            {"chapter_id": "ch-1", "paragraph_id": "p-2", "paragraph_index": 1, "chapter_scene_breaks": [["s-1", "p-2"]]},
+        ]
+
+        loaded = chapter_repo.load("ch-1", _OWNER)
+
+        assert loaded is not None
+        assert loaded.scene_breaks == [SceneBreak(id="s-1", before_paragraph_id="p-2")]
+        cypher, _ = extract_call(neo4j_session)
+        assert "(sb)-[:PRECEDES]->(before:Paragraph)-[:PART_OF]->(c)" in cypher

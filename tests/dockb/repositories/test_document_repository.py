@@ -146,6 +146,7 @@ class TestSaveChangedDocument:
         cypher, _ = extract_call(neo4j_session)
         assert "OPTIONAL MATCH" in cypher
         assert "DETACH DELETE orphan" in cypher
+        assert "OPTIONAL MATCH (sb:SceneBreak)-[:PART_OF]->(orphan)" in cypher
 
     def test_updates_narrative_perspective(self, document_repo, neo4j_session, document):
         document.state = DataState.CHANGED
@@ -190,7 +191,8 @@ class TestSaveDeletedDocument:  # pylint: disable=too-few-public-methods
 
         cypher, _ = extract_call(neo4j_session)
         assert "OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(p)" in cypher
-        assert "DETACH DELETE u, t, s, p, c, d" in cypher
+        assert "OPTIONAL MATCH (sb:SceneBreak)-[:PART_OF]->(c)" in cypher
+        assert "DETACH DELETE sb, u, t, s, p, c, d" in cypher
 
 
 class TestSaveSkipStates:  # pylint: disable=too-few-public-methods
@@ -719,3 +721,16 @@ class TestPovSettings:
         assert document_repo.list_all("acct-1")[0][setting] is read
         for call in neo4j_session.run.call_args_list:
             assert f"d.{setting} AS " in call.args[0]
+
+
+def test_load_reads_each_chapters_scene_breaks(document_repo, neo4j_session):
+    neo4j_session.run.return_value = [
+        {"document_id": "d-1", "chapter_id": "c-1", "paragraph_id": "p-1", "chapter_scene_breaks": [["s-1", "p-2"]]},
+        {"document_id": "d-1", "chapter_id": "c-1", "paragraph_id": "p-2", "chapter_scene_breaks": [["s-1", "p-2"]]},
+        {"document_id": "d-1", "chapter_id": "c-2", "paragraph_id": "p-3", "chapter_scene_breaks": []},
+    ]
+
+    document = document_repo.load("d-1", "acct-1")
+
+    assert document is not None
+    assert [[(scene.id, scene.before_paragraph_id) for scene in ch.scene_breaks] for ch in document.chapters] == [[("s-1", "p-2")], []]

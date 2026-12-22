@@ -5,10 +5,12 @@ import re
 from typing import Any
 
 from dockb.infrastructure.neo4j.base import BaseRepository
+from dockb.infrastructure.neo4j.serialized_session import SessionLike
 from dockb.models.base import DataState
 from dockb.models.chapter import Chapter, folded_name_words
 from dockb.models.formatting import Family, Style, Weight
 from dockb.models.paragraph import Paragraph
+from dockb.models.scene_break import scene_breaks_from_pairs
 from dockb.models.sentence import Sentence, sentence_from_record
 from dockb.models.token import POS, Token, Type
 
@@ -62,14 +64,40 @@ OPTIONAL MATCH (t:Token)-[:PART_OF]->(s)
 DETACH DELETE orphan, u, s, t
 """
 
+# A scene break hangs on its chapter and points at the paragraph it stands before. It takes no place in the
+# paragraphs' PART_OF index, because readers of that index take it as a paragraph's position.
+_SCENE_BREAKS_CYPHER = """
+MATCH (c:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
+OPTIONAL MATCH (gone:SceneBreak)-[:PART_OF]->(c)
+WHERE NOT gone.id IN [b IN $scene_breaks | b.id]
+DETACH DELETE gone
+WITH DISTINCT c
+UNWIND $scene_breaks AS b
+MATCH (p:Paragraph {id: b.before})-[:PART_OF]->(c)
+MERGE (sb:SceneBreak {id: b.id})
+MERGE (sb)-[:PART_OF]->(c)
+WITH sb, p
+OPTIONAL MATCH (sb)-[moved:PRECEDES]->(other:Paragraph)
+WHERE other.id <> p.id
+DELETE moved
+WITH DISTINCT sb, p
+MERGE (sb)-[:PRECEDES]->(p)
+"""
+
 _DELETE_CYPHER = """
 MATCH (c:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
 OPTIONAL MATCH (p:Paragraph)-[:PART_OF]->(c)
 OPTIONAL MATCH (s:Sentence)-[:PART_OF]->(p)
 OPTIONAL MATCH (t:Token)-[:PART_OF]->(s)
 OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(p)
-DETACH DELETE u, t, s, p, c
+OPTIONAL MATCH (sb:SceneBreak)-[:PART_OF]->(c)
+DETACH DELETE sb, u, t, s, p, c
 """
+
+SCENE_BREAKS_COLUMN = """COLLECT {
+    MATCH (sb:SceneBreak)-[:PART_OF]->(c), (sb)-[:PRECEDES]->(before:Paragraph)-[:PART_OF]->(c)
+    RETURN [sb.id, before.id]
+  } AS chapter_scene_breaks"""
 
 _REORDER_CYPHER = """
 UNWIND $entries AS entry
@@ -238,7 +266,8 @@ RETURN d.narrative_perspective AS narrative_perspective, d.nightly_pov_analysis 
   pov {.title, .first_name, .surname, .nicknames, .gender} AS pov_character
 """
 
-_LOAD_CYPHER = """
+_LOAD_CYPHER = (
+    """
 MATCH (c:Chapter {id: $chapter_id})-[:PART_OF]->(d:Document {owner: $owner})
 OPTIONAL MATCH (p:Paragraph)-[rp:PART_OF]->(c)
 OPTIONAL MATCH (s:Sentence)-[rs:PART_OF]->(p)
@@ -247,7 +276,9 @@ RETURN
   c.id AS chapter_id, c.title AS chapter_title, c.act AS chapter_act, c.category AS chapter_category,
   c.first_name AS chapter_first_name, c.surname AS chapter_surname, c.middle_names AS chapter_middle_names,
   c.nicknames AS chapter_nicknames, c.age AS chapter_age, c.location AS chapter_location,
-  c.gender AS chapter_gender, c.pov AS chapter_pov,
+  c.gender AS chapter_gender, c.pov AS chapter_pov, """
+    + SCENE_BREAKS_COLUMN
+    + """,
   p.id AS paragraph_id, rp.index AS paragraph_index,
   p.layout_kind AS paragraph_layout_kind, p.layout_variant AS paragraph_layout_variant,
   p.manual_speakers AS paragraph_manual_speakers,
@@ -267,6 +298,7 @@ RETURN
   t.family AS token_family, t.size AS token_size
 ORDER BY paragraph_index, sentence_index, token_index
 """
+)
 
 
 class ChapterRepository(BaseRepository[Chapter]):
@@ -283,6 +315,19 @@ class ChapterRepository(BaseRepository[Chapter]):
     @property
     def _delete_cypher(self) -> str:
         return _DELETE_CYPHER
+
+    def save(self, model: Chapter, *, session: SessionLike | None = None, **parent_ids: str) -> None:
+        """Persist *model*, then its scene breaks, which need its paragraphs in the graph first."""
+        super().save(model, session=session, **parent_ids)
+        if model.state in (DataState.NEW, DataState.CHANGED):
+            (session or self._session).run(
+                _SCENE_BREAKS_CYPHER,
+                {
+                    "chapter_id": model.id,
+                    "owner": parent_ids["owner"],
+                    "scene_breaks": [{"id": scene.id, "before": scene.before_paragraph_id} for scene in model.scene_breaks],
+                },
+            )
 
     def _build_params(self, model: Chapter, **parent_ids: str) -> dict[str, Any]:
         return {
@@ -604,6 +649,7 @@ class ChapterRepository(BaseRepository[Chapter]):
             location=first.get("chapter_location") or "",
             gender=first.get("chapter_gender"),
             pov=first.get("chapter_pov") or "",
+            scene_breaks=scene_breaks_from_pairs(first.get("chapter_scene_breaks")),
             state=DataState.SYNC,
         )
 

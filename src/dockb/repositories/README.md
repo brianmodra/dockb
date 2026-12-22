@@ -20,6 +20,14 @@ mentions rollup; counting words reads every token of the document, so the intern
 callers keep the cheaper query. The chapter service adds each row's `spoken` speakers from
 `SentenceRepository.list_document_utterances`.
 
+A chapter's scene breaks are `(:SceneBreak {id})` nodes with a `PART_OF` edge to the chapter and a
+`PRECEDES` edge to the paragraph each stands before. They take no place in the paragraphs' `PART_OF`
+`index`, because readers of that index, such as paragraph search, report it as the paragraph's
+position. `ChapterRepository.save` writes them after the chapter's paragraphs, and deletes the
+chapter's breaks that the model no longer has; `load` and `DocumentRepository.load` read them back. A
+break whose paragraph was deleted on its own is not read, and goes at the chapter's next save.
+Deleting a chapter or a document deletes its breaks.
+
 Chapter-level paths that only need the document's title or chapter ids use
 `DocumentRepository.load_shell` (attrs + chapter id stubs, no paragraph
 hierarchy). The full `load` is for paths that render whole documents, such as

@@ -9,8 +9,10 @@ from dockb.models.chapter import Chapter
 from dockb.models.document import Document
 from dockb.models.formatting import Family, Style, Weight
 from dockb.models.paragraph import Paragraph
+from dockb.models.scene_break import scene_breaks_from_pairs
 from dockb.models.sentence import Sentence, sentence_from_record
 from dockb.models.token import POS, Token, Type
+from dockb.repositories.chapter_repository import SCENE_BREAKS_COLUMN
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +40,8 @@ OPTIONAL MATCH (p:Paragraph)-[:PART_OF]->(orphan)
 OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(p)
 OPTIONAL MATCH (s:Sentence)-[:PART_OF]->(p)
 OPTIONAL MATCH (t:Token)-[:PART_OF]->(s)
-DETACH DELETE orphan, p, u, s, t
+OPTIONAL MATCH (sb:SceneBreak)-[:PART_OF]->(orphan)
+DETACH DELETE orphan, sb, p, u, s, t
 """
 
 _DELETE_CYPHER = """
@@ -48,10 +51,12 @@ OPTIONAL MATCH (p:Paragraph)-[:PART_OF]->(c)
 OPTIONAL MATCH (s:Sentence)-[:PART_OF]->(p)
 OPTIONAL MATCH (t:Token)-[:PART_OF]->(s)
 OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(p)
-DETACH DELETE u, t, s, p, c, d
+OPTIONAL MATCH (sb:SceneBreak)-[:PART_OF]->(c)
+DETACH DELETE sb, u, t, s, p, c, d
 """
 
-_LOAD_CYPHER = """
+_LOAD_CYPHER = (
+    """
 MATCH (d:Document {id: $document_id, owner: $owner})
 OPTIONAL MATCH (c:Chapter)-[rc:PART_OF]->(d)
 OPTIONAL MATCH (p:Paragraph)-[rp:PART_OF]->(c)
@@ -66,7 +71,9 @@ RETURN
   c.title AS chapter_title, c.act AS chapter_act, c.category AS chapter_category,
   c.first_name AS chapter_first_name, c.surname AS chapter_surname, c.middle_names AS chapter_middle_names,
   c.nicknames AS chapter_nicknames, c.age AS chapter_age, c.location AS chapter_location,
-  c.gender AS chapter_gender, c.pov AS chapter_pov,
+  c.gender AS chapter_gender, c.pov AS chapter_pov, """
+    + SCENE_BREAKS_COLUMN
+    + """,
   p.id AS paragraph_id, rp.index AS paragraph_index,
   p.layout_kind AS paragraph_layout_kind, p.layout_variant AS paragraph_layout_variant,
   p.manual_speakers AS paragraph_manual_speakers,
@@ -86,6 +93,7 @@ RETURN
   t.family AS token_family, t.size AS token_size
 ORDER BY chapter_index, paragraph_index, sentence_index, token_index
 """
+)
 
 _LIST_ALL_CYPHER = """
 MATCH (d:Document {owner: $owner})
@@ -383,6 +391,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
                     location=rec.get("chapter_location") or "",
                     gender=rec.get("chapter_gender"),
                     pov=rec.get("chapter_pov") or "",
+                    scene_breaks=scene_breaks_from_pairs(rec.get("chapter_scene_breaks")),
                     state=DataState.SYNC,
                 )
                 document.chapters.append(current_chapter)
