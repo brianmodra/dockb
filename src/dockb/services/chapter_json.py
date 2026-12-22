@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from dockb.models.chapter import Chapter
-from dockb.models.formatting import FormatRun
+from dockb.models.formatting import UNSET_FORMAT_KEY, FormatRun
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.services.chapter_front_matter import reconcile_pov_title
@@ -45,9 +45,9 @@ def _format_runs(sentence: Sentence, text: str) -> list[dict[str, object]]:
         for token in sentence.tokens:
             start = position
             position += len(token.text) + len(token.trailing_ws)
-            style, weight, family, size = token.format_key()
-            if any((style.value, weight.value, family.value, size)):
-                raw.append(FormatRun(start, position, style, weight, family, size))
+            key = token.format_key()
+            if key != UNSET_FORMAT_KEY:
+                raw.append(FormatRun(start, position, *key))
     else:
         raw = list(sentence.format_runs)
     runs: list[dict[str, object]] = []
@@ -61,6 +61,7 @@ def _format_runs(sentence: Sentence, text: str) -> list[dict[str, object]]:
             "weight": run.weight.value,
             "family": run.family.value,
             "size": run.size,
+            "decoration": run.decoration.value,
         }
         if runs and runs[-1]["end"] == start and all(runs[-1][key] == value for key, value in attrs.items()):
             runs[-1]["end"] = end

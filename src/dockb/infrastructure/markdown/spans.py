@@ -10,7 +10,17 @@ import html
 import re
 from dataclasses import dataclass
 
-from dockb.models.formatting import Family, FormatRun, Style, Weight, validate_size
+from dockb.models.formatting import (
+    UNSET_FORMAT_KEY,
+    Decoration,
+    Family,
+    FormatKey,
+    FormatRun,
+    Style,
+    Weight,
+    style_and_decoration,
+    validate_size,
+)
 
 _TAG_RE = re.compile(r"<span\b([^>]*)>|</span>", re.DOTALL | re.IGNORECASE)
 
@@ -65,9 +75,9 @@ def formatting_from_markup(markup: str) -> tuple[str, list[FormatRun]]:
         parts.append(prefix)
         length += len(prefix)
         child_text, child_runs = formatting_from_markup(span.inner)
-        style, weight, family, size = parse_style_attributes(span.attrs)
-        if child_text and any((style.value, weight.value, family.value, size)):
-            runs.append(FormatRun(length, length + len(child_text), style, weight, family, size))
+        key = parse_style_attributes(span.attrs)
+        if child_text and key != UNSET_FORMAT_KEY:
+            runs.append(FormatRun(length, length + len(child_text), *key))
         runs.extend(shift_runs(child_runs, length))
         parts.append(child_text)
         length += len(child_text)
@@ -77,15 +87,16 @@ def formatting_from_markup(markup: str) -> tuple[str, list[FormatRun]]:
     return "".join(parts), merge_runs(runs)
 
 
-def parse_style_attributes(attrs: str) -> tuple[Style, Weight, Family, str]:
+def parse_style_attributes(attrs: str) -> FormatKey:
     """Read font declarations from a span's ``style`` attribute, ignoring unknowns."""
     style = Style._
     weight = Weight._
     family = Family._
     size = ""
+    decoration = Decoration._
     match = _STYLE_ATTR_RE.search(attrs)
     if not match:
-        return style, weight, family, size
+        return style, weight, family, size, decoration
     for declaration in match.group(1).split(";"):
         name, separator, value = declaration.partition(":")
         if not separator:
@@ -94,7 +105,9 @@ def parse_style_attributes(attrs: str) -> tuple[Style, Weight, Family, str]:
         value = value.strip()
         try:
             if name == "font-style":
-                style = Style(value)
+                style, decoration = style_and_decoration(value, decoration.value)
+            elif name == "text-decoration":
+                decoration = Decoration(value)
             elif name == "font-weight":
                 weight = Weight(value)
             elif name == "font-family":
@@ -103,7 +116,7 @@ def parse_style_attributes(attrs: str) -> tuple[Style, Weight, Family, str]:
                 size = validate_size(value)
         except ValueError:
             continue
-    return style, weight, family, size
+    return style, weight, family, size, decoration
 
 
 def merge_runs(runs: list[FormatRun]) -> list[FormatRun]:
@@ -113,18 +126,8 @@ def merge_runs(runs: list[FormatRun]) -> list[FormatRun]:
         if run.start >= run.end:
             continue
         previous = merged[-1] if merged else None
-        if (
-            previous
-            and previous.end == run.start
-            and (
-                previous.style,
-                previous.weight,
-                previous.family,
-                previous.size,
-            )
-            == (run.style, run.weight, run.family, run.size)
-        ):
-            merged[-1] = FormatRun(previous.start, run.end, previous.style, previous.weight, previous.family, previous.size)
+        if previous and previous.end == run.start and previous.format_key() == run.format_key():
+            merged[-1] = FormatRun(previous.start, run.end, *previous.format_key())
         else:
             merged.append(run)
     return merged
@@ -132,15 +135,18 @@ def merge_runs(runs: list[FormatRun]) -> list[FormatRun]:
 
 def shift_runs(runs: list[FormatRun], offset: int) -> list[FormatRun]:
     """Return *runs* moved forward by *offset* characters."""
-    return [FormatRun(run.start + offset, run.end + offset, run.style, run.weight, run.family, run.size) for run in runs]
+    return [FormatRun(run.start + offset, run.end + offset, *run.format_key()) for run in runs]
 
 
-def render_style(style: Style, weight: Weight, family: Family, size: str) -> str:
+def render_style(key: FormatKey) -> str:
     """Render the set formatting attributes as a CSS declaration list."""
+    style, weight, family, size, decoration = key
     declarations: list[str] = []
     for name, value in (("font-style", style), ("font-weight", weight), ("font-family", family)):
         if value.value:
             declarations.append(f"{name}: {value.value}")
     if size:
         declarations.append(f"font-size: {size}")
+    if decoration.value:
+        declarations.append(f"text-decoration: {decoration.value}")
     return "; ".join(declarations)

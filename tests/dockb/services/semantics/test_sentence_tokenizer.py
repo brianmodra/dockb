@@ -6,7 +6,7 @@ import spacy
 from spacy.language import Language
 from spacy.tokens import Doc
 
-from dockb.models.formatting import FormatRun, Style, Weight
+from dockb.models.formatting import Decoration, FormatRun, Style, Weight
 from dockb.models.sentence import Sentence
 from dockb.models.token import Token, Type
 from dockb.services.semantics.delete_job import DeleteJob
@@ -443,9 +443,10 @@ def test_apply_format_runs_expands_a_partial_overlap_to_whole_tokens():
 def test_apply_format_runs_includes_trailing_whitespace_in_the_token_extent():
     tokens = [_token("The"), _token("cat"), _token("sat.", "")]
 
-    apply_format_runs(tokens, [FormatRun(3, 4, style=Style.UNDERLINE)])
+    apply_format_runs(tokens, [FormatRun(3, 4, style=Style.ITALIC, decoration=Decoration.UNDERLINE)])
 
-    assert [token.style for token in tokens] == [Style.UNDERLINE, Style._, Style._]
+    assert [token.style for token in tokens] == [Style.ITALIC, Style._, Style._]
+    assert [token.decoration for token in tokens] == [Decoration.UNDERLINE, Decoration._, Decoration._]
 
 
 def test_apply_format_runs_keeps_an_explicit_normal():

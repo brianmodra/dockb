@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from dockb.models.base import DataState
-from dockb.models.formatting import Family, Style
+from dockb.models.formatting import Decoration, Family, Style
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 
@@ -379,6 +379,7 @@ class TestLoadParagraph:
                 "token_weight": "normal",
                 "token_family": "monospace",
                 "token_size": "2em",
+                "token_decoration": "underline",
             }
         ]
         p = paragraph_repo.load("p-1", _OWNER)
@@ -391,6 +392,9 @@ class TestLoadParagraph:
         assert p.sentences[0].tokens[0].style is Style.ITALIC
         assert p.sentences[0].tokens[0].family is Family.MONOSPACE
         assert p.sentences[0].tokens[0].size == "2em"
+        assert p.sentences[0].tokens[0].decoration is Decoration.UNDERLINE
+        cypher, _ = extract_call(neo4j_session)
+        assert "t.decoration AS token_decoration" in cypher
 
     def test_loads_the_manual_speakers_from_graph(self, paragraph_repo, neo4j_session):
         neo4j_session.run.return_value = [{"paragraph_id": "p-1", "paragraph_manual_speakers": ["1:Mary@3fa2"]}]

@@ -57,10 +57,12 @@ A Token does not have a list of any other objects.
 
 A Token can contain trailing whitespace.
 
-A Token also stores inline formatting: `style` (italic, underline, normal),
-`weight` (bold, normal), `family` (monospace), and `size` (an `em` value).
-An empty value means the token inherits; an explicit `normal` overrides an
-inherited style. Formatting is whole-token, and a run that touches a token's
+A Token also stores inline formatting: `style` (italic, normal), `weight`
+(bold, normal), `family` (monospace), `size` (an `em` value), and `decoration`
+(underline, none). Underline is a decoration rather than a style so that text
+can be italic and underlined at once. An empty value means the token inherits;
+an explicit `normal` or `none` overrides an inherited one. A token stored with
+the style `underline` is read as the decoration `underline` with no style. Formatting is whole-token, and a run that touches a token's
 trailing whitespace covers that token too.
 
 When we invoke Language.__call__() using a Language callable from spacy

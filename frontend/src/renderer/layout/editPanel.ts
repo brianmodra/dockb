@@ -384,8 +384,10 @@ export class EditPanel {
       if (typeof value !== "string") {
         return false;
       }
-      if (key === "style" && (value === "" || value === "italic" || value === "underline" || value === "normal")) {
+      if (key === "style" && (value === "" || value === "italic" || value === "normal")) {
         patch.style = value;
+      } else if (key === "decoration" && (value === "" || value === "underline" || value === "none")) {
+        patch.decoration = value;
       } else if (key === "weight" && (value === "" || value === "bold" || value === "normal")) {
         patch.weight = value;
       } else if (key === "family" && (value === "" || value === "monospace" || value === "normal")) {

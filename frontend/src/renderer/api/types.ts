@@ -146,10 +146,11 @@ export interface ChapterNodeAttrs {
 }
 
 export interface FormatMarkAttrs {
-  style: "" | "italic" | "underline" | "normal";
+  style: "" | "italic" | "normal";
   weight: "" | "bold" | "normal";
   family: "" | "monospace" | "normal";
   size: string;
+  decoration: "" | "underline" | "none";
 }
 
 export interface FormatMark {

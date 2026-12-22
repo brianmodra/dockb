@@ -31,6 +31,7 @@ def apply_format_runs(tokens: list[Token], runs: Sequence[FormatRun]) -> None:
                 token.weight = run.weight
                 token.family = run.family
                 token.size = run.size
+                token.decoration = run.decoration
                 break
 
 

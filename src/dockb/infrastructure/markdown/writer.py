@@ -13,7 +13,7 @@ from spacy.language import Language
 from dockb.infrastructure.markdown import front_matter, layout, scene_breaks, spans
 from dockb.infrastructure.markdown.manual_speakers import render_speakers_attr
 from dockb.models.chapter import Chapter
-from dockb.models.formatting import Family, FormatRun, LayoutKind, LayoutVariant, Style, Weight
+from dockb.models.formatting import UNSET_FORMAT_KEY, FormatKey, FormatRun, LayoutKind, LayoutVariant
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.models.token import Token
@@ -171,12 +171,12 @@ def _serialize_sentence(sentence: Sentence, names: Mapping[str, str], speakers: 
     if not sentence.tokens:
         return _serialize_transient_runs(sentence.get_text(), sentence.format_runs)
     named = any(str(token.id) in names or str(token.id) in speakers for token in sentence.tokens)
-    if not named and not any(token.format_key() != (Style._, Weight._, Family._, "") for token in sentence.tokens):
+    if not named and not any(token.format_key() != UNSET_FORMAT_KEY for token in sentence.tokens):
         return html.escape(sentence.get_text(), quote=True)
     return _serialize_tokens(list(sentence.tokens), names, speakers)
 
 
-_Piece = tuple[SpeakerMark | None, str | None, str, tuple[Style, Weight, Family, str]]
+_Piece = tuple[SpeakerMark | None, str | None, str, FormatKey]
 
 
 def _serialize_tokens(tokens: list[Token], names: Mapping[str, str], speakers: Mapping[str, SpeakerMark]) -> str:
@@ -233,7 +233,7 @@ def _spans_shared_with(
     return shared_speaker, shared_title
 
 
-def _render_named(pieces: list[tuple[str | None, str, tuple[Style, Weight, Family, str]]]) -> str:
+def _render_named(pieces: list[tuple[str | None, str, FormatKey]]) -> str:
     """Render text pieces, one name span per run of tokens naming the same character."""
     parts: list[str] = []
     for title, group in groupby(pieces, key=lambda piece: piece[0]):
@@ -242,7 +242,7 @@ def _render_named(pieces: list[tuple[str | None, str, tuple[Style, Weight, Famil
     return "".join(parts)
 
 
-def _render_formatted(pieces: list[tuple[str, tuple[Style, Weight, Family, str]]]) -> str:
+def _render_formatted(pieces: list[tuple[str, FormatKey]]) -> str:
     """Render text pieces, one formatting span per run of equal formatting."""
     return "".join(_render_run("".join(text for text, _key in group), key) for key, group in groupby(pieces, key=lambda piece: piece[1]))
 
@@ -257,18 +257,17 @@ def _serialize_transient_runs(text: str, runs: list[FormatRun]) -> str:
         if start > position:
             parts.append(html.escape(text[position:start], quote=True))
         if end > start:
-            parts.append(_render_run(text[start:end], (run.style, run.weight, run.family, run.size)))
+            parts.append(_render_run(text[start:end], run.format_key()))
         position = end
     parts.append(html.escape(text[position:], quote=True))
     return "".join(parts)
 
 
-def _render_run(text: str, key: tuple[Style, Weight, Family, str] | None) -> str:
+def _render_run(text: str, key: FormatKey | None) -> str:
     escaped = html.escape(text, quote=True)
-    if key is None or key == (Style._, Weight._, Family._, ""):
+    if key is None or key == UNSET_FORMAT_KEY:
         return escaped
-    style, weight, family, size = key
-    return f'<span style="{spans.render_style(style, weight, family, size)}">{escaped}</span>'
+    return f'<span style="{spans.render_style(key)}">{escaped}</span>'
 
 
 def _serialize_plain_text(text: str, layout_kind: LayoutKind = "normal", layout_variant: LayoutVariant = "") -> str:

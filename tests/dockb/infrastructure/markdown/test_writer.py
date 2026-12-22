@@ -6,7 +6,7 @@ import re
 
 from dockb.infrastructure.markdown import writer
 from dockb.models.chapter import Chapter
-from dockb.models.formatting import Family, FormatRun, Style, Weight
+from dockb.models.formatting import Decoration, Family, FormatRun, Style, Weight
 from dockb.models.paragraph import Paragraph
 from dockb.models.scene_break import SceneBreak
 from dockb.models.sentence import Sentence
@@ -153,6 +153,18 @@ class TestSerializeBody:  # pylint: disable=too-many-public-methods
         body = writer.serialize_body(_chapter(paragraph), nlp)
 
         assert body == ('<span data-par-id="p1">\n' '<span style="font-family: monospace; font-size: 2em">A &lt;tag&gt;</span>\n' "</span>")
+
+    def test_writes_underline_as_a_text_decoration_alongside_italic(self, nlp):
+        sentence = Sentence()
+        sentence.tokens.append(Token(text="Hello.", trailing_ws="", style=Style.ITALIC, decoration=Decoration.UNDERLINE))
+        paragraph = Paragraph(id="p1")
+        paragraph.sentences.append(sentence)
+
+        body = writer.serialize_body(_chapter(paragraph), nlp)
+
+        assert body == (
+            '<span data-par-id="p1">\n' '<span style="font-style: italic; text-decoration: underline">Hello.</span>\n' "</span>"
+        )
 
     def test_unformatted_output_stays_byte_identical(self, nlp):
         paragraph = _make_paragraph("Plain text.", p_id="p1")

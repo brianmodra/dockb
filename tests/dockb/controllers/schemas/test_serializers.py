@@ -113,7 +113,7 @@ def test_serialize_sentence_groups_tokens_by_formatting():
         {
             "type": "text",
             "text": "Hello world ",
-            "marks": [{"type": "format", "attrs": {"style": "italic", "weight": "", "family": "", "size": ""}}],
+            "marks": [{"type": "format", "attrs": {"style": "italic", "weight": "", "family": "", "size": "", "decoration": ""}}],
         },
         {"type": "text", "text": "again"},
     ]

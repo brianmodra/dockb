@@ -192,7 +192,7 @@ def test_text_node_with_a_format_mark_round_trips():
     )
     d = node.model_dump(mode="json")
 
-    assert d["marks"] == [{"type": "format", "attrs": {"style": "italic", "weight": "bold", "family": "", "size": ""}}]
+    assert d["marks"] == [{"type": "format", "attrs": {"style": "italic", "weight": "bold", "family": "", "size": "", "decoration": ""}}]
 
 
 def test_text_node_omits_empty_marks_from_the_wire():

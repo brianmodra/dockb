@@ -265,13 +265,13 @@ describe("selectionActionObjects", () => {
     expect(format.map((item) => (item.button?.args as { changes: unknown }).changes)).toEqual([
       { style: "italic" },
       { weight: "bold" },
-      { style: "underline" },
+      { decoration: "underline" },
       { family: "monospace" },
-      { style: "", weight: "", family: "" },
+      { style: "", weight: "", family: "", decoration: "" },
       { size: "1.5em" },
       { size: "0.75em" },
       { size: "1em" },
-      { style: "", weight: "", family: "", size: "1em" },
+      { style: "", weight: "", family: "", decoration: "", size: "1em" },
     ]);
   });
 

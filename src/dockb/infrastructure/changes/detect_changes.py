@@ -12,7 +12,7 @@ from typing import Any, get_args
 from dockb.infrastructure.markdown import front_matter, layout, scene_breaks, spans
 from dockb.infrastructure.markdown.manual_speakers import SPEAKERS_ATTR, parse_speakers_attr
 from dockb.models.chapter import Chapter, Gender
-from dockb.models.formatting import FormatRun, LayoutKind, LayoutVariant
+from dockb.models.formatting import UNSET_FORMAT_KEY, FormatRun, LayoutKind, LayoutVariant
 from dockb.models.paragraph import Paragraph
 
 TidyText = Callable[[str, list[FormatRun]], tuple[str, list[FormatRun]]]
@@ -316,21 +316,12 @@ def _old_format_runs(paragraph: Paragraph) -> list[FormatRun]:
             start = position
             end = position + len(token.text) + len(token.trailing_ws)
             position = end
-            style, weight, family, size = token.format_key()
-            if any((style.value, weight.value, family.value, size)):
+            key = token.format_key()
+            if key != UNSET_FORMAT_KEY:
                 clipped_start = max(start, 0)
                 clipped_end = min(end, len(text))
                 if clipped_start < clipped_end:
-                    runs.append(
-                        FormatRun(
-                            offset + clipped_start,
-                            offset + clipped_end,
-                            style,
-                            weight,
-                            family,
-                            size,
-                        )
-                    )
+                    runs.append(FormatRun(offset + clipped_start, offset + clipped_end, *key))
         offset += len(text) + 1
     return spans.merge_runs(runs)
 

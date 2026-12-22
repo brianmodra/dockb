@@ -8,11 +8,11 @@ from dockb.infrastructure.neo4j.base import BaseRepository
 from dockb.infrastructure.neo4j.serialized_session import SessionLike
 from dockb.models.base import DataState
 from dockb.models.chapter import Chapter, folded_name_words
-from dockb.models.formatting import Family, Style, Weight
 from dockb.models.paragraph import Paragraph
 from dockb.models.scene_break import scene_breaks_from_pairs
 from dockb.models.sentence import Sentence, sentence_from_record
 from dockb.models.token import POS, Token, Type
+from dockb.repositories.token_formatting import token_formatting
 
 logger = logging.getLogger(__name__)
 
@@ -295,7 +295,8 @@ RETURN
   t.like_num AS token_like_num, t.is_alpha AS token_is_alpha,
   t.is_stop AS token_is_stop,
   t.style AS token_style, t.weight AS token_weight,
-  t.family AS token_family, t.size AS token_size
+  t.family AS token_family, t.size AS token_size,
+  t.decoration AS token_decoration
 ORDER BY paragraph_index, sentence_index, token_index
 """
 )
@@ -693,10 +694,7 @@ class ChapterRepository(BaseRepository[Chapter]):
                     like_num=bool(rec.get("token_like_num", False)),
                     is_alpha=bool(rec.get("token_is_alpha", False)),
                     is_stop=bool(rec.get("token_is_stop", False)),
-                    style=Style(rec["token_style"]) if rec.get("token_style") else Style._,
-                    weight=Weight(rec["token_weight"]) if rec.get("token_weight") else Weight._,
-                    family=Family(rec["token_family"]) if rec.get("token_family") else Family._,
-                    size=rec.get("token_size") or "",
+                    **token_formatting(rec),
                     state=DataState.SYNC,
                 )
                 current_sentence.tokens.append(token)

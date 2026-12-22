@@ -2,12 +2,11 @@
 
 import pytest
 
-from dockb.models.formatting import Family, FormatRun, Style, Weight, slice_runs, validate_size
+from dockb.models.formatting import Decoration, Family, FormatRun, Style, Weight, slice_runs, validate_size
 
 
 def test_style_values():
     assert Style.ITALIC.value == "italic"
-    assert Style.UNDERLINE.value == "underline"
     assert Style.NORMAL.value == "normal"
     assert Style._.value == ""
 
@@ -30,6 +29,7 @@ def test_format_run_defaults_to_unset():
     assert run.weight is Weight._
     assert run.family is Family._
     assert run.size == ""
+    assert run.decoration is Decoration._
 
 
 @pytest.mark.parametrize("size", ["", "0.5em", "1em", "2em", "12.25em"])
@@ -78,3 +78,19 @@ def test_slice_runs_clips_a_straddling_run():
 
 def test_slice_runs_accepts_no_runs():
     assert not slice_runs([], 0, 10)
+
+
+def test_decoration_values():
+    assert Decoration.UNDERLINE.value == "underline"
+    assert Decoration.NONE.value == "none"
+    assert Decoration._.value == ""
+
+
+def test_underline_is_a_decoration_not_a_style():
+    assert "underline" not in {style.value for style in Style}
+
+
+def test_slice_runs_keeps_the_decoration():
+    runs = [FormatRun(0, 5, style=Style.ITALIC, decoration=Decoration.UNDERLINE)]
+
+    assert slice_runs(runs, 1, 3) == [FormatRun(0, 2, style=Style.ITALIC, decoration=Decoration.UNDERLINE)]

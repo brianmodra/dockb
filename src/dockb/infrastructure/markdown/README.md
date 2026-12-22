@@ -118,8 +118,8 @@ Rendering rules:
   read as one sentence, the newline between them becomes a space.
 - Runs of consecutive tokens with the same formatting are wrapped in one
   `<span style="...">` inside the paragraph span. The declaration list uses
-  `font-style`, `font-weight`, `font-family`, and `font-size` only for
-  attributes that are set; an unformatted run writes no span, so unformatted
+  `font-style`, `font-weight`, `font-family`, `font-size` and `text-decoration`
+  only for attributes that are set; an unformatted run writes no span, so unformatted
   output stays byte-identical. A span includes its tokens' trailing whitespace,
   but no span, of formatting, name or speaker, includes the whitespace that ends
   the sentence.
@@ -128,6 +128,8 @@ Rendering rules:
   and nested tags never end the outer identity span. An inner span's `style`
   attribute becomes a formatting run over the visible paragraph text, with
   offsets after tag stripping and HTML unescaping; adjacent equal runs merge.
+  The reader takes `font-style: underline` as `text-decoration: underline`, so
+  a file written before underline became a decoration still reads underlined.
 - A scene break is written as `<hr data-scene-id="ID">` on a line of its own, a
   block between the two paragraphs it separates. The chapter keeps each break
   as the paragraph it stands before, because a scene starts at its break; a

@@ -13,7 +13,7 @@ from dockb.infrastructure.changes.detect_changes import (
     detect_changes,
 )
 from dockb.models.chapter import Chapter
-from dockb.models.formatting import FormatRun, Style, Weight
+from dockb.models.formatting import Decoration, FormatRun, Style, Weight
 from dockb.models.paragraph import Paragraph
 from dockb.models.scene_break import SceneBreak
 from dockb.models.sentence import Sentence
@@ -154,6 +154,24 @@ def test_formatting_change_with_identical_text_marks_changed():
             format_runs=[FormatRun(6, 11, style=Style.ITALIC)],
         )
     ]
+
+
+def test_italic_and_underline_read_as_one_run_with_both():
+    old = _chapter([("par-1", ["Hello wide world."])])
+    body = '<span data-par-id="par-1">\nHello <span style="font-style: italic; text-decoration: underline">wide </span>world.\n</span>'
+
+    diff = detect_changes(_front_matter() + body, _get_old(old), _no_create)
+
+    assert diff.changed[0].format_runs == [FormatRun(6, 11, style=Style.ITALIC, decoration=Decoration.UNDERLINE)]
+
+
+def test_an_underline_written_as_a_font_style_reads_as_a_decoration():
+    old = _chapter([("par-1", ["Hello wide world."])])
+    body = '<span data-par-id="par-1">\nHello <span style="font-style: underline">wide </span>world.\n</span>'
+
+    diff = detect_changes(_front_matter() + body, _get_old(old), _no_create)
+
+    assert diff.changed[0].format_runs == [FormatRun(6, 11, decoration=Decoration.UNDERLINE)]
 
 
 def test_new_paragraph_carries_format_runs():
@@ -771,6 +789,23 @@ def test_whitespace_inside_a_line_is_still_a_change():
     diff = detect_changes(_front_matter() + _span("par-1", "Not\u00a0yet."), _get_old(old), _no_create)
 
     assert [changed.text for changed in diff.changed] == ["Not\u00a0yet."]
+
+
+def test_an_unchanged_underlined_italic_word_is_not_a_change():
+    old = _chapter([("par-1", ["Vay!"])])
+    old.paragraphs[0].sentences[0].tokens.extend([Token(text="Vay!", style=Style.ITALIC, decoration=Decoration.UNDERLINE)])
+    body = _span("par-1", '<span style="font-style: italic; text-decoration: underline">Vay!</span>')
+
+    assert not detect_changes(_front_matter() + body, _get_old(old), _no_create)
+
+
+def test_an_explicit_no_decoration_reads_as_none():
+    old = _chapter([("par-1", ["Hello wide world."])])
+    body = '<span data-par-id="par-1">\nHello <span style="text-decoration: none">wide </span>world.\n</span>'
+
+    diff = detect_changes(_front_matter() + body, _get_old(old), _no_create)
+
+    assert diff.changed[0].format_runs == [FormatRun(6, 11, decoration=Decoration.NONE)]
 
 
 def test_whitespace_ending_a_formatted_line_is_not_a_change():

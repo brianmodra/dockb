@@ -34,20 +34,22 @@ export interface ParagraphLayout {
 
 export const NORMAL_LAYOUT: ParagraphLayout = { kind: "normal", variant: "" };
 
-export type FormatStyle = "" | "italic" | "underline" | "normal";
+export type FormatStyle = "" | "italic" | "normal";
 export type FormatWeight = "" | "bold" | "normal";
 export type FormatFamily = "" | "monospace" | "normal";
+export type FormatDecoration = "" | "underline" | "none";
 
 export interface FormatAttrs {
   style: FormatStyle;
   weight: FormatWeight;
   family: FormatFamily;
+  decoration: FormatDecoration;
   size: string;
 }
 
 export type FormatPatch = Partial<FormatAttrs>;
 
-export const UNSET_FORMAT: FormatAttrs = { style: "", weight: "", family: "", size: "" };
+export const UNSET_FORMAT: FormatAttrs = { style: "", weight: "", family: "", size: "", decoration: "" };
 
 /** Whether *value* is a layout the model would accept: quoted needs a variant. */
 export function isParagraphLayout(value: unknown): value is ParagraphLayout {
@@ -107,6 +109,7 @@ const schema = new Schema({
         weight: { default: "" },
         family: { default: "" },
         size: { default: "" },
+        decoration: { default: "" },
       },
       toDOM: (mark) => ["span", { style: displayedFormatCss(mark.attrs as FormatAttrs) }],
     },
@@ -185,25 +188,21 @@ function formatCss(attrs: FormatAttrs): string {
   if (attrs.weight) declarations.push(`font-weight: ${attrs.weight}`);
   if (attrs.family) declarations.push(`font-family: ${attrs.family}`);
   if (attrs.size) declarations.push(`font-size: ${attrs.size}`);
+  if (attrs.decoration) declarations.push(`text-decoration: ${attrs.decoration}`);
   return declarations.join("; ");
 }
 
-/**
- * The CSS that shows a format on screen. Two stored values do not work as CSS: browsers ignore
- * `font-style: underline`, and read `font-family: normal` as a font called "normal".
- */
+/** The CSS that shows a format on screen. Browsers read `font-family: normal` as a font called "normal". */
 function displayedFormatCss(attrs: FormatAttrs): string {
-  return formatCss(attrs)
-    .replace("font-style: underline", "text-decoration: underline")
-    .replace("font-family: normal", "font-family: var(--font-wysiwyg)");
+  return formatCss(attrs).replace("font-family: normal", "font-family: var(--font-wysiwyg)");
 }
 
 function formatKey(attrs: FormatAttrs): string {
-  return `${attrs.style}\u241E${attrs.weight}\u241E${attrs.family}\u241E${attrs.size}`;
+  return `${attrs.style}\u241E${attrs.weight}\u241E${attrs.family}\u241E${attrs.size}\u241E${attrs.decoration}`;
 }
 
 function hasFormat(attrs: FormatAttrs): boolean {
-  return Boolean(attrs.style || attrs.weight || attrs.family || attrs.size);
+  return Boolean(attrs.style || attrs.weight || attrs.family || attrs.size || attrs.decoration);
 }
 
 function formatFromStyle(style: string): FormatAttrs {
@@ -213,8 +212,14 @@ function formatFromStyle(style: string): FormatAttrs {
     if (rawValue === undefined) return;
     const name = rawName.trim().toLowerCase();
     const value = rawValue.trim();
-    if (name === "font-style" && (value === "italic" || value === "underline" || value === "normal")) {
+    if (name === "font-style" && value === "underline") {
+      // Underline was once written as a font style; it is now a decoration so
+      // that text can be italic and underlined at once.
+      attrs.decoration = "underline";
+    } else if (name === "font-style" && (value === "italic" || value === "normal")) {
       attrs.style = value;
+    } else if (name === "text-decoration" && (value === "underline" || value === "none")) {
+      attrs.decoration = value;
     } else if (name === "font-weight" && (value === "bold" || value === "normal")) {
       attrs.weight = value;
     } else if (name === "font-family" && (value === "monospace" || value === "normal")) {
@@ -532,6 +537,7 @@ function parseLine(line: string): TextSegment[] {
         if (format.weight) merged.weight = format.weight;
         if (format.family) merged.family = format.family;
         if (format.size) merged.size = format.size;
+        if (format.decoration) merged.decoration = format.decoration;
       }
       stack.push({
         format: merged,
@@ -693,6 +699,7 @@ function formatOfNode(node: Node): FormatAttrs | null {
     weight: mark.attrs.weight ?? "",
     family: mark.attrs.family ?? "",
     size: mark.attrs.size ?? "",
+    decoration: mark.attrs.decoration ?? "",
   };
 }
 

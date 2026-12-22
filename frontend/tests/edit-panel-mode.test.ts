@@ -1,4 +1,5 @@
 import { EditorView } from "@codemirror/view";
+import { TextSelection } from "prosemirror-state";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DocumentContentResponse } from "../src/renderer/api/types";
 import { EditPanel, type EditPanelApi } from "../src/renderer/layout/editPanel";
@@ -332,5 +333,21 @@ describe("EditPanel unsaved front matter", () => {
     panel.refreshPovLine("Jael");
 
     expect(panel.isDirty()).toBe(false);
+  });
+});
+
+describe("EditPanel formatting from a button", () => {
+  it("accepts an underline decoration and refuses an unknown one", async () => {
+    const api = fakeApi();
+    api.getChapterDocument = vi.fn(async () => doc('<span data-par-id="p1">\nHello world.\n</span>\n'));
+    const panel = new EditPanel({ api });
+    document.body.append(panel.element);
+    await panel.load("c1");
+    const wysiwyg = (panel as unknown as { wysiwyg: WysiwygView }).wysiwyg;
+    wysiwyg.view.dispatch(wysiwyg.view.state.tr.setSelection(TextSelection.create(wysiwyg.view.state.doc, 1, 6)));
+
+    expect(panel.applyFormat({ changes: { decoration: "blink" } })).toBe(false);
+    expect(panel.applyFormat({ changes: { decoration: "underline" } })).toBe(true);
+    expect(wysiwyg.content()).toContain('<span style="text-decoration: underline">Hello</span>');
   });
 });

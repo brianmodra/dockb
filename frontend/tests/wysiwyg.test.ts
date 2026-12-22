@@ -829,18 +829,52 @@ describe("inline formatting", () => {
     expect(view.plainContent()).toBe(chapterBody(buffer));
   });
 
-  it("shows underlined text underlined, and still saves it as a font-style", () => {
+  it("reads an underline written as a font-style, and saves it as a text decoration", () => {
     const view = new WysiwygView();
     document.body.append(view.element);
-    const underlined = '<span style="font-style: underline; font-weight: bold">Hello</span>';
-    view.setContent(`<span data-par-id="p1">\n${underlined} world.\n</span>`);
+    view.setContent('<span data-par-id="p1">\n<span style="font-style: underline; font-weight: bold">Hello</span> world.\n</span>');
 
     const shown = Array.from(view.element.querySelectorAll<HTMLElement>("p span")).find(
       (span) => span.textContent === "Hello",
     )!;
     expect(shown.style.textDecoration).toBe("underline");
     expect(shown.style.fontWeight).toBe("bold");
-    expect(view.content()).toContain(underlined);
+    expect(view.content()).toContain('<span style="font-weight: bold; text-decoration: underline">Hello</span>');
+  });
+
+  it("shows and saves text that is italic and underlined at once", () => {
+    const view = new WysiwygView();
+    document.body.append(view.element);
+    const both = '<span style="font-style: italic; text-decoration: underline">Hello</span>';
+    view.setContent(`<span data-par-id="p1">\n${both} world.\n</span>`);
+
+    const shown = Array.from(view.element.querySelectorAll<HTMLElement>("p span")).find(
+      (span) => span.textContent === "Hello",
+    )!;
+    expect(shown.style.fontStyle).toBe("italic");
+    expect(shown.style.textDecoration).toBe("underline");
+    expect(view.content()).toContain(both);
+  });
+
+  it("gives a nested underline span the italics of the span around it", () => {
+    const view = new WysiwygView();
+    document.body.append(view.element);
+    view.setContent(
+      '<span data-par-id="p1">\n<span style="font-style: italic">it <span style="text-decoration: underline">both</span></span> plain.\n</span>',
+    );
+
+    expect(view.content()).toContain('<span style="font-style: italic; text-decoration: underline">both</span>');
+  });
+
+  it("underlines italic text without losing the italics", () => {
+    const view = new WysiwygView();
+    document.body.append(view.element);
+    view.setContent('<span data-par-id="p1">\n<span style="font-style: italic">Hello</span> world.\n</span>');
+    select(view, 1, 6);
+
+    expect(view.applyFormat({ decoration: "underline" })).toBe(true);
+    expect(view.content()).toContain('<span style="font-style: italic; text-decoration: underline">Hello</span>');
+    expect(view.selectionContext()!.format.decoration).toBe("underline");
   });
 
   it("shows a normal font family in the editor's font, and still saves it as normal", () => {

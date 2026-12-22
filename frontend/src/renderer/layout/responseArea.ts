@@ -103,13 +103,13 @@ const QUOTE_CHOICES: ReadonlyArray<{ layout: ParagraphLayout; label: string }> =
 const FORMAT_CHOICES: ReadonlyArray<{ patch: FormatPatch; label: string }> = [
   { patch: { style: "italic" }, label: "Italic" },
   { patch: { weight: "bold" }, label: "Bold" },
-  { patch: { style: "underline" }, label: "Underline" },
+  { patch: { decoration: "underline" }, label: "Underline" },
   { patch: { family: "monospace" }, label: "Monospace" },
-  { patch: { style: "", weight: "", family: "" }, label: "Normal font" },
+  { patch: { style: "", weight: "", family: "", decoration: "" }, label: "Normal font" },
   { patch: { size: "1.5em" }, label: "Large" },
   { patch: { size: "0.75em" }, label: "Small" },
   { patch: { size: "1em" }, label: "Normal size" },
-  { patch: { style: "", weight: "", family: "", size: "1em" }, label: "Clear formatting" },
+  { patch: { style: "", weight: "", family: "", decoration: "", size: "1em" }, label: "Clear formatting" },
 ];
 
 function sameLayout(left: ParagraphLayout, right: ParagraphLayout): boolean {

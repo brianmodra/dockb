@@ -93,17 +93,17 @@ def test_hydrate_splits_paragraph_runs_onto_the_sentences(nlp):
 
 def test_hydrate_clips_a_run_that_straddles_a_sentence_boundary(nlp):
     paragraph = Paragraph(text="Hello world. Goodbye moon.")
-    paragraph.format_runs = [FormatRun(0, 15, style=Style.UNDERLINE)]
+    paragraph.format_runs = [FormatRun(0, 15, style=Style.ITALIC)]
 
     ParagraphHydrator(nlp=nlp).hydrate(paragraph)
 
-    assert paragraph.sentences[0].format_runs == [FormatRun(0, 12, style=Style.UNDERLINE)]
-    assert paragraph.sentences[1].format_runs == [FormatRun(0, 2, style=Style.UNDERLINE)]
+    assert paragraph.sentences[0].format_runs == [FormatRun(0, 12, style=Style.ITALIC)]
+    assert paragraph.sentences[1].format_runs == [FormatRun(0, 2, style=Style.ITALIC)]
 
 
 def test_hydrate_then_tokenize_keeps_formatting_across_a_sentence_split(nlp):
     paragraph = Paragraph(text="Hello world. Goodbye moon.")
-    paragraph.format_runs = [FormatRun(0, 15, style=Style.UNDERLINE)]
+    paragraph.format_runs = [FormatRun(0, 15, style=Style.ITALIC)]
     ParagraphHydrator(nlp=nlp).hydrate(paragraph)
 
     tokenizer = SentenceTokenizer()
@@ -115,5 +115,5 @@ def test_hydrate_then_tokenize_keeps_formatting_across_a_sentence_split(nlp):
             sentence.format_runs,
         )
 
-    assert paragraph.sentences[0].tokens[0].style is Style.UNDERLINE
-    assert paragraph.sentences[1].tokens[0].style is Style.UNDERLINE
+    assert paragraph.sentences[0].tokens[0].style is Style.ITALIC
+    assert paragraph.sentences[1].tokens[0].style is Style.ITALIC

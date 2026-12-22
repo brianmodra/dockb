@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from dockb.models.base import DataState
-from dockb.models.formatting import Family, Style
+from dockb.models.formatting import Decoration, Family, Style
 from dockb.models.paragraph import Paragraph
 from dockb.models.scene_break import SceneBreak
 
@@ -416,6 +416,7 @@ class TestLoadChapter:  # pylint: disable=too-many-public-methods
                 "token_weight": "normal",
                 "token_family": "monospace",
                 "token_size": "2em",
+                "token_decoration": "underline",
             }
         ]
         ch = chapter_repo.load("ch-1", _OWNER)
@@ -431,6 +432,9 @@ class TestLoadChapter:  # pylint: disable=too-many-public-methods
         assert ch.paragraphs[0].sentences[0].tokens[0].style is Style.ITALIC
         assert ch.paragraphs[0].sentences[0].tokens[0].family is Family.MONOSPACE
         assert ch.paragraphs[0].sentences[0].tokens[0].size == "2em"
+        assert ch.paragraphs[0].sentences[0].tokens[0].decoration is Decoration.UNDERLINE
+        cypher, _ = extract_call(neo4j_session)
+        assert "t.decoration AS token_decoration" in cypher
 
     def test_load_carries_sentence_dialogue_attrs(self, chapter_repo, neo4j_session):
         neo4j_session.run.return_value = [

@@ -7,11 +7,11 @@ from typing import Any
 from dockb.infrastructure.neo4j.base import BaseRepository
 from dockb.infrastructure.neo4j.serialized_session import SessionLike
 from dockb.models.base import DataState
-from dockb.models.formatting import Family, Style, Weight
 from dockb.models.sentence import Sentence, flatten_dialogue_spans, sentence_from_record
 from dockb.models.token import POS, Token, Type
 from dockb.models.utterance import UNRESOLVED_CHARACTER_ID, SpeakerEdge, UtteranceRecord
 from dockb.repositories.ownership import owned_node_exists
+from dockb.repositories.token_formatting import token_formatting
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +40,8 @@ ON CREATE SET
   tok.style = t.style,
   tok.weight = t.weight,
   tok.family = t.family,
-  tok.size = t.size
+  tok.size = t.size,
+  tok.decoration = t.decoration
 ON MATCH SET
   tok.text = t.text,
   tok.type = t.type,
@@ -55,7 +56,8 @@ ON MATCH SET
   tok.style = t.style,
   tok.weight = t.weight,
   tok.family = t.family,
-  tok.size = t.size
+  tok.size = t.size,
+  tok.decoration = t.decoration
 MERGE (tok)-[r:PART_OF]->(s)
 SET r.index = t.index
 """
@@ -175,7 +177,8 @@ ON CREATE SET
   tok.style = t.style,
   tok.weight = t.weight,
   tok.family = t.family,
-  tok.size = t.size
+  tok.size = t.size,
+  tok.decoration = t.decoration
 ON MATCH SET
   tok.text = t.text,
   tok.type = t.type,
@@ -190,7 +193,8 @@ ON MATCH SET
   tok.style = t.style,
   tok.weight = t.weight,
   tok.family = t.family,
-  tok.size = t.size
+  tok.size = t.size,
+  tok.decoration = t.decoration
 MERGE (tok)-[r:PART_OF]->(s)
 SET r.index = t.index
 """
@@ -237,7 +241,8 @@ RETURN
   t.like_num AS token_like_num, t.is_alpha AS token_is_alpha,
   t.is_stop AS token_is_stop,
   t.style AS token_style, t.weight AS token_weight,
-  t.family AS token_family, t.size AS token_size
+  t.family AS token_family, t.size AS token_size,
+  t.decoration AS token_decoration
 ORDER BY token_index
 """
 
@@ -401,6 +406,7 @@ class SentenceRepository(BaseRepository[Sentence]):
             "weight": token.weight.value,
             "family": token.family.value,
             "size": token.size,
+            "decoration": token.decoration.value,
             "index": index,
         }
 
@@ -475,10 +481,7 @@ class SentenceRepository(BaseRepository[Sentence]):
                     like_num=bool(rec.get("token_like_num", False)),
                     is_alpha=bool(rec.get("token_is_alpha", False)),
                     is_stop=bool(rec.get("token_is_stop", False)),
-                    style=Style(rec["token_style"]) if rec.get("token_style") else Style._,
-                    weight=Weight(rec["token_weight"]) if rec.get("token_weight") else Weight._,
-                    family=Family(rec["token_family"]) if rec.get("token_family") else Family._,
-                    size=rec.get("token_size") or "",
+                    **token_formatting(rec),
                     state=DataState.SYNC,
                 )
                 sentence.tokens.append(token)

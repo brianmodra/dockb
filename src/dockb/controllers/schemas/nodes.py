@@ -24,6 +24,8 @@ from pydantic import (
 )
 
 from dockb.models.formatting import (
+    UNSET_FORMAT_KEY,
+    Decoration,
     Family,
     FormatRun,
     LayoutKind,
@@ -129,6 +131,7 @@ class FormatMarkAttrs(BaseModel):
     weight: Weight = Weight._
     family: Family = Family._
     size: str = ""
+    decoration: Decoration = Decoration._
 
     @field_validator("size")
     @classmethod
@@ -138,11 +141,11 @@ class FormatMarkAttrs(BaseModel):
 
     def is_unset(self) -> bool:
         """Return True when the mark carries no formatting."""
-        return self.style is Style._ and self.weight is Weight._ and self.family is Family._ and not self.size
+        return self.to_run(0, 0).format_key() == UNSET_FORMAT_KEY
 
     def to_run(self, start: int, end: int) -> FormatRun:
         """Build a character-range run with these attributes."""
-        return FormatRun(start, end, style=self.style, weight=self.weight, family=self.family, size=self.size)
+        return FormatRun(start, end, self.style, self.weight, self.family, self.size, self.decoration)
 
 
 class FormatMark(BaseModel):

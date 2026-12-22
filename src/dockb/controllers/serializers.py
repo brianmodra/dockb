@@ -27,7 +27,7 @@ from dockb.controllers.schemas.nodes import (
     SentenceNode,
     TextNode,
 )
-from dockb.models.formatting import Family, Style, Weight
+from dockb.models.formatting import FormatKey
 
 if TYPE_CHECKING:
     from dockb.models.chapter import Chapter
@@ -36,12 +36,11 @@ if TYPE_CHECKING:
     from dockb.models.sentence import Sentence
     from dockb.models.token import Token
 
-FormatKey = tuple[Style, Weight, Family, str]
-
 
 def _marks_for(key: FormatKey) -> list[FormatMark]:
     """Build the wire mark for one formatting key, or no marks when unset."""
-    attrs = FormatMarkAttrs(style=key[0], weight=key[1], family=key[2], size=key[3])
+    style, weight, family, size, decoration = key
+    attrs = FormatMarkAttrs(style=style, weight=weight, family=family, size=size, decoration=decoration)
     return [] if attrs.is_unset() else [FormatMark(attrs=attrs)]
 
 

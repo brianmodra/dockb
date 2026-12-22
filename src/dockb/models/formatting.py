@@ -24,8 +24,15 @@ class Style(Enum):
     """Character style; ``_`` means unset (inherited)."""
 
     ITALIC = "italic"
-    UNDERLINE = "underline"
     NORMAL = "normal"
+    _ = ""
+
+
+class Decoration(Enum):
+    """Text decoration; ``_`` means unset (inherited)."""
+
+    UNDERLINE = "underline"
+    NONE = "none"
     _ = ""
 
 
@@ -45,6 +52,13 @@ class Family(Enum):
     _ = ""
 
 
+FormatKey: TypeAlias = tuple[Style, Weight, Family, str, Decoration]
+UNSET_FORMAT_KEY: FormatKey = (Style._, Weight._, Family._, "", Decoration._)
+
+# Underline was once stored as a font style; it is now a decoration, so that
+# text can be italic and underlined at once.
+_LEGACY_UNDERLINE_STYLE = "underline"
+
 _SIZE_RE = re.compile(r"^\d+(\.\d+)?em$")
 
 
@@ -55,6 +69,16 @@ def validate_layout(kind: LayoutKind, variant: LayoutVariant) -> None:
             raise ValueError("a quoted paragraph needs a 'reading' or 'writing' variant")
     elif variant:
         raise ValueError("a normal paragraph must not have a layout variant")
+
+
+def style_and_decoration(style: str, decoration: str) -> tuple[Style, Decoration]:
+    """Read a stored style and decoration, taking the old ``underline`` style as a decoration.
+
+    Raises ``ValueError`` for a value that is neither a style nor a decoration.
+    """
+    if style == _LEGACY_UNDERLINE_STYLE:
+        return Style._, Decoration.UNDERLINE
+    return Style(style), Decoration(decoration)
 
 
 def validate_size(value: str) -> str:
@@ -81,12 +105,17 @@ class FormatRun:
     weight: Weight = Weight._
     family: Family = Family._
     size: str = ""
+    decoration: Decoration = Decoration._
 
     def __post_init__(self) -> None:
         """Reject an inverted, negative, or invalid run."""
         if self.start < 0 or self.end < self.start:
             raise ValueError("a format run needs a non-negative, ordered range")
         validate_size(self.size)
+
+    def format_key(self) -> FormatKey:
+        """Return the formatting this run carries, without its range."""
+        return (self.style, self.weight, self.family, self.size, self.decoration)
 
 
 def slice_runs(runs: Sequence[FormatRun], start: int, end: int) -> list[FormatRun]:
@@ -97,14 +126,5 @@ def slice_runs(runs: Sequence[FormatRun], start: int, end: int) -> list[FormatRu
         overlap_end = min(run.end, end)
         if overlap_start >= overlap_end:
             continue
-        clipped.append(
-            FormatRun(
-                overlap_start - start,
-                overlap_end - start,
-                style=run.style,
-                weight=run.weight,
-                family=run.family,
-                size=run.size,
-            )
-        )
+        clipped.append(FormatRun(overlap_start - start, overlap_end - start, *run.format_key()))
     return clipped

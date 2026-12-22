@@ -3,7 +3,7 @@ from pydantic import ValidationError
 
 from dockb.exceptions import TokenInvalidError
 from dockb.models.base import DataState
-from dockb.models.formatting import Family, Style, Weight
+from dockb.models.formatting import Decoration, Family, Style, Weight
 from dockb.models.token import POS, Token, Type
 from dockb.models.utils.dockb_collection import InsertionMode
 
@@ -511,18 +511,19 @@ def test_formatting_defaults_to_unset():
     assert token.weight is Weight._
     assert token.family is Family._
     assert token.size == ""
-    assert token.format_key() == (Style._, Weight._, Family._, "")
+    assert token.decoration is Decoration._
+    assert token.format_key() == (Style._, Weight._, Family._, "", Decoration._)
 
 
 def test_explicit_normal_differs_from_unset():
     token = Token(style=Style.NORMAL, weight=Weight.NORMAL, family=Family.NORMAL)
     assert token.style is Style.NORMAL
-    assert token.format_key() != (Style._, Weight._, Family._, "")
+    assert token.format_key() != (Style._, Weight._, Family._, "", Decoration._)
 
 
-def test_format_key_groups_by_all_four_attributes():
-    token = Token(style=Style.ITALIC, weight=Weight.BOLD, family=Family.MONOSPACE, size="2em")
-    assert token.format_key() == (Style.ITALIC, Weight.BOLD, Family.MONOSPACE, "2em")
+def test_format_key_groups_by_all_five_attributes():
+    token = Token(style=Style.ITALIC, weight=Weight.BOLD, family=Family.MONOSPACE, size="2em", decoration=Decoration.UNDERLINE)
+    assert token.format_key() == (Style.ITALIC, Weight.BOLD, Family.MONOSPACE, "2em", Decoration.UNDERLINE)
 
 
 @pytest.mark.parametrize("size", ["0.5em", "1em", "2em", "12.25em"])
@@ -539,4 +540,4 @@ def test_size_rejects_invalid_values(size):
 def test_set_text_preserves_formatting():
     token = Token(style=Style.ITALIC, weight=Weight.BOLD, family=Family.MONOSPACE, size="2em")
     token.set_text("Hello")
-    assert token.format_key() == (Style.ITALIC, Weight.BOLD, Family.MONOSPACE, "2em")
+    assert token.format_key() == (Style.ITALIC, Weight.BOLD, Family.MONOSPACE, "2em", Decoration._)

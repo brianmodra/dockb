@@ -8,7 +8,7 @@ from enum import Enum
 from pydantic import field_validator
 
 from dockb.exceptions import TokenInvalidError
-from dockb.models.formatting import Family, Style, Weight, validate_size
+from dockb.models.formatting import Decoration, Family, FormatKey, Style, Weight, validate_size
 from dockb.models.utils.dockb_collection import DockbModelBase, InsertionMode
 
 from .base import DockbModel
@@ -65,6 +65,7 @@ class Token(DockbModel):  # pylint: disable=too-many-instance-attributes
     weight: Weight = Weight._
     family: Family = Family._
     size: str = ""
+    decoration: Decoration = Decoration._
 
     @field_validator("size")
     @classmethod
@@ -72,9 +73,9 @@ class Token(DockbModel):  # pylint: disable=too-many-instance-attributes
         """Reject a size that is not a positive ``em`` length."""
         return validate_size(value)
 
-    def format_key(self) -> tuple[Style, Weight, Family, str]:
+    def format_key(self) -> FormatKey:
         """Return the attributes that group consecutive tokens for rendering."""
-        return (self.style, self.weight, self.family, self.size)
+        return (self.style, self.weight, self.family, self.size, self.decoration)
 
     def get_text(self) -> str:
         return self.text

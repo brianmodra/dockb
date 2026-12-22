@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from dockb.models.base import DataState
-from dockb.models.formatting import Family, Style, Weight
+from dockb.models.formatting import Decoration, Family, Style, Weight
 from dockb.models.sentence import Sentence
 from dockb.models.token import POS, Token, Type
 
@@ -124,7 +124,11 @@ class TestSaveNewSentence:
 
     def test_passes_token_formatting_params(self, repo, neo4j_session, sentence):
         sentence.state = DataState.NEW
-        sentence.tokens.append(make_token("Hello", style=Style.ITALIC, weight=Weight.BOLD, family=Family.MONOSPACE, size="2em"))
+        sentence.tokens.append(
+            make_token(
+                "Hello", style=Style.ITALIC, weight=Weight.BOLD, family=Family.MONOSPACE, size="2em", decoration=Decoration.UNDERLINE
+            )
+        )
 
         repo.save(sentence, paragraph_id="p1", owner=_OWNER)
 
@@ -134,6 +138,7 @@ class TestSaveNewSentence:
         assert token["weight"] == "bold"
         assert token["family"] == "monospace"
         assert token["size"] == "2em"
+        assert token["decoration"] == "underline"
 
     def test_preserves_token_order(self, repo, neo4j_session, sentence):
         sentence.state = DataState.NEW
@@ -354,6 +359,7 @@ class TestLoadSentence:
                 "token_weight": "bold",
                 "token_family": "monospace",
                 "token_size": "2em",
+                "token_decoration": "underline",
             }
         ]
         s = repo.load("s-1", _OWNER)
@@ -366,6 +372,30 @@ class TestLoadSentence:
         assert s.tokens[0].weight is Weight.BOLD
         assert s.tokens[0].family is Family.MONOSPACE
         assert s.tokens[0].size == "2em"
+        assert s.tokens[0].decoration is Decoration.UNDERLINE
+
+    def test_reads_a_token_stored_with_an_underline_style_as_underlined(self, repo, neo4j_session):
+        neo4j_session.run.return_value = [
+            {
+                "sentence_id": "s-1",
+                "token_id": "t-1",
+                "token_index": 0,
+                "token_text": "Hi",
+                "token_type": "word",
+                "token_style": "underline",
+            }
+        ]
+        s = repo.load("s-1", _OWNER)
+        assert s is not None
+        assert s.tokens[0].style is Style._
+        assert s.tokens[0].decoration is Decoration.UNDERLINE
+
+    def test_writes_and_reads_the_decoration_in_cypher(self, repo, neo4j_session, sentence):
+        sentence.state = DataState.NEW
+        sentence.tokens.append(make_token("Hi"))
+        repo.save(sentence, paragraph_id="p1", owner=_OWNER)
+        cypher, _ = extract_call(neo4j_session)
+        assert "tok.decoration = t.decoration" in cypher
 
     def test_loads_dialogue_attrs(self, repo, neo4j_session):
         neo4j_session.run.return_value = [
