@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-This note describes the markdown format of one chapter file: a short header, then a body the system can recognise again later. Import, history and change detection all use this one format, so they cannot drift apart. The header (front matter) carries the chapter's identity, a character chapter's name parts, and a manuscript chapter's point-of-view character by title. The body wraps every paragraph in an identity span. Inline formatting is a nested `<span style="...">`, and readers scan outermost spans, so a nested closing tag never ends a paragraph.
+This note describes the markdown format of one chapter file: a short header, then a body the system can recognise again later. Import, history and change detection all use this one format, so they cannot drift apart. The header (front matter) carries the chapter's identity, a character chapter's name parts, and a manuscript chapter's point-of-view character by title. The body wraps every paragraph in an identity span. A scene break is an `<hr data-scene-id="...">` line between two paragraphs, and a rule the writer types on its own line becomes one. Inline formatting is a nested `<span style="...">`, and readers scan outermost spans, so a nested closing tag never ends a paragraph.
 
 A paragraph span carries two kinds of attribute. Source attributes are the writer's own and are read back: the quote layout, and `data-speakers`, the writer's speaker corrections. Derived attributes and spans come from the graph and every reader ignores them: `data-mentions`, the `<span character>` around a character's name, and the `<span speaker utterance>` around each quote. A legacy `data-quote-type` is still read.
 

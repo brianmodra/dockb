@@ -6,8 +6,9 @@ DockB is a writing tool that stores each book as a knowledge graph
 (Document → Chapter → Paragraph → Sentence → Token) in Neo4j, with a FastAPI
 backend and spaCy for language analysis. Writers get structure a plain text
 editor cannot: sentence splits, parts of speech, and a version history of every
-chapter. The editor can renumber chapters after a move and match a chapter's
-point of view against the characters' own name parts. This file is the front
+chapter. The editor can renumber chapters after a move, match a chapter's
+point of view against the characters' own name parts, and divide a chapter into
+scenes with scene breaks between paragraphs. This file is the front
 door: install, run the dev servers, import Markdown, and find the per-layer docs.
 
 The browser editor is a thin API client; the desktop editor also keeps a local

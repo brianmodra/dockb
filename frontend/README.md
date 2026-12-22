@@ -6,7 +6,8 @@ This is the guide for anyone working on DockB's editor: how to build and run it,
 each part of the window, and why it is built that way. The editor runs in a browser or as an
 Electron desktop app. Both talk to the server for signing in, editing documents and chapters,
 import, and proofreading, whose warnings appear as squiggles the writer can right-click for
-corrections. Purple squiggles mark actions turned into things and the sentences that break the narrative perspective. The desktop app adds a local copy of the chapters on disk and can carry on working
+corrections. Purple squiggles mark actions turned into things and the sentences that break the
+narrative perspective. A rule typed on a line of its own becomes a scene break. The desktop app adds a local copy of the chapters on disk and can carry on working
 offline. The server keeps the manuscript and its history, and serves the editor from the same
 address as its API so the sign-in cookie reaches every request.
 

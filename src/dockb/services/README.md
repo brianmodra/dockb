@@ -15,7 +15,7 @@ The services also check the writer's spelling, grammar and style, one paragraph 
 a shared LanguageTool server in the writer's chosen language. Each document's accepted words and
 character names are not flagged, and a double quote that opens inside a quotation still open is
 reported as a warning. They mark actions turned into things, and ask a language model which sentences break the document's
-narrative perspective or are weakened by an -ing word; its answers are kept, so the same text is not paid for twice. How character mentions and the speakers of quotes are worked out is in
+narrative perspective or are weakened by an -ing word, telling it where each scene starts; its answers are kept, so the same text is not paid for twice. How character mentions and the speakers of quotes are worked out is in
 [README_mentions.md](README_mentions.md) and [README_utterances.md](README_utterances.md).
 
 ### Publishing

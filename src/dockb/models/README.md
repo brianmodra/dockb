@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-This note is the map of DockB's text model, for someone who needs to know how a manuscript is split into pieces the rest of the system can store and edit. A document holds chapters, a chapter holds paragraphs, a paragraph holds sentences, and a sentence holds tokens. The classes live in this directory; this note names the hierarchy and the properties whose meaning the code does not show.
+This note is the map of DockB's text model, for someone who needs to know how a manuscript is split into pieces the rest of the system can store and edit. A document holds chapters, a chapter holds paragraphs and the scene breaks between them, a paragraph holds sentences, and a sentence holds tokens. The classes live in this directory; this note names the hierarchy and the properties whose meaning the code does not show.
 
 A token is a word, number, punctuation, or whitespace, and carries its own inline formatting. A paragraph carries its layout (normal or quoted, reading or writing), the writer's speaker corrections from its `data-speakers` attribute as `manual_speakers`, and formatting runs that are folded onto tokens when the text is tokenized. A sentence records which of its token ranges are dialogue and when that was checked. Quote marks are normalized on the tokens in the graph only, never in the chapter's markdown.
 
