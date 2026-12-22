@@ -1,5 +1,5 @@
 import { frontMatterFields } from "./characterHeader";
-import { chapterBody } from "./wysiwyg";
+import { chapterBody, sceneBreakLine } from "./wysiwyg";
 
 export function countWords(text: string): number {
   const trimmed = text.trim();
@@ -10,6 +10,11 @@ export function countWords(text: string): number {
 export function chapterListValues(chapterText: string): { pov: string | null; word_count: number } {
   return {
     pov: frontMatterFields(chapterText).pov ?? null,
-    word_count: countWords(chapterBody(chapterText)),
+    word_count: countWords(
+      chapterBody(chapterText)
+        .split("\n")
+        .filter((line) => !sceneBreakLine(line))
+        .join("\n"),
+    ),
   };
 }

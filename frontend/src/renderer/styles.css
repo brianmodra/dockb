@@ -1277,6 +1277,21 @@ body {
   margin-left: 4ch;
 }
 
+.edit-panel .ProseMirror .scene-break {
+  margin: 0 0 1.5em;
+  text-align: center;
+  letter-spacing: 0.5em;
+  user-select: none;
+}
+
+.edit-panel .ProseMirror .scene-break::before {
+  content: "* * *";
+}
+
+.edit-panel .ProseMirror .scene-break.ProseMirror-selectednode {
+  outline: 2px solid var(--accent-bright-blue);
+}
+
 .edit-panel .ProseMirror .proofreading-warning {
   text-decoration: underline wavy var(--accent-red);
   cursor: context-menu;

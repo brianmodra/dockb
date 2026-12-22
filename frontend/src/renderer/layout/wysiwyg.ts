@@ -1,4 +1,4 @@
-import { EditorState, Plugin, PluginKey, TextSelection, type Command } from "prosemirror-state";
+import { EditorState, Plugin, PluginKey, TextSelection, type Command, type Transaction } from "prosemirror-state";
 import { EditorView, Decoration, DecorationSet } from "prosemirror-view";
 import { Schema, type Node } from "prosemirror-model";
 import { baseKeymap, splitBlock } from "prosemirror-commands";
@@ -62,7 +62,17 @@ export function isParagraphLayout(value: unknown): value is ParagraphLayout {
 
 const schema = new Schema({
   nodes: {
-    doc: { content: "paragraph+" },
+    doc: { content: "(paragraph | sceneBreak)+" },
+    // A scene break is not text: the writer selects and deletes it whole, and it keeps the id the chapter file gave it.
+    sceneBreak: {
+      atom: true,
+      selectable: true,
+      attrs: {
+        blanksBefore: { default: 0 },
+        sceneId: { default: null },
+      },
+      toDOM: () => ["div", { class: "scene-break", contenteditable: "false" }],
+    },
     paragraph: {
       content: "inline*",
       attrs: {
@@ -132,6 +142,28 @@ export interface CaretSpeaker {
 const FRONT_MATTER_RE = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
 const SPAN_TAG_RE = /<\/?span(\s[^>]*)?>/g;
 const PURE_SPAN_LINE_RE = /^\s*<\/?span(\s[^>]*)?>\s*$/;
+// The rules a writer types for a scene break: three or more of one of the characters, spaces allowed between them.
+const TYPED_RULE_RE = /^(?:-[ \t]*){3,}$|^(?:\*[ \t]*){3,}$|^(?:_[ \t]*){3,}$/;
+const RULE_TAG_RE = /^<hr\b([^>]*)>$/i;
+const SHOWN_SCENE_BREAK = "* * *";
+
+/** The scene break *line* stands for, with the id it carries, or null when the line is text. */
+export function sceneBreakLine(line: string): { sceneId: string | null } | null {
+  const trimmed = line.trim();
+  if (TYPED_RULE_RE.test(trimmed)) {
+    return { sceneId: null };
+  }
+  const tag = trimmed.match(RULE_TAG_RE);
+  if (!tag) {
+    return null;
+  }
+  const id = tag[1].match(/\bdata-scene-id="([^"]*)"/)?.[1];
+  return { sceneId: id ? unescapeHtml(id) : null };
+}
+
+function isSceneBreak(node: Node): boolean {
+  return node.type.name === "sceneBreak";
+}
 
 const ENTITIES: Record<string, string> = {
   "&amp;": "&",
@@ -323,6 +355,10 @@ function layoutOf(paragraph: Node): ParagraphLayout {
 function signatureFromDoc(doc: Node): string {
   const types: string[] = [];
   doc.forEach((paragraph) => {
+    if (isSceneBreak(paragraph)) {
+      types.push("scene");
+      return;
+    }
     const speakers = paragraph.attrs.speakers as string[];
     types.push(speakers.length > 0 ? `${layoutKey(layoutOf(paragraph))}\u241E${speakers.join(",")}` : layoutKey(layoutOf(paragraph)));
   });
@@ -356,7 +392,7 @@ export function chapterBody(buffer: string): string {
   const body = withoutFrontMatter
     .split("\n")
     .filter((line) => !PURE_SPAN_LINE_RE.test(line))
-    .map((line) => unescapeHtml(line.replace(SPAN_TAG_RE, "")))
+    .map((line) => (sceneBreakLine(line) ? SHOWN_SCENE_BREAK : unescapeHtml(line.replace(SPAN_TAG_RE, ""))))
     .join("\n");
   return hadFrontMatter ? body.replace(/^\n/, "") : body;
 }
@@ -378,7 +414,7 @@ export function chapterParagraphs(buffer: string): ChapterParagraph[] {
       const id = open ? (open[1].match(/\bdata-par-id="([^"]*)"/)?.[1] ?? null) : null;
       const text = block
         .split("\n")
-        .filter((line) => !PURE_SPAN_LINE_RE.test(line))
+        .filter((line) => !PURE_SPAN_LINE_RE.test(line) && !sceneBreakLine(line))
         .map((line) => unescapeHtml(line.replace(SPAN_TAG_RE, "")))
         .join("\n")
         .trim();
@@ -554,6 +590,75 @@ function paragraphContent(block: BodyBlock): Node[] {
   return content;
 }
 
+/** The lines of *block* cut at each scene-break line, with the breaks between them. */
+function splitAtSceneBreaks(block: BodyBlock): Array<BodyBlock | { sceneId: string | null }> {
+  const pieces: Array<BodyBlock | { sceneId: string | null }> = [];
+  let lines: string[] = [];
+  for (const line of block.lines) {
+    const rule = sceneBreakLine(line);
+    if (rule) {
+      pieces.push({ blanksBefore: 0, lines }, rule);
+      lines = [];
+    } else {
+      lines.push(line);
+    }
+  }
+  pieces.push({ blanksBefore: 0, lines });
+  return pieces;
+}
+
+function hasText(block: BodyBlock): boolean {
+  return block.lines.some((line) => !PURE_SPAN_LINE_RE.test(line) && line.trim() !== "");
+}
+
+/**
+ * The nodes one block of the body becomes. A scene-break line splits a paragraph: the first part with text keeps the
+ * paragraph's id and speaker corrections, which count that paragraph's quotes, and every part keeps the layout.
+ */
+function blockNodes(block: BodyBlock, id: string | null, layout: ParagraphLayout, speakerEntries: string[]): Node[] {
+  const pieces = splitAtSceneBreaks(block);
+  const paragraphNode = (piece: BodyBlock, pieceId: string | null, entries: string[]): Node =>
+    schema.node(
+      "paragraph",
+      { blanksBefore: piece.blanksBefore, id: pieceId, layoutKind: layout.kind, layoutVariant: layout.variant, speakers: entries },
+      paragraphContent(piece),
+    );
+  if (pieces.length === 1) {
+    return [paragraphNode(block, id, speakerEntries)];
+  }
+  const nodes: Node[] = [];
+  let unclaimedId = id;
+  let unclaimedSpeakers = speakerEntries;
+  pieces.forEach((piece, position) => {
+    const blanksBefore = position === 0 ? block.blanksBefore : 0;
+    if (!("lines" in piece)) {
+      nodes.push(schema.node("sceneBreak", { blanksBefore, sceneId: piece.sceneId }));
+    } else if (hasText(piece)) {
+      nodes.push(paragraphNode({ ...piece, blanksBefore }, unclaimedId, unclaimedSpeakers));
+      unclaimedId = null;
+      unclaimedSpeakers = [];
+    }
+  });
+  return nodes;
+}
+
+/** Replace the caret's paragraph with a scene break when its whole text is a typed rule, and move on to a new paragraph. */
+function turnRuleIntoSceneBreak(state: EditorState, dispatch: ((tr: Transaction) => void) | undefined): boolean {
+  const { $from } = state.selection;
+  const paragraph = $from.parent;
+  const rule = paragraph.type.name === "paragraph" ? sceneBreakLine(paragraph.textContent) : null;
+  if (rule === null || rule.sceneId !== null) {
+    return false;
+  }
+  if (dispatch) {
+    const start = $from.before();
+    const sceneBreak = schema.node("sceneBreak", { blanksBefore: paragraph.attrs.blanksBefore });
+    const tr = state.tr.replaceWith(start, start + paragraph.nodeSize, [sceneBreak, schema.node("paragraph")]);
+    dispatch(tr.setSelection(TextSelection.create(tr.doc, start + sceneBreak.nodeSize + 1)).scrollIntoView());
+  }
+  return true;
+}
+
 export function bufferToDoc(body: string) {
   return bufferToDocWithIds(body, []);
 }
@@ -567,20 +672,7 @@ export function bufferToDocWithIds(
   const blocks = parseBodyBlocks(body);
   const paragraphs =
     blocks.length > 0
-      ? blocks.map((block, index) => {
-          const layout = layouts[index] ?? NORMAL_LAYOUT;
-          return schema.node(
-            "paragraph",
-            {
-              blanksBefore: block.blanksBefore,
-              id: ids[index] ?? null,
-              layoutKind: layout.kind,
-              layoutVariant: layout.variant,
-              speakers: speakers[index] ?? [],
-            },
-            paragraphContent(block),
-          );
-        })
+      ? blocks.flatMap((block, index) => blockNodes(block, ids[index] ?? null, layouts[index] ?? NORMAL_LAYOUT, speakers[index] ?? []))
       : [
           schema.node("paragraph", {
             blanksBefore: 0,
@@ -644,13 +736,18 @@ function serializeParagraph(paragraph: Node, escapeText = true, emitFormatting =
   return sentences.join("\n");
 }
 
+/** The line breaks before *node*: a blank line before anything but the first block, unless it is an empty paragraph. */
+function separatorBefore(node: Node, isFirst: boolean): number {
+  const blanks = node.attrs.blanksBefore ?? 0;
+  return !isFirst && (node.childCount > 0 || isSceneBreak(node)) ? (blanks > 0 ? blanks + 1 : 2) : blanks;
+}
+
 export function docToString(doc: Node): string {
   const parts: string[] = [];
   let isFirst = true;
   doc.forEach((paragraph) => {
-    const blanks = paragraph.attrs.blanksBefore ?? 0;
-    const separator = !isFirst && paragraph.childCount > 0 ? (blanks > 0 ? blanks + 1 : 2) : blanks;
-    parts.push("\n".repeat(separator) + serializeParagraph(paragraph, false, false));
+    const shown = isSceneBreak(paragraph) ? SHOWN_SCENE_BREAK : serializeParagraph(paragraph, false, false);
+    parts.push("\n".repeat(separatorBefore(paragraph, isFirst)) + shown);
     isFirst = false;
   });
   return parts.join("");
@@ -667,8 +764,14 @@ export function docToCanonical(doc: Node, mentions: ReadonlyMap<string, string[]
   const seen = new Set<string>();
   let isFirst = true;
   doc.forEach((paragraph) => {
-    const blanks = paragraph.attrs.blanksBefore ?? 0;
-    const separator = !isFirst && paragraph.childCount > 0 ? (blanks > 0 ? blanks + 1 : 2) : blanks;
+    const separator = separatorBefore(paragraph, isFirst);
+    if (isSceneBreak(paragraph)) {
+      const sceneId = paragraph.attrs.sceneId as string | null;
+      // A break typed here has no id yet: the server gives it one when the chapter is saved.
+      parts.push("\n".repeat(separator) + (sceneId ? `<hr data-scene-id="${escapeHtml(sceneId)}">` : "---"));
+      isFirst = false;
+      return;
+    }
     let id: string | null = paragraph.attrs.id ?? null;
     if (id !== null && serializeParagraph(paragraph) === "") {
       return;
@@ -1133,6 +1236,9 @@ export class WysiwygView {
       const diagnostic = this.diagnosticAtPos(state.selection.from);
       if (diagnostic !== null) {
         this.options.onEnterDiagnostic?.(diagnostic);
+        return true;
+      }
+      if (turnRuleIntoSceneBreak(state, dispatch)) {
         return true;
       }
     }

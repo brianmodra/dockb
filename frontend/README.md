@@ -277,7 +277,20 @@ from white at the top left to a subtle grey at the bottom right, stays still.
   and the blank-line paragraph delimiter shows as a single line gap. Paragraphs
   carry their preceding blank-line count in `blanksBefore`, so
   `bufferToDoc`/`docToString` round-trip the buffer byte-for-byte until an
-  edit. Native browser spellchecking is off; the editable carries a `lang`
+  edit.
+
+  A scene break is a `sceneBreak` block between paragraphs, drawn as a centred
+  `* * *`: it holds no text, so the writer selects it and deletes it whole. It is
+  read from `<hr data-scene-id="…">` and from a typed rule line (`---`, `***`,
+  `___`, `* * *`, or longer); a rule line inside a paragraph splits it, as the
+  server does. It is written back as the `<hr>` with its id, or as `---` when
+  the editor made it, for the server to give an id on save. Pressing Enter in a
+  paragraph whose whole text is a typed rule replaces the paragraph with a
+  break and puts the caret in a new paragraph after it. The break's id is
+  `sceneId`, not `id`, so code that looks up paragraphs by id never finds it;
+  code that walks the paragraphs' text sees it as an empty paragraph. The plain
+  text the dirty check compares shows it as `* * *`, and the chapter's word
+  count leaves it out. Native browser spellchecking is off; the editable carries a `lang`
   attribute (default `en-US`) for accessibility. On startup the editor asks
   `GET /api/check/languages` for the writer's saved language (or the backend's
   `default`) and checks against it, and the Settings → Language… dialog switches
