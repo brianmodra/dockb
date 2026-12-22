@@ -84,7 +84,7 @@ it("gives a selected quote without a speaker mark its speaker, and notes it unti
     .querySelector("[data-testid='edit-wysiwyg']")!
     .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
 
-  press("Dialogue", ".response-area button");
+  press("Dialogue", ".format-popup button");
   await settle();
   document.querySelector<HTMLInputElement>("[data-testid='speaker-input']")!.value = "mary";
   press("Apply", "[data-testid='modal-button']");
@@ -112,19 +112,19 @@ it("names the speaker again when the writer returns to the quote after a menu to
   editor.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 4, 6)));
   const host = document.querySelector("[data-testid='edit-wysiwyg']")!;
   host.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
-  expect(strip()).toContain("What do you want to do");
+  expect(document.querySelector<HTMLElement>(".format-popup")!.hidden).toBe(false);
   moveCaret(editor, 5);
 
   expect(strip()).toContain("Spoken by Mary");
 });
 
-it("names the speaker again on a click that leaves the caret where it was", async () => {
+it("keeps naming the speaker while the formatting popup formats words of the quote", async () => {
   const { editor } = await openChapter(MARKED_QUOTE);
+  moveCaret(editor, 4);
   editor.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 4, 6)));
   const host = document.querySelector("[data-testid='edit-wysiwyg']")!;
   host.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
-  press("Italic", ".response-area button");
-  expect(strip()).not.toContain("Spoken by Mary");
+  press("Italic (^I)", ".format-popup button");
 
   host.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
@@ -196,7 +196,7 @@ it("opens the selected quote's dialog on its unsaved speaker", async () => {
   document
     .querySelector("[data-testid='edit-wysiwyg']")!
     .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
-  press("Dialogue", ".response-area button");
+  press("Dialogue", ".format-popup button");
   await settle();
 
   expect(characterBox().value).toBe("Mary");

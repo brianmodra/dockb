@@ -48,6 +48,8 @@ import { rawPointAt, rawPosOf } from "./chapterViewPoints";
 import { rawCaretPlace, rawPosOfPlace, scrollTopKeepingCaretAt, type CaretPlace } from "./modeSwitchCaret";
 import { openModal } from "./modals";
 import { EditorSearchBar } from "./editorSearchBar";
+import { FormatPopup } from "./formatPopup";
+import type { ResponseButton } from "./responseArea";
 import { characterQueryFor, type SearchQuery } from "./characterSearch";
 import { rawSearchField, rawSearchMatches, setRawSearchWords } from "./rawSearch";
 import type { WordNotesFor } from "./wordNotes";
@@ -107,6 +109,8 @@ export class EditPanel {
   onOpened: (chapterId: string) => void = () => {};
   private view: EditorView;
   private readonly scroller: HTMLElement;
+  private readonly formatPopup = new FormatPopup();
+  private shiftSelectionTimer: ReturnType<typeof setTimeout> | undefined;
   private viewTimer: ReturnType<typeof setTimeout> | null = null;
   /** Counts jumps to a chosen place, so a scroll restore that is still waiting gives way to one. */
   private jumpCount = 0;
@@ -171,8 +175,9 @@ export class EditPanel {
       onPrevious: () => this.goToMatch(this.searchSteps().previous),
       onNext: () => this.goToMatch(this.searchSteps().next),
     });
-    this.element.append(scroll, this.searchBar.element);
+    this.element.append(scroll, this.formatPopup.element, this.searchBar.element);
     this.scroller = scroll;
+    scroll.addEventListener("scroll", () => this.formatPopup.close(), { capture: true });
     // A scroll event does not bubble, and the raw view scrolls inside its own element.
     scroll.addEventListener("scroll", () => this.refreshSearchSteps(), { capture: true });
     scroll.addEventListener("scroll", () => this.scheduleRememberView());
@@ -216,6 +221,7 @@ export class EditPanel {
         this.scheduleCacheWrite();
       },
       onSelectionChange: () => {
+        this.formatPopup.close();
         this.refreshSearchSteps();
         this.onSelectionChange?.();
         this.onEditActivity?.();
@@ -241,7 +247,49 @@ export class EditPanel {
       }
     });
     this.rawHost.addEventListener("contextmenu", (event) => this.openRawParagraphMenu(event));
+    // The editor reads the browser's final selection after the mouse comes up,
+    // so the selection is offered once that has happened.
+    this.wysiwygHost.addEventListener("mouseup", (event) => {
+      if (event.button === 0) {
+        setTimeout(() => this.offerSelectionActions(), 0);
+      }
+    });
+    this.wysiwygHost.addEventListener("keydown", (event) => {
+      if (event.shiftKey && SELECTION_KEYS.has(event.key)) {
+        clearTimeout(this.shiftSelectionTimer);
+        this.shiftSelectionTimer = setTimeout(() => this.offerSelectionActions(), SHIFT_SELECTION_PAUSE_MS);
+      }
+    });
     this.applyMode();
+  }
+
+  /** Hand the WYSIWYG selection, if there is one, to the caller to offer its actions. */
+  private offerSelectionActions(): void {
+    if (this.mode !== "wysiwyg") {
+      return;
+    }
+    const context = this.wysiwyg.selectionContext();
+    if (context !== null) {
+      this.onSelectionActions?.(context);
+    }
+  }
+
+  /**
+   * Show the formatting popup by the WYSIWYG selection with *rows* of buttons,
+   * each handed to *run* when chosen.
+   */
+  openSelectionPopup(rows: ResponseButton[][], run: (button: ResponseButton) => void): void {
+    if (this.mode !== "wysiwyg") {
+      return;
+    }
+    const edges = this.wysiwyg.selectionEdges();
+    const fallback = this.wysiwygHost.getBoundingClientRect();
+    const edge = { left: fallback.left, top: fallback.top, bottom: fallback.top };
+    this.formatPopup.open(rows, edges?.first ?? edge, edges?.last ?? edge, run);
+  }
+
+  closeSelectionPopup(): void {
+    this.formatPopup.close();
   }
 
   /**
@@ -414,6 +462,7 @@ export class EditPanel {
     if (mode === this.mode) {
       return;
     }
+    this.formatPopup.close();
     const text = this.isDirty() ? this.content() : (this.lastCanonicalText ?? this.content());
     const place = this.caretPlace();
     const ratio = this.caretRatio();
@@ -1079,6 +1128,7 @@ export class EditPanel {
 
   /** Show *chapterId* from the server. *replaceCache* overwrites a differing cached copy without asking. */
   async load(chapterId: string, { replaceCache = false }: { replaceCache?: boolean } = {}): Promise<void> {
+    this.formatPopup.close();
     this.setBusy(true);
     try {
       let content: string;
@@ -1325,6 +1375,21 @@ function saveMessage(response: DocumentContentResponse): string {
   return `Saved. ${detail}.`;
 }
 const REMEMBER_VIEW_DELAY_MS = 2000;
+
+/** The keys that, held with Shift, grow or shrink a selection. */
+const SELECTION_KEYS: ReadonlySet<string> = new Set([
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+]);
+
+/** How long the writer pauses after a Shift-key selection before the formatting popup opens. */
+const SHIFT_SELECTION_PAUSE_MS = 500;
 
 function scrolledFraction(scroller: HTMLElement): number {
   const range = scroller.scrollHeight - scroller.clientHeight;

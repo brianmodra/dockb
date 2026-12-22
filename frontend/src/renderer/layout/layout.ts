@@ -1,7 +1,7 @@
 import type { EditorFont } from "../api/types";
 import { DEFAULT_EDITOR_FONT, DEFAULT_EDITOR_FONT_SIZE } from "../state/appState";
 import { ResizeHandle } from "./ResizeHandle";
-import { ResponseArea, type ResponseFunctions, type ResponseObject } from "./responseArea";
+import { ResponseArea, type ResponseButton, type ResponseFunctions, type ResponseObject } from "./responseArea";
 import { buildMenubar, type Menubar, type Mode } from "./menubar";
 import { createSaveIcon } from "./saveIcon";
 import { createSparklesIcon } from "./sparklesIcon";
@@ -422,6 +422,11 @@ export class AppLayout {
     if (this.caretNoteShown) {
       this.cancelResponse();
     }
+  }
+
+  /** Run the registered function a button from outside the strip names, such as the formatting popup's. */
+  runResponseButton(spec: ResponseButton): void {
+    this.responseArea.run(spec);
   }
 
   /**

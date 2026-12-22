@@ -22,3 +22,35 @@ export function countQuoted(text: string, quoted: string): number {
   const sameQuotes = (value: string): string => withoutWhitespace(value).replace(ANY_DOUBLE_QUOTE, '"');
   return sameQuotes(text).split(sameQuotes(quoted)).length - 1;
 }
+
+export interface EnclosingQuote {
+  text: string;
+  precedingText: string;
+}
+
+const A_DOUBLE_QUOTE = new RegExp(`[${DOUBLE_QUOTES}]`);
+
+/**
+ * The quote that *selected* is, or lies inside, given the paragraph's text
+ * before and after it, with the paragraph's text before that quote. A quote
+ * opens at a double quote character with an even number of them before it, and
+ * closes at the next one. A selection across a quote's edge has no quote.
+ */
+export function enclosingQuote(preceding: string, selected: string, following: string): EnclosingQuote | null {
+  if (isDoubleQuoted(selected)) {
+    return { text: selected, precedingText: preceding };
+  }
+  const quotesBefore = preceding.match(ANY_DOUBLE_QUOTE)?.length ?? 0;
+  if (A_DOUBLE_QUOTE.test(selected) || quotesBefore % 2 === 0) {
+    return null;
+  }
+  const close = following.search(A_DOUBLE_QUOTE);
+  if (close === -1) {
+    return null;
+  }
+  let open = preceding.length - 1;
+  while (!A_DOUBLE_QUOTE.test(preceding[open])) {
+    open -= 1;
+  }
+  return { text: preceding.slice(open) + selected + following.slice(0, close + 1), precedingText: preceding.slice(0, open) };
+}

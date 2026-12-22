@@ -1157,10 +1157,19 @@ export function mapQuotePair(
 }
 
 /** The editor state a selected-text action needs, captured when it is chosen. */
+/** A point's left edge and its line's top and bottom, in window coordinates. */
+export interface ScreenEdge {
+  left: number;
+  top: number;
+  bottom: number;
+}
+
 export interface SelectionContext {
   text: string;
   /** The first selected paragraph's text before the selection. */
   precedingText: string;
+  /** The last selected paragraph's text after the selection. */
+  followingText: string;
   paragraphIds: Array<string | null>;
   paragraphIndexes: number[];
   layout: ParagraphLayout;
@@ -1694,6 +1703,11 @@ export class WysiwygView {
     return {
       text: doc.textBetween(from, to, " "),
       precedingText: doc.textBetween(touched[0].contentStart, Math.max(from, touched[0].contentStart), " "),
+      followingText: doc.textBetween(
+        Math.min(to, touched[touched.length - 1].contentEnd),
+        touched[touched.length - 1].contentEnd,
+        " ",
+      ),
       format: this.formatAt(from, to),
       paragraphIds: touched.map((span) => span.node.attrs.id ?? null),
       paragraphIndexes: touched.map((span) => span.index),
@@ -1704,6 +1718,26 @@ export class WysiwygView {
       start: this.selectionPoint(startSpan, from),
       end: this.selectionPoint(endSpan, to),
     };
+  }
+
+  /**
+   * Where the selection starts and ends on screen, or null with nothing
+   * selected or when the view cannot measure it.
+   */
+  selectionEdges(): { first: ScreenEdge; last: ScreenEdge } | null {
+    if (!this.innerView) return null;
+    const { from, to, empty } = this.innerView.state.selection;
+    if (empty) return null;
+    try {
+      const start = this.innerView.coordsAtPos(from, 1);
+      const end = this.innerView.coordsAtPos(to, -1);
+      return {
+        first: { left: start.left, top: start.top, bottom: start.bottom },
+        last: { left: end.left, top: end.top, bottom: end.bottom },
+      };
+    } catch {
+      return null;
+    }
   }
 
   private formatAt(from: number, to: number): FormatAttrs {

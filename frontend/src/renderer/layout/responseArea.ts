@@ -1,13 +1,6 @@
-import { isDoubleQuoted } from "./quotedText";
 import { pendingSpeakerText, type SpeakerChange } from "./speakerDialog";
 import { createSpinner } from "./spinner";
-import {
-  type FormatPatch,
-  type FormatToggle,
-  type ParagraphLayout,
-  type SelectionContext,
-  type WysiwygDiagnostic,
-} from "./wysiwyg";
+import type { WysiwygDiagnostic } from "./wysiwyg";
 
 export const PROOFREADING_REPLACE_FUNCTION = "proofreading-replace";
 export const PROOFREADING_ADD_WORD_FUNCTION = "proofreading-add-word";
@@ -92,95 +85,6 @@ export function parseResponseReply(reply: string): ResponseObject[] | null {
     return null;
   }
   return objects.every(isResponseObject) ? objects : null;
-}
-
-const SELECTION_SNIPPET_LIMIT = 40;
-
-const QUOTE_CHOICES: ReadonlyArray<{ layout: ParagraphLayout; label: string }> = [
-  { layout: { kind: "quoted", variant: "reading" }, label: 'Quote para "reading"' },
-  { layout: { kind: "quoted", variant: "writing" }, label: 'Quote para "writing"' },
-];
-
-const FORMAT_CHOICES: ReadonlyArray<{ args: { toggle: FormatToggle } | { changes: FormatPatch }; label: string }> = [
-  { args: { toggle: "italic" }, label: "Italic" },
-  { args: { toggle: "bold" }, label: "Bold" },
-  { args: { toggle: "underline" }, label: "Underline" },
-  { args: { changes: { family: "monospace" } }, label: "Monospace" },
-  { args: { changes: { style: "", weight: "", family: "", decoration: "" } }, label: "Normal font" },
-  { args: { changes: { size: "1.5em" } }, label: "Large" },
-  { args: { changes: { size: "0.75em" } }, label: "Small" },
-  { args: { changes: { size: "1em" } }, label: "Normal size" },
-  { args: { changes: { style: "", weight: "", family: "", decoration: "", size: "1em" } }, label: "Clear formatting" },
-];
-
-function sameLayout(left: ParagraphLayout, right: ParagraphLayout): boolean {
-  return left.kind === right.kind && left.variant === right.variant;
-}
-
-/**
- * Build the response-area objects for a right-clicked text selection: a line
- * naming a 40-character snippet of the text, the inline-formatting buttons,
- * the quote actions that would change a wholly selected paragraph's layout, and
- * Dialogue when the text is in double quotes.
- */
-export function selectionActionObjects(context: SelectionContext): ResponseObject[] {
-  const collapsed = context.text.replace(/\s+/g, " ");
-  const snippet =
-    collapsed.length > SELECTION_SNIPPET_LIMIT
-      ? `${collapsed.slice(0, SELECTION_SNIPPET_LIMIT)}…`
-      : collapsed;
-  const start = {
-    paragraph_id: context.start.paragraphId,
-    paragraph_index: context.start.paragraphIndex,
-    sentence_index: context.start.sentenceIndex,
-    offset: context.start.offset,
-  };
-  const end = {
-    paragraph_id: context.end.paragraphId,
-    paragraph_index: context.end.paragraphIndex,
-    sentence_index: context.end.sentenceIndex,
-    offset: context.end.offset,
-  };
-  const formatButtons: ResponseObject[] = FORMAT_CHOICES.map((choice) => ({
-    button: {
-      label: choice.label,
-      function: "format",
-      args: choice.args,
-    },
-  }));
-  const quoteButtons: ResponseObject[] = context.wholeParagraph
-    ? QUOTE_CHOICES.filter((choice) => !sameLayout(choice.layout, context.layout)).map((choice) => ({
-        button: {
-          label: choice.label,
-          function: "quote",
-          args: {
-            layout: choice.layout,
-            paragraph_ids: context.paragraphIds,
-            paragraph_indexes: context.paragraphIndexes,
-            start,
-            end,
-            text: context.text,
-          },
-        },
-      }))
-    : [];
-  const dialogueButtons: ResponseObject[] = isDoubleQuoted(context.text)
-    ? [
-        {
-          button: {
-            label: "Dialogue",
-            function: DIALOG_ATTRIBUTION_FUNCTION,
-            args: { paragraph_id: context.paragraphIds[0], text: context.text, preceding_text: context.precedingText },
-          },
-        },
-      ]
-    : [];
-  return [
-    { text: `What do you want to do with this text: "${snippet}"` },
-    ...formatButtons,
-    ...quoteButtons,
-    ...dialogueButtons,
-  ];
 }
 
 /** The server's rule for a double quote that opens inside an open quotation, in `services/nested_quotes.py`. */
@@ -384,6 +288,11 @@ export class ResponseArea {
       }
     }
     this.element.hidden = false;
+  }
+
+  /** Run the registered function *spec* names, as a click on its button in the strip would. */
+  run(spec: ResponseButton): void {
+    this.functions[spec.function]?.(spec.args);
   }
 
   private button(spec: ResponseButton): HTMLButtonElement {

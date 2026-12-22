@@ -4,10 +4,9 @@ import {
   parseResponseReply,
   proofreadingActionObjects,
   NESTED_DOUBLE_QUOTE_RULE,
-  selectionActionObjects,
   unsavedChangesObjects,
 } from "../src/renderer/layout/responseArea";
-import type { SelectionContext, WysiwygDiagnostic } from "../src/renderer/layout/wysiwyg";
+import type { WysiwygDiagnostic } from "../src/renderer/layout/wysiwyg";
 
 function button(area: ResponseArea, label: string): HTMLButtonElement {
   return Array.from(area.element.querySelectorAll<HTMLButtonElement>("button")).find(
@@ -207,121 +206,6 @@ describe("parseResponseReply", () => {
       JSON.stringify([{ button: { label: "Highlight", function: 42 } }]),
     )).toBeNull();
     expect(parseResponseReply(JSON.stringify([{ unknown: 1 }]))).toBeNull();
-  });
-});
-
-function sampleContext(overrides: Partial<SelectionContext> = {}): SelectionContext {
-  return {
-    text: "Rain fell on the plain.",
-    paragraphIds: ["p1"],
-    paragraphIndexes: [0],
-    layout: { kind: "normal", variant: "" },
-    wholeParagraph: false,
-    start: { paragraphId: "p1", paragraphIndex: 0, sentenceIndex: 0, offset: 0 },
-    end: { paragraphId: "p1", paragraphIndex: 0, sentenceIndex: 0, offset: 23 },
-    ...overrides,
-  };
-}
-
-describe("selectionActionObjects", () => {
-  it("asks what to do with the text and offers the formatting buttons for a partial selection", () => {
-    const objects = selectionActionObjects(sampleContext());
-
-    expect(objects[0]).toEqual({
-      text: 'What do you want to do with this text: "Rain fell on the plain."',
-    });
-    const format = objects.filter((item) => item.button?.function === "format");
-    expect(format.map((item) => item.button?.label)).toEqual([
-      "Italic",
-      "Bold",
-      "Underline",
-      "Monospace",
-      "Normal font",
-      "Large",
-      "Small",
-      "Normal size",
-      "Clear formatting",
-    ]);
-    expect(objects.filter((item) => item.button?.function === "quote")).toHaveLength(0);
-  });
-
-  it("offers Dialogue for text that starts and ends with any double quote character", () => {
-    const dialogue = (text: string) =>
-      selectionActionObjects(sampleContext({ text, precedingText: "He said " })).filter((item) => item.button?.label === "Dialogue");
-
-    for (const text of ['"Hi."', "\u201cHi.\u201d", " \u201eHi.\u201c ", "\u00abHi.\u00bb", "\uff02Hi.\uff02", "\u301dHi.\u301f"]) {
-      expect(dialogue(text)).toEqual([
-        { button: { label: "Dialogue", function: "dialog-attribution", args: { paragraph_id: "p1", text, preceding_text: "He said " } } },
-      ]);
-    }
-    for (const text of ["Hi.", '"Hi.', 'Hi."', "'Hi.'", '"', '""']) {
-      expect(dialogue(text)).toEqual([]);
-    }
-  });
-
-  it("passes each button's formatting patch as its args", () => {
-    const objects = selectionActionObjects(sampleContext());
-    const format = objects.filter((item) => item.button?.function === "format");
-    expect(format.map((item) => item.button?.args)).toEqual([
-      { toggle: "italic" },
-      { toggle: "bold" },
-      { toggle: "underline" },
-      { changes: { family: "monospace" } },
-      { changes: { style: "", weight: "", family: "", decoration: "" } },
-      { changes: { size: "1.5em" } },
-      { changes: { size: "0.75em" } },
-      { changes: { size: "1em" } },
-      { changes: { style: "", weight: "", family: "", decoration: "", size: "1em" } },
-    ]);
-  });
-
-  it("offers the quote-paragraph buttons when the whole paragraph is selected", () => {
-    const objects = selectionActionObjects(sampleContext({ wholeParagraph: true }));
-
-    const quotes = objects.filter((item) => item.button?.function === "quote");
-    expect(quotes.map((item) => item.button?.label)).toEqual([
-      'Quote para "reading"',
-      'Quote para "writing"',
-    ]);
-    expect(quotes[0].button?.args).toEqual({
-      layout: { kind: "quoted", variant: "reading" },
-      paragraph_ids: ["p1"],
-      paragraph_indexes: [0],
-      start: { paragraph_id: "p1", paragraph_index: 0, sentence_index: 0, offset: 0 },
-      end: { paragraph_id: "p1", paragraph_index: 0, sentence_index: 0, offset: 23 },
-      text: "Rain fell on the plain.",
-    });
-  });
-
-  it("offers only the quote that changes it when the whole paragraph is already quoted", () => {
-    const reading = selectionActionObjects(
-      sampleContext({ wholeParagraph: true, layout: { kind: "quoted", variant: "reading" } }),
-    );
-    expect(
-      reading.filter((item) => item.button?.function === "quote").map((item) => item.button?.label),
-    ).toEqual(['Quote para "writing"']);
-
-    const writing = selectionActionObjects(
-      sampleContext({ wholeParagraph: true, layout: { kind: "quoted", variant: "writing" } }),
-    );
-    expect(
-      writing.filter((item) => item.button?.function === "quote").map((item) => item.button?.label),
-    ).toEqual(['Quote para "reading"']);
-  });
-
-  it("truncates the prompt snippet after 40 characters with an ellipsis while keeping full text in args", () => {
-    const forty = "1234567890123456789012345678901234567890";
-    expect(selectionActionObjects(sampleContext({ text: forty }))[0]).toEqual({
-      text: `What do you want to do with this text: "${forty}"`,
-    });
-
-    const longer = `${forty} extra words after the limit`;
-    const objects = selectionActionObjects(sampleContext({ text: longer, wholeParagraph: true }));
-    expect(objects[0]).toEqual({
-      text: `What do you want to do with this text: "${forty}…"`,
-    });
-    const quote = objects.find((item) => item.button?.function === "quote");
-    expect((quote!.button?.args as { text: string }).text).toBe(longer);
   });
 });
 

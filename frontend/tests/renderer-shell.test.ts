@@ -461,62 +461,29 @@ describe("renderer shell", () => {
     const paragraph = document.querySelector<HTMLElement>("[data-testid='wysiwyg-view'] p")!;
     paragraph.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
 
-    const area = document.querySelector<HTMLElement>("[data-testid='panel-response']")!;
-    expect(area.hidden).toBe(false);
-    expect(area.textContent).toContain(
-      'What do you want to do with this text: "Rain fell on the plain. Karakas closed t…"',
-    );
-    const buttons = Array.from(area.querySelectorAll<HTMLButtonElement>("button")).map(
-      (el) => el.textContent,
-    );
-    expect(buttons).toEqual([
-      "Italic",
-      "Bold",
-      "Underline",
-      "Monospace",
-      "Normal font",
-      "Large",
-      "Small",
-      "Normal size",
-      "Clear formatting",
-      'Quote para "reading"',
-      'Quote para "writing"',
+    expect(popupLabels()).toEqual([
+      ["Italic (^I)", "Bold (^B)", "Underline (^U)", "Monospace", "Normal font"],
+      ["Large", "Small", "Normal size"],
+      ["Quote paragraph (as being read)", "Quote paragraph (as being written)"],
+      ["Clear formatting"],
     ]);
 
-    const quoteRead = Array.from(area.querySelectorAll<HTMLButtonElement>("button")).find(
-      (el) => el.textContent === 'Quote para "reading"',
-    )!;
-    quoteRead.click();
+    popupButton("Quote paragraph (as being read)").click();
 
     expect(
       document.querySelector(
         "[data-testid='wysiwyg-view'] p.quoted[data-layout-kind='quoted'][data-layout-variant='reading']",
       ),
     ).not.toBeNull();
-    expect(area.hidden).toBe(true);
+    expect(popupShown()).toBe(false);
 
     document
       .querySelector<HTMLElement>("[data-testid='wysiwyg-view'] p")!
       .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
-    expect(area.hidden).toBe(false);
-    const nextButtons = Array.from(area.querySelectorAll<HTMLButtonElement>("button")).map(
-      (el) => el.textContent,
-    );
-    expect(nextButtons).toEqual([
-      "Italic",
-      "Bold",
-      "Underline",
-      "Monospace",
-      "Normal font",
-      "Large",
-      "Small",
-      "Normal size",
-      "Clear formatting",
-      'Quote para "writing"',
-    ]);
+    expect(popupLabels()[2]).toEqual(["Quote paragraph (as being written)"]);
   });
 
-  it("reports in the message log when a quote button cannot apply in raw mode", async () => {
+  it("closes the formatting popup on a switch to the raw editor", async () => {
     const getChapterDocument = vi.fn(async () => ({
       content: '<span data-par-id="p1">\nRain fell on the plain.\n</span>',
       summary: null,
@@ -558,19 +525,14 @@ describe("renderer shell", () => {
     const paragraph = document.querySelector<HTMLElement>("[data-testid='wysiwyg-view'] p")!;
     paragraph.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
 
+    expect(popupShown()).toBe(true);
+
     document.querySelector<HTMLButtonElement>("[data-testid='mode-toggle']")!.click();
 
-    const area = document.querySelector<HTMLElement>("[data-testid='panel-response']")!;
-    Array.from(area.querySelectorAll<HTMLButtonElement>("button"))
-      .find((el) => el.textContent === 'Quote para "reading"')!
-      .click();
-
-    expect(area.hidden).toBe(true);
-    const panel = document.querySelector<HTMLElement>("[data-testid='panel-message']")!;
-    expect(panel.textContent).toContain("Quoting works in WYSIWYG chapters.");
+    expect(popupShown()).toBe(false);
   });
 
-  it("closes the right-click quote prompt when the highlight changes or another chapter loads, while keeping an AI reply open", async () => {
+  it("closes the formatting popup when the highlight changes or another chapter loads, while keeping an AI reply open", async () => {
     const getChapterDocument = vi.fn(async (chapterId: string) => ({
       content:
         chapterId === "c1"
@@ -635,13 +597,13 @@ describe("renderer shell", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(area.hidden).toBe(false);
 
-    // Right-clicking the highlighted text replaces the strip with the quote prompt.
+    // Right-clicking the highlighted text opens the popup and leaves the AI reply in the strip.
     const paragraph = () => document.querySelector<HTMLElement>("[data-testid='wysiwyg-view'] p")!;
     paragraph().dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    expect(popupShown()).toBe(true);
     expect(area.hidden).toBe(false);
-    expect(area.textContent).toContain("What do you want to do with this text:");
 
-    // Changing the highlight in the editor closes the right-click quote prompt:
+    // Changing the highlight in the editor closes the popup:
     // focus the editor again first, as a real click back into it would.
     const pm = document.querySelector<HTMLElement>("[data-testid='wysiwyg-view'] .ProseMirror")!;
     pm.focus();
@@ -652,16 +614,17 @@ describe("renderer shell", () => {
     sel.removeAllRanges();
     sel.addRange(range);
     document.dispatchEvent(new Event("selectionchange"));
-    expect(area.hidden).toBe(true);
+    expect(popupShown()).toBe(false);
 
-    // Right-click the new selection to reopen the quote prompt, then load another chapter from the left panel.
+    // Right-click the new selection to reopen the popup, then load another chapter from the left panel.
     paragraph().dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
-    expect(area.hidden).toBe(false);
+    expect(popupShown()).toBe(true);
 
     const chapterRows = Array.from(document.querySelectorAll<HTMLElement>("[data-testid='chapter-row']"));
     chapterRows.find((row) => row.textContent?.includes("Chapter 2"))!.click();
     await new Promise((r) => setTimeout(r, 0));
-    expect(area.hidden).toBe(true);
+    expect(popupShown()).toBe(false);
+    expect(area.hidden).toBe(false);
   });
 
   it("routes a chat failure into the message panel", async () => {
@@ -1092,6 +1055,25 @@ function chooseUserAction(label: string): void {
   (document.querySelector<HTMLElement>("[data-testid='user-label']")!).click();
   const item = label === "Sign out" ? "sign-out" : "user-settings";
   document.querySelector<HTMLElement>(`[data-testid="menu-item-${item}"]`)!.click();
+}
+
+function formatPopup(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(".format-popup");
+}
+
+function popupShown(): boolean {
+  const popup = formatPopup();
+  return popup !== null && !popup.hidden;
+}
+
+function popupLabels(): string[][] {
+  return Array.from(formatPopup()!.querySelectorAll(".format-popup-row")).map((row) =>
+    Array.from(row.querySelectorAll("button")).map((button) => button.textContent ?? ""),
+  );
+}
+
+function popupButton(label: string): HTMLButtonElement {
+  return Array.from(formatPopup()!.querySelectorAll<HTMLButtonElement>("button")).find((button) => button.textContent === label)!;
 }
 
 async function enableRawMarkdown(): Promise<void> {

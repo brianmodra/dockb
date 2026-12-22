@@ -245,10 +245,8 @@ from white at the top left to a subtle grey at the bottom right, stays still.
   would read as the paragraph's end, and a paragraph whose text is all deleted is not saved.
   Right-clicking a proofreading squiggle (or pressing
   Enter with the caret inside one) hands the diagnostic to the response strip to
-  offer its corrections; opening the menu over selected text (right-click, or
-  Enter with a selection) hands the selection's context to the same strip to
-  offer formatting actions, quote actions when the whole paragraph is
-  selected, and the speaker dialog when the text is in double quotes (see `layout/README_response_area.md`); a quoted paragraph renders
+  offer its corrections; selecting text opens the formatting popup beside it
+  (see `layout/README_format_popup.md`); a quoted paragraph renders
   indented (`4ch`) and its span carries `data-layout-kind="quoted"` and
   `data-layout-variant` in the canonical text (legacy `data-quote-type` is still
   read). Inline formatting is one ProseMirror `format` mark: the editor parses

@@ -1301,6 +1301,45 @@ body {
   display: none;
 }
 
+.format-popup {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25em;
+  padding: 0.3em;
+  border: 1px solid #999;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 95%);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
+  font-family: Helvetica, Arial, sans-serif;
+  font-size: 0.9em;
+}
+
+.format-popup[hidden] {
+  display: none;
+}
+
+.format-popup-row {
+  display: flex;
+  gap: 0.25em;
+}
+
+.format-popup-button {
+  padding: 0.2em 0.5em;
+  border: 1px solid #ccc;
+  border-radius: 3px;
+  background: #f6f6f6;
+  color: #222;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.format-popup-button:hover {
+  background: #e4e4e4;
+}
+
 .edit-panel .ProseMirror .scene-break {
   margin: 0 0 1.5em;
   text-align: center;

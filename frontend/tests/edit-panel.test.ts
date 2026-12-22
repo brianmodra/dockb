@@ -1000,3 +1000,106 @@ describe("EditPanel unsaved change counting", () => {
     expect(onChangeCount).not.toHaveBeenCalled();
   });
 });
+describe("EditPanel formatting popup", () => {
+  const BODY = '<span data-par-id="p-1">\nOne two three.\n</span>';
+  const edge = { left: 100, top: 300, bottom: 318 };
+  const rows = [[{ label: "Bold (^B)", function: "format", args: { toggle: "bold" } }]];
+
+  async function opened(onSelectionActions = vi.fn()): Promise<{ panel: EditPanel; wysiwyg: WysiwygView }> {
+    const api = fakeApi({ getChapterDocument: vi.fn(async () => doc(BODY)) });
+    const panel = new EditPanel({ api, onSelectionActions });
+    document.body.append(panel.element);
+    await panel.load("c1");
+    const wysiwyg = (panel as unknown as { wysiwyg: WysiwygView }).wysiwyg;
+    vi.spyOn(wysiwyg, "selectionEdges").mockReturnValue({ first: edge, last: edge });
+    return { panel, wysiwyg };
+  }
+  const popup = () => document.querySelector<HTMLElement>(".format-popup");
+  const shown = () => popup() !== null && !popup()!.hidden;
+
+  it("offers the selection's actions once the mouse is released over selected text", async () => {
+    const onSelectionActions = vi.fn();
+    const { panel } = await opened(onSelectionActions);
+    selectInPanel(panel, 1, 4);
+
+    panel.element.querySelector("p")!.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+
+    await vi.waitFor(() => expect(onSelectionActions).toHaveBeenCalledTimes(1));
+    expect(onSelectionActions.mock.calls[0][0]).toMatchObject({ text: "One", followingText: " two three." });
+  });
+
+  it("offers nothing when the mouse is released with nothing selected", async () => {
+    const onSelectionActions = vi.fn();
+    const { panel } = await opened(onSelectionActions);
+    selectInPanel(panel, 2, 2);
+
+    panel.element.querySelector("p")!.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(onSelectionActions).not.toHaveBeenCalled();
+  });
+
+  it("offers the selection's actions half a second after the last Shift-arrow", async () => {
+    const onSelectionActions = vi.fn();
+    const { panel } = await opened(onSelectionActions);
+    vi.useFakeTimers();
+    try {
+      selectInPanel(panel, 1, 4);
+      const pm = panel.element.querySelector(".ProseMirror")!;
+      pm.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", shiftKey: true, bubbles: true }));
+      vi.advanceTimersByTime(300);
+      pm.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", shiftKey: true, bubbles: true }));
+      vi.advanceTimersByTime(499);
+      expect(onSelectionActions).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(onSelectionActions).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows the popup's rows and runs the chosen button", async () => {
+    const { panel } = await opened();
+    selectInPanel(panel, 1, 4);
+    const run = vi.fn();
+
+    panel.openSelectionPopup(rows, run);
+
+    expect(shown()).toBe(true);
+    popup()!.querySelector("button")!.click();
+    expect(run).toHaveBeenCalledWith(rows[0][0]);
+    expect(shown()).toBe(false);
+  });
+
+  it("closes the popup when the selection changes", async () => {
+    const { panel } = await opened();
+    selectInPanel(panel, 1, 4);
+    panel.openSelectionPopup(rows, vi.fn());
+
+    selectInPanel(panel, 5, 5);
+
+    expect(shown()).toBe(false);
+  });
+
+  it("closes the popup when the editor scrolls, on a switch to raw, and when a chapter loads", async () => {
+    const { panel } = await opened();
+    const reopen = () => {
+      selectInPanel(panel, 1, 4);
+      panel.openSelectionPopup(rows, vi.fn());
+      expect(shown()).toBe(true);
+    };
+
+    reopen();
+    panel.element.querySelector(".edit-scroll")!.dispatchEvent(new Event("scroll"));
+    expect(shown()).toBe(false);
+
+    reopen();
+    panel.setMode("raw");
+    expect(shown()).toBe(false);
+    panel.setMode("wysiwyg");
+
+    reopen();
+    await panel.load("c1");
+    expect(shown()).toBe(false);
+  });
+});

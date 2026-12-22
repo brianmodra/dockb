@@ -8,8 +8,6 @@ named editor functions, so a button only ever passes plain data to a function th
 registered:
 - the model's structured reply to a chat prompt, whose buttons open a chapter and highlight its
   sentences;
-- the menu over selected text, which changes inline formatting and, for a whole paragraph, its
-  quote layout, and for a quote opens the speaker dialog;
 - the corrections offered for a proofreading squiggle;
 - the point-of-view problems of a sentence or paragraph, with buttons to ignore those of a sentence or stop ignoring
   them, and to read examples of a fix;
@@ -19,7 +17,9 @@ registered:
 - the prompt commands a word typed after `/` in the chat box could complete to.
 
 Menus are keyboard-navigable, and every new editor menu belongs in the strip rather than in a
-floating popover. The speaker dialog is the one modal, because it takes a typed name. Text from
+floating popover, except the formatting popup over selected text (`README_format_popup.md`), which
+sits by the text because the writer reaches for it in the middle of writing. The popup's buttons
+run the same registered functions as the strip's. The speaker dialog is the one modal, because it takes a typed name. Text from
 the model or the manuscript never enters the page as markup. When the server attaches its
 manuscript tools to a chat turn, it constrains the model to the response syntax; a reply in any
 other shape falls back to the message log.
@@ -119,40 +119,30 @@ raw-mode editor (the canonical file text, where sentences don't exist as
 selections) reports why it did nothing in the message log instead of silently
 staying put.
 
-## `quote` — whole-paragraph quote actions in the strip
+## `quote` — whole-paragraph quote layout
 
-The selected-text menu adds **Quote para "reading"** and **Quote para "writing"** — filtered to the
-one that would actually change the paragraph — only when the selection covers a whole paragraph (or
-all but one character of it). Each button's args carry the target `layout` as `{ kind, variant }`,
+The formatting popup's quote buttons (see `README_format_popup.md`) run `quote`. Each button's args carry the target `layout` as `{ kind, variant }`,
 so a quoted paragraph is always `kind: "quoted"` with a `reading`/`writing` variant and the normal
 layout is `{ kind: "normal", variant: "" }`. Because the button click happens later, `quote`
 identifies the paragraphs by their canonical ids (falling back to their document-order index when
 an unsaved paragraph has no id yet, so merely opening the menu never dirties the buffer) rather
 than by document positions that an intervening edit would shift. Choosing a button applies the
-layout in one transaction and closes the menu; changing the selection or loading another chapter
-while a menu is open closes it as well, while an AI reply in the strip stays open across chapter
-loads and highlights.
+layout in one transaction.
 
-## `format` — selected-text formatting in the strip
+## `format` — selected-text formatting
 
-Opening the menu over selected WYSIWYG text (right-click, or Enter with a selection) asks
-`What do you want to do with this text: "…"` with a 40-character snippet, then offers the formatting
-buttons — **Italic**, **Bold**, **Underline**, **Monospace**, **Normal font**, **Large**, **Small**,
-**Normal size**, and **Clear formatting** — and, when the selection is a whole paragraph, the two
-quote buttons (above), and for text in double quotes **Dialogue** (below). Each formatting button's args are `{ changes }`, a partial `FormatAttrs`
-object (`style`, `weight`, `family`, `size`, `decoration`). The editor merges those changes into the selection's
-existing format and applies one `format` mark in one transaction; **Normal font** clears the
-`style`/`weight`/`family`/`decoration` overrides (leaving the size), **Normal size** sets `size` to `1em`, and
-**Clear formatting** resets everything. `applyFormat` re-checks every value before touching the
-buffer, because the args come from the response strip as plain data, and refuses sizes that are not
-a positive `em` value.
+The formatting popup's font and size buttons run `format`. Its args are either `{ toggle }`, one
+of `italic`, `bold` or `underline`, or `{ changes }`, a partial `FormatAttrs` object (`style`,
+`weight`, `family`, `size`, `decoration`) merged into each selected piece of text's own format.
+`applyFormat` re-checks every value before touching the buffer, because the args are plain data,
+and refuses sizes that are not a positive `em` value.
 
 ## `proofreading-replace` / `proofreading-fix-pair` / `proofreading-add-word` — a squiggle's corrections in the strip
 
 Right-clicking a proofreading squiggle — a WYSIWYG severity squiggle or a raw lint marker — reuses
 the strip a third way: a first line names the word and its message, then at most five replacement
 buttons, a **Fix “ … ”** button when the diagnostic carries a quote pair, and **Add to dictionary**.
-In the WYSIWYG view a right-click with text selected opens the selected-text menu instead, even on a
+In the WYSIWYG view a right-click with text selected opens the formatting popup instead, even on a
 squiggle, so that foreign words can be formatted.
 Pressing Enter with the caret inside a squiggle opens the same menu (WYSIWYG only; the raw lint
 menu is right-click only). `ProofreadingController` keeps the open diagnostic, so the buttons carry
@@ -290,10 +280,10 @@ Character: [John            ]
 
 ### `dialog-attribution` — the speaker of a selected quote
 
-The selected-text menu adds **Dialogue** when the selected text starts and ends with a double quote
-character of any kind, ignoring whitespace around them. It opens the speaker dialog for that quote
-whether or not the quote has a speaker mark. Its args are `{ paragraph_id, text, preceding_text }`:
-the first selected paragraph, the selected text, and that paragraph's text before the selection.
+The formatting popup's **Dialogue** button runs `dialog-attribution` for the quote the selection
+is, or lies inside. It opens the speaker dialog for that quote whether or not the quote has a
+speaker mark. Its args are `{ paragraph_id, text, preceding_text }`: the first selected paragraph,
+the whole quote with its quote characters, and that paragraph's text before the quote.
 
 - The quote is found among the paragraph's saved quotes,
   `GET /api/utterances?paragraph_id=…`, by its words, ignoring whitespace and double quote
@@ -305,10 +295,10 @@ the first selected paragraph, the selected text, and that paragraph's text befor
 The dialog is a modal rather than a strip menu because it takes typed input, as the POV dialog
 does; the strip remains the place for choices made by button alone.
 
-**Any editor menu belongs in the response area.** The strip is the renderer's one surface
+**Any other editor menu belongs in the response area.** The strip is the renderer's one surface
 for asking "what do you want to do with this?" — one styling, one teardown rule, one place the
 writer has already learned — so a new menu reuses it instead of spawning a floating popover with
-its own dismissal handling.
+its own dismissal handling. The formatting popup is the one exception.
 
 ## Security
 

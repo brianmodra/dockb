@@ -12,12 +12,12 @@ import {
   CHANGE_SPEAKER_FUNCTION,
   DIALOG_ATTRIBUTION_FUNCTION,
   parseResponseReply,
-  selectionActionObjects,
   pendingSpeakerNoteObjects,
   speakerNoteObjects,
   type ResponseObject,
   unsavedChangesObjects,
 } from "./layout/responseArea";
+import { selectionPopupRows } from "./layout/formatPopup";
 import { choiceOfEntry, dialogAttribution, runChangeSpeaker, type SpeakerChange } from "./layout/speakerDialog";
 import { EditPanel } from "./layout/editPanel";
 import { analyseOpenChapter } from "./layout/analyseChapter";
@@ -475,7 +475,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     };
     editPanel.onWarning = (text) => void warningModal("POV warning", text);
     editPanel.onSelectionActions = (context) => {
-      layout.showMenu(selectionActionObjects(context));
+      editPanel.openSelectionPopup(selectionPopupRows(context), (button) => layout.runResponseButton(button));
     };
     editPanel.onSelectionChange = () => {
       layout.closeMenu();
