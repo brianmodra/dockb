@@ -1277,6 +1277,24 @@ body {
   margin-left: 4ch;
 }
 
+.note-tooltip {
+  position: fixed;
+  z-index: 20;
+  max-width: 40em;
+  padding: 0.3em 0.6em;
+  border-radius: 4px;
+  background: rgb(128 128 128 / 80%);
+  color: #d00;
+  font-size: 0.85rem;
+  white-space: pre-line;
+  pointer-events: none;
+  transform: translateY(calc(-100% - 4px));
+}
+
+.note-tooltip[hidden] {
+  display: none;
+}
+
 .edit-panel .ProseMirror .scene-break {
   margin: 0 0 1.5em;
   text-align: center;

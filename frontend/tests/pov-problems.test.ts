@@ -49,6 +49,33 @@ describe("WysiwygView point-of-view problems", () => {
     expect(heard).toEqual(["Head hop: He cannot know.", null]);
   });
 
+  it("shows the explanation above the sentence under the pointer, and hides it when the pointer leaves", () => {
+    const { view } = mounted();
+    show(view, headHop, { ...headHop, problem: "Filter word", explanation: "It reports.", ignored: false });
+    const mark = view.element.querySelector<HTMLElement>(".pov-problem")!;
+    mark.getClientRects = () => [new DOMRect(40, 200, 120, 20)] as unknown as DOMRectList;
+    const tooltip = (): HTMLElement | null => document.querySelector<HTMLElement>(".note-tooltip:not([hidden])");
+
+    hover(mark);
+
+    expect(tooltip()?.textContent).toBe("Head hop: He cannot know.\nFilter word: It reports.");
+    expect([tooltip()?.style.left, tooltip()?.style.top]).toEqual(["40px", "200px"]);
+    hover(view.element.querySelector("p")!);
+    expect(tooltip()).toBeNull();
+    hover(mark);
+    view.element.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(tooltip()).toBeNull();
+  });
+
+  it("shows a gerund's explanation above it", () => {
+    const { view } = mounted();
+    view.setWordNotes((text) => (text === TEXT ? [{ kind: "gerund", start: 8, end: 15, message: "A gerund." }] : undefined));
+
+    hover(view.element.querySelector(".word-note")!);
+
+    expect(document.querySelector(".note-tooltip:not([hidden])")?.textContent).toBe("A gerund.");
+  });
+
   it("explains every problem of one sentence", () => {
     const { view, heard } = mounted();
     show(view, headHop, { ...headHop, problem: "Filter word", explanation: "It reports.", ignored: false });

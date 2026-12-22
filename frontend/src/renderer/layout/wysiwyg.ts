@@ -920,6 +920,11 @@ function characterMarksPlugin(key: PluginKey<CharacterMarks>, markName: string, 
 }
 
 const wordNotesKey = new PluginKey<DecorationSet>("word-notes");
+
+/** The innermost point-of-view or word-note mark that *target* is in, or null. */
+function markAt(target: EventTarget | null): Element | null {
+  return target instanceof Element ? target.closest(".pov-problem, .word-note") : null;
+}
 const povProblemsKey = new PluginKey<DecorationSet>("pov-problems");
 
 /** What a note's decoration carries: the text it was made for, and what to tell the writer about it. */
@@ -1250,23 +1255,45 @@ export class WysiwygView {
     this.language = document.documentElement.lang || "en-US";
     this.element = document.createElement("div");
     this.element.dataset.testid = "wysiwyg-view";
+    this.noteTooltip = document.createElement("div");
+    this.noteTooltip.className = "note-tooltip";
+    this.noteTooltip.hidden = true;
+    this.element.append(this.noteTooltip);
     this.element.addEventListener("mouseover", (event) => {
       this.hoverCharacter(characterNameAt(event.target));
-      this.hoverNote(this.noteAt(event.target));
+      this.hoverNote(this.noteAt(event.target), markAt(event.target));
     });
     this.element.addEventListener("mouseleave", () => {
       this.hoverCharacter(null);
       this.hoverNote(null);
     });
+    // The tooltip is placed against the window, so it would stay behind while the text scrolls away under it.
+    this.element.addEventListener("wheel", () => this.hoverNote(null), { passive: true });
   }
 
   private hoveredNote: string | null = null;
 
-  private hoverNote(message: string | null): void {
+  private readonly noteTooltip: HTMLElement;
+
+  private hoverNote(message: string | null, mark: Element | null = null): void {
     if (message !== this.hoveredNote) {
       this.hoveredNote = message;
       this.options.onHoverNote?.(message);
     }
+    this.showNoteTooltip(message, mark);
+  }
+
+  /** Shows *message* just above the first line of *mark*, or hides the tooltip when there is no message. */
+  private showNoteTooltip(message: string | null, mark: Element | null): void {
+    const firstLine = mark === null ? undefined : (mark.getClientRects()[0] ?? mark.getBoundingClientRect());
+    if (message === null || firstLine === undefined) {
+      this.noteTooltip.hidden = true;
+      return;
+    }
+    this.noteTooltip.textContent = message;
+    this.noteTooltip.style.left = `${firstLine.left}px`;
+    this.noteTooltip.style.top = `${firstLine.top}px`;
+    this.noteTooltip.hidden = false;
   }
 
   /** What every note covering *target* says, a line for each, or null when it is in no marked text. */
@@ -1284,7 +1311,7 @@ export class WysiwygView {
   }
 
   private notesAt(target: EventTarget | null, keys: Array<PluginKey<DecorationSet>>): NoteSpec[] {
-    const mark = target instanceof Element ? target.closest(".pov-problem, .word-note") : null;
+    const mark = markAt(target);
     if (mark === null || !this.innerView) {
       return [];
     }
