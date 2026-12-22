@@ -8,6 +8,7 @@ from dockb.infrastructure.markdown import writer
 from dockb.models.chapter import Chapter
 from dockb.models.formatting import Family, FormatRun, Style, Weight
 from dockb.models.paragraph import Paragraph
+from dockb.models.scene_break import SceneBreak
 from dockb.models.sentence import Sentence
 from dockb.models.token import Token
 
@@ -375,3 +376,25 @@ class TestSpeakerSpans:
         assert _spoken(sentence, {"t0": first, "t1": second}) == (
             '<span speaker="Mary" utterance="u-1">Yes</span> <span speaker="John" utterance="u-2">No</span>'
         )
+
+
+class TestSceneBreaks:
+    def test_a_break_is_written_between_its_paragraphs(self, nlp):
+        chapter = _chapter(_make_paragraph("One.", p_id="p1"), _make_paragraph("Two.", p_id="p2"))
+        chapter.scene_breaks = [SceneBreak(id="s-1", before_paragraph_id="p2")]
+
+        assert writer.serialize_body(chapter, nlp) == (
+            '<span data-par-id="p1">\nOne.\n</span>\n\n<hr data-scene-id="s-1">\n\n<span data-par-id="p2">\nTwo.\n</span>'
+        )
+
+    def test_a_break_before_a_paragraph_the_chapter_no_longer_has_is_not_written(self, nlp):
+        chapter = _chapter(_make_paragraph("One.", p_id="p1"))
+        chapter.scene_breaks = [SceneBreak(id="s-1", before_paragraph_id="gone")]
+
+        assert writer.serialize_body(chapter, nlp) == '<span data-par-id="p1">\nOne.\n</span>'
+
+    def test_a_break_before_the_first_paragraph_is_not_written(self, nlp):
+        chapter = _chapter(_make_paragraph("One.", p_id="p1"), _make_paragraph("Two.", p_id="p2"))
+        chapter.scene_breaks = [SceneBreak(id="s-1", before_paragraph_id="p1")]
+
+        assert "<hr" not in writer.serialize_body(chapter, nlp)

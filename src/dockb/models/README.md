@@ -11,7 +11,12 @@ The system of models is a hierarchy of classes as follows:
 ## Document
 Document has a list of Chapter objects.
 ## Chapter
-Chapter has a list of Paragraph objects.
+Chapter has a list of Paragraph objects, and a list of SceneBreak objects.
+
+A scene break separates two paragraphs. It names the paragraph it stands before,
+because a scene starts at its break and its own attributes will belong there.
+The paragraph list is untouched by breaks, so code that only reads paragraphs
+does not see them.
 ## Paragraph
 Paragraph has a list of Sentence objects.
 

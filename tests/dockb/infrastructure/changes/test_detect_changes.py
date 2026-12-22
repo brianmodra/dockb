@@ -15,6 +15,7 @@ from dockb.infrastructure.changes.detect_changes import (
 from dockb.models.chapter import Chapter
 from dockb.models.formatting import FormatRun, Style, Weight
 from dockb.models.paragraph import Paragraph
+from dockb.models.scene_break import SceneBreak
 from dockb.models.sentence import Sentence
 from dockb.models.token import Token
 
@@ -789,3 +790,113 @@ def test_changed_formatting_is_still_a_change_when_a_line_ends_in_whitespace():
     diff = detect_changes(_front_matter() + _span("par-1", '<span style="font-weight: bold">Vay! </span>'), _get_old(old), _no_create)
 
     assert [changed.par_id for changed in diff.changed] == ["par-1"]
+
+
+class TestSceneBreaks:
+    _OLD = [("p-1", ["One."]), ("p-2", ["Two."])]
+
+    def _diff(self, body: str, old: Chapter | None = None):
+        old = old or _chapter(self._OLD)
+        return detect_changes(_front_matter() + body, _get_old(old), _no_create)
+
+    @pytest.mark.parametrize("marker", ["---", "***", "___", "* * *", "-----"])
+    def test_a_typed_rule_between_paragraphs_is_a_new_break(self, marker: str) -> None:
+        diff = self._diff(f"{_span('p-1', 'One.')}\n\n{marker}\n\n{_span('p-2', 'Two.')}")
+
+        (placed,) = diff.scene_breaks
+        assert placed.before_id == "p-2"
+        assert placed.scene_id
+        assert diff.scene_breaks_changed
+        assert not diff.changed and not diff.new and not diff.deleted
+        assert diff
+
+    def test_a_written_break_keeps_its_id(self) -> None:
+        diff = self._diff(f'{_span("p-1", "One.")}\n\n<hr data-scene-id="s-1">\n\n{_span("p-2", "Two.")}')
+
+        assert [(placed.scene_id, placed.before_id) for placed in diff.scene_breaks] == [("s-1", "p-2")]
+
+    def test_a_break_the_chapter_already_has_is_no_change(self) -> None:
+        old = _chapter(self._OLD)
+        old.scene_breaks = [SceneBreak(id="s-1", before_paragraph_id="p-2")]
+
+        diff = self._diff(f'{_span("p-1", "One.")}\n\n<hr data-scene-id="s-1">\n\n{_span("p-2", "Two.")}', old)
+
+        assert not diff.scene_breaks_changed
+        assert not diff
+
+    def test_a_removed_break_is_a_change(self) -> None:
+        old = _chapter(self._OLD)
+        old.scene_breaks = [SceneBreak(id="s-1", before_paragraph_id="p-2")]
+
+        diff = self._diff(f'{_span("p-1", "One.")}\n\n{_span("p-2", "Two.")}', old)
+
+        assert not diff.scene_breaks
+        assert diff.scene_breaks_changed
+
+    def test_a_break_moved_to_another_paragraph_is_a_change(self) -> None:
+        old = _chapter([*self._OLD, ("p-3", ["Three."])])
+        old.scene_breaks = [SceneBreak(id="s-1", before_paragraph_id="p-2")]
+
+        body = f'{_span("p-1", "One.")}\n\n{_span("p-2", "Two.")}\n\n<hr data-scene-id="s-1">\n\n{_span("p-3", "Three.")}'
+        diff = self._diff(body, old)
+
+        assert [(placed.scene_id, placed.before_id) for placed in diff.scene_breaks] == [("s-1", "p-3")]
+        assert diff.scene_breaks_changed
+
+    def test_a_break_before_a_new_paragraph_names_it_by_its_place_among_the_new(self) -> None:
+        diff = self._diff(f'{_span("p-1", "One.")}\n\nFresh.\n\n---\n\nAlso fresh.\n\n{_span("p-2", "Two.")}')
+
+        (placed,) = diff.scene_breaks
+        assert (placed.before_id, placed.before_new) == (None, 1)
+        assert [new.text for new in diff.new] == ["Fresh.", "Also fresh."]
+
+    def test_a_rule_inside_a_paragraph_splits_it(self) -> None:
+        diff = self._diff(f'{_span("p-1", "One.", "---", "Later.")}\n\n{_span("p-2", "Two.")}')
+
+        assert not diff.changed
+        assert diff.new == [NewParagraph("Later.", after_id="p-1", at_start=False)]
+        (placed,) = diff.scene_breaks
+        assert placed.before_new == 0
+
+    def test_the_paragraph_split_off_keeps_the_layout_but_not_the_speaker_corrections(self) -> None:
+        quoted = (
+            '<span data-par-id="p-1" data-speakers="1:Mary@3fa2" data-layout-kind="quoted" data-layout-variant="reading">'
+            "\nOne.\n***\nLater.\n</span>"
+        )
+
+        diff = self._diff(f'{quoted}\n\n{_span("p-2", "Two.")}')
+
+        assert [(new.text, new.layout_kind, new.layout_variant, new.manual_speakers) for new in diff.new] == [
+            ("Later.", "quoted", "reading", [])
+        ]
+        assert [changed.manual_speakers for changed in diff.changed] == [["1:Mary@3fa2"]]
+
+    def test_a_break_at_the_start_or_end_of_the_chapter_is_dropped(self) -> None:
+        diff = self._diff(f'***\n\n{_span("p-1", "One.")}\n\n{_span("p-2", "Two.")}\n\n---')
+
+        assert not diff.scene_breaks
+        assert not diff
+
+    def test_breaks_in_a_row_are_one_break(self) -> None:
+        body = f'{_span("p-1", "One.")}\n\n<hr data-scene-id="s-1">\n\n---\n\n<hr data-scene-id="s-2">\n\n{_span("p-2", "Two.")}'
+
+        diff = self._diff(body)
+
+        assert [(placed.scene_id, placed.before_id) for placed in diff.scene_breaks] == [("s-1", "p-2")]
+
+    def test_the_front_matter_fence_is_not_a_break(self) -> None:
+        diff = self._diff(f'{_span("p-1", "One.")}\n\n{_span("p-2", "Two.")}')
+
+        assert not diff.scene_breaks
+        assert not diff
+
+    def test_a_rule_is_a_break_when_every_line_is_a_paragraph(self) -> None:
+        old = _chapter(self._OLD)
+        diff = detect_changes(
+            _front_matter() + f'{_span("p-1", "One.")}\n---\n{_span("p-2", "Two.")}',
+            _get_old(old),
+            _no_create,
+            single_newline_paragraphs=True,
+        )
+
+        assert [placed.before_id for placed in diff.scene_breaks] == ["p-2"]

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from spacy.language import Language
 
-from dockb.infrastructure.markdown import front_matter, layout, spans
+from dockb.infrastructure.markdown import front_matter, layout, scene_breaks, spans
 from dockb.infrastructure.markdown.manual_speakers import render_speakers_attr
 from dockb.models.chapter import Chapter
 from dockb.models.formatting import Family, FormatRun, LayoutKind, LayoutVariant, Style, Weight
@@ -38,7 +38,8 @@ def serialize_body(
 
     A ``dirty`` chapter keeps its raw text: each blank-line block becomes a fresh
     id-span paragraph. Otherwise every paragraph is a single ``data-par-id`` span
-    holding its sentences, one per line. *mentions* maps paragraph ids to the
+    holding its sentences, one per line, and each scene break is a rule line before the paragraph it
+    belongs to. *mentions* maps paragraph ids to the
     comma-separated character titles written as ``data-mentions``. *names* maps
     token ids to the title of the character whose name they spell, written as
     ``<span character="Title">`` around the name. *speakers* maps quoted token
@@ -48,7 +49,13 @@ def serialize_body(
     if chapter.dirty:
         blocks = [_serialize_plain_text(block) for block in chapter.text.split("\n\n")]
     elif chapter.paragraphs:
-        blocks = [_serialize_paragraph(paragraph, mentions, names, speakers) for paragraph in chapter.paragraphs]
+        breaks_before = {scene.before_paragraph_id: scene.id for scene in chapter.scene_breaks}
+        blocks = []
+        for position, paragraph in enumerate(chapter.paragraphs):
+            # A break stands between two paragraphs, so none is written before the first.
+            if position and paragraph.id in breaks_before:
+                blocks.append(scene_breaks.render(breaks_before[paragraph.id]))
+            blocks.append(_serialize_paragraph(paragraph, mentions, names, speakers))
     else:
         blocks = []
     return "\n\n".join(block for block in blocks if block)

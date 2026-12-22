@@ -30,6 +30,7 @@ from dockb.models.chapter import Chapter
 from dockb.models.document import Document
 from dockb.models.formatting import FormatRun, slice_runs
 from dockb.models.paragraph import Paragraph
+from dockb.models.scene_break import SceneBreak
 from dockb.models.sentence import Sentence
 from dockb.models.utils.dockb_collection import InsertionMode
 from dockb.repositories.chapter_repository import ChapterRepository
@@ -205,6 +206,7 @@ def apply_chapter_file(  # pylint: disable=too-many-arguments,too-many-positiona
     with measure("stage.spacy"):
         changed_paragraphs = [_apply_changed(chapter, changed, nlp) for changed in diff.changed]
         added_paragraphs = _place_new_paragraphs(chapter, diff.new, nlp)
+    chapter.scene_breaks = _placed_scene_breaks(diff, added_paragraphs)
 
     with measure("stage.persist"):
         _persist(uow_factory, document.id, chapter, changed_paragraphs, added_paragraphs, owner)
@@ -652,6 +654,16 @@ def _reconcile_front_matter_only(  # pylint: disable=too-many-arguments,too-many
             pov_title=reconcile_pov_title(loaded, document.id, chapter_repo, owner),
         )
     return warnings
+
+
+def _placed_scene_breaks(diff: ChapterDiff, added_paragraphs: list[Paragraph]) -> list[SceneBreak]:
+    """The diff's scene breaks, each before the paragraph now standing where the file put it."""
+    placed_breaks: list[SceneBreak] = []
+    for placed in diff.scene_breaks:
+        before = placed.before_id if placed.before_new is None else added_paragraphs[placed.before_new].id
+        if before is not None:
+            placed_breaks.append(SceneBreak(id=placed.scene_id, before_paragraph_id=before))
+    return placed_breaks
 
 
 def _build_paragraph(new: NewParagraph, nlp: Language) -> Paragraph:

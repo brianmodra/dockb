@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import Field
 
 from dockb.models.paragraph import Paragraph
+from dockb.models.scene_break import SceneBreak
 from dockb.models.utils.dockb_collection import DockbCollection, DockbModelBase, InsertionMode
 
 from .base import DockbModel
@@ -65,6 +66,7 @@ class Chapter(DockbModel):
     # The id of the Character chapter this chapter is written from ("" = no POV).
     pov: str = ""
     paragraphs: DockbCollection[Paragraph] = Field(default_factory=DockbCollection)
+    scene_breaks: list[SceneBreak] = Field(default_factory=list)
 
     def get_text(self) -> str:
         if self.dirty:

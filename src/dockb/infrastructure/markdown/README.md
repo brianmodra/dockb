@@ -128,6 +128,19 @@ Rendering rules:
   and nested tags never end the outer identity span. An inner span's `style`
   attribute becomes a formatting run over the visible paragraph text, with
   offsets after tag stripping and HTML unescaping; adjacent equal runs merge.
+- A scene break is written as `<hr data-scene-id="ID">` on a line of its own, a
+  block between the two paragraphs it separates. The chapter keeps each break
+  as the paragraph it stands before, because a scene starts at its break; a
+  break before the first paragraph, or before one the chapter no longer has, is
+  not written.
+- Readers also take a typed rule as a scene break with a fresh id: a line of
+  three or more `-`, `*` or `_`, with spaces allowed between them (`---`,
+  `***`, `___`, `* * *`, `-----`), and `<hr>` without an id. Such a line inside
+  a paragraph splits it: the first part with text keeps the paragraph's id and
+  its `data-speakers`, which count that paragraph's quotes, and every part keeps
+  the layout. A break before the first paragraph or after the last is dropped,
+  and breaks with no paragraph between them are one break, the first. The
+  front-matter fence is not a break, because only the body is read for them.
 - The front matter is `attrs` verbatim when given, else the chapter's own identity
   (`render_chapter_markdown`). The front-matter block and body are joined by a blank
   line; an empty chapter renders as the block alone.

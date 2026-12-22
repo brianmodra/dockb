@@ -16,6 +16,7 @@ from dockb.models.chapter import Chapter
 from dockb.models.document import Document
 from dockb.models.formatting import FormatRun, Style
 from dockb.models.paragraph import Paragraph
+from dockb.models.scene_break import SceneBreak
 from dockb.models.sentence import Sentence
 from dockb.models.token import Token
 from dockb.repositories.chapter_repository import ChapterRepository
@@ -1508,3 +1509,46 @@ class TestWriteBackFrontMatter:
         import_document_directory(tmp_path, "User", nlp, None, MagicMock(spec=ChapterRepository), MagicMock(), owner="acct-1")
 
         assert new_file.read_text() == "fresh"
+
+
+class TestSceneBreaks:
+    def _apply(self, nlp, tmp_path, body: str, chapter: Chapter):
+        chapter_repo, uow_factory = _setup(chapter)
+        uow = MagicMock()
+        uow_factory.get_unit_of_work.return_value = uow
+        file = tmp_path / "Opening 1.md"
+        file.write_text("---\nid: c1\n---\n\n" + body)
+        apply_chapter_file(_make_document("d1", chapter), file, nlp, chapter_repo, uow_factory, owner=_OWNER)
+        return file.read_text()
+
+    def test_a_typed_rule_becomes_a_break_with_an_id(self, nlp, tmp_path):
+        chapter = _make_chapter("c1", _make_paragraph("par-1", "One."), _make_paragraph("par-2", "Two."))
+
+        written = self._apply(
+            nlp, tmp_path, '<span data-par-id="par-1">\nOne.\n</span>\n\n---\n\n<span data-par-id="par-2">\nTwo.\n</span>', chapter
+        )
+
+        (scene,) = chapter.scene_breaks
+        assert scene.before_paragraph_id == "par-2"
+        assert f'</span>\n\n<hr data-scene-id="{scene.id}">\n\n<span data-par-id="par-2">' in written
+
+    def test_a_break_before_a_paragraph_split_off_names_the_new_paragraph(self, nlp, tmp_path):
+        chapter = _make_chapter("c1", _make_paragraph("par-1", "One."))
+
+        self._apply(nlp, tmp_path, '<span data-par-id="par-1">\nOne.\n* * *\nLater.\n</span>', chapter)
+
+        first, later = chapter.paragraphs
+        assert first.id == "par-1"
+        assert later.get_text().strip() == "Later."
+        assert [scene.before_paragraph_id for scene in chapter.scene_breaks] == [later.id]
+
+    def test_a_removed_break_leaves_the_chapter(self, nlp, tmp_path):
+        chapter = _make_chapter("c1", _make_paragraph("par-1", "One."), _make_paragraph("par-2", "Two."))
+        chapter.scene_breaks = [SceneBreak(id="s-1", before_paragraph_id="par-2")]
+
+        written = self._apply(
+            nlp, tmp_path, '<span data-par-id="par-1">\nOne.\n</span>\n\n<span data-par-id="par-2">\nTwo.\n</span>', chapter
+        )
+
+        assert not chapter.scene_breaks
+        assert "<hr" not in written

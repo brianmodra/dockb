@@ -5,17 +5,19 @@ from __future__ import annotations
 import html
 import re
 import subprocess
+import uuid
 from pathlib import Path
 
 from spacy.language import Language
 
 from dockb.exceptions import ChapterMismatchError, SnapshotError
-from dockb.infrastructure.markdown import front_matter, layout
+from dockb.infrastructure.markdown import front_matter, layout, scene_breaks
 from dockb.infrastructure.markdown import spans as span_markup
 from dockb.infrastructure.markdown.manual_speakers import SPEAKERS_ATTR, parse_speakers_attr
 from dockb.models.chapter import Chapter
 from dockb.models.formatting import FormatRun, LayoutKind, LayoutVariant, slice_runs
 from dockb.models.paragraph import Paragraph
+from dockb.models.scene_break import SceneBreak
 from dockb.models.sentence import Sentence
 
 
@@ -59,17 +61,30 @@ class SnapshotReader:
 
         chapter = Chapter(id=chapter_id_from_file, title=title)
         chapter._snapshot_extras = extras  # pylint: disable=protected-access
+        self._read_body(chapter, body)
+        return chapter
 
+    def _read_body(self, chapter: Chapter, body: str) -> None:
+        """Add the paragraphs and scene breaks of *body* to *chapter*."""
         paragraphs_text = body.strip().split("\n\n") if body.strip() else []
+        pending_break: scene_breaks.Marker | None = None
         for para_text in paragraphs_text:
+            marker = scene_breaks.read_marker(para_text)
+            if marker is not None:
+                # A break stands between two paragraphs, so one before the first paragraph is dropped.
+                if pending_break is None and chapter.paragraphs:
+                    pending_break = marker
+                continue
             paragraph, sentences = self._parse_paragraph(para_text.strip())
+            if pending_break is not None:
+                scene_id = pending_break.scene_id or str(uuid.uuid4())
+                chapter.scene_breaks.append(SceneBreak(id=scene_id, before_paragraph_id=paragraph.id))
+                pending_break = None
             if sentences:
                 paragraph.sentences[:] = sentences
             else:
                 paragraph.set_text(para_text.strip())
             chapter.paragraphs.append(paragraph)
-
-        return chapter
 
     def _parse_paragraph(self, text: str) -> tuple[Paragraph, list[Sentence]]:  # pylint: disable=too-many-locals
         """Parse one paragraph block into a Paragraph and its Sentences.

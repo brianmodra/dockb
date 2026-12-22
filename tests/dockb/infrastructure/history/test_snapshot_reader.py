@@ -317,3 +317,13 @@ def test_read_keeps_the_manual_speakers(reader, git_repo):
     )
     chapter = reader.read_chapter("c-spk")
     assert chapter.paragraphs[0].manual_speakers == ["1:Mary@3fa2", "2:~John@9c01"]
+
+
+def test_read_chapter_keeps_its_scene_breaks(reader, git_repo):
+    body = '<span data-par-id="p-1">\nOne.\n</span>\n\n<hr data-scene-id="s-1">\n\n<span data-par-id="p-2">\nTwo.\n</span>'
+    _write_snapshot(git_repo, chapter_id="c-sb", title="T", body=body)
+
+    chapter = reader.read_chapter("c-sb")
+
+    assert [paragraph.id for paragraph in chapter.paragraphs] == ["p-1", "p-2"]
+    assert [(scene.id, scene.before_paragraph_id) for scene in chapter.scene_breaks] == [("s-1", "p-2")]

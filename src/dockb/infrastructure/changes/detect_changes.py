@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import html
 import re
-from collections.abc import Callable
+import uuid
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from typing import Any, get_args
 
-from dockb.infrastructure.markdown import front_matter, layout, spans
+from dockb.infrastructure.markdown import front_matter, layout, scene_breaks, spans
 from dockb.infrastructure.markdown.manual_speakers import SPEAKERS_ATTR, parse_speakers_attr
 from dockb.models.chapter import Chapter, Gender
 from dockb.models.formatting import FormatRun, LayoutKind, LayoutVariant
@@ -42,6 +43,18 @@ class NewParagraph:
     manual_speakers: list[str] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class SceneBreakPlacement:
+    """A scene break in the new markdown, placed before an old paragraph (*before_id*) or a new one (*before_new*).
+
+    *before_new* indexes ``ChapterDiff.new``, because a new paragraph has no id until it is built.
+    """
+
+    scene_id: str
+    before_id: str | None = None
+    before_new: int | None = None
+
+
 @dataclass
 class ChapterDiff:  # pylint: disable=too-many-instance-attributes
     """The result of diffing a chapter: what to rehydrate, add, and delete.
@@ -72,9 +85,11 @@ class ChapterDiff:  # pylint: disable=too-many-instance-attributes
     # The front matter's `pov` — a character chapter's title. None when the key
     # is absent (which a later save reads as "no POV"); "" when present but empty.
     pov: str | None = None
+    scene_breaks: list[SceneBreakPlacement] = field(default_factory=list)
+    scene_breaks_changed: bool = False
 
     def __bool__(self) -> bool:
-        return bool(self.changed or self.new or self.deleted)
+        return bool(self.changed or self.new or self.deleted or self.scene_breaks_changed)
 
 
 def detect_changes(  # pylint: disable=too-many-locals,too-many-arguments
@@ -117,18 +132,22 @@ def detect_changes(  # pylint: disable=too-many-locals,too-many-arguments
     old_layouts = {paragraph.id: (paragraph.layout_kind, paragraph.layout_variant) for paragraph in old_chapter.paragraphs}
     old_runs = {paragraph.id: _old_format_runs(paragraph) for paragraph in old_chapter.paragraphs}
     old_speakers = {paragraph.id: list(paragraph.manual_speakers) for paragraph in old_chapter.paragraphs}
-    changed, new, seen_ids = _classify_blocks(
+    found = _classify_blocks(
         _paragraph_blocks(body, single_newline_paragraphs),
         old_texts,
         _OldParagraphs(old_layouts, old_runs, old_speakers),
         bool(old_chapter.paragraphs),
         tidy_text,
     )
+    old_breaks = {(scene.id, scene.before_paragraph_id) for scene in old_chapter.scene_breaks}
+    new_breaks = {(placed.scene_id, placed.before_id) for placed in found.scene_breaks}
 
     return ChapterDiff(
-        changed=changed,
-        new=new,
-        deleted=[paragraph.id for paragraph in old_chapter.paragraphs if paragraph.id not in seen_ids],
+        changed=found.changed,
+        new=found.new,
+        deleted=[paragraph.id for paragraph in old_chapter.paragraphs if paragraph.id not in found.seen_ids],
+        scene_breaks=found.scene_breaks,
+        scene_breaks_changed=new_breaks != old_breaks,
         chapter_id=old_chapter.id,
         title=title,
         act=front_act or "",
@@ -148,14 +167,52 @@ class _OldParagraphs:
     speakers: dict[str, list[str]]
 
 
+@dataclass
+class _ClassifiedBlocks:
+    """What the new markdown's blocks hold, compared with the old chapter."""
+
+    changed: list[ChangedParagraph] = field(default_factory=list)
+    new: list[NewParagraph] = field(default_factory=list)
+    seen_ids: set[str] = field(default_factory=set)
+    scene_breaks: list[SceneBreakPlacement] = field(default_factory=list)
+
+
+@dataclass
+class _Paragraph:
+    """One paragraph's worth of a block, as read."""
+
+    par_id: str | None
+    layout_kind: LayoutKind
+    layout_variant: LayoutVariant
+    text: str
+    format_runs: list[FormatRun]
+    manual_speakers: list[str]
+
+
+def _paragraphs_and_breaks(block: str) -> Iterator[_Paragraph | scene_breaks.Marker]:
+    """The paragraphs and scene breaks of one block, in order.
+
+    A scene-break line inside a paragraph splits it. The first part with text keeps the paragraph's id and its speaker
+    corrections, which count the paragraph's quotes; every part keeps the layout.
+    """
+    par_id, layout_kind, layout_variant, text, format_runs, manual_speakers = _parse_block(block)
+    for piece in scene_breaks.split_at_markers(text, format_runs):
+        if isinstance(piece, scene_breaks.Marker):
+            yield piece
+            continue
+        yield _Paragraph(par_id, layout_kind, layout_variant, piece.text, piece.runs, manual_speakers)
+        if piece.text.strip():
+            par_id, manual_speakers = None, []
+
+
 def _classify_blocks(  # pylint: disable=too-many-locals
     blocks: list[str],
     old_texts: dict[str, str],
     old: _OldParagraphs,
     chapter_has_paragraphs: bool,
     tidy_text: TidyText | None,
-) -> tuple[list[ChangedParagraph], list[NewParagraph], set[str]]:
-    """Classify every paragraph block, returning ``(changed, new, seen_ids)``.
+) -> _ClassifiedBlocks:
+    """Classify every paragraph block and scene break.
 
     *anchor* is the nearest preceding block that survives (an unchanged or
     changed paragraph); consecutive new blocks all carry the same anchor, and a
@@ -163,45 +220,69 @@ def _classify_blocks(  # pylint: disable=too-many-locals
     has paragraphs (so placement at the start matters). A paragraph whose text
     is unchanged but whose span's layout differs from the old side's counts as
     changed too — the layout lives beside the text.
+
+    A scene break stands between two paragraphs, so one before the first paragraph or after the last is dropped, and
+    breaks with no paragraph between them are one break, the first.
     """
-    changed: list[ChangedParagraph] = []
-    new: list[NewParagraph] = []
-    seen_ids: set[str] = set()
+    found = _ClassifiedBlocks()
     anchor: str | None = None
+    pending_break: scene_breaks.Marker | None = None
+    paragraph_seen = False
     for block in blocks:
         if not block:
             continue
-        par_id, layout_kind, layout_variant, text, format_runs, manual_speakers = _parse_block(block)
-        if tidy_text is not None:
-            text, format_runs = tidy_text(text, format_runs)
-        if not text.strip():
-            if par_id is not None:
-                seen_ids.add(par_id)
-            continue
-        if par_id is None or par_id not in old_texts:
-            new.append(
-                NewParagraph(
-                    text,
-                    after_id=anchor,
-                    at_start=anchor is None and chapter_has_paragraphs,
-                    layout_kind=layout_kind,
-                    layout_variant=layout_variant,
-                    format_runs=format_runs,
-                    manual_speakers=manual_speakers,
+        for item in _paragraphs_and_breaks(block):
+            if isinstance(item, scene_breaks.Marker):
+                if pending_break is None and paragraph_seen:
+                    pending_break = item
+                continue
+            text, format_runs = item.text, item.format_runs
+            if tidy_text is not None:
+                text, format_runs = tidy_text(text, format_runs)
+            par_id = item.par_id
+            if not text.strip():
+                if par_id is not None:
+                    found.seen_ids.add(par_id)
+                continue
+            if par_id is None or par_id not in old_texts:
+                placement = _BreakTarget(before_new=len(found.new))
+                found.new.append(
+                    NewParagraph(
+                        text,
+                        after_id=anchor,
+                        at_start=anchor is None and chapter_has_paragraphs,
+                        layout_kind=item.layout_kind,
+                        layout_variant=item.layout_variant,
+                        format_runs=format_runs,
+                        manual_speakers=item.manual_speakers,
+                    )
                 )
-            )
-        else:
-            if (
-                _without_line_ends(text, format_runs) != _without_line_ends(old_texts[par_id], old.runs.get(par_id, []))
-                or (layout_kind, layout_variant) != old.layouts.get(par_id, ("normal", ""))
-                or manual_speakers != old.speakers.get(par_id, [])
-            ):
-                changed.append(ChangedParagraph(par_id, text, layout_kind, layout_variant, format_runs, manual_speakers))
-            anchor = par_id
-        if par_id is not None:
-            seen_ids.add(par_id)
+            else:
+                placement = _BreakTarget(before_id=par_id)
+                if (
+                    _without_line_ends(text, format_runs) != _without_line_ends(old_texts[par_id], old.runs.get(par_id, []))
+                    or (item.layout_kind, item.layout_variant) != old.layouts.get(par_id, ("normal", ""))
+                    or item.manual_speakers != old.speakers.get(par_id, [])
+                ):
+                    found.changed.append(
+                        ChangedParagraph(par_id, text, item.layout_kind, item.layout_variant, format_runs, item.manual_speakers)
+                    )
+                anchor = par_id
+            if par_id is not None:
+                found.seen_ids.add(par_id)
+            paragraph_seen = True
+            if pending_break is not None:
+                scene_id = pending_break.scene_id or str(uuid.uuid4())
+                found.scene_breaks.append(SceneBreakPlacement(scene_id, placement.before_id, placement.before_new))
+                pending_break = None
 
-    return changed, new, seen_ids
+    return found
+
+
+@dataclass(frozen=True)
+class _BreakTarget:
+    before_id: str | None = None
+    before_new: int | None = None
 
 
 def _without_line_ends(text: str, runs: list[FormatRun]) -> tuple[str, list[FormatRun]]:
