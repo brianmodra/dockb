@@ -39,10 +39,12 @@ import {
   type PovProblemsFor,
   type SelectionContext,
   type WysiwygDiagnostic,
+  screenTopOf,
 } from "./wysiwyg";
 import type { Mode } from "./menubar";
 import type { ChapterView, ChapterViewStore } from "../state/chapterViewStore";
 import { rawPointAt, rawPosOf } from "./chapterViewPoints";
+import { rawCaretPlace, rawPosOfPlace, scrollTopKeepingCaretAt, type CaretPlace } from "./modeSwitchCaret";
 import { openModal } from "./modals";
 import { EditorSearchBar } from "./editorSearchBar";
 import { characterQueryFor, type SearchQuery } from "./characterSearch";
@@ -406,9 +408,67 @@ export class EditPanel {
       return;
     }
     const text = this.isDirty() ? this.content() : (this.lastCanonicalText ?? this.content());
+    const place = this.caretPlace();
+    const ratio = this.caretRatio();
     this.mode = mode;
     this.applyMode();
     this.replaceDoc(text);
+    this.placeCaret(place);
+    if (ratio !== null) {
+      // The view just shown has no layout until the next frame, so the caret cannot be measured before then.
+      requestAnimationFrame(() => {
+        if (this.mode === mode) {
+          this.scrollCaretTo(ratio);
+        }
+      });
+    }
+  }
+
+  private caretPlace(): CaretPlace {
+    return this.mode === "raw"
+      ? rawCaretPlace(this.view.state.doc.toString(), this.view.state.selection.main.head)
+      : this.wysiwyg.caretPlace();
+  }
+
+  private placeCaret(place: CaretPlace): void {
+    if (this.mode === "wysiwyg") {
+      this.wysiwyg.placeCaret(place);
+      return;
+    }
+    const pos = rawPosOfPlace(this.view.state.doc.toString(), place);
+    if (pos !== null) {
+      this.view.dispatch({ selection: { anchor: pos } });
+    }
+  }
+
+  /** The scroller of the view on show, and the caret's top on screen in it, or null when it cannot be measured. */
+  private caretOnScreen(): { scroller: HTMLElement; caretTop: number } | null {
+    const scroller = this.mode === "raw" ? this.view.scrollDOM : this.scroller;
+    const caretTop =
+      this.mode === "raw" ? screenTopOf(() => this.view.coordsAtPos(this.view.state.selection.main.head)) : this.wysiwyg.caretTop();
+    return caretTop === null ? null : { scroller, caretTop };
+  }
+
+  /** How far down its view the caret sits, as a share of the view's height; null when it cannot be measured. */
+  private caretRatio(): number | null {
+    const shown = this.caretOnScreen();
+    if (shown === null || shown.scroller.clientHeight === 0) {
+      return null;
+    }
+    return (shown.caretTop - shown.scroller.getBoundingClientRect().top) / shown.scroller.clientHeight;
+  }
+
+  private scrollCaretTo(ratio: number): void {
+    const shown = this.caretOnScreen();
+    if (shown === null) {
+      return;
+    }
+    const { scroller, caretTop } = shown;
+    scroller.scrollTop = scrollTopKeepingCaretAt(
+      { scrollTop: scroller.scrollTop, viewportTop: scroller.getBoundingClientRect().top, clientHeight: scroller.clientHeight, caretTop },
+      ratio,
+    );
+    this.focus();
   }
 
   /** Move keyboard focus to the search box; false when no chapter is open to search. */

@@ -1,4 +1,4 @@
-import { EditorState, Plugin, PluginKey, TextSelection, type Command, type Transaction } from "prosemirror-state";
+import { EditorState, Plugin, PluginKey, Selection, TextSelection, type Command, type Transaction } from "prosemirror-state";
 import { EditorView, Decoration, DecorationSet } from "prosemirror-view";
 import { Schema, type Node } from "prosemirror-model";
 import { baseKeymap, splitBlock } from "prosemirror-commands";
@@ -7,6 +7,7 @@ import { history, redo, undo } from "prosemirror-history";
 import MarkdownIt from "markdown-it";
 import type { PovProblem, ProofreadingDiagnostic } from "../api/types";
 import type { TextPoint } from "../state/chapterViewStore";
+import type { CaretPlace } from "./modeSwitchCaret";
 import { characterMarkRanges, characterTextRanges, type SearchQuery } from "./characterSearch";
 import { povProblemText } from "./povProblemText";
 import type { WordNotesFor } from "./wordNotes";
@@ -2013,6 +2014,40 @@ export class WysiwygView {
     return this.innerView?.state.selection.head ?? 0;
   }
 
+  /** The caret's paragraph and how many characters of it come before the caret. */
+  caretPlace(): CaretPlace {
+    if (!this.innerView) {
+      return { paragraphId: null, paragraphIndex: 0, offset: 0 };
+    }
+    const { doc, selection } = this.innerView.state;
+    const spans = paragraphSpans(doc);
+    const span = this.paragraphAt(spans, selection.head) ?? spans[0];
+    return {
+      paragraphId: (span.node.attrs.id as string | null | undefined) ?? null,
+      paragraphIndex: span.index,
+      offset: Math.max(0, selection.head - span.contentStart),
+    };
+  }
+
+  /** Put the caret at *place*, in its paragraph found by id or else by its place in the chapter. */
+  placeCaret(place: CaretPlace): void {
+    if (!this.innerView) {
+      return;
+    }
+    const { doc } = this.innerView.state;
+    const spans = paragraphSpans(doc);
+    const span =
+      spans.find((candidate) => place.paragraphId !== null && candidate.node.attrs.id === place.paragraphId) ??
+      spans[Math.min(place.paragraphIndex, spans.length - 1)];
+    const pos = span.contentStart + Math.min(place.offset, span.node.content.size);
+    this.innerView.dispatch(this.innerView.state.tr.setSelection(Selection.near(doc.resolve(pos))));
+  }
+
+  /** The top of the caret on screen, or null when it has no layout to measure. */
+  caretTop(): number | null {
+    return this.innerView === null ? null : screenTopOf(() => this.innerView!.coordsAtPos(this.innerView!.state.selection.head));
+  }
+
   /** Say whether the start of *match* is inside *scroller*'s view. */
   isMatchOnScreen(match: WordRange, scroller: HTMLElement): boolean {
     const word = this.matchElement(match);
@@ -2199,6 +2234,15 @@ export class WysiwygView {
     this.element.replaceChildren();
   }
 }
+/** The top of what *measure* returns, or null where the DOM cannot measure text, as in a test's document. */
+export function screenTopOf(measure: () => { top: number } | null): number | null {
+  try {
+    return measure()?.top ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** A document position as its paragraph's id and offset, or as the whole-document position when the paragraph has no id. */
 function pointAt(doc: Node, pos: number): TextPoint {
   let point: TextPoint = { paragraph_id: null, offset: pos };

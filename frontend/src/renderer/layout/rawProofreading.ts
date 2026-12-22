@@ -49,6 +49,11 @@ export function rawProofreadingParagraphAt(
   return block ? buildParagraph(block, head) : null;
 }
 
+/** Every paragraph of the buffer, in order, each with the raw position of every character of its text. */
+export function rawParagraphs(buffer: string): RawProofreadingParagraph[] {
+  return parseBlocks(buffer).map((block) => buildParagraph(block, block.start));
+}
+
 /** The writer-facing text of a raw buffer slice: span tags stripped, entities decoded. */
 export function rawProofreadingText(slice: string): string {
   return unescapeHtml(slice.replace(SPAN_TAG_RE, ""));

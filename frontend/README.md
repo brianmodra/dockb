@@ -272,6 +272,13 @@ from white at the top left to a subtle grey at the bottom right, stays still.
   id assignment alone is not. Switching modes while clean restores the
   canonical text; a dirty buffer is carried over as typed.
 
+  A switch keeps the caret in the same place in the text (`modeSwitchCaret.ts`). The place is the
+  caret's paragraph, found by `data-par-id` or else by its position in the chapter, and the number of
+  characters the WYSIWYG view shows before the caret. The raw side counts past span tags and
+  entities, and past the backslash of a line-break escape, which WYSIWYG hides. The new view is then
+  scrolled on the next frame, once it has a layout, so the caret sits as far down it as it did in the
+  old one. The caret is kept between a tenth and nine tenths of the way down, so it always shows.
+
   The WYSIWYG renders each paragraph span as one block: sentence lines are
   joined with a single space (`wysiwyg-sb` mark) so they wrap together, a
   trailing backslash hides the escape and keeps the line break (`hardBreak`),
