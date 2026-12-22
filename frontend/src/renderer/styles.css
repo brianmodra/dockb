@@ -1293,6 +1293,10 @@ body {
   transform: translateY(calc(-100% - 4px));
 }
 
+.note-tooltip--below {
+  transform: translateY(4px);
+}
+
 .note-tooltip[hidden] {
   display: none;
 }

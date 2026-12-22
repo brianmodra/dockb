@@ -67,6 +67,27 @@ describe("WysiwygView point-of-view problems", () => {
     expect(tooltip()).toBeNull();
   });
 
+  it("shows the explanation below the sentence when there is no room for it above", () => {
+    const { view } = mounted();
+    show(view, headHop);
+    const mark = view.element.querySelector<HTMLElement>(".pov-problem")!;
+    mark.getClientRects = () => [new DOMRect(40, 30, 120, 20), new DOMRect(10, 50, 60, 20)] as unknown as DOMRectList;
+    const tooltip = document.querySelector<HTMLElement>(".note-tooltip")!;
+    tooltip.getBoundingClientRect = () => new DOMRect(0, 0, 200, 40);
+
+    hover(mark);
+
+    expect([tooltip.style.left, tooltip.style.top]).toEqual(["10px", "70px"]);
+    expect(tooltip.classList.contains("note-tooltip--below")).toBe(true);
+
+    mark.getClientRects = () => [new DOMRect(40, 300, 120, 20)] as unknown as DOMRectList;
+    hover(view.element.querySelector("p")!);
+    hover(mark);
+
+    expect([tooltip.style.left, tooltip.style.top]).toEqual(["40px", "300px"]);
+    expect(tooltip.classList.contains("note-tooltip--below")).toBe(false);
+  });
+
   it("shows a gerund's explanation above it", () => {
     const { view } = mounted();
     view.setWordNotes((text) => (text === TEXT ? [{ kind: "gerund", start: 8, end: 15, message: "A gerund." }] : undefined));

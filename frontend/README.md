@@ -323,7 +323,7 @@ from white at the top left to a subtle grey at the bottom right, stays still.
   without looking at a note's kind, so a new kind from the server needs no change here.
   `WysiwygView.setPovProblems` draws point-of-view problems the same way, and `onHoverNote` reports
   what every mark under the pointer says. The view also shows it in its own `.note-tooltip`, fixed
-  above the first line of the mark; a scroll of the wheel hides the tooltip, which would otherwise
+  above the first line of the mark, or below its last line when the window has no room above; a scroll of the wheel hides the tooltip, which would otherwise
   stay put while the text moved.
 - `characterAttributes.ts` / `attributesDialogs.ts` — the forms behind the chapter list's **Chapter attributes**
   (`../README_markdown_editor_ui.md`, "Attributes"). `EditPanel.showSavedFrontMatter` swaps only the front

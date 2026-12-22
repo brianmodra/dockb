@@ -922,6 +922,9 @@ function characterMarksPlugin(key: PluginKey<CharacterMarks>, markName: string, 
 
 const wordNotesKey = new PluginKey<DecorationSet>("word-notes");
 
+/** The space between a note's tooltip and the marked text, in pixels; `.note-tooltip` in the styles keeps the same. */
+const NOTE_TOOLTIP_GAP = 4;
+
 /** The innermost point-of-view or word-note mark that *target* is in, or null. */
 function markAt(target: EventTarget | null): Element | null {
   return target instanceof Element ? target.closest(".pov-problem, .word-note") : null;
@@ -1284,17 +1287,24 @@ export class WysiwygView {
     this.showNoteTooltip(message, mark);
   }
 
-  /** Shows *message* just above the first line of *mark*, or hides the tooltip when there is no message. */
+  /**
+   * Shows *message* just above the first line of *mark*, or just below its last line when the window has no room
+   * above; hides the tooltip when there is no message.
+   */
   private showNoteTooltip(message: string | null, mark: Element | null): void {
-    const firstLine = mark === null ? undefined : (mark.getClientRects()[0] ?? mark.getBoundingClientRect());
-    if (message === null || firstLine === undefined) {
+    if (message === null || mark === null) {
       this.noteTooltip.hidden = true;
       return;
     }
+    const lines = mark.getClientRects();
+    const firstLine = lines[0] ?? mark.getBoundingClientRect();
+    const lastLine = lines[lines.length - 1] ?? firstLine;
     this.noteTooltip.textContent = message;
-    this.noteTooltip.style.left = `${firstLine.left}px`;
-    this.noteTooltip.style.top = `${firstLine.top}px`;
     this.noteTooltip.hidden = false;
+    const below = firstLine.top - this.noteTooltip.getBoundingClientRect().height - NOTE_TOOLTIP_GAP < 0;
+    this.noteTooltip.classList.toggle("note-tooltip--below", below);
+    this.noteTooltip.style.left = `${below ? lastLine.left : firstLine.left}px`;
+    this.noteTooltip.style.top = `${below ? lastLine.bottom : firstLine.top}px`;
   }
 
   /** What every note covering *target* says, a line for each, or null when it is in no marked text. */
