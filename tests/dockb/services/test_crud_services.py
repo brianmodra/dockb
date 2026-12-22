@@ -2100,6 +2100,19 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
         assert not self.uow.committed
         assert self.repo._reorders == [("d1", ["c1", "c2"])]
 
+    def test_move_after_the_chapter_it_already_follows_takes_that_chapters_act(self) -> None:
+        last_of_act_one = Chapter(id="c19", title="Ch19", act="Act I", state=DataState.SYNC)
+        first_of_act_two = Chapter(id="c20", title="Ch20", act="Act II", state=DataState.SYNC)
+        for index, ch in enumerate((last_of_act_one, first_of_act_two)):
+            self.repo._store[ch.id] = ch
+            self.repo.set_document(ch.id, "d1")
+            self.repo.set_index(ch.id, index)
+
+        self.svc.move("c20", after_chapter_id="c19", owner=self._OWNER)
+
+        assert first_of_act_two.act == "Act I"
+        assert self.uow.committed
+
     def test_move_rejects_landing_in_other_category(self) -> None:
         chapter = Chapter(id="c1", title="Ch1", act="Act I", category="Chapter", state=DataState.SYNC)
         character = Chapter(id="char", title="Dramatis", category="Character", state=DataState.SYNC)

@@ -1259,9 +1259,11 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         The moved chapter adopts its neighbour's ``act`` (the server owns it):
         the act of the chapter it is placed after, or — when moved first — the
         act of the chapter it is placed before (the document's old first
-        chapter). The adoption is skipped when the move leaves the order
-        unchanged, and when the neighbour is a different category (a move to
-        the front of the mover's own block). A move that would land outside
+        chapter). A move after the chapter it already follows still adopts
+        that chapter's act, because that is how a chapter at the start of an
+        act joins the act before it. The adoption is skipped when the
+        neighbour is a different category (a move to the front of the mover's
+        own block). A move that would land outside
         the mover's category — including moving first ahead of the other
         category — raises ``ChapterCategoryMismatchError`` and changes nothing.
         """
@@ -1279,22 +1281,20 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         if _crosses_category(members, ch, after_chapter_id):
             raise ChapterCategoryMismatchError(chapter_id)
         ordered_ids = [str(row["id"]) for row in members]
-        old_order = list(ordered_ids)
         ordered_ids.remove(chapter_id)
         if after_chapter_id is None:
             ordered_ids.insert(0, chapter_id)
         else:
             ordered_ids.insert(ordered_ids.index(after_chapter_id) + 1, chapter_id)
-        if ordered_ids != old_order:
-            neighbor = members[0] if after_chapter_id is None else next(row for row in members if row["id"] == after_chapter_id)
-            if _row_category(neighbor) == (ch.category or "Chapter"):
-                adopted_act = str(neighbor.get("act") or "")
-                if ch.act != adopted_act:
-                    ch.act = adopted_act
-                    ch.state = DataState.CHANGED
-                    uow = self._uow_factory.get_unit_of_work()
-                    uow.register(ch, document_id=document_id, owner=owner)
-                    uow.commit()
+        neighbor = members[0] if after_chapter_id is None else next(row for row in members if row["id"] == after_chapter_id)
+        if _row_category(neighbor) == (ch.category or "Chapter"):
+            adopted_act = str(neighbor.get("act") or "")
+            if ch.act != adopted_act:
+                ch.act = adopted_act
+                ch.state = DataState.CHANGED
+                uow = self._uow_factory.get_unit_of_work()
+                uow.register(ch, document_id=document_id, owner=owner)
+                uow.commit()
         self._chapter_repo.reorder(document_id, ordered_ids, owner=owner)
         return ch
 

@@ -238,6 +238,8 @@ category (the chapter it is placed after); when moved first (`after_chapter_id =
 the act of the chapter it is placed before (the document's old first chapter). The adoption
 overwrites the moved chapter's act, even to empty — the server, not the editor, owns the attribute —
 so a chapter moved into a run of same-category chapters belonging to a different act joins that run.
+This holds when the chapter already follows the one it is placed after: placing the first chapter
+of an act after the last chapter of the act before is how it joins that earlier act.
 A move that would land outside the mover's category, including moving first ahead of the other
 category, is rejected. The editor only sends the order change, and only offers drop slots inside
 the mover's category.
