@@ -35,9 +35,13 @@ class _StubService:  # pylint: disable=too-few-public-methods
         self.error: Exception | None = None
         self.ignored: list[tuple[str, str, bool, str]] = []
         self.calls: list[tuple[str, list[str], str, str]] = []
+        self.scene_starts: list[list[int]] = []
 
-    def analyse(self, chapter_id: str, paragraphs: list[str], preceding: str, *, owner: str) -> list[list[PovProblem]]:
+    def analyse(
+        self, chapter_id: str, paragraphs: list[str], preceding: str, *, owner: str, scene_starts: list[int]
+    ) -> list[list[PovProblem]]:
         self.calls.append((chapter_id, paragraphs, preceding, owner))
+        self.scene_starts.append(scene_starts)
         if self.error is not None:
             raise self.error
         return [[PovProblem(0, 7, "Head hop", "He cannot know.", suggestion="say what he sees", examples=("He left.",))], []]
@@ -90,6 +94,13 @@ def test_counts_an_emoji_as_the_editor_does(client: TestClient, url: str) -> Non
 
     problems = first if url == _URL else first["problems"]
     assert [(problem["start"], problem["end"]) for problem in problems] == [(0, 8)]
+
+
+def test_passes_on_the_paragraphs_that_open_a_scene(client: TestClient, service: _StubService) -> None:
+    assert client.post(_URL, json={**_BODY, "scene_starts": [1]}).status_code == 200
+    assert client.post(_URL, json=_BODY).status_code == 200
+
+    assert service.scene_starts == [[1], []]
 
 
 def test_the_preceding_paragraph_is_optional(client: TestClient, service: _StubService) -> None:

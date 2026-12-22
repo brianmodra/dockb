@@ -57,7 +57,7 @@ describe("/analyse-pov", () => {
 
     await run();
 
-    expect(analysePov).toHaveBeenCalledWith("ch-1", ["He ran. She hated him."], "Ed woke.");
+    expect(analysePov).toHaveBeenCalledWith("ch-1", ["He ran. She hated him."], "Ed woke.", []);
     expect(marked(editPanel)).toEqual(["She hated him."]);
     expect(layout.beginResponse.mock.invocationCallOrder[0]).toBeLessThan(layout.showResponse.mock.invocationCallOrder[0]);
     expect(layout.showResponse).toHaveBeenCalledWith([headHopLine]);
@@ -69,7 +69,16 @@ describe("/analyse-pov", () => {
 
     await run();
 
-    expect(analysePov).toHaveBeenCalledWith("ch-1", ["Ed woke."], "");
+    expect(analysePov).toHaveBeenCalledWith("ch-1", ["Ed woke."], "", []);
+  });
+
+  it("says when a scene break stands between the paragraph and the one before it", async () => {
+    const { editPanel, analysePov, run } = await setup(CONTENT.replace("\n\n", "\n\n---\n\n"));
+    putCaretIn(editPanel, "He ran.");
+
+    await run();
+
+    expect(analysePov).toHaveBeenCalledWith("ch-1", ["He ran. She hated him."], "Ed woke.", [0]);
   });
 
   it("says so when there is no problem, and clears the paragraph's old marks", async () => {
@@ -92,7 +101,7 @@ describe("/analyse-pov", () => {
 
     await run();
 
-    expect(analysePov).toHaveBeenCalledWith("ch-1", ["She hid.!"], "He ran. She hated him.");
+    expect(analysePov).toHaveBeenCalledWith("ch-1", ["She hid.!"], "He ran. She hated him.", []);
   });
 
   it("marks nothing in a paragraph edited while the model was reading it, and says why", async () => {

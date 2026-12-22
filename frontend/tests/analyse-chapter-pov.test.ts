@@ -18,7 +18,7 @@ afterEach(() => {
 /** Each is too long to share a batch with another. */
 const [A, B, C] = ["a", "b", "c"].map((letter) => letter.repeat(5000));
 
-function setup(texts: string[]) {
+function setup(texts: string[], openings: boolean[] = texts.map(() => false)) {
   const chapter = { id: "ch-1" as string | null, texts, mode: "wysiwyg" as "raw" | "wysiwyg" };
   const marks = new Map<string, PovProblem[]>();
   const api = {
@@ -33,6 +33,7 @@ function setup(texts: string[]) {
       currentChapter: () => chapter.id,
       getMode: () => chapter.mode,
       paragraphTexts: () => chapter.texts,
+      scenesOpened: () => openings,
       setPovProblems: (problemsFor: PovProblemsFor) => {
         for (const text of chapter.texts) {
           const problems = problemsFor(text);
@@ -58,6 +59,18 @@ describe(COMMAND, () => {
     expect(sent()).toEqual([
       [["a", "b", "c"], ""],
       [["a", "b", "c"], ""],
+    ]);
+  });
+
+  it("says which paragraphs of each batch open a scene", async () => {
+    const [x, y] = ["x".repeat(1500), "y".repeat(1500)];
+    const { analysis, api } = setup([x, "", "a", y, "b"], [false, false, true, false, true]);
+
+    await analysis.run();
+
+    expect(api.analysePov.mock.calls.map(([, paragraphs, , starts]) => [paragraphs.length, starts])).toEqual([
+      [2, [1]],
+      [2, [1]],
     ]);
   });
 

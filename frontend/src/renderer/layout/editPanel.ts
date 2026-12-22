@@ -883,7 +883,11 @@ export class EditPanel {
     return this.wysiwyg.paragraphTexts();
   }
 
-  caretParagraph(): { text: string; preceding: string } | null {
+  scenesOpened(): boolean[] {
+    return this.wysiwyg.scenesOpened();
+  }
+
+  caretParagraph(): { text: string; preceding: string; opensScene: boolean } | null {
     return this.wysiwyg.caretParagraph();
   }
 

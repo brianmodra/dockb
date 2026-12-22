@@ -1318,8 +1318,31 @@ export class WysiwygView {
     return this.innerView ? paragraphSpans(this.innerView.state.doc).map((span) => spanText(span)) : [];
   }
 
-  /** The caret's paragraph and the one with text before it ("" when there is none); null when the caret's has no text. */
-  caretParagraph(): { text: string; preceding: string } | null {
+  /** For each of `paragraphTexts()`, whether it is the first paragraph with text after a scene break. */
+  scenesOpened(): boolean[] {
+    if (!this.innerView) {
+      return [];
+    }
+    let afterBreak = false;
+    return paragraphSpans(this.innerView.state.doc).map((span) => {
+      if (isSceneBreak(span.node)) {
+        afterBreak = true;
+        return false;
+      }
+      if (spanText(span).trim() === "") {
+        return false;
+      }
+      const opens = afterBreak;
+      afterBreak = false;
+      return opens;
+    });
+  }
+
+  /**
+   * The caret's paragraph and the one with text before it ("" when there is none), and whether a scene break stands
+   * between them; null when the caret's paragraph has no text.
+   */
+  caretParagraph(): { text: string; preceding: string; opensScene: boolean } | null {
     if (!this.innerView) {
       return null;
     }
@@ -1330,8 +1353,14 @@ export class WysiwygView {
     if (span === null || text.trim() === "") {
       return null;
     }
-    const before = spans.slice(0, span.index).map(spanText);
-    return { text, preceding: before.reverse().find((candidate) => candidate.trim() !== "") ?? "" };
+    const before = spans.slice(0, span.index).reverse();
+    const previous = before.findIndex((candidate) => spanText(candidate).trim() !== "");
+    const between = previous === -1 ? before : before.slice(0, previous);
+    return {
+      text,
+      preceding: previous === -1 ? "" : spanText(before[previous]),
+      opensScene: between.some((candidate) => isSceneBreak(candidate.node)),
+    };
   }
 
   /** Mark the words that *notesFor* names in each paragraph; a paragraph it has no answer for keeps its marks. */

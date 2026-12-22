@@ -90,7 +90,7 @@ def analyse_pov(
     if len(body.preceding) + sum(map(len, body.paragraphs)) > MAX_POV_CHARS:
         raise HTTPException(status_code=422, detail=f"the text is longer than {MAX_POV_CHARS} characters")
     try:
-        results = svc.analyse(body.chapter_id, body.paragraphs, body.preceding, owner=owner)
+        results = svc.analyse(body.chapter_id, body.paragraphs, body.preceding, owner=owner, scene_starts=body.scene_starts)
     except ChapterNotFoundError as exc:
         raise HTTPException(status_code=404, detail=f"chapter_not_found: {exc}") from exc
     except NoNarrativePerspectiveError as exc:

@@ -24,6 +24,8 @@ class PovRequest(BaseModel):
     chapter_id: str = Field(min_length=1)
     paragraphs: list[str] = Field(min_length=1)
     preceding: str = ""
+    # The positions in `paragraphs` of those that come straight after a scene break.
+    scene_starts: list[int] = Field(default_factory=list)
 
 
 class PovProblemWire(BaseModel):

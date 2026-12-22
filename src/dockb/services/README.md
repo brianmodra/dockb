@@ -163,7 +163,10 @@ Text in any language but English gets no notes, because the model is English.
 the document's narrative perspective with a definition of it, the chapter's POV character when one is
 set, and the paragraphs as numbered sentences. The definitions are ours, one for each code in
 `narrative_perspectives.py`, so that the model judges by one fixed meaning of, say, "Third Person Deep
-POV". The same request makes a second check, whatever the perspective: an -ing word that turns an action into a
+POV". A paragraph that comes straight after a scene break is marked `opens_scene`, so that a change of viewpoint
+character there is allowed where the definition allows it, as under "limited, multiple", and reported under every
+other perspective. The editor says which paragraphs those are; the after-hours analysis reads them from the chapter's
+breaks. The same request makes a second check, whatever the perspective: an -ing word that turns an action into a
 thing, adds nothing, or dangles from the wrong subject. It catches what the cautious word notes leave unmarked, and
 it comes back as a problem like any other, under one of three fixed names. The instructions describe each fault
 and list the ordinary uses of -ing words that are never faults, because most -ing words are fine. Spoken dialogue is exempt, and so is the perspective's

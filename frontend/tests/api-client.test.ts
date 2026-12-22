@@ -785,7 +785,15 @@ describe("ApiClient point-of-view analysis", () => {
     const call = fetchCalls()[0];
     expect(call.url).toBe("/api/ai/analyse-pov");
     expect(call.init.method).toBe("POST");
-    expect(call.init.body).toBe(JSON.stringify({ chapter_id: "ch-1", paragraphs: ["He ran."], preceding: "Ed woke." }));
+    expect(call.init.body).toBe(JSON.stringify({ chapter_id: "ch-1", paragraphs: ["He ran."], preceding: "Ed woke.", scene_starts: [] }));
+  });
+
+  it("sends which of the paragraphs open a scene", async () => {
+    mockFetch(200, { paragraphs: [[], []] });
+
+    await new ApiClient().analysePov("ch-1", ["He ran.", "Later."], "Ed woke.", [1]);
+
+    expect(JSON.parse(String(fetchCalls()[0].init.body)).scene_starts).toEqual([1]);
   });
 });
 

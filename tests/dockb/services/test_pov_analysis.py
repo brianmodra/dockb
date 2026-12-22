@@ -16,6 +16,7 @@ from dockb.exceptions import ChapterNotFoundError
 from dockb.infrastructure.accounts.store import AccountStore
 from dockb.models.chapter import Chapter
 from dockb.models.paragraph import Paragraph
+from dockb.models.scene_break import SceneBreak
 from dockb.models.sentence import Sentence
 from dockb.narrative_perspectives import NARRATIVE_PERSPECTIVE_CODES
 from dockb.services.ai_chat import MissingApiKeyError
@@ -194,6 +195,25 @@ def test_the_model_reads_numbered_sentences_and_the_preceding_paragraph(nlp: Lan
     sent = model.calls[0][1]
     assert sent["preceding_paragraph"] == "Ed woke."
     assert sent["paragraphs"] == [{"number": 1, "sentences": [{"number": 1, "text": "He ran."}, {"number": 2, "text": "She hid."}]}]
+
+
+def test_the_model_is_told_which_paragraphs_open_a_scene(nlp: Language) -> None:
+    model = _Model()
+
+    PovAnalysisService(nlp, _Chapters(), complete=model).analyse(
+        "ch-1", ["He ran.", "", "She hid.", "Ed woke."], "Before.", owner="abby", scene_starts=[0, 2, 9]
+    )
+
+    assert [paragraph.get("opens_scene", False) for paragraph in model.calls[0][1]["paragraphs"]] == [True, True, False]
+    assert "`opens_scene`" in model.calls[0][0]
+
+
+def test_without_scene_breaks_no_paragraph_opens_a_scene(nlp: Language) -> None:
+    model = _Model()
+
+    _analyse(nlp, model, "He ran.", "She hid.")
+
+    assert all("opens_scene" not in paragraph for paragraph in model.calls[0][1]["paragraphs"])
 
 
 def test_the_model_is_told_the_documents_perspective(nlp: Language) -> None:
@@ -588,6 +608,16 @@ class TestAnalyseSavedChapter:
         self._run(memory, "He ran.")
 
         assert memory.remembered("He ran.") == [(True, ["He ran."])]
+
+    def test_tells_the_model_which_saved_paragraphs_open_a_scene(self, memory: _Memory) -> None:
+        chapter = _saved_chapter("One.", "Two.", "Three.")
+        chapter.scene_breaks = [SceneBreak(id="s-1", before_paragraph_id=chapter.paragraphs[1].id)]
+        memory.chapters.chapter = chapter
+
+        memory.service.analyse_saved_chapter("ch-1", owner="abby")
+
+        (call,) = memory.model.calls
+        assert [paragraph.get("opens_scene", False) for paragraph in call[1]["paragraphs"]] == [False, True, False]
 
     def test_splits_a_long_run_without_splitting_a_paragraph(self, memory: _Memory) -> None:
         long, short = "a" * 1200, "b" * 800

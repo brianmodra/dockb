@@ -180,10 +180,11 @@ export class ApiClient {
   }
 
   /** Find where *paragraphs* break the document's narrative perspective; *preceding* is only context for the first. */
-  async analysePov(chapterId: string, paragraphs: string[], preceding: string): Promise<PovAnalysisResponse> {
+  /** Ask where *paragraphs* break the narrative perspective; *sceneStarts* are the positions of those just after a scene break. */
+  async analysePov(chapterId: string, paragraphs: string[], preceding: string, sceneStarts: number[] = []): Promise<PovAnalysisResponse> {
     return request<PovAnalysisResponse>(this.url("/ai/analyse-pov"), {
       method: "POST",
-      body: JSON.stringify({ chapter_id: chapterId, paragraphs, preceding }),
+      body: JSON.stringify({ chapter_id: chapterId, paragraphs, preceding, scene_starts: sceneStarts }),
     });
   }
 

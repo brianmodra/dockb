@@ -14,7 +14,7 @@ export interface AnalyseParagraphDeps {
 
 export interface AnalyseChapterPovDeps {
   api: Pick<ApiClient, "analysePov">;
-  editPanel: Pick<EditPanel, "currentChapter" | "getMode" | "paragraphTexts" | "setPovProblems">;
+  editPanel: Pick<EditPanel, "currentChapter" | "getMode" | "paragraphTexts" | "scenesOpened" | "setPovProblems">;
   onMessage: (text: string) => void;
 }
 
@@ -33,10 +33,10 @@ export async function analyseCaretParagraph({ api, editPanel, layout }: AnalyseP
     layout.pushMessage("Put the cursor in a paragraph to analyse it.");
     return;
   }
-  const { text, preceding } = paragraph;
+  const { text, preceding, opensScene } = paragraph;
   layout.beginResponse();
   try {
-    const [problems] = (await api.analysePov(chapterId, [text], preceding)).paragraphs;
+    const [problems] = (await api.analysePov(chapterId, [text], preceding, opensScene ? [0] : [])).paragraphs;
     if (editPanel.currentChapter() !== chapterId) {
       layout.cancelResponse();
       return;
@@ -90,7 +90,10 @@ export class ChapterPovAnalysis {
   private async analyse(chapterId: string): Promise<void> {
     const { api, editPanel, onMessage } = this.deps;
     const texts = editPanel.paragraphTexts();
-    const batches = batchesOf(texts.filter((text) => text.trim() !== ""));
+    const openings = editPanel.scenesOpened();
+    const batches = batchesOf(
+      texts.map((text, index) => ({ text, opensScene: openings[index] ?? false })).filter(({ text }) => text.trim() !== ""),
+    );
     const total = batches.reduce((count, batch) => count + batch.texts.length, 0);
     if (total === 0) {
       onMessage("The chapter has no text to analyse.");
@@ -101,7 +104,7 @@ export class ChapterPovAnalysis {
     let done = 0;
     for (const batch of batches) {
       try {
-        const { paragraphs } = await api.analysePov(chapterId, batch.texts, batch.preceding);
+        const { paragraphs } = await api.analysePov(chapterId, batch.texts, batch.preceding, batch.sceneStarts);
         problemCount += notIgnored(paragraphs.flat());
         if (editPanel.currentChapter() === chapterId) {
           const problemsByText = new Map(batch.texts.map((text, index) => [text, paragraphs[index]]));
@@ -129,18 +132,24 @@ export class ChapterPovAnalysis {
 interface PovBatch {
   texts: string[];
   preceding: string;
+  /** The positions in `texts` of the paragraphs that come straight after a scene break. */
+  sceneStarts: number[];
 }
 
 /** The paragraphs in order, in batches of at most `BATCH_CHARS`, unless one paragraph alone is longer. */
-function batchesOf(paragraphs: string[]): PovBatch[] {
+function batchesOf(paragraphs: Array<{ text: string; opensScene: boolean }>): PovBatch[] {
   const batches: PovBatch[] = [];
   let batchChars = 0;
-  paragraphs.forEach((text, index) => {
+  paragraphs.forEach(({ text, opensScene }, index) => {
     if (index === 0 || batchChars + text.length > BATCH_CHARS) {
-      batches.push({ texts: [], preceding: paragraphs[index - 1] ?? "" });
+      batches.push({ texts: [], preceding: paragraphs[index - 1]?.text ?? "", sceneStarts: [] });
       batchChars = 0;
     }
-    batches[batches.length - 1].texts.push(text);
+    const batch = batches[batches.length - 1];
+    if (opensScene) {
+      batch.sceneStarts.push(batch.texts.length);
+    }
+    batch.texts.push(text);
     batchChars += text.length;
   });
   return batches;

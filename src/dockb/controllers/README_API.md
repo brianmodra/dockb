@@ -1206,9 +1206,10 @@ reply (carrying the provider's error or incomplete reason when present).
 | `PUT` | `/api/ai/ignored-pov-sentences` | Ignore a sentence's point-of-view problems, or stop ignoring them |
 
 Session-gated, and it changes nothing in the manuscript. The body is `{ "chapter_id": "...", "paragraphs": ["He ran. ...", ...],
-"preceding": "..." }`. `paragraphs` is the text as the editor holds it, saved or not. `preceding` is the
+"preceding": "...", "scene_starts": [0] }`. `paragraphs` is the text as the editor holds it, saved or not. `preceding` is the
 paragraph before the first of them; the model reads it for context and reports nothing in it, and it may
-be left out. The reply holds each paragraph's problems in the same order:
+be left out. `scene_starts` lists the positions in `paragraphs` of those that come straight after a scene
+break, 0 when a break stands between `preceding` and the first; it may be left out. The reply holds each paragraph's problems in the same order:
 
 ```json
 { "paragraphs": [[{ "start": 0, "end": 7, "problem": "Head hop", "explanation": "...", "ignored": false, "suggestion": "", "examples": [] }]] }

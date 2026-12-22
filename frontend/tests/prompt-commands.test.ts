@@ -225,7 +225,7 @@ it("analyses the caret's paragraph and explains a marked sentence under the poin
 
   await prompt("/analyse-pov");
 
-  expect(api.analysePov).toHaveBeenCalledWith("c1", ["Mary sat."], "");
+  expect(api.analysePov).toHaveBeenCalledWith("c1", ["Mary sat."], "", []);
   expect(api.sendPrompt).not.toHaveBeenCalled();
   const strip = document.querySelector("[data-testid='panel-response']")!;
   expect(strip.textContent).toBe("Head hop: He cannot know.Ignore in this sentence");
@@ -273,7 +273,7 @@ it("analyses the open chapter's paragraphs with /analyse-chapter-pov", async () 
   await prompt("/analyse-chapter-pov");
   await settle();
 
-  expect(api.analysePov).toHaveBeenCalledWith("c1", ["Mary sat."], "");
+  expect(api.analysePov).toHaveBeenCalledWith("c1", ["Mary sat."], "", []);
   expect(api.sendPrompt).not.toHaveBeenCalled();
   expect(document.querySelector(".pov-problem")?.textContent).toBe("Mary sat.");
   expect(page()).toContain("Found 1 point-of-view problem in the chapter.");

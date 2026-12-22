@@ -87,11 +87,26 @@ describe("a scene break in the editor", () => {
     expect(view.content()).toBe(`${ONE}\n\n${TWO}`);
   });
 
-  it("is passed over when the paragraph before the caret's is wanted", () => {
+  it("is passed over when the paragraph before the caret's is wanted, which is then in another scene", () => {
     const view = viewOf(WITH_BREAK);
     const inTwo = view.view.state.doc.content.size - 2;
     view.view.dispatch(view.view.state.tr.setSelection(TextSelection.create(view.view.state.doc, inTwo)));
-    expect(view.caretParagraph()).toEqual({ text: "Two.", preceding: "One." });
+    expect(view.caretParagraph()).toEqual({ text: "Two.", preceding: "One.", opensScene: true });
+  });
+
+  it("marks the paragraph after it as opening a scene, past any blank paragraph", () => {
+    const view = viewOf(`${ONE}\n\n---\n\n\n\n${TWO}\n\nThree.`);
+    const texts = view.paragraphTexts();
+    const openings = view.scenesOpened();
+    expect(openings).toHaveLength(texts.length);
+    expect(texts.filter((_text, index) => openings[index])).toEqual(["Two."]);
+  });
+
+  it("opens no scene in a chapter without breaks", () => {
+    const view = viewOf(`${ONE}\n\n${TWO}`);
+    view.view.dispatch(view.view.state.tr.setSelection(TextSelection.create(view.view.state.doc, view.view.state.doc.content.size - 2)));
+    expect(view.scenesOpened()).toEqual([false, false]);
+    expect(view.caretParagraph()?.opensScene).toBe(false);
   });
 });
 
