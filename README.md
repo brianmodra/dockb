@@ -40,6 +40,14 @@ a paragraph flow and wrap together. A line ending in a backslash is an escape: t
 hidden and the newline stays a line break. The double-newline paragraph delimiter renders as a
 single line gap between paragraphs.
 
+A scene break stands between two paragraphs, never inside one, and is stored as
+`<hr data-scene-id="…">` on a line of its own. A rule typed on a line of its own (`---`, `***`,
+`___`, `* * *`, or longer) becomes a scene break: in raw mode when the chapter is saved, and in the
+WYSIWYG view when Enter is pressed after it. The graph holds each break as a `SceneBreak` node
+linked to the paragraph it stands before, so it can later carry what belongs to a scene, such as
+its point-of-view character. The rules are in `src/dockb/infrastructure/markdown/README.md` and
+`src/dockb/repositories/README.md`.
+
 ### Desktop file cache and offline mode
 
 In Electron, **Settings → File Cache** chooses a directory for a local mirror of the current
