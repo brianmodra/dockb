@@ -1,7 +1,15 @@
 # Formatting popup
 
-Selecting text in the WYSIWYG editor opens a small popup of formatting buttons beside the text,
-so the writer can format without looking away to the response strip.
+## Executive Summary
+
+This note describes the popup of buttons that appears beside text the writer selects in the
+WYSIWYG editor. It puts formatting where the writer is already looking, rather than in the
+response strip below the editor: italic, bold, underline, monospace and font size, a paragraph's
+quote layout, clearing formatting, and opening the speaker dialog for a quote.
+
+It says when the popup opens and closes, where it sits so that none of it falls off the window,
+and which rows it shows for which selection. Its buttons run the same editor functions as the
+response strip's, so formatting from either behaves the same.
 
 ## When it opens and closes
 
