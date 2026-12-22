@@ -1284,10 +1284,10 @@ body {
   padding: 0.3em 0.6em;
   border: 1px solid #999;
   border-radius: 4px;
-  background: rgb(255 255 255 / 90%);
+  background: rgb(255 255 255 / 95%);
   color: #4b1a6b;
   font-family: Helvetica, Arial, sans-serif;
-  font-size: 1em;
+  font-size: 0.9em;
   white-space: pre-line;
   pointer-events: none;
   transform: translateY(calc(-100% - 4px));
