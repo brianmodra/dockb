@@ -254,7 +254,12 @@ from white at the top left to a subtle grey at the bottom right, stays still.
   read). Inline formatting is one ProseMirror `format` mark: the editor parses
   nested `<span style>` runs into marks and writes merged marks back as spans,
   treating a span without `style` as plain text inside the formatting around
-  it. The backend's `<span character>` around a character name becomes a
+  it. Underline is written as `text-decoration: underline`, apart from the
+  `font-style`, so text can be italic and underlined at once; an old
+  `font-style: underline` still reads as underlined. Italic, bold and underline
+  toggle: when all of the selected text already has one it comes off, and
+  otherwise the whole selection takes it. Ctrl-I, Ctrl-B and Ctrl-U toggle them
+  on the selection; with nothing selected they do nothing. The backend's `<span character>` around a character name becomes a
   `characterName` mark, used for hover highlighting (see
   `src/renderer/layout/README_right_panel.md`) and never written back,
   while a fresh load keeps unformatted canonical text byte-identical. While a save

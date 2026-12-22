@@ -3,6 +3,7 @@ import { pendingSpeakerText, type SpeakerChange } from "./speakerDialog";
 import { createSpinner } from "./spinner";
 import {
   type FormatPatch,
+  type FormatToggle,
   type ParagraphLayout,
   type SelectionContext,
   type WysiwygDiagnostic,
@@ -100,16 +101,16 @@ const QUOTE_CHOICES: ReadonlyArray<{ layout: ParagraphLayout; label: string }> =
   { layout: { kind: "quoted", variant: "writing" }, label: 'Quote para "writing"' },
 ];
 
-const FORMAT_CHOICES: ReadonlyArray<{ patch: FormatPatch; label: string }> = [
-  { patch: { style: "italic" }, label: "Italic" },
-  { patch: { weight: "bold" }, label: "Bold" },
-  { patch: { decoration: "underline" }, label: "Underline" },
-  { patch: { family: "monospace" }, label: "Monospace" },
-  { patch: { style: "", weight: "", family: "", decoration: "" }, label: "Normal font" },
-  { patch: { size: "1.5em" }, label: "Large" },
-  { patch: { size: "0.75em" }, label: "Small" },
-  { patch: { size: "1em" }, label: "Normal size" },
-  { patch: { style: "", weight: "", family: "", decoration: "", size: "1em" }, label: "Clear formatting" },
+const FORMAT_CHOICES: ReadonlyArray<{ args: { toggle: FormatToggle } | { changes: FormatPatch }; label: string }> = [
+  { args: { toggle: "italic" }, label: "Italic" },
+  { args: { toggle: "bold" }, label: "Bold" },
+  { args: { toggle: "underline" }, label: "Underline" },
+  { args: { changes: { family: "monospace" } }, label: "Monospace" },
+  { args: { changes: { style: "", weight: "", family: "", decoration: "" } }, label: "Normal font" },
+  { args: { changes: { size: "1.5em" } }, label: "Large" },
+  { args: { changes: { size: "0.75em" } }, label: "Small" },
+  { args: { changes: { size: "1em" } }, label: "Normal size" },
+  { args: { changes: { style: "", weight: "", family: "", decoration: "", size: "1em" } }, label: "Clear formatting" },
 ];
 
 function sameLayout(left: ParagraphLayout, right: ParagraphLayout): boolean {
@@ -144,7 +145,7 @@ export function selectionActionObjects(context: SelectionContext): ResponseObjec
     button: {
       label: choice.label,
       function: "format",
-      args: { changes: choice.patch },
+      args: choice.args,
     },
   }));
   const quoteButtons: ResponseObject[] = context.wholeParagraph

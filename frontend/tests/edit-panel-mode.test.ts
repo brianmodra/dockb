@@ -349,5 +349,8 @@ describe("EditPanel formatting from a button", () => {
     expect(panel.applyFormat({ changes: { decoration: "blink" } })).toBe(false);
     expect(panel.applyFormat({ changes: { decoration: "underline" } })).toBe(true);
     expect(wysiwyg.content()).toContain('<span style="text-decoration: underline">Hello</span>');
+    expect(panel.applyFormat({ toggle: "underline" })).toBe(true);
+    expect(wysiwyg.content()).not.toContain("text-decoration");
+    expect(panel.applyFormat({ toggle: "blink" })).toBe(false);
   });
 });

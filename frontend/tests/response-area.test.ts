@@ -262,16 +262,16 @@ describe("selectionActionObjects", () => {
   it("passes each button's formatting patch as its args", () => {
     const objects = selectionActionObjects(sampleContext());
     const format = objects.filter((item) => item.button?.function === "format");
-    expect(format.map((item) => (item.button?.args as { changes: unknown }).changes)).toEqual([
-      { style: "italic" },
-      { weight: "bold" },
-      { decoration: "underline" },
-      { family: "monospace" },
-      { style: "", weight: "", family: "", decoration: "" },
-      { size: "1.5em" },
-      { size: "0.75em" },
-      { size: "1em" },
-      { style: "", weight: "", family: "", decoration: "", size: "1em" },
+    expect(format.map((item) => item.button?.args)).toEqual([
+      { toggle: "italic" },
+      { toggle: "bold" },
+      { toggle: "underline" },
+      { changes: { family: "monospace" } },
+      { changes: { style: "", weight: "", family: "", decoration: "" } },
+      { changes: { size: "1.5em" } },
+      { changes: { size: "0.75em" } },
+      { changes: { size: "1em" } },
+      { changes: { style: "", weight: "", family: "", decoration: "", size: "1em" } },
     ]);
   });
 

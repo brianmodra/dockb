@@ -890,6 +890,19 @@ describe("inline formatting", () => {
     expect(view.content()).toContain(normal);
   });
 
+  it("keeps each word's own formatting when a patch covers words formatted differently", () => {
+    const view = new WysiwygView();
+    document.body.append(view.element);
+    view.setContent('<span data-par-id="p1">\n<span style="font-weight: bold">Hello</span> world.\n</span>');
+    select(view, 1, 12);
+
+    view.applyFormat({ family: "monospace" });
+
+    expect(view.content()).toContain(
+      '<span style="font-weight: bold; font-family: monospace">Hello</span><span style="font-family: monospace"> world</span>',
+    );
+  });
+
   it("applies a formatting patch to the current selection", () => {
     const view = new WysiwygView();
     document.body.append(view.element);
@@ -1169,5 +1182,80 @@ describe("hovering a character name", () => {
     const view = mounted();
 
     expect(view.content()).not.toContain("character");
+  });
+});
+
+describe("WysiwygView format toggles", () => {
+  function mounted(body: string): WysiwygView {
+    const view = new WysiwygView();
+    document.body.append(view.element);
+    view.setContent(`<span data-par-id="p1">\n${body}\n</span>`);
+    return view;
+  }
+  function press(view: WysiwygView, key: string): void {
+    view.view.dom.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey: true, bubbles: true, cancelable: true }));
+  }
+
+  it("puts italics on, then takes them off again", () => {
+    const view = mounted("Hello world.");
+    select(view, 1, 6);
+
+    expect(view.toggleFormat("italic")).toBe(true);
+    expect(view.content()).toContain('<span style="font-style: italic">Hello</span>');
+    view.toggleFormat("italic");
+    expect(view.content()).toContain("\nHello world.\n");
+  });
+
+  it("italicises the whole selection when only part of it is italic", () => {
+    const view = mounted('<span style="font-style: italic">Hello</span> world.');
+    select(view, 1, 12);
+
+    view.toggleFormat("italic");
+
+    expect(view.content()).toContain('<span style="font-style: italic">Hello world</span>');
+  });
+
+  it("takes bold off one word without touching the italics on it", () => {
+    const view = mounted('<span style="font-style: italic; font-weight: bold">Hello</span> world.');
+    select(view, 1, 6);
+
+    view.toggleFormat("bold");
+
+    expect(view.content()).toContain('<span style="font-style: italic">Hello</span>');
+  });
+
+  it("underlines and un-underlines italic text, leaving it italic", () => {
+    const view = mounted('<span style="font-style: italic">Hello</span> world.');
+    select(view, 1, 6);
+
+    view.toggleFormat("underline");
+    expect(view.content()).toContain('<span style="font-style: italic; text-decoration: underline">Hello</span>');
+    view.toggleFormat("underline");
+    expect(view.content()).toContain('<span style="font-style: italic">Hello</span>');
+  });
+
+  it("toggles italic, bold and underline with Ctrl-I, Ctrl-B and Ctrl-U", () => {
+    const view = mounted("Hello world.");
+    select(view, 1, 6);
+
+    press(view, "i");
+    press(view, "b");
+    press(view, "u");
+    expect(view.content()).toContain(
+      '<span style="font-style: italic; font-weight: bold; text-decoration: underline">Hello</span>',
+    );
+    press(view, "i");
+    expect(view.content()).toContain('<span style="font-weight: bold; text-decoration: underline">Hello</span>');
+  });
+
+  it("does nothing for Ctrl-B with nothing selected", () => {
+    const view = mounted("Hello world.");
+    select(view, 3, 3);
+    const before = view.content();
+
+    press(view, "b");
+
+    expect(view.toggleFormat("bold")).toBe(false);
+    expect(view.content()).toBe(before);
   });
 });

@@ -30,6 +30,7 @@ import {
   WysiwygView,
   chapterBody,
   frontMatterOf,
+  isFormatToggle,
   isParagraphLayout,
   layoutSignatureOf,
   speakerEntryIn,
@@ -367,13 +368,17 @@ export class EditPanel {
   }
 
   /**
-   * Apply a formatting patch chosen from the response area to the current
-   * selection. The patch comes from outside the editor, so its values are
+   * Apply a formatting patch, or a toggle, chosen from the response area to
+   * the current selection. The patch comes from outside the editor, so its values are
    * checked before anything changes.
    */
   applyFormat(rawArgs: unknown): boolean {
     if (this.mode !== "wysiwyg" || typeof rawArgs !== "object" || rawArgs === null) {
       return false;
+    }
+    const toggle = (rawArgs as Record<string, unknown>).toggle;
+    if (toggle !== undefined) {
+      return isFormatToggle(toggle) && this.wysiwyg.toggleFormat(toggle);
     }
     const changes = (rawArgs as Record<string, unknown>).changes;
     if (typeof changes !== "object" || changes === null) {

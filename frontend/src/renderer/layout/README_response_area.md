@@ -140,9 +140,9 @@ Opening the menu over selected WYSIWYG text (right-click, or Enter with a select
 buttons — **Italic**, **Bold**, **Underline**, **Monospace**, **Normal font**, **Large**, **Small**,
 **Normal size**, and **Clear formatting** — and, when the selection is a whole paragraph, the two
 quote buttons (above), and for text in double quotes **Dialogue** (below). Each formatting button's args are `{ changes }`, a partial `FormatAttrs`
-object (`style`, `weight`, `family`, `size`). The editor merges those changes into the selection's
+object (`style`, `weight`, `family`, `size`, `decoration`). The editor merges those changes into the selection's
 existing format and applies one `format` mark in one transaction; **Normal font** clears the
-`style`/`weight`/`family` overrides (leaving the size), **Normal size** sets `size` to `1em`, and
+`style`/`weight`/`family`/`decoration` overrides (leaving the size), **Normal size** sets `size` to `1em`, and
 **Clear formatting** resets everything. `applyFormat` re-checks every value before touching the
 buffer, because the args come from the response strip as plain data, and refuses sizes that are not
 a positive `em` value.

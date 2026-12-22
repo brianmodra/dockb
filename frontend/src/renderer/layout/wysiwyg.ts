@@ -49,6 +49,30 @@ export interface FormatAttrs {
 
 export type FormatPatch = Partial<FormatAttrs>;
 
+/** The formats a button or Ctrl key turns on and off. */
+export type FormatToggle = "italic" | "bold" | "underline";
+
+const TOGGLE_ON: Readonly<Record<FormatToggle, FormatPatch>> = {
+  italic: { style: "italic" },
+  bold: { weight: "bold" },
+  underline: { decoration: "underline" },
+};
+
+const TOGGLE_OFF: Readonly<Record<FormatToggle, FormatPatch>> = {
+  italic: { style: "" },
+  bold: { weight: "" },
+  underline: { decoration: "" },
+};
+
+export function isFormatToggle(value: unknown): value is FormatToggle {
+  return value === "italic" || value === "bold" || value === "underline";
+}
+
+function hasToggle(attrs: FormatAttrs, toggle: FormatToggle): boolean {
+  const [key, value] = Object.entries(TOGGLE_ON[toggle])[0] as [keyof FormatAttrs, string];
+  return attrs[key] === value;
+}
+
 export const UNSET_FORMAT: FormatAttrs = { style: "", weight: "", family: "", size: "", decoration: "" };
 
 /** Whether *value* is a layout the model would accept: quoted needs a variant. */
@@ -1691,21 +1715,50 @@ export class WysiwygView {
   }
 
   /**
-   * Merge *patch* into every selected text node's formatting, one transaction.
-   * A patch that clears everything removes the mark.
+   * Merge *patch* into each selected text node's own formatting, in one
+   * transaction. A node left with no formatting loses the mark.
    */
   applyFormat(patch: FormatPatch): boolean {
     if (!this.innerView) return false;
     const { from, to, empty } = this.innerView.state.selection;
     if (empty || from >= to) return false;
-    const base = this.formatAt(from, to);
-    const attrs: FormatAttrs = { ...base, ...patch };
-    if (!hasFormat(attrs)) {
-      this.innerView.dispatch(this.innerView.state.tr.removeMark(from, to, schema.marks.format));
-      return true;
-    }
-    this.innerView.dispatch(this.innerView.state.tr.addMark(from, to, schema.mark(FORMAT, attrs)));
+    const tr = this.innerView.state.tr;
+    this.innerView.state.doc.nodesBetween(from, to, (node, pos) => {
+      if (!node.isText) return;
+      const start = Math.max(pos, from);
+      const end = Math.min(pos + node.nodeSize, to);
+      const attrs: FormatAttrs = { ...(formatOfNode(node) ?? UNSET_FORMAT), ...patch };
+      if (hasFormat(attrs)) {
+        tr.addMark(start, end, schema.mark(FORMAT, attrs));
+      } else {
+        tr.removeMark(start, end, schema.marks.format);
+      }
+    });
+    this.innerView.dispatch(tr);
     return true;
+  }
+
+  /**
+   * Turn *toggle* off when every selected character already has it, and
+   * otherwise on across the whole selection. Nothing selected changes nothing.
+   */
+  toggleFormat(toggle: FormatToggle): boolean {
+    if (!this.innerView) return false;
+    const { from, to, empty } = this.innerView.state.selection;
+    if (empty || from >= to) return false;
+    let everywhere = true;
+    this.innerView.state.doc.nodesBetween(from, to, (node) => {
+      if (node.isText && !hasToggle(formatOfNode(node) ?? UNSET_FORMAT, toggle)) everywhere = false;
+    });
+    return this.applyFormat(everywhere ? TOGGLE_OFF[toggle] : TOGGLE_ON[toggle]);
+  }
+
+  /** A key command for *toggle*, which takes the key even with nothing selected so the browser adds no formatting of its own. */
+  private toggleCommand(toggle: FormatToggle): Command {
+    return () => {
+      this.toggleFormat(toggle);
+      return true;
+    };
   }
 
   private paragraphAt(spans: ParagraphSpan[], pos: number): ParagraphSpan | null {
@@ -1796,7 +1849,7 @@ export class WysiwygView {
       const state = EditorState.create({
         schema,
         doc: bufferToDocWithIds(display, ids, layouts, speakers),
-        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), notesPlugin(wordNotesKey), notesPlugin(povProblemsKey), characterMarksPlugin(mentionHighlightKey, CHARACTER_NAME, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), characterMarksPlugin(filteredSpeechKey, SPEAKER, "filtered-speech"), markedWordsPlugin(filteredWordsKey, "filtered-words"), markedWordsPlugin(searchWordsKey, "search-words")],
+        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo, "Mod-i": this.toggleCommand("italic"), "Mod-b": this.toggleCommand("bold"), "Mod-u": this.toggleCommand("underline") }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), notesPlugin(wordNotesKey), notesPlugin(povProblemsKey), characterMarksPlugin(mentionHighlightKey, CHARACTER_NAME, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), characterMarksPlugin(filteredSpeechKey, SPEAKER, "filtered-speech"), markedWordsPlugin(filteredWordsKey, "filtered-words"), markedWordsPlugin(searchWordsKey, "search-words")],
       });
       this.innerView = new EditorView(this.element, {
         state,
@@ -1825,7 +1878,7 @@ export class WysiwygView {
       EditorState.create({
         schema,
         doc: bufferToDocWithIds(display, ids, layouts, speakers),
-        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), notesPlugin(wordNotesKey), notesPlugin(povProblemsKey), characterMarksPlugin(mentionHighlightKey, CHARACTER_NAME, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), characterMarksPlugin(filteredSpeechKey, SPEAKER, "filtered-speech"), markedWordsPlugin(filteredWordsKey, "filtered-words"), markedWordsPlugin(searchWordsKey, "search-words")],
+        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo, "Mod-i": this.toggleCommand("italic"), "Mod-b": this.toggleCommand("bold"), "Mod-u": this.toggleCommand("underline") }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), notesPlugin(wordNotesKey), notesPlugin(povProblemsKey), characterMarksPlugin(mentionHighlightKey, CHARACTER_NAME, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), characterMarksPlugin(filteredSpeechKey, SPEAKER, "filtered-speech"), markedWordsPlugin(filteredWordsKey, "filtered-words"), markedWordsPlugin(searchWordsKey, "search-words")],
       }),
     );
     this.setNotes(povProblemsKey, "pov-problem", (text) => povNotes.get(text));
