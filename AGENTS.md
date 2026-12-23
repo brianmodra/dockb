@@ -59,6 +59,10 @@ then report the letter and the number, e.g. "C.3".
 After completing a step, and before moving on to the next, present a short summary
 to the user.
 
+Reports and summaries are for information only: continue straight on to the next step or
+section without asking for permission. Stop only where a step says to **ask**, or where
+you need a decision from the user.
+
 ### A. Understand the request
 
 The user may type a prompt directly, point you at a markdown file, or reference a Jira ticket.
@@ -165,8 +169,8 @@ to the user.
    - This will be limited to one sentence.
    - Use domain words to say what it is for. (Not the mechanism or other details.)
    - Use present tense, verb first, no subject.
-   Commit the changes.
-   After the commit, pause for [D. Loop](#d-loop). Do **not** offer [E. Wrap-up](#e-wrap-up)
+   Commit the changes without asking for permission.
+   After the commit, continue directly to [D. Loop](#d-loop). Do **not** offer [E. Wrap-up](#e-wrap-up)
    until every section of the breakdown is complete.
 
 ### D. Loop
@@ -174,7 +178,7 @@ to the user.
 A single build section may contain multiple TDD sections.
 
 If there are multiple sections, and not all sections are completed after C.9, then
-repeat the tdd sequence (C) for the next section. Do not
+start the tdd sequence (C) for the next section immediately, without asking. Do not
 mention [E. Wrap-up](#e-wrap-up) while sections remain.
 Otherwise, if all sections are complete, proceed to wrap-up (E).
 
@@ -201,4 +205,5 @@ report to the user which step you are working on.
 3. Check that all environment variables added in this work are included in .env.example.
    Add them if they are missing, with simple explanations.
 
-3. **Ask** the user if the changes committed should be pushed to git.
+4. Commit any wrap-up changes and push all the commits to git, without asking for permission.
+   Tell the user what was pushed.
