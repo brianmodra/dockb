@@ -13,6 +13,7 @@ from typing import Literal, TypeVar
 import yaml
 from spacy.language import Language
 
+from dockb.dialogue_quotes import stored_dialogue_quotes
 from dockb.exceptions import ChapterMismatchError, DocumentFormatError
 from dockb.infrastructure.changes.detect_changes import (
     ChangedParagraph,
@@ -499,6 +500,7 @@ def _read_document_metadata(document_dir: Path, user_name: str) -> DocumentMetad
         title=str(attrs.get("title") or document_dir.name),
         author=str(attrs.get("author") or user_name),
         narrative_perspective=str(attrs.get("narrative_perspective") or ""),
+        dialogue_quotes=stored_dialogue_quotes(attrs.get("dialogue_quotes")),
     )
 
 
@@ -534,6 +536,7 @@ def _resolve_document(  # pylint: disable=too-many-arguments,too-many-positional
         author=metadata.author,
         owner=owner,
         narrative_perspective=metadata.narrative_perspective,
+        dialogue_quotes=metadata.dialogue_quotes,
         state=DataState.NEW,
     )
     uow = uow_factory.get_unit_of_work()

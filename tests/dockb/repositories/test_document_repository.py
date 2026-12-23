@@ -238,6 +238,7 @@ class TestListAllDocuments:
                 "narrative_perspective": "first_person",
                 "nightly_pov_analysis": False,
                 "pov_suggestions": False,
+                "dialogue_quotes": "double",
             },
             {
                 "id": "d-2",
@@ -246,6 +247,7 @@ class TestListAllDocuments:
                 "narrative_perspective": "",
                 "nightly_pov_analysis": False,
                 "pov_suggestions": False,
+                "dialogue_quotes": "double",
             },
         ]
 
@@ -550,6 +552,7 @@ class TestLoadDocumentAttrs:
             "narrative_perspective": "first_person",
             "nightly_pov_analysis": False,
             "pov_suggestions": False,
+            "dialogue_quotes": "double",
         }
 
     def test_missing_narrative_perspective_reads_as_empty(self, document_repo, neo4j_session):
@@ -734,3 +737,38 @@ def test_load_reads_each_chapters_scene_breaks(document_repo, neo4j_session):
 
     assert document is not None
     assert [[(scene.id, scene.before_paragraph_id) for scene in ch.scene_breaks] for ch in document.chapters] == [[("s-1", "p-2")], []]
+
+
+# ---------------------------------------------------------------------------
+# dialogue_quotes
+# ---------------------------------------------------------------------------
+
+
+class TestDialogueQuotes:
+    """The kind of quote a document uses travels with every read and write of it."""
+
+    @pytest.mark.parametrize("state", [DataState.NEW, DataState.CHANGED])
+    def test_is_saved(self, document_repo, neo4j_session, document, state):
+        document.state = state
+        document.dialogue_quotes = "single"
+        document_repo.save(document)
+
+        cypher, params = extract_call(neo4j_session)
+        assert "d.dialogue_quotes = $dialogue_quotes" in cypher
+        assert params["dialogue_quotes"] == "single"
+
+    @pytest.mark.parametrize(("stored", "expected"), [("single", "single"), ("double", "double"), (None, "double"), ("other", "double")])
+    def test_is_read_by_every_load(self, document_repo, neo4j_session, stored, expected):
+        neo4j_session.run.return_value = [{"document_id": "d-1", "document_dialogue_quotes": stored}]
+        assert document_repo.load("d-1", "acct-1").dialogue_quotes == expected
+        assert "d.dialogue_quotes AS document_dialogue_quotes" in neo4j_session.run.call_args.args[0]
+        assert document_repo.load_shell("d-1", "acct-1").dialogue_quotes == expected
+        assert "d.dialogue_quotes AS document_dialogue_quotes" in neo4j_session.run.call_args.args[0]
+
+    @pytest.mark.parametrize(("stored", "expected"), [("single", "single"), (None, "double")])
+    def test_is_read_with_the_attrs(self, document_repo, neo4j_session, stored, expected):
+        neo4j_session.run.return_value = [{"id": "d-1", "title": "T", "author": "A", "dialogue_quotes": stored}]
+        assert document_repo.load_attrs("d-1", "acct-1")["dialogue_quotes"] == expected
+        assert "d.dialogue_quotes AS dialogue_quotes" in neo4j_session.run.call_args.args[0]
+        assert document_repo.list_all("acct-1")[0]["dialogue_quotes"] == expected
+        assert "d.dialogue_quotes AS dialogue_quotes" in neo4j_session.run.call_args.args[0]

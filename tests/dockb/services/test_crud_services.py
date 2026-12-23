@@ -106,6 +106,9 @@ class StubDocumentRepo(StubRepo):
             title=model.title,
             author=model.author,
             owner=model.owner,
+            nightly_pov_analysis=model.nightly_pov_analysis,
+            pov_suggestions=model.pov_suggestions,
+            dialogue_quotes=model.dialogue_quotes,
             state=DataState.SYNC,
         )
         for chapter in model.chapters:
@@ -509,6 +512,15 @@ class TestDocumentService:  # pylint: disable=too-many-public-methods
         svc.create("d1", title="Faith", author="Paul", owner=self._OWNER, narrative_perspective="first_person")
         assert store.read_metadata("Faith") == DocumentMetadata(title="Faith", author="Paul", narrative_perspective="first_person")
 
+    def test_create_keeps_the_dialogue_quotes_in_the_graph_and_the_metadata(self, tmp_path) -> None:
+        doc = self._service_with_store(tmp_path).create("d1", title="Faith", author="Paul", owner=self._OWNER, dialogue_quotes="single")
+
+        assert doc.dialogue_quotes == "single"
+        assert self._store(tmp_path).read_metadata("Faith").dialogue_quotes == "single"
+
+    def test_create_uses_double_dialogue_quotes_when_none_are_given(self) -> None:
+        assert self.svc.create("d1", title="Faith", author="Paul", owner=self._OWNER).dialogue_quotes == "double"
+
     def test_create_without_store_skips_metadata(self) -> None:
         doc = self.svc.create("d1", title="Faith", author="Paul", owner=self._OWNER)
         assert doc.id == "d1"
@@ -636,6 +648,21 @@ class TestDocumentService:  # pylint: disable=too-many-public-methods
         assert result.returncode == 0
         assert result.stdout.strip()
 
+    @pytest.mark.parametrize("tree_exists", [True, False])
+    def test_open_writes_the_dialogue_quotes_to_metadata(
+        self, tmp_path, nlp, tree_exists, git_identity
+    ) -> None:  # pylint: disable=unused-argument
+        self.repo._store["d1"] = Document(
+            owner=self._OWNER, id="d1", title="Faith", author="Paul", state=DataState.SYNC, dialogue_quotes="single"
+        )
+        store = self._store(tmp_path)
+        if tree_exists:
+            store.write_metadata("Faith", DocumentMetadata(title="Faith", author="Paul"))
+
+        self._service_with_store(tmp_path, nlp).open("d1", owner=self._OWNER)
+
+        assert store.read_metadata("Faith").dialogue_quotes == "single"
+
     def test_open_writes_the_narrative_perspective_to_metadata(self, tmp_path, nlp) -> None:
         doc = Document(
             owner=self._OWNER,
@@ -733,6 +760,15 @@ class TestDocumentService:  # pylint: disable=too-many-public-methods
         assert doc.author == "New"
         assert doc.state == DataState.CHANGED
         assert self.uow.committed
+
+    @pytest.mark.parametrize(("sent", "expected"), [("double", "double"), ("single", "single"), (None, "single")])
+    def test_update_changes_the_dialogue_quotes_only_when_they_are_given(self, sent, expected) -> None:
+        doc = Document(owner=self._OWNER, id="d1", title="T", author="A", state=DataState.SYNC, dialogue_quotes="single")
+        self.repo._store["d1"] = doc
+
+        self.svc.update("d1", title="T", author="A", owner=self._OWNER, dialogue_quotes=sent)
+
+        assert doc.dialogue_quotes == expected
 
     def test_update_stores_the_narrative_perspective(self) -> None:
         doc = Document(owner=self._OWNER, id="d1", title="T", author="A", state=DataState.SYNC)
@@ -969,6 +1005,28 @@ class TestDocumentRenameJournal:  # pylint: disable=too-many-public-methods
 
         assert not store.journal().pending()
         assert store.read_metadata("Linchpin") == DocumentMetadata(title="Linchpin", author="B")
+
+    @pytest.mark.parametrize("new_title", ["Linchpin", "Wheels"])
+    def test_update_writes_the_dialogue_quotes_to_metadata(
+        self, tmp_path, git_identity, new_title
+    ) -> None:  # pylint: disable=unused-argument
+        store, _ = self._seed(tmp_path)
+
+        self._service(tmp_path).update("d1", title=new_title, author="A", owner=self._OWNER, dialogue_quotes="single")
+
+        assert store.read_metadata(new_title).dialogue_quotes == "single"
+
+    def test_recovering_a_rename_keeps_the_documents_settings(self, tmp_path, git_identity) -> None:  # pylint: disable=unused-argument
+        store, doc = self._seed(tmp_path)
+        doc.dialogue_quotes = "single"
+        doc.nightly_pov_analysis = doc.pov_suggestions = True
+        self._journal_record(store)
+
+        self._service(tmp_path).recover()
+
+        recovered = self.uow.registered[-1][0]
+        assert (recovered.dialogue_quotes, recovered.nightly_pov_analysis, recovered.pov_suggestions) == ("single", True, True)
+        assert store.read_metadata("Wheels").dialogue_quotes == "single"
 
     def test_rename_without_a_store_commits_the_graph_only(self) -> None:
         self.repo._store["d1"] = Document(owner=self._OWNER, id="d1", title="Linchpin", author="A", state=DataState.SYNC)

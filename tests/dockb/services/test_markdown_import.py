@@ -1126,6 +1126,13 @@ class TestResolveDocument:
         uow.register.assert_called_once_with(result)
         uow.commit.assert_called_once()
 
+    def test_new_document_carries_the_dialogue_quotes_of_its_metadata_file(self, tmp_path):
+        (tmp_path / "document_metadata.yaml").write_text("title: Linchpin\nauthor: Brian\ndialogue_quotes: single\n")
+
+        result = _resolve_document(tmp_path, _read_document_metadata(tmp_path, "User"), self._repo_with([]), MagicMock(), owner=_OWNER)
+
+        assert result.dialogue_quotes == "single"
+
     def test_new_document_carries_the_metadata_narrative_perspective(self, tmp_path):
         repo = self._repo_with([])
         uow = MagicMock()

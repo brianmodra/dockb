@@ -105,6 +105,7 @@ def test_document_summary():
         "narrative_perspective": "",
         "nightly_pov_analysis": False,
         "pov_suggestions": False,
+        "dialogue_quotes": "double",
     }
 
 
@@ -141,3 +142,12 @@ def test_document_attrs_rejects_blank_title():
 def test_document_attrs_rejects_whitespace_title():
     with pytest.raises(ValidationError):
         DocumentAttrs(title="   ", author="Paul")
+
+
+def test_document_attrs_leave_the_dialogue_quotes_unset_when_they_are_omitted():
+    assert DocumentAttrs(title="Faith", author="Paul").dialogue_quotes is None
+
+
+def test_document_attrs_reject_an_unknown_kind_of_dialogue_quotes():
+    with pytest.raises(ValidationError):
+        DocumentAttrs(title="Faith", author="Paul", dialogue_quotes="triple")

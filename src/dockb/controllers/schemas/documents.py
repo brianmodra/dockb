@@ -9,6 +9,7 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from dockb.controllers.schemas.nodes import ChapterSummary
+from dockb.dialogue_quotes import DEFAULT_DIALOGUE_QUOTES, DialogueQuotes
 from dockb.narrative_perspectives import validate_narrative_perspective
 from dockb.titles import validate_segment
 
@@ -19,6 +20,7 @@ class DocumentAttrs(BaseModel):
     ``id`` is optional here: POST endpoints require it, PUT endpoints treat
     it as optional (validated at the controller layer).  ``extra='allow'``
     ensures future fields (premise, elevator_pitch, …) flow through.
+    ``dialogue_quotes`` is None only in a request that leaves it out.
     """
 
     model_config = ConfigDict(extra="allow")
@@ -29,6 +31,7 @@ class DocumentAttrs(BaseModel):
     narrative_perspective: str = ""
     nightly_pov_analysis: bool = False
     pov_suggestions: bool = False
+    dialogue_quotes: DialogueQuotes | None = None
 
     @field_validator("title")
     @classmethod
@@ -62,6 +65,7 @@ class DocumentSummary(BaseModel):
     narrative_perspective: str = ""
     nightly_pov_analysis: bool = False
     pov_suggestions: bool = False
+    dialogue_quotes: DialogueQuotes = DEFAULT_DIALOGUE_QUOTES
 
 
 class DocumentInfo(BaseModel):

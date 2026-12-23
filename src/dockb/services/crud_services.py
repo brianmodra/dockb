@@ -23,6 +23,7 @@ from dataclasses import asdict, dataclass, replace
 from functools import partial
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Protocol
 
+from dockb.dialogue_quotes import DEFAULT_DIALOGUE_QUOTES, DialogueQuotes
 from dockb.exceptions import (
     ChapterAfterNotFoundError,
     ChapterAnalysisUnavailableError,
@@ -185,20 +186,13 @@ class DocumentService:
         return self._document_store_factory.for_account(owner)
 
     @staticmethod
-    def _metadata_for(store: DocumentStore, title: str, author: str, narrative_perspective: str) -> DocumentMetadata:
-        """Build a metadata record for *title*, preserving fields this build does not know.
-
-        Replacing the existing record rather than constructing a fresh one keeps any
-        extra keys a newer metadata format wrote, which this service must not drop
-        when it only means to change the title or author.
-        """
-        existing = store.read_metadata(title)
-        if existing is None:
-            return DocumentMetadata(title=title, author=author)
-        updates: dict[str, str] = {"title": title, "author": author}
-        if hasattr(existing, "narrative_perspective"):
-            updates["narrative_perspective"] = narrative_perspective
-        return replace(existing, **updates)
+    def _metadata_of(document: Document) -> DocumentMetadata:
+        return DocumentMetadata(
+            title=document.title,
+            author=document.author,
+            narrative_perspective=document.narrative_perspective,
+            dialogue_quotes=document.dialogue_quotes,
+        )
 
     def list_all(self, *, owner: str) -> list[dict[str, Any]]:
         """Return lightweight summaries for every document *owner* owns."""
@@ -245,15 +239,10 @@ class DocumentService:
             return None
         store = self._store(owner)
         if store is not None:
-            metadata = DocumentMetadata(
-                title=doc.title,
-                author=doc.author,
-                narrative_perspective=doc.narrative_perspective,
-            )
             if not store.document_exists(doc.title):
                 self._materialize(store, doc)
             else:
-                store.write_metadata(doc.title, metadata)
+                store.write_metadata(doc.title, self._metadata_of(doc))
         return doc
 
     def _materialize(self, store: DocumentStore, doc: Document) -> None:
@@ -265,14 +254,7 @@ class DocumentService:
         nothing (the character chapter was deleted) writes no pov line at all.
         """
         titles = {chapter.id: chapter.title for chapter in doc.chapters if chapter.category == "Character"}
-        store.write_metadata(
-            doc.title,
-            DocumentMetadata(
-                title=doc.title,
-                author=doc.author,
-                narrative_perspective=doc.narrative_perspective,
-            ),
-        )
+        store.write_metadata(doc.title, self._metadata_of(doc))
         for chapter in doc.chapters:
             attrs: dict[str, object] = {"id": chapter.id, "title": chapter.title}
             if chapter.act:
@@ -294,6 +276,7 @@ class DocumentService:
         narrative_perspective: str = "",
         nightly_pov_analysis: bool = False,
         pov_suggestions: bool = False,
+        dialogue_quotes: DialogueQuotes | None = None,
     ) -> Document:
         """Create a new empty document owned by *owner* and commit it.
 
@@ -319,6 +302,7 @@ class DocumentService:
             narrative_perspective=narrative_perspective,
             nightly_pov_analysis=nightly_pov_analysis,
             pov_suggestions=pov_suggestions,
+            dialogue_quotes=dialogue_quotes or DEFAULT_DIALOGUE_QUOTES,
             state=DataState.NEW,
         )
         uow = self._uow_factory.get_unit_of_work()
@@ -326,10 +310,7 @@ class DocumentService:
         uow.commit()
         store = self._store(owner)
         if store is not None:
-            store.write_metadata(
-                title,
-                DocumentMetadata(title=title, author=author, narrative_perspective=narrative_perspective),
-            )
+            store.write_metadata(title, self._metadata_of(doc))
         return doc
 
     def update(  # pylint: disable=too-many-arguments,too-many-positional-arguments
@@ -341,11 +322,13 @@ class DocumentService:
         narrative_perspective: str = "",
         nightly_pov_analysis: bool = False,
         pov_suggestions: bool = False,
+        dialogue_quotes: DialogueQuotes | None = None,
     ) -> Document | None:
         """Update document attrs, renaming the owned tree and refreshing the graph.
 
         Returns None when *owner* does not own the document, which is deliberately the
-        same answer as when no such document exists. A title change with a document
+        same answer as when no such document exists. *dialogue_quotes* left out keeps
+        the document's own. A title change with a document
         store is journaled before anything moves: the record names the old and new
         titles, so a crash between the git mv and the graph commit is repaired at the
         next boot by ``recover``. Without a store, or when the title is unchanged,
@@ -354,9 +337,11 @@ class DocumentService:
         never interleaves with a save of one of its chapters.
         """
         with self._document_locks.exclusive(document_id):
-            return self._update(document_id, title, author, owner, narrative_perspective, nightly_pov_analysis, pov_suggestions)
+            return self._update(
+                document_id, title, author, owner, narrative_perspective, nightly_pov_analysis, pov_suggestions, dialogue_quotes
+            )
 
-    def _update(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    def _update(  # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-locals
         self,
         document_id: str,
         title: str,
@@ -365,6 +350,7 @@ class DocumentService:
         narrative_perspective: str = "",
         nightly_pov_analysis: bool = False,
         pov_suggestions: bool = False,
+        dialogue_quotes: DialogueQuotes | None = None,
     ) -> Document | None:
         doc = self._document_repo.load(document_id, owner)
         if doc is None:
@@ -379,6 +365,7 @@ class DocumentService:
         doc.narrative_perspective = narrative_perspective
         doc.nightly_pov_analysis = nightly_pov_analysis
         doc.pov_suggestions = pov_suggestions
+        doc.dialogue_quotes = dialogue_quotes or doc.dialogue_quotes
         doc.state = DataState.CHANGED
         store = self._store(owner)
         uow = self._uow_factory.get_unit_of_work()
@@ -386,10 +373,7 @@ class DocumentService:
         if store is None or title == old_title:
             uow.commit()
             if store is not None:
-                store.write_metadata(
-                    title,
-                    self._metadata_for(store, title, author, narrative_perspective),
-                )
+                store.write_metadata(title, self._metadata_of(doc))
                 store.git_commit(title, f"update: document {document_id[:8]}")
             return doc
         journal = store.journal()
@@ -402,10 +386,7 @@ class DocumentService:
         journal.write(record)
         store.rename_document(old_title, title)
         uow.commit()
-        store.write_metadata(
-            title,
-            self._metadata_for(store, title, author, narrative_perspective),
-        )
+        store.write_metadata(title, self._metadata_of(doc))
         store.git_commit(title, f"update: document {document_id[:8]}")
         journal.remove(record.op_id)
         return doc
@@ -475,15 +456,15 @@ class DocumentService:
                 author=shell.author,
                 owner=record.account_id,
                 narrative_perspective=shell.narrative_perspective,
+                nightly_pov_analysis=shell.nightly_pov_analysis,
+                pov_suggestions=shell.pov_suggestions,
+                dialogue_quotes=shell.dialogue_quotes,
                 state=DataState.CHANGED,
             )
             uow = self._uow_factory.get_unit_of_work()
             uow.register(doc)
             uow.commit()
-        store.write_metadata(
-            to_title,
-            self._metadata_for(store, to_title, shell.author, shell.narrative_perspective),
-        )
+        store.write_metadata(to_title, replace(self._metadata_of(shell), title=to_title))
         store.git_commit(to_title, f"recover: document {record.document_id[:8]}")
 
     def delete(self, document_id: str, *, owner: str) -> bool:

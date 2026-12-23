@@ -3,6 +3,7 @@
 import logging
 from typing import Any
 
+from dockb.dialogue_quotes import stored_dialogue_quotes
 from dockb.infrastructure.neo4j.base import BaseRepository
 from dockb.models.base import DataState
 from dockb.models.chapter import Chapter
@@ -24,7 +25,7 @@ _NEW_CYPHER = """
 MERGE (d:Document {id: $document_id})
 SET d.title = $title, d.author = $author, d.owner = $owner, d.title_key = toLower($title),
     d.narrative_perspective = $narrative_perspective, d.nightly_pov_analysis = $nightly_pov_analysis,
-    d.pov_suggestions = $pov_suggestions
+    d.pov_suggestions = $pov_suggestions, d.dialogue_quotes = $dialogue_quotes
 WITH d
 UNWIND $chapters AS ch
 MERGE (chapter:Chapter {id: ch.id})
@@ -67,6 +68,7 @@ RETURN
   d.narrative_perspective AS document_narrative_perspective,
   d.nightly_pov_analysis AS document_nightly_pov_analysis,
   d.pov_suggestions AS document_pov_suggestions,
+  d.dialogue_quotes AS document_dialogue_quotes,
   c.id AS chapter_id, rc.index AS chapter_index,
   c.title AS chapter_title, c.act AS chapter_act, c.category AS chapter_category,
   c.first_name AS chapter_first_name, c.surname AS chapter_surname, c.middle_names AS chapter_middle_names,
@@ -101,7 +103,8 @@ MATCH (d:Document {owner: $owner})
 RETURN d.id AS id, d.title AS title, d.author AS author,
        d.narrative_perspective AS narrative_perspective,
        d.nightly_pov_analysis AS nightly_pov_analysis,
-       d.pov_suggestions AS pov_suggestions
+       d.pov_suggestions AS pov_suggestions,
+       d.dialogue_quotes AS dialogue_quotes
 ORDER BY d.id
 """
 
@@ -114,6 +117,7 @@ RETURN
   d.narrative_perspective AS document_narrative_perspective,
   d.nightly_pov_analysis AS document_nightly_pov_analysis,
   d.pov_suggestions AS document_pov_suggestions,
+  d.dialogue_quotes AS document_dialogue_quotes,
   c.id AS chapter_id
 """
 
@@ -122,7 +126,8 @@ MATCH (d:Document {id: $document_id, owner: $owner})
 RETURN d.id AS id, d.title AS title, d.author AS author,
        d.narrative_perspective AS narrative_perspective,
        d.nightly_pov_analysis AS nightly_pov_analysis,
-       d.pov_suggestions AS pov_suggestions
+       d.pov_suggestions AS pov_suggestions,
+       d.dialogue_quotes AS dialogue_quotes
 """
 
 _FIND_SUMMARY_CYPHER = """
@@ -183,6 +188,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
             "narrative_perspective": model.narrative_perspective,
             "nightly_pov_analysis": model.nightly_pov_analysis,
             "pov_suggestions": model.pov_suggestions,
+            "dialogue_quotes": model.dialogue_quotes,
             "chapters": [{"id": ch.id, "index": i} for i, ch in enumerate(model.chapters)],
         }
 
@@ -202,6 +208,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
                 "narrative_perspective": r.get("narrative_perspective") or "",
                 "nightly_pov_analysis": bool(r.get("nightly_pov_analysis")),
                 "pov_suggestions": bool(r.get("pov_suggestions")),
+                "dialogue_quotes": stored_dialogue_quotes(r.get("dialogue_quotes")),
             }
             for r in records
         ]
@@ -291,6 +298,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
             "narrative_perspective": str(rec.get("narrative_perspective") or ""),
             "nightly_pov_analysis": bool(rec.get("nightly_pov_analysis")),
             "pov_suggestions": bool(rec.get("pov_suggestions")),
+            "dialogue_quotes": stored_dialogue_quotes(rec.get("dialogue_quotes")),
         }
 
     def load_shell(self, id: str, owner: str) -> Document | None:  # pylint: disable=redefined-builtin
@@ -317,6 +325,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
             narrative_perspective=str(first.get("document_narrative_perspective") or ""),
             nightly_pov_analysis=bool(first.get("document_nightly_pov_analysis")),
             pov_suggestions=bool(first.get("document_pov_suggestions")),
+            dialogue_quotes=stored_dialogue_quotes(first.get("document_dialogue_quotes")),
             state=DataState.SYNC,
         )
         seen: set[str] = set()
@@ -365,6 +374,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
             narrative_perspective=str(first.get("document_narrative_perspective") or ""),
             nightly_pov_analysis=bool(first.get("document_nightly_pov_analysis")),
             pov_suggestions=bool(first.get("document_pov_suggestions")),
+            dialogue_quotes=stored_dialogue_quotes(first.get("document_dialogue_quotes")),
             state=DataState.SYNC,
         )
 

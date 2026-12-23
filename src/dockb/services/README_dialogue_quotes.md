@@ -15,7 +15,8 @@ as an apostrophe. This note gives the rules that tell them apart.
 **Settings → Document…** gains **Dialogue uses**, with the choices **Double quotes** and **Single
 quotes**. It belongs to the document because a writer can have books of both kinds. It is stored as
 `dialogue_quotes` beside `narrative_perspective`, both in the graph and in the document's metadata file,
-so rebuilding the graph from the files keeps it. A document with no stored value uses double quotes.
+so rebuilding the graph from the files keeps it. A document with no stored value uses double quotes, and
+an update that leaves the value out keeps the stored one.
 
 **Settings** in the user menu gains **New documents use**, with the same choices. It is stored as
 `app_state.dialogue_quotes`, is double until the writer changes it, and is disabled offline. An imported

@@ -492,6 +492,24 @@ def test_rename_document_preserves_the_narrative_perspective(git_store):
     assert git_store.read_metadata("Tome") == DocumentMetadata(title="Tome", author="Test", narrative_perspective="epistolary")
 
 
+def test_rename_document_preserves_the_dialogue_quotes(git_store):
+    git_store.write_metadata(_SAFE_TITLE, DocumentMetadata(title=_SAFE_TITLE, author="Test", dialogue_quotes="single"))
+    git_store.write_chapter(_SAFE_TITLE, "Act I", _SAFE_CHAPTER, "# body\n")
+    git_store.git_commit(_SAFE_TITLE, "materialize: doc")
+
+    git_store.rename_document(_SAFE_TITLE, "Tome")
+
+    assert git_store.read_metadata("Tome").dialogue_quotes == "single"
+
+
+def test_metadata_without_dialogue_quotes_reads_as_double(store):
+    path = store.metadata_file("Linchpin")
+    path.parent.mkdir(parents=True)
+    path.write_text("title: Linchpin\nauthor: Author\n", encoding="utf-8")
+
+    assert store.read_metadata("Linchpin").dialogue_quotes == "double"
+
+
 def test_rename_document_missing_dir_is_noop(git_store):
     git_store.rename_document(_SAFE_TITLE, "Tome")
     assert not git_store.document_exists("Tome")

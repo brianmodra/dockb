@@ -37,13 +37,14 @@ import shutil
 import subprocess
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import wraps
 from pathlib import Path
 from typing import Concatenate, ParamSpec, TypeVar
 
 import yaml
 
+from dockb.dialogue_quotes import DEFAULT_DIALOGUE_QUOTES, DialogueQuotes, stored_dialogue_quotes
 from dockb.exceptions import SnapshotError
 from dockb.infrastructure.document_store.journal import JOURNAL_DIRNAME, Journal
 from dockb.infrastructure.markdown import front_matter
@@ -68,11 +69,12 @@ class ChapterRename:
 
 @dataclass
 class DocumentMetadata:
-    """A document's on-disk title, author, and narrative perspective."""
+    """A document's on-disk title, author, narrative perspective, and kind of dialogue quotes."""
 
     title: str
     author: str
     narrative_perspective: str = ""
+    dialogue_quotes: DialogueQuotes = DEFAULT_DIALOGUE_QUOTES
 
 
 P = ParamSpec("P")
@@ -229,6 +231,7 @@ class DocumentStore:  # pylint: disable=too-many-public-methods
             title=str(attrs.get("title") or ""),
             author=str(attrs.get("author") or ""),
             narrative_perspective=str(attrs.get("narrative_perspective") or ""),
+            dialogue_quotes=stored_dialogue_quotes(attrs.get("dialogue_quotes")),
         )
 
     def write_metadata(self, document_title: str, metadata: DocumentMetadata) -> None:
@@ -242,6 +245,7 @@ class DocumentStore:  # pylint: disable=too-many-public-methods
         attrs["title"] = metadata.title
         attrs["author"] = metadata.author
         attrs["narrative_perspective"] = metadata.narrative_perspective
+        attrs["dialogue_quotes"] = metadata.dialogue_quotes
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
             yaml.dump(attrs, default_flow_style=False, allow_unicode=True, sort_keys=False),
@@ -386,14 +390,7 @@ class DocumentStore:  # pylint: disable=too-many-public-methods
         self._git("mv", "--", old_title, new_title)
         metadata = self.read_metadata(new_title)
         if metadata is not None:
-            self.write_metadata(
-                new_title,
-                DocumentMetadata(
-                    title=new_title,
-                    author=metadata.author,
-                    narrative_perspective=metadata.narrative_perspective,
-                ),
-            )
+            self.write_metadata(new_title, replace(metadata, title=new_title))
         self.git_commit(new_title, f"rename: {old_title} -> {new_title}")
 
     @_changes_repository

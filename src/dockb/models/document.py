@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pydantic import Field
 
+from dockb.dialogue_quotes import DEFAULT_DIALOGUE_QUOTES, DialogueQuotes
 from dockb.models.chapter import Chapter
 from dockb.models.utils.dockb_collection import DockbCollection, DockbModelBase, InsertionMode
 
@@ -24,6 +25,7 @@ class Document(DockbModel):
     narrative_perspective: str = ""
     nightly_pov_analysis: bool = False
     pov_suggestions: bool = False
+    dialogue_quotes: DialogueQuotes = DEFAULT_DIALOGUE_QUOTES
     chapters: DockbCollection[Chapter] = Field(default_factory=DockbCollection)
 
     def get_text(self) -> str:

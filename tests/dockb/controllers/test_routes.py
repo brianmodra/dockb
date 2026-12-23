@@ -72,6 +72,7 @@ class MockDocumentService:
                 "narrative_perspective": d.narrative_perspective,
                 "nightly_pov_analysis": d.nightly_pov_analysis,
                 "pov_suggestions": d.pov_suggestions,
+                "dialogue_quotes": d.dialogue_quotes,
             }
             for d in self._docs.values()
         ]
@@ -90,6 +91,7 @@ class MockDocumentService:
             "narrative_perspective": doc.narrative_perspective,
             "nightly_pov_analysis": doc.nightly_pov_analysis,
             "pov_suggestions": doc.pov_suggestions,
+            "dialogue_quotes": doc.dialogue_quotes,
         }
 
     def open(self, document_id: str, owner: str = "") -> Document | None:
@@ -109,12 +111,15 @@ class MockDocumentService:
         narrative_perspective: str = "",
         nightly_pov_analysis: bool = False,
         pov_suggestions: bool = False,
+        dialogue_quotes: str | None = None,
     ) -> Document:
         if any(d.title == title for d in self._docs.values()):
             raise DuplicateTitleError(title)
         doc = _make_doc(document_id, title, author, narrative_perspective)
         doc.nightly_pov_analysis = nightly_pov_analysis
         doc.pov_suggestions = pov_suggestions
+        if dialogue_quotes is not None:
+            doc.dialogue_quotes = dialogue_quotes
         self._docs[document_id] = doc
         return doc
 
@@ -127,6 +132,7 @@ class MockDocumentService:
         narrative_perspective: str = "",
         nightly_pov_analysis: bool = False,
         pov_suggestions: bool = False,
+        dialogue_quotes: str | None = None,
     ) -> Document | None:
         doc = self._docs.get(document_id)
         if doc is None:
@@ -139,6 +145,8 @@ class MockDocumentService:
         doc.narrative_perspective = narrative_perspective
         doc.nightly_pov_analysis = nightly_pov_analysis
         doc.pov_suggestions = pov_suggestions
+        if dialogue_quotes is not None:
+            doc.dialogue_quotes = dialogue_quotes
         return doc
 
     def delete(self, document_id: str, owner: str = "") -> bool:
@@ -436,6 +444,7 @@ class TestDocumentRoutes:  # pylint: disable=too-many-public-methods
             "narrative_perspective": "first_person",
             "nightly_pov_analysis": False,
             "pov_suggestions": False,
+            "dialogue_quotes": "double",
         }
 
     def test_get_document_attrs_not_found(self) -> None:
@@ -539,6 +548,21 @@ class TestDocumentRoutes:  # pylint: disable=too-many-public-methods
         )
         assert resp.status_code == 200
         assert self.svc._docs["d1"].narrative_perspective == ""
+
+    def test_the_dialogue_quotes_travel_with_the_document(self) -> None:
+        attrs = {"id": "d1", "title": "Faith", "author": "Paul", "dialogue_quotes": "single"}
+        assert self.client.post("/api/documents", json={"attrs": attrs}).status_code == 200
+
+        assert self.client.get("/api/documents").json()[0]["attrs"]["dialogue_quotes"] == "single"
+        assert self.client.get("/api/documents/d1").json()["attrs"]["dialogue_quotes"] == "single"
+        assert self.client.get("/api/documents/d1/attrs").json()["dialogue_quotes"] == "single"
+
+        assert self.client.put("/api/documents/d1", json={"attrs": attrs | {"dialogue_quotes": "double"}}).status_code == 200
+        assert self.svc._docs["d1"].dialogue_quotes == "double"
+
+    def test_unknown_dialogue_quotes_are_refused(self) -> None:
+        attrs = {"id": "d1", "title": "Faith", "author": "Paul", "dialogue_quotes": "triple"}
+        assert self.client.post("/api/documents", json={"attrs": attrs}).status_code == 422
 
     @pytest.mark.parametrize("setting", ["nightly_pov_analysis", "pov_suggestions"])
     def test_a_pov_setting_travels_with_the_document(self, setting: str) -> None:
