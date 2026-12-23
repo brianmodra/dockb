@@ -80,6 +80,7 @@ Every HTTP request also logs one INFO line (`src/dockb/timing.py`) with the tota
 - Auth: [`README_auth.md`](README_auth.md) (user sign-in, accounts), [`README_mcp_auth.md`](README_mcp_auth.md) (MCP server authentication, the per-prompt token, the process and listener boundary).
 - Backend: [`src/dockb/controllers/README_API.md`](src/dockb/controllers/README_API.md) (API design), [`src/dockb/services/README.md`](src/dockb/services/README.md) (hydrators, reconstructors, jobs), [`src/dockb/services/README_mentions.md`](src/dockb/services/README_mentions.md) (character mentions), [`src/dockb/services/semantics/README.md`](src/dockb/services/semantics/README.md), [`src/dockb/infrastructure/history/README.md`](src/dockb/infrastructure/history/README.md), [`src/dockb/models/README.md`](src/dockb/models/README.md), [`src/dockb/repositories/README.md`](src/dockb/repositories/README.md), [`src/dockb/cli/README.md`](src/dockb/cli/README.md) (command-line tools).
 - Frontend: [`frontend/README.md`](frontend/README.md).
+- Export: [`README_export.md`](README_export.md) (sending a manuscript to a publisher as a Word file).
 - Deferred work: [`README_todo.md`](README_todo.md) — the log of known-but-not-yet-done tasks,
   with pointers to the design docs for each.
 - Development workflow: [`AGENTS.md`](AGENTS.md).
