@@ -1,5 +1,12 @@
-import type { ContactDetails, ExportTemplate, ExportTemplatesResponse, TemplateSettings } from "./exportTypes";
-import { request } from "./http";
+import type {
+  ContactDetails,
+  ExportHeading,
+  ExportRequest,
+  ExportTemplate,
+  ExportTemplatesResponse,
+  TemplateSettings,
+} from "./exportTypes";
+import { request, requestFile, type NamedFile } from "./http";
 import type {
   AppState,
   AppStatePatch,
@@ -272,6 +279,39 @@ export class ApiClient {
 
   async setContactDetails(contact: ContactDetails): Promise<ContactDetails> {
     return request<ContactDetails>(this.url("/export/contact"), { method: "PUT", body: JSON.stringify(contact) });
+  }
+
+  /** The heading each chapter would get with a template, in document order. */
+  async listExportHeadings(documentId: string, templateId: string): Promise<ExportHeading[]> {
+    const response = await request<{ headings: ExportHeading[] }>(
+      this.url(`/documents/${encodeURIComponent(documentId)}/export/headings`),
+      { method: "POST", body: JSON.stringify({ template_id: templateId }) },
+    );
+    return response.headings;
+  }
+
+  async exportDocument(documentId: string, body: ExportRequest): Promise<NamedFile> {
+    return requestFile(this.url(`/documents/${encodeURIComponent(documentId)}/export`), {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  }
+
+  /** Record the template a saved file was made with, so that the next export starts with it. */
+  async rememberExportTemplate(documentId: string, templateId: string): Promise<void> {
+    await request<void>(this.url(`/documents/${encodeURIComponent(documentId)}/export/last-template`), {
+      method: "PUT",
+      body: JSON.stringify({ template_id: templateId }),
+    });
+  }
+
+  /** A `.docx` of one chapter in the look of unsaved *settings*, or of the title page when *chapterId* is null. */
+  async previewExportTemplate(documentId: string, settings: TemplateSettings, chapterId: string | null): Promise<Blob> {
+    const file = await requestFile(this.url(`/documents/${encodeURIComponent(documentId)}/export/template-preview`), {
+      method: "POST",
+      body: JSON.stringify({ settings, chapter_id: chapterId }),
+    });
+    return file.content;
   }
 
   async listChapters(documentId: string): Promise<ChapterListRow[]> {

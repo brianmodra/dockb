@@ -120,6 +120,10 @@ def test_a_style_says_what_it_is_not_so_that_words_own_look_cannot_show_through(
     assert not [name for name in fonts.attrib if "Theme" in name]
 
 
+def test_the_heading_is_not_linked_to_words_own_coloured_heading() -> None:
+    assert style_of(write(), "Heading 1").element.find(qn("w:link")) is None
+
+
 def test_a_chapter_starts_on_a_new_page_only_if_the_template_says_so() -> None:
     assert style_of(write(), "Heading 1").paragraph_format.page_break_before is True
     assert style_of(write(page={"chapter_on_new_page": False}), "Heading 1").paragraph_format.page_break_before is False

@@ -252,7 +252,7 @@ name, address, email and phone. The button is disabled offline. **Done** in that
 details straight away and **Cancel** leaves them as they were, so **Cancel** in **Settings** does not undo them.
 
 Unsaved edits to the open chapter are saved before an export or a preview starts. If that save fails,
-nothing is exported or previewed.
+nothing is exported or previewed. **Cancel** while the file is being built saves nothing.
 
 The file is named after the document, with the exported chapter's heading added when only one chapter
 was chosen: `Linchpin.docx`, `Linchpin - Chapter Six.docx`, or `Linchpin - chapters.docx` for
@@ -331,7 +331,8 @@ preview is opened. Its output goes in a container of its own, so that the docume
 editor's styles do not affect each other.
 
 `docx-preview` shows a drop cap in the paragraph but ignores the margin position, so the frontend adds
-its own CSS to place that one.
+its own CSS to place that one. It shows the page number stored in the file, which is the same on every
+page, so the frontend counts the pages that have a running header and writes the numbers itself.
 
 `docx-preview` starts a new page only at a break recorded in the file. `python-docx` does not lay out
 pages, so it records none where text overflows. Exact pages would need a layout engine such as
@@ -343,8 +344,10 @@ Templates, contact details and the last-used templates live in the account datab
 cascade when the account is deleted. Template settings are stored as one JSON value, validated on both
 read and write, with defaults filled in for settings added later. The last-used template is stored per
 account and document. It is recorded when a file is saved, by a request of its own, because a file saved
-from the preview is not built again. Deleting the document or the template removes the record. The header name is stored on the document beside `author`, both in the graph and in the
-document's metadata file.
+from the preview is not built again. Deleting the document or the template removes the record.
+
+The header name is stored on the document beside `author`, both in the graph and in the document's
+metadata file.
 
 ### API
 

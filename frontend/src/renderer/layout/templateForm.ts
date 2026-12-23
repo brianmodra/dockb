@@ -2,6 +2,7 @@ import type { TemplateSettings } from "../api/exportTypes";
 import { errorText } from "../api/errorText";
 import { labelled, textInput } from "./formFields";
 import { openOverlay } from "./overlay";
+import { openTemplatePreview, type BuildTemplatePreview } from "./templatePreview";
 import { SUGGESTED_FONTS, TEMPLATE_FIELD_GROUPS, type TemplateField } from "./templateFields";
 
 type LengthUnit = "mm" | "in";
@@ -18,6 +19,8 @@ export interface TemplateFormOptions {
   settings: TemplateSettings;
   /** Keep the template; a rejection is shown in the form, which stays open. */
   save: (name: string, settings: TemplateSettings) => Promise<void>;
+  /** Null when there is no chapter to show, which turns the Preview button off. */
+  buildPreview: BuildTemplatePreview | null;
 }
 
 type Settings = Record<string, unknown>;
@@ -55,11 +58,17 @@ export function openTemplateForm(options: TemplateFormOptions): Promise<boolean>
       title: options.title,
       buttons: [
         { label: "Cancel", testId: "template-cancel" },
+        { label: "Preview", testId: "template-preview" },
         { label: "Save", testId: "template-save", primary: true },
       ],
     });
     overlay.dialog.classList.add("template-dialog");
     const save = overlay.buttons["template-save"];
+    const preview = overlay.buttons["template-preview"];
+    const { buildPreview } = options;
+    if (buildPreview === null) {
+      preview.title = "Open a document with a chapter to see a preview.";
+    }
 
     const name = textInput("template-name", options.name);
     const problem = document.createElement("div");
@@ -70,6 +79,7 @@ export function openTemplateForm(options: TemplateFormOptions): Promise<boolean>
     const refresh = (): void => {
       refreshers.forEach((refreshField) => refreshField());
       save.disabled = name.value.trim() === "" || unreadable.size > 0;
+      preview.disabled = buildPreview === null || unreadable.size > 0;
     };
 
     const unitSelect = document.createElement("select");
@@ -198,6 +208,11 @@ export function openTemplateForm(options: TemplateFormOptions): Promise<boolean>
     };
     name.addEventListener("input", refresh);
     overlay.buttons["template-cancel"].addEventListener("click", () => close(false));
+    preview.addEventListener("click", () => {
+      if (buildPreview !== null) {
+        openTemplatePreview(structuredClone(settings), buildPreview);
+      }
+    });
     save.addEventListener("click", () => {
       save.disabled = true;
       problem.hidden = true;

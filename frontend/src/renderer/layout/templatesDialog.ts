@@ -4,13 +4,15 @@ import { errorText } from "../api/errorText";
 import { confirmModal } from "./modals";
 import { openOverlay } from "./overlay";
 import { openTemplateForm } from "./templateForm";
+import type { BuildTemplatePreview } from "./templatePreview";
 
 export interface TemplatesDialogOptions {
   api: Pick<ApiClient, "listExportTemplates" | "createExportTemplate" | "updateExportTemplate" | "deleteExportTemplate">;
+  buildPreview: BuildTemplatePreview | null;
 }
 
 /** The writer's export templates, to make, change, copy and delete. Resolves once the dialog closes. */
-export function openTemplatesDialog({ api }: TemplatesDialogOptions): Promise<void> {
+export function openTemplatesDialog({ api, buildPreview }: TemplatesDialogOptions): Promise<void> {
   return new Promise((resolve) => {
     const overlay = openOverlay({
       title: "Export templates",
@@ -51,6 +53,7 @@ export function openTemplatesDialog({ api }: TemplatesDialogOptions): Promise<vo
         title,
         name,
         settings: source.settings,
+        buildPreview,
         save: async (chosenName, settings) => {
           await api.createExportTemplate(chosenName, settings);
         },
@@ -65,6 +68,7 @@ export function openTemplatesDialog({ api }: TemplatesDialogOptions): Promise<vo
         title: "Edit template",
         name: template.name,
         settings: template.settings,
+        buildPreview,
         save: async (name, settings) => {
           await api.updateExportTemplate(template.id, name, settings);
         },

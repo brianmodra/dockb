@@ -12,7 +12,7 @@ async function open() {
     updateExportTemplate: vi.fn(async () => PENGUIN),
     deleteExportTemplate: vi.fn(async () => undefined),
   };
-  const closed = openTemplatesDialog({ api });
+  const closed = openTemplatesDialog({ api, buildPreview: null });
   await vi.waitFor(() => expect(rows()).toHaveLength(2));
   return { api, closed };
 }

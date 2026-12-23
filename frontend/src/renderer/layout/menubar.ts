@@ -15,6 +15,7 @@ export interface MenubarOptions {
   onNewCharacter?: () => void;
   onInfo?: () => void;
   onWordFrequency?: () => void;
+  onExport?: () => void;
   onOpenDocumentSettings?: () => void;
   onOpenLanguageSettings?: () => void;
   onOpenDictionary?: () => void;
@@ -54,6 +55,7 @@ const MENUS: MenuSpec[] = [
       { key: "new-character", label: "New character", disabledWhenOffline: true },
       { key: "info", label: "Info" },
       { key: "word-frequency", label: "Word frequency…", disabledWhenOffline: true },
+      { key: "export", label: "Export…", disabledWhenOffline: true },
       {
         key: "delete",
         label: "Delete",
@@ -367,6 +369,8 @@ function dispatchItem(menu: MenuSpec, item: MenuItemSpec, options: MenubarOption
     options.onInfo?.();
   } else if (menu.key === "File" && item.key === "word-frequency") {
     options.onWordFrequency?.();
+  } else if (menu.key === "File" && item.key === "export") {
+    options.onExport?.();
   } else if (menu.key === "File" && item.key === "delete-document") {
     options.onDeleteDocument?.();
   } else if (menu.key === "Settings" && item.key === "document") {

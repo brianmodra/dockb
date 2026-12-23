@@ -73,3 +73,15 @@ export interface ContactDetails {
   email: string;
   phone: string;
 }
+
+export interface ExportHeading {
+  chapter_id: string;
+  lines: string[];
+}
+
+export interface ExportRequest {
+  template_id: string;
+  format: "docx";
+  /** Null for the whole document. */
+  chapter_ids: string[] | null;
+}

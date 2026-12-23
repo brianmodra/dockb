@@ -33,6 +33,8 @@ export interface LeftPanelOptions {
   onMessage?: (text: string) => void;
   onPovChanged?: (chapterId: string, povTitle: string | null) => void;
   onReadonly?: (chapterId: string, title: string) => void;
+  /** Export was chosen for a manuscript chapter. */
+  onExport?: (chapterId: string) => void;
   /** Chapter attributes was chosen for a chapter. */
   onAttributes?: (chapterId: string, category: "Chapter" | "Character") => void;
   /** Hears the title of the character a Mentions filter matched, or null when no Mentions filter is set. */
@@ -60,6 +62,7 @@ export class LeftPanel {
   private onMessage?: (text: string) => void;
   private onPovChanged?: (chapterId: string, povTitle: string | null) => void;
   private onReadonly?: (chapterId: string, title: string) => void;
+  private onExport?: (chapterId: string) => void;
   private onAttributes?: (chapterId: string, category: "Chapter" | "Character") => void;
   private onMentionsFilter?: (title: string | null) => void;
   private onSpokenFilter?: (title: string | null) => void;
@@ -85,6 +88,7 @@ export class LeftPanel {
     this.onMessage = options.onMessage;
     this.onPovChanged = options.onPovChanged;
     this.onReadonly = options.onReadonly;
+    this.onExport = options.onExport;
     this.onAttributes = options.onAttributes;
     this.onMentionsFilter = options.onMentionsFilter;
     this.onSpokenFilter = options.onSpokenFilter;
@@ -150,9 +154,12 @@ export class LeftPanel {
 
   /** The words of the loaded document's chapters, leaving out its Character chapters. */
   manuscriptWordCount(): number {
-    return this.chapters
-      .filter((chapter) => chapter.category !== "Character")
-      .reduce((total, chapter) => total + (chapter.word_count ?? 0), 0);
+    return this.manuscriptChapters().reduce((total, chapter) => total + (chapter.word_count ?? 0), 0);
+  }
+
+  /** The loaded document's chapters in order, leaving out its Character chapters. */
+  manuscriptChapters(): ChapterListRow[] {
+    return this.chapters.filter((chapter) => chapter.category !== "Character");
   }
 
   setChapterListFields(fields: ChapterListField[]): void {
@@ -372,6 +379,7 @@ export class LeftPanel {
         { label: "Move", disabled: offline, onSelect: () => this.startMove(chapterId) },
         { label: "Renumber", disabled: offline, onSelect: () => void this.renumberAll() },
         { label: "POV", disabled: offline, onSelect: () => void this.pov(chapterId) },
+        { label: "Export…", disabled: offline, onSelect: () => this.onExport?.(chapterId) },
         {
           label: "Delete",
           disabled: offline,

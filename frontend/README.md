@@ -342,7 +342,7 @@ from white at the top left to a subtle grey at the bottom right, stays still.
 
 Panels are built with `createElement`/`textContent` — no user data enters the
 DOM as HTML.
-- `menubar.ts` — File (Open, Import…, Info, Word frequency…, Delete ▸ Document) and a mode toggle on the left; Settings
+- `menubar.ts` — File (Open, Import…, Info, Word frequency…, Export…, Delete ▸ Document) and a mode toggle on the left; Settings
   (Document…, Language…, Dictionary…, Chapter list…, Export templates…) is the cog in the right-aligned group. The mode toggle sits
   right of File: in WYSIWYG mode it shows a markdown icon (tooltip "Switch editor to raw markdown
   mode") and clicking it switches to raw; in raw mode it shows an Aa icon (tooltip "Switch editor
@@ -458,6 +458,10 @@ DOM as HTML.
 - `chapterListSettings.ts` — the Chapter list dialog (Settings ⚙ → Chapter list…):
   checkboxes for POV and Word count. The choice applies at once and is saved per user as
   `chapter_list_fields` in app state (when online); before the first choice the list shows POV.
+- `exportDialog.ts` — the export dialog (File → Export…, and **Export…** on a manuscript chapter's context
+  menu), specified in [`README_export.md`](../README_export.md#what-the-writer-sees).
+- `wordPreview.ts`, `templatePreview.ts` — a Word file shown read-only in a dialog, for an export and for a
+  template. The file is rendered in a shadow root by `docx-preview`, which is imported only when a preview opens.
 - `templatesDialog.ts`, `templateForm.ts`, `templateFields.ts` — the Export templates dialog
   (Settings ⚙ → Export templates…) and the form for one template, specified in
   [`README_export.md`](../README_export.md#templates). `templateFields.ts` lists every setting, and the

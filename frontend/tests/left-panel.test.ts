@@ -459,7 +459,7 @@ describe("LeftPanel", () => {
     const labels = Array.from(document.querySelectorAll<HTMLElement>("[data-testid='context-menu'] .context-item")).map(
       (n) => n.textContent,
     );
-    expect(labels).toEqual(["Edit", "Read-only view", "Rename", "Chapter attributes", "New chapter", "Move", "Renumber", "POV", "Delete"]);
+    expect(labels).toEqual(["Edit", "Read-only view", "Rename", "Chapter attributes", "New chapter", "Move", "Renumber", "POV", "Export…", "Delete"]);
   });
 
   it("drops Move, Renumber, and POV on a character chapter", async () => {

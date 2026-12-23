@@ -43,7 +43,7 @@ describe("menubar", () => {
     const itemLabels = Array.from(dropdown(bar, "File").querySelectorAll(".menu-item")).map(
       (n) => n.textContent,
     );
-    expect(itemLabels).toEqual(["Open", "Import…", "New chapter", "New character", "Info", "Word frequency…", "Delete"]);
+    expect(itemLabels).toEqual(["Open", "Import…", "New chapter", "New character", "Info", "Word frequency…", "Export…", "Delete"]);
   });
 
   it("has no Save, Edit, Sign out or Quit item in the File menu", () => {
@@ -370,6 +370,7 @@ describe("menubar connectivity", () => {
     expect(bar.element.querySelector<HTMLButtonElement>('[data-testid="menu-item-import"]')!.disabled).toBe(true);
     expect(bar.element.querySelector<HTMLButtonElement>('[data-testid="menu-item-document"]')!.disabled).toBe(true);
     expect(bar.element.querySelector<HTMLButtonElement>('[data-testid="menu-item-export-templates"]')!.disabled).toBe(true);
+    expect(bar.element.querySelector<HTMLButtonElement>('[data-testid="menu-item-export"]')!.disabled).toBe(true);
     expect(bar.element.querySelector<HTMLButtonElement>('[data-testid="menu-item-delete-document"]')!.disabled).toBe(true);
     expect(bar.element.querySelector<HTMLButtonElement>('[data-testid="menu-item-open"]')!.disabled).toBe(false);
   });

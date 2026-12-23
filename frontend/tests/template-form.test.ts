@@ -3,13 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TemplateSettings } from "../src/renderer/api/exportTypes";
 import { ApiError } from "../src/renderer/api/http";
 import { openTemplateForm } from "../src/renderer/layout/templateForm";
+import type { BuildTemplatePreview } from "../src/renderer/layout/templatePreview";
 import { TEMPLATE_FIELD_GROUPS } from "../src/renderer/layout/templateFields";
 import { byTestId, choose, standardSettings, type } from "./export-fixtures";
 
 const save = vi.fn<(name: string, settings: TemplateSettings) => Promise<void>>();
 
+const buildPreview = vi.fn<BuildTemplatePreview>();
+
 function open(settings = standardSettings(), name = "Penguin"): Promise<boolean> {
-  return openTemplateForm({ title: "Edit template", name, settings, save });
+  return openTemplateForm({ title: "Edit template", name, settings, save, buildPreview });
 }
 
 async function saved(): Promise<TemplateSettings> {

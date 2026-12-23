@@ -18,6 +18,7 @@ export interface AppLayoutOptions {
   onNewCharacter?: () => void;
   onInfo?: () => void;
   onWordFrequency?: () => void;
+  onExport?: () => void;
   onOpenDocumentSettings?: () => void;
   onOpenLanguageSettings?: () => void;
   onOpenDictionary?: () => void;
@@ -110,6 +111,7 @@ export class AppLayout {
       onNewCharacter: options.onNewCharacter,
       onInfo: options.onInfo,
       onWordFrequency: options.onWordFrequency,
+      onExport: options.onExport,
       onOpenDocumentSettings: options.onOpenDocumentSettings,
       onOpenLanguageSettings: options.onOpenLanguageSettings,
       onOpenDictionary: options.onOpenDictionary,

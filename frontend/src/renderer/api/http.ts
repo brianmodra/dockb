@@ -70,10 +70,8 @@ function isSignInRoute(url: string): boolean {
   return new URL(url, "http://localhost").pathname.startsWith("/api/auth/");
 }
 
-export async function request<T>(
-  url: string,
-  init: RequestInit = {},
-): Promise<T> {
+/** Send a request and answer its response; a failure is reported to the handlers above and thrown. */
+async function send(url: string, init: RequestInit): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(url, {
@@ -91,5 +89,22 @@ export async function request<T>(
     }
     throw failure;
   }
+  return response;
+}
+
+export async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const response = await send(url, init);
   return (response.status === 204 ? undefined : await response.json()) as T;
+}
+
+export interface NamedFile {
+  name: string;
+  content: Blob;
+}
+
+/** Request a file; its name comes from the `filename*` of its Content-Disposition, and is empty without one. */
+export async function requestFile(url: string, init: RequestInit = {}): Promise<NamedFile> {
+  const response = await send(url, init);
+  const encodedName = /filename\*=UTF-8''([^;]+)/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? "";
+  return { name: decodeURIComponent(encodedName), content: await response.blob() };
 }

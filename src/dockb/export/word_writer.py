@@ -123,7 +123,8 @@ def _define_style(document: WordDocument, name: str, look: TextStyle) -> WordSty
     """Give the style *name* exactly this *look*, whatever Word's own style of that name looks like."""
     if name in document.styles:
         style = cast(WordStyle, document.styles[name])
-        for tag in ("w:pPr", "w:rPr"):
+        # Some programs give a paragraph the look of the character style it is linked to, which is Word's own look.
+        for tag in ("w:pPr", "w:rPr", "w:link"):
             for properties in style.element.findall(qn(tag)):
                 style.element.remove(properties)
     else:

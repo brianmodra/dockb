@@ -41,6 +41,8 @@ import { RightPanel, type ShelfChapter } from "./layout/rightPanel";
 import { openDocumentPicker, openDocumentPickerConfirm, openDeleteDocumentPicker } from "./layout/documentPicker";
 import { confirmModal, editDocumentModal, openModal, userSettingsModal } from "./layout/modals";
 import { LANGUAGES, openLanguageSettings } from "./layout/languageSettings";
+import { openExportDialog } from "./layout/exportDialog";
+import { saveFile } from "./saveFile";
 import { openContactDialog } from "./layout/contactDialog";
 import { openTemplatesDialog } from "./layout/templatesDialog";
 import { openDictionaryDialog } from "./layout/dictionaryDialog";
@@ -115,6 +117,8 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
   let runDocumentInfo: () => void = () => {};
   let runWordFrequency: () => void = () => {};
   let runUserSettings: () => void = () => {};
+  let runExport: (chapterId: string | null) => void = () => {};
+  let runExportTemplates: () => void = () => {};
   let runChapterListSettings: () => void = () => {};
   let chapterListFields: ChapterListField[] = DEFAULT_CHAPTER_LIST_FIELDS;
   let afterHoursStart = DEFAULT_AFTER_HOURS_START;
@@ -174,16 +178,13 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     onOpenDocumentSettings: () => runDocumentSettings(),
     onInfo: () => runDocumentInfo(),
     onWordFrequency: () => runWordFrequency(),
+    onExport: () => runExport(null),
     onSignOut: () => signOut.request(),
     onUserSettings: () => {
       void runUserSettings();
     },
     onOpenChapterListSettings: () => runChapterListSettings(),
-    onOpenExportTemplates: () => {
-      if (options.api && connectivity.isOnline()) {
-        void openTemplatesDialog({ api: options.api });
-      }
-    },
+    onOpenExportTemplates: () => runExportTemplates(),
     onSave: () => {
       void editPanel?.save();
     },
@@ -530,6 +531,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
           void editChapterAttributes(chapterId);
         }
       },
+      onExport: (chapterId) => runExport(chapterId),
       onDeleted: (chapterId) => editPanel.viewStore?.remove(chapterId),
       onCreated: (chapterId, category) => {
         void editPanel.open(chapterId).then(() => {
@@ -1038,6 +1040,64 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       } catch (error) {
         reportError("Edit document", error, (text) => layout.pushMessage(text));
       }
+    };
+
+    const saveEditsForExport = async (): Promise<boolean> =>
+      !editPanel.isDirty() || (await editPanel.save()) !== null;
+
+    /** The export templates dialog, whose previews show the open document. */
+    const editExportTemplates = (): Promise<void> => {
+      const documentId = panel.currentDocumentId();
+      const chapters = panel.manuscriptChapters();
+      const chapter = chapters.find(({ id }) => id === panel.selectedChapter()?.id) ?? chapters[0];
+      return openTemplatesDialog({
+        api,
+        buildPreview:
+          documentId === null || chapter === undefined
+            ? null
+            : async (settings, tab) => {
+                if (!(await saveEditsForExport())) {
+                  throw new Error("Your unsaved edits could not be saved, so there is no preview.");
+                }
+                return api.previewExportTemplate(documentId, settings, tab === "title" ? null : chapter.id);
+              },
+      });
+    };
+
+    runExportTemplates = () => {
+      if (!connectivity.isOnline()) {
+        layout.pushMessage("Unavailable offline.");
+        return;
+      }
+      void editExportTemplates();
+    };
+
+    runExport = (chapterId) => {
+      if (!connectivity.isOnline()) {
+        layout.pushMessage("Unavailable offline.");
+        return;
+      }
+      const documentId = panel.currentDocumentId();
+      if (documentId === null) {
+        layout.pushMessage("Open a document first.");
+        return;
+      }
+      const chapters = panel.manuscriptChapters();
+      if (chapters.length === 0) {
+        layout.pushMessage("This document has no chapters to export.");
+        return;
+      }
+      openExportDialog({
+        api,
+        documentId,
+        documentTitle: currentDocumentTitle ?? "",
+        chapters,
+        chosenChapterId: chapterId,
+        saveEdits: saveEditsForExport,
+        saveFile,
+        editTemplates: editExportTemplates,
+        onMessage,
+      });
     };
 
     runNewChapter = () => void panel.newChapter();

@@ -956,6 +956,68 @@ body {
   margin-left: 14px;
 }
 
+.export-dialog {
+  width: min(560px, 90vw);
+}
+
+.export-chapters {
+  max-height: 240px;
+  overflow-y: auto;
+  margin: 0 0 12px 20px;
+}
+
+.export-chapter {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  gap: 8px;
+  align-items: center;
+  padding: 2px 0;
+}
+
+.export-heading {
+  color: var(--neutral);
+}
+
+.word-preview-dialog {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(960px, 95vw);
+  height: 92vh;
+}
+
+.word-preview-dialog > :not(.modal-title, .modal-buttons) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.word-preview-pages {
+  flex: 1;
+  overflow: auto;
+}
+
+.word-preview-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.word-preview-tab {
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  font: inherit;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+
+.word-preview-tab[aria-selected="true"] {
+  border-bottom-color: var(--accent-azure);
+  font-weight: 600;
+}
+
 .template-list {
   max-height: 320px;
   overflow-y: auto;
