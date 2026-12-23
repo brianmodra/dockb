@@ -48,15 +48,20 @@ export function openExportDialog(options: ExportDialogOptions): void {
   });
   overlay.dialog.classList.add("export-dialog");
 
-  const whole = scopeChoice("export-whole", "Whole document", options.chosenChapterId === null);
-  const chosen = scopeChoice("export-chosen", "Chosen chapters", options.chosenChapterId !== null);
+  const whole = document.createElement("input");
+  whole.type = "checkbox";
+  whole.dataset.testid = "export-whole";
+  whole.checked = options.chosenChapterId === null;
+  const wholeLabel = document.createElement("label");
+  wholeLabel.className = "modal-field-label";
+  wholeLabel.append(whole, document.createTextNode(" Whole document"));
   const list = document.createElement("div");
   list.className = "export-chapters";
   const rows = chapters.map((chapter) => {
     const tick = document.createElement("input");
     tick.type = "checkbox";
     tick.dataset.testid = "export-chapter";
-    tick.checked = chapter.id === options.chosenChapterId;
+    tick.checked = options.chosenChapterId === null || chapter.id === options.chosenChapterId;
     const title = document.createElement("span");
     title.textContent = chapter.title;
     const heading = document.createElement("span");
@@ -88,8 +93,7 @@ export function openExportDialog(options: ExportDialogOptions): void {
   problem.dataset.testid = "export-problem";
   problem.hidden = true;
   overlay.body.append(
-    whole.label,
-    chosen.label,
+    wholeLabel,
     list,
     labelled("Template", templateSelect),
     editTemplates,
@@ -104,6 +108,8 @@ export function openExportDialog(options: ExportDialogOptions): void {
   let username = "";
   let busy = false;
   let headingsRequest = 0;
+  /** The chapters that were ticked when Whole document was turned on. */
+  let tickedBeforeWhole: string[] = [];
 
   const template = (): ExportTemplate | undefined => templates.find(({ id }) => id === templateSelect.value);
   const tickedIds = (): string[] => rows.filter(({ tick }) => tick.checked).map(({ id }) => id);
@@ -122,7 +128,7 @@ export function openExportDialog(options: ExportDialogOptions): void {
       texts.push(`The byline is your username, "${username}". Change the author in Settings → Document…`);
     }
     const titlePage = template()?.settings.title_page;
-    const isContactShown = whole.radio.checked && titlePage?.enabled === true && titlePage.contact_details;
+    const isContactShown = whole.checked && titlePage?.enabled === true && titlePage.contact_details;
     if (isContactShown && contact !== null && Object.values(contact).every((detail) => detail.trim() === "")) {
       texts.push("The title page has no contact details to show. Add them in your user settings.");
     }
@@ -140,12 +146,12 @@ export function openExportDialog(options: ExportDialogOptions): void {
 
   const refresh = (): void => {
     rows.forEach(({ tick }) => {
-      tick.disabled = busy || whole.radio.checked;
+      tick.disabled = busy;
     });
-    for (const control of [whole.radio, chosen.radio, templateSelect, editTemplates, format]) {
+    for (const control of [whole, templateSelect, editTemplates, format]) {
       control.disabled = busy;
     }
-    const canExport = !busy && template() !== undefined && (whole.radio.checked || tickedIds().length > 0);
+    const canExport = !busy && template() !== undefined && tickedIds().length > 0;
     overlay.buttons["export-preview"].disabled = !canExport;
     overlay.buttons["export-confirm"].disabled = !canExport;
     const note = bylineNote();
@@ -204,7 +210,7 @@ export function openExportDialog(options: ExportDialogOptions): void {
   const request = (): ExportRequest => ({
     template_id: templateSelect.value,
     format: "docx",
-    chapter_ids: whole.radio.checked ? null : tickedIds(),
+    chapter_ids: whole.checked ? null : tickedIds(),
   });
 
   const deliver = (file: NamedFile, templateId: string): void => {
@@ -236,7 +242,7 @@ export function openExportDialog(options: ExportDialogOptions): void {
 
   const openPreview = (): void => {
     const chosenRequest = request();
-    const gap = template()?.settings.drop_cap.gap_mm ?? 0;
+    const dropCap = template()?.settings.drop_cap ?? { height_lines: 0, gap_mm: 0 };
     const preview = openWordPreview({
       title: "Export preview",
       buttons: [
@@ -254,13 +260,24 @@ export function openExportDialog(options: ExportDialogOptions): void {
         deliver(file, chosenRequest.template_id);
       });
       return file.content;
-    }, gap);
+    }, dropCap);
   };
 
-  for (const radio of [whole.radio, chosen.radio]) {
-    radio.addEventListener("change", refresh);
-  }
-  rows.forEach(({ tick }) => tick.addEventListener("change", refresh));
+  whole.addEventListener("change", () => {
+    if (whole.checked) {
+      tickedBeforeWhole = tickedIds();
+    }
+    rows.forEach(({ id, tick }) => {
+      tick.checked = whole.checked || tickedBeforeWhole.includes(id);
+    });
+    refresh();
+  });
+  rows.forEach(({ tick }) =>
+    tick.addEventListener("change", () => {
+      whole.checked = whole.checked && tick.checked;
+      refresh();
+    }),
+  );
   templateSelect.addEventListener("change", () => {
     refresh();
     void loadHeadings();
@@ -290,16 +307,4 @@ function messageLine(className: string, text: string): HTMLElement {
   line.className = className;
   line.textContent = text;
   return line;
-}
-
-function scopeChoice(testid: string, text: string, checked: boolean): { label: HTMLElement; radio: HTMLInputElement } {
-  const radio = document.createElement("input");
-  radio.type = "radio";
-  radio.name = "export-scope";
-  radio.dataset.testid = testid;
-  radio.checked = checked;
-  const label = document.createElement("label");
-  label.className = "modal-field-label";
-  label.append(radio, document.createTextNode(` ${text}`));
-  return { label, radio };
 }

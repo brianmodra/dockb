@@ -72,6 +72,8 @@ const texts = (testid: string): string[] =>
   Array.from(document.querySelectorAll(`[data-testid="${testid}"]`), (element) => element.textContent ?? "");
 const headings = (): string[] => texts("export-heading");
 const ticks = (): HTMLInputElement[] => Array.from(document.querySelectorAll<HTMLInputElement>("[data-testid='export-chapter']"));
+const ticked = (): boolean[] => ticks().map((tick) => tick.checked);
+const isWhole = (): boolean => byTestId<HTMLInputElement>("export-whole").checked;
 const isOff = (testid: string): boolean => byTestId<HTMLButtonElement>(testid).disabled;
 const isOpen = (): boolean => document.querySelector(".export-dialog") !== null;
 
@@ -88,7 +90,7 @@ describe("export dialog", () => {
 
   it("starts with the chapter it was opened on, and exports those ticked", async () => {
     const { api } = await open({ chosenChapterId: "c2" });
-    expect(byTestId<HTMLInputElement>("export-chosen").checked).toBe(true);
+    expect(isWhole()).toBe(false);
     expect(ticks().map((tick) => tick.checked)).toEqual([false, false, true]);
     ticks()[0].click();
     byTestId("export-confirm").click();
@@ -96,12 +98,41 @@ describe("export dialog", () => {
     expect(api.exportDocument).toHaveBeenCalledWith("d1", expect.objectContaining({ chapter_ids: ["c0", "c2"] }));
   });
 
-  it("needs a chapter when chapters are chosen", async () => {
+  it("needs a ticked chapter", async () => {
     await open({ chosenChapterId: "c2" });
     ticks()[2].click();
     expect([isOff("export-confirm"), isOff("export-preview")]).toEqual([true, true]);
     byTestId("export-whole").click();
-    expect([isOff("export-confirm"), ticks()[0].disabled]).toEqual([false, true]);
+    expect(isOff("export-confirm")).toBe(false);
+  });
+
+  it("ticks every chapter with the whole document, and none when it is turned off again", async () => {
+    await open();
+    expect([isWhole(), ...ticked()]).toEqual([true, true, true, true]);
+    byTestId("export-whole").click();
+    expect([isWhole(), ...ticked()]).toEqual([false, false, false, false]);
+  });
+
+  it("goes back to the chapters that were ticked before the whole document", async () => {
+    await open({ chosenChapterId: "c2" });
+    ticks()[0].click();
+    byTestId("export-whole").click();
+    expect(ticked()).toEqual([true, true, true]);
+    byTestId("export-whole").click();
+    expect(ticked()).toEqual([true, false, true]);
+  });
+
+  it("is no longer the whole document once a chapter is unticked, even if it is ticked again", async () => {
+    const { api } = await open();
+    expect(ticks()[1].disabled).toBe(false);
+    ticks()[1].click();
+    expect([isWhole(), ...ticked()]).toEqual([false, true, false, true]);
+    ticks()[1].click();
+    expect([isWhole(), ...ticked()]).toEqual([false, true, true, true]);
+    byTestId("export-confirm").click();
+    await vi.waitFor(() =>
+      expect(api.exportDocument).toHaveBeenCalledWith("d1", expect.objectContaining({ chapter_ids: ["c0", "c1", "c2"] })),
+    );
   });
 
   it("shows each chapter's heading with the chosen template", async () => {
@@ -201,7 +232,7 @@ describe("export warnings", () => {
     settings.title_page.contact_details = false;
     await open({ contact: NO_CONTACT, templates: [STANDARD, { ...PENGUIN, settings }] });
     await vi.waitFor(() => expect(warnings()).toContain("no contact details"));
-    byTestId("export-chosen").click();
+    ticks()[0].click();
     expect(warnings()).toBe("");
     byTestId("export-whole").click();
     expect(warnings()).toContain("no contact details");

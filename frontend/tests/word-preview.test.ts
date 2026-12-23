@@ -33,19 +33,19 @@ describe("rendering a Word file", () => {
     Array.from(container.shadowRoot!.querySelectorAll("section.docx"), (section) => section.textContent ?? "");
 
   it("keeps the file's styles away from the editor's", async () => {
-    await renderWordFile(container, FILE, 0);
+    await renderWordFile(container, FILE, { height_lines: 3, gap_mm: 0 });
     expect(container.shadowRoot!.querySelector("style")!.textContent).toContain("color: red");
     expect(document.head.innerHTML + document.body.innerHTML).not.toContain("color: red");
   });
 
   it("leaves out empty pages and numbers the rest from the first chapter", async () => {
     rendersAs(page("<p>LINCHPIN</p>") + page("", header()) + page("<p>One</p>", header()) + page("<p>Two</p>", header()));
-    await renderWordFile(container, FILE, 0);
+    await renderWordFile(container, FILE, { height_lines: 3, gap_mm: 0 });
     expect(pageTexts()).toEqual(["LINCHPIN", "Berg / 1One", "Berg / 2Two"]);
   });
 
   it("passes on the gap beside a drop cap", async () => {
-    await renderWordFile(container, FILE, 25.4);
+    await renderWordFile(container, FILE, { height_lines: 3, gap_mm: 25.4 });
     expect(container.style.getPropertyValue("--drop-cap-gap")).toBe("72pt");
   });
 });

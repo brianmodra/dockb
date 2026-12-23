@@ -1,9 +1,14 @@
 import { errorText } from "../api/errorText";
+import type { TemplateSettings } from "../api/exportTypes";
+import { placeDropCaps } from "./dropCaps";
 import { spaceLinesAsWordDoes } from "./lineSpacing";
 import { splitPages } from "./splitPages";
 import { openOverlay, type Overlay, type OverlayButtonSpec } from "./overlay";
 
 const POINTS_PER_MM = 72 / 25.4;
+
+/** What the file does not say in a way the preview can read. */
+export type DropCapSize = Pick<TemplateSettings["drop_cap"], "height_lines" | "gap_mm">;
 
 /**
  * `docx-preview` names its classes after the file's style ids. It floats a drop
@@ -14,11 +19,12 @@ const PREVIEW_CSS = `
 :host { all: initial; display: block; }
 .docx-wrapper { padding: 16px !important; }
 p.docx_dropcap { margin-right: var(--drop-cap-gap) !important; }
+p.docx_dropcap span { position: relative; top: var(--letter-shift, 0); }
 p.docx_dropcap:not([style*="float"]) { position: absolute; transform: translateX(-100%); margin-right: 0 !important; padding-right: var(--drop-cap-gap); }
 `;
 
 /** Show a `.docx` file in *container*, which must be on screen, in a shadow root so that its styles and the editor's do not affect each other. */
-export async function renderWordFile(container: HTMLElement, file: Blob, dropCapGapMm: number): Promise<void> {
+export async function renderWordFile(container: HTMLElement, file: Blob, dropCap: DropCapSize): Promise<void> {
   const { renderAsync } = await import("docx-preview");
   const root = container.shadowRoot ?? container.attachShadow({ mode: "open" });
   const pages = document.createElement("div");
@@ -28,9 +34,10 @@ export async function renderWordFile(container: HTMLElement, file: Blob, dropCap
   removeEmptyPages(pages);
   const ownStyles = document.createElement("style");
   ownStyles.textContent = PREVIEW_CSS;
-  container.style.setProperty("--drop-cap-gap", `${dropCapGapMm * POINTS_PER_MM}pt`);
+  container.style.setProperty("--drop-cap-gap", `${dropCap.gap_mm * POINTS_PER_MM}pt`);
   root.replaceChildren(fileStyles, ownStyles, pages);
   spaceLinesAsWordDoes(root);
+  placeDropCaps(pages, dropCap.height_lines);
   splitPages(pages);
   numberPages(pages);
 }
@@ -64,7 +71,7 @@ function numberPages(pages: HTMLElement): void {
 export interface WordPreview {
   overlay: Overlay;
   /** Show what *build* answers, or why it failed. A newer call replaces an older one that is still waiting. */
-  show: (build: () => Promise<Blob>, dropCapGapMm: number) => Promise<void>;
+  show: (build: () => Promise<Blob>, dropCap: DropCapSize) => Promise<void>;
 }
 
 /** A large read-only dialog for looking at a Word file. The caller decides what its buttons do. */
@@ -85,7 +92,7 @@ export function openWordPreview(options: { title: string; buttons: OverlayButton
   overlay.body.append(note, status, scroller);
 
   let latest = 0;
-  const show = async (build: () => Promise<Blob>, dropCapGapMm: number): Promise<void> => {
+  const show = async (build: () => Promise<Blob>, dropCap: DropCapSize): Promise<void> => {
     latest += 1;
     const mine = latest;
     const pages = document.createElement("div");
@@ -96,7 +103,7 @@ export function openWordPreview(options: { title: string; buttons: OverlayButton
     try {
       const file = await build();
       try {
-        await renderWordFile(pages, file, dropCapGapMm);
+        await renderWordFile(pages, file, dropCap);
       } catch {
         failure = "The file was built, but it cannot be displayed here.";
       }

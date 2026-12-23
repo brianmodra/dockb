@@ -32,7 +32,7 @@ export function openTemplatePreview(settings: TemplateSettings, build: BuildTemp
       built.set(tab, file);
       file.catch(() => built.delete(tab));
       return file;
-    }, settings.drop_cap.gap_mm);
+    }, settings.drop_cap);
   };
   for (const [tab, label] of TABS) {
     if (tab === "title" && !settings.title_page.enabled) {
