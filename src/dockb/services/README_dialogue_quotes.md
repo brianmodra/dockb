@@ -58,10 +58,12 @@ typing `’`.
 
 ## What else follows the setting
 
-Each of these assumes double quotes, so each must use the same roles as `find_dialogue`:
+Each of these depends on the kind of quote, so each must use the same roles as `find_dialogue`:
 
 - the quote marks the dialogue pass normalizes on graph tokens, which become `‘` and `’`
-- the spacing of ellipses beside quote marks, in `ellipses.py`
 - the warning for a quote nested in the same kind of quote, in `nested_quotes.py`
 - the formatting popup's **Dialogue** button and the matching of a selection to its quote, in the
   editor's `quotedText.ts`
+
+The spacing of ellipses in `ellipses.py` does not follow the setting. It already treats both kinds of
+mark as quotes in every document, because a nested quote uses the other kind.

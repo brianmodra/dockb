@@ -11,7 +11,7 @@ from enum import Enum
 
 SINGLE_QUOTE_CHARS = frozenset({"'", "‘", "’"})
 
-_BEFORE_A_WORD = '-–—([{"“”„‟«»'
+BEFORE_A_WORD = '-–—([{"“”„‟«»'
 _CLOSING_PUNCTUATION = ".,;:!?)]}"
 _SHORT_FORM = re.compile(r"(?:tis|twas|twere|twould|em|til|n|\d\ds?)(?![^\W_])", re.IGNORECASE)
 
@@ -43,7 +43,7 @@ def _role(text: str, index: int, sentence_starts: Collection[int]) -> QuoteRole 
     after = text[index + 1] if index + 1 < len(text) else " "
     starts_sentence = index in sentence_starts
     ends_sentence = index + 1 in sentence_starts
-    starts_word = starts_sentence or before.isspace() or before in _BEFORE_A_WORD or before in SINGLE_QUOTE_CHARS
+    starts_word = starts_sentence or before.isspace() or before in BEFORE_A_WORD or before in SINGLE_QUOTE_CHARS
     if before.isalnum() and after.isalnum() and not starts_sentence and not ends_sentence:
         return QuoteRole.APOSTROPHE
     if starts_word and not after.isspace():

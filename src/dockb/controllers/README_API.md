@@ -1117,8 +1117,9 @@ paragraph also carries `pair`: `{ "replacement", "partner_start", "partner_end",
 editor can offer a one-click fix of both quotes to matching curly quotes. The partner is found by
 a same-paragraph scan, so it is best-effort and absent (`null`) when no partner exists.
 A `NESTED_DOUBLE_QUOTE` warning (category `TYPOGRAPHY`, no replacements, `pair` `null`) covers a
-double quote that opens inside a quotation that is still open, up to the quote that closes it; it
-comes from DockB rather than LanguageTool (see `services/README.md`, Proofreading).
+double quote that opens inside a quotation that is still open, up to the quote that closes it. When
+the document's `dialogue_quotes` is `"single"`, a `NESTED_SINGLE_QUOTE` warning covers a single quote
+in the same way instead. It comes from DockB rather than LanguageTool (see `services/README.md`, Proofreading).
 Errors: `422` for an empty or oversized paragraph or an unsupported language, `404` when the
 document is not owned by the caller, `503` when proofreading is disabled or the engine cannot be
 reached, `502` when a check fails.

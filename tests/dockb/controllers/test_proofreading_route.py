@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from dockb.controllers.auth import get_auth_service, get_current_user, get_owner
+from dockb.controllers.documents import set_doc_service
 from dockb.controllers.glossary import set_glossary_service
 from dockb.controllers.proofreading import check, languages, set_language, set_proofreading_service
 from dockb.exceptions import DocumentNotFoundError
@@ -53,6 +56,7 @@ class _StubService:  # pylint: disable=too-few-public-methods
         self.diagnostics = diagnostics or []
         self.error = error
         self.calls: list[tuple[object, ...]] = []
+        self.dialogue_quotes: str | None = None
 
     def supported_languages(self) -> list[tuple[str, str]]:
         return [("en-US", "English (US)"), ("de", "Deutsch")]
@@ -64,7 +68,9 @@ class _StubService:  # pylint: disable=too-few-public-methods
         focus_start: int | None = None,
         focus_end: int | None = None,
         accepted_words: tuple[str, ...] = (),
+        dialogue_quotes: str = "double",
     ) -> list[Diagnostic]:
+        self.dialogue_quotes = dialogue_quotes
         self.calls.append((text, language, focus_start, focus_end, accepted_words))
         if self.error is not None:
             raise self.error
@@ -92,6 +98,7 @@ class TestCheckRoute:  # pylint: disable=too-many-public-methods
     def teardown_method(self) -> None:
         set_proofreading_service(None)
         set_glossary_service(None)
+        set_doc_service(None)
         self.client.app.dependency_overrides.pop(get_owner, None)
         self.client.app.dependency_overrides.pop(get_current_user, None)
         self.client.app.dependency_overrides.pop(get_auth_service, None)
@@ -299,6 +306,23 @@ class TestCheckRoute:  # pylint: disable=too-many-public-methods
 
         assert resp.status_code == 200
         assert resp.json()["diagnostics"] == []
+
+    @pytest.mark.parametrize(
+        ("document_id", "attrs", "expected"),
+        [("doc-1", {"dialogue_quotes": "single"}, "single"), ("doc-1", None, "double"), (None, {"dialogue_quotes": "single"}, "double")],
+    )
+    def test_the_checker_is_told_which_quotes_the_document_uses(self, document_id, attrs, expected) -> None:
+        service = _StubService()
+        self._wire(service)
+        documents = MagicMock()
+        documents.get_attrs.return_value = attrs
+        set_doc_service(documents)
+
+        assert self.client.post("/api/check", json={"text": "hello", "document_id": document_id}).status_code == 200
+
+        assert service.dialogue_quotes == expected
+        if document_id is not None:
+            documents.get_attrs.assert_called_once_with("doc-1", owner="account-0")
 
     def test_an_absent_document_answers_404(self) -> None:
         self._wire(_StubService())

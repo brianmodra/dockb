@@ -8,6 +8,7 @@ from dataclasses import replace
 from dockb.infrastructure.markdown.spans import merge_runs
 from dockb.models.formatting import FormatRun
 from dockb.services.dialogue import DOUBLE_QUOTE_CHARS
+from dockb.services.single_quotes import BEFORE_A_WORD
 
 ELLIPSIS = "…"
 
@@ -83,7 +84,7 @@ def _ends_with_opening_quote(preceding: str) -> bool:
     if quote in DOUBLE_QUOTE_CHARS:
         return not _closes_dialogue(preceding, len(preceding) - 1)
     if quote == "'":
-        return len(preceding) == 1 or preceding[-2].isspace() or preceding[-2] in DOUBLE_QUOTE_CHARS
+        return len(preceding) == 1 or preceding[-2].isspace() or preceding[-2] in BEFORE_A_WORD or preceding[-2] in DOUBLE_QUOTE_CHARS
     return quote == "‘"
 
 

@@ -24,8 +24,16 @@ from typing import Any, cast
 
 from cachetools import TTLCache
 
+from dockb.dialogue_quotes import DEFAULT_DIALOGUE_QUOTES, DialogueQuotes
 from dockb.editor_offsets import from_editor_offset, to_editor_offset
-from dockb.services.nested_quotes import NESTED_DOUBLE_QUOTE_MESSAGE, NESTED_DOUBLE_QUOTE_RULE, nested_double_quotes
+from dockb.services.nested_quotes import (
+    NESTED_DOUBLE_QUOTE_MESSAGE,
+    NESTED_DOUBLE_QUOTE_RULE,
+    NESTED_SINGLE_QUOTE_MESSAGE,
+    NESTED_SINGLE_QUOTE_RULE,
+    nested_double_quotes,
+    nested_single_quotes,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -130,6 +138,7 @@ class ProofreadingService:  # pylint: disable=too-few-public-methods
         focus_start: int | None = None,
         focus_end: int | None = None,
         accepted_words: tuple[str, ...] = (),
+        dialogue_quotes: DialogueQuotes = DEFAULT_DIALOGUE_QUOTES,
     ) -> list[Diagnostic]:
         """Return the diagnostics for *text*, paragraph-relative and cached."""
         if not self.enabled:
@@ -142,7 +151,7 @@ class ProofreadingService:  # pylint: disable=too-few-public-methods
         accepted = tuple(
             sorted({word.strip().casefold() for word in accepted_words if word.strip()}),
         )
-        key = (language, text, focus_start, focus_end, accepted)
+        key = (language, text, focus_start, focus_end, accepted, dialogue_quotes)
         cached = cast("list[Diagnostic] | None", self._cache.get(key))
         if cached is not None:
             return cached
@@ -166,7 +175,7 @@ class ProofreadingService:  # pylint: disable=too-few-public-methods
             )
             is not None
         ]
-        diagnostics.extend(_nested_quote_diagnostics(text, focus_start, focus_end))
+        diagnostics.extend(_nested_quote_diagnostics(text, focus_start, focus_end, dialogue_quotes))
         self._cache[key] = diagnostics
         return diagnostics
 
@@ -274,18 +283,24 @@ def _to_diagnostic(
     )
 
 
-def _nested_quote_diagnostics(text: str, focus_start: int | None, focus_end: int | None) -> list[Diagnostic]:
+def _nested_quote_diagnostics(
+    text: str, focus_start: int | None, focus_end: int | None, dialogue_quotes: DialogueQuotes
+) -> list[Diagnostic]:
+    if dialogue_quotes == "single":
+        rule_id, message, ranges = NESTED_SINGLE_QUOTE_RULE, NESTED_SINGLE_QUOTE_MESSAGE, nested_single_quotes(text)
+    else:
+        rule_id, message, ranges = NESTED_DOUBLE_QUOTE_RULE, NESTED_DOUBLE_QUOTE_MESSAGE, nested_double_quotes(text)
     return [
         Diagnostic(
-            rule_id=NESTED_DOUBLE_QUOTE_RULE,
+            rule_id=rule_id,
             category="TYPOGRAPHY",
             severity="warning",
-            message=NESTED_DOUBLE_QUOTE_MESSAGE,
+            message=message,
             start=start,
             end=end,
             in_focus=_overlaps_focus(start, end, focus_start, focus_end),
         )
-        for start, end in nested_double_quotes(text)
+        for start, end in ranges
     ]
 
 

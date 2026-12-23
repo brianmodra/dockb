@@ -9,7 +9,12 @@ from dataclasses import dataclass, field
 import pytest
 
 from dockb.services import proofreading as proofreading_module
-from dockb.services.nested_quotes import NESTED_DOUBLE_QUOTE_MESSAGE, NESTED_DOUBLE_QUOTE_RULE
+from dockb.services.nested_quotes import (
+    NESTED_DOUBLE_QUOTE_MESSAGE,
+    NESTED_DOUBLE_QUOTE_RULE,
+    NESTED_SINGLE_QUOTE_MESSAGE,
+    NESTED_SINGLE_QUOTE_RULE,
+)
 from dockb.services.proofreading import (
     DEFAULT_LANGUAGE,
     MAX_TEXT_CHARS,
@@ -473,3 +478,15 @@ class TestNestedDoubleQuote:
         diagnostics = service.check(self.TEXT, "en-US", accepted_words=("caffè", "della", "fede"))
 
         assert [diagnostic.rule_id for diagnostic in diagnostics] == [NESTED_DOUBLE_QUOTE_RULE]
+
+    def test_the_document_says_which_kind_of_quote_may_not_be_nested(self) -> None:
+        service, _ = _service(_FakeTool([]))
+        text = "'He said 'never' to me,' she said. “Not “ever” there.”"
+
+        [single] = service.check(text, "en-US", dialogue_quotes="single")
+        [double] = service.check(text, "en-US", dialogue_quotes="double")
+
+        assert (single.rule_id, single.message) == (NESTED_SINGLE_QUOTE_RULE, NESTED_SINGLE_QUOTE_MESSAGE)
+        assert text[single.start : single.end] == "'never'"
+        assert double.rule_id == NESTED_DOUBLE_QUOTE_RULE
+        assert text[double.start : double.end] == "“ever”"

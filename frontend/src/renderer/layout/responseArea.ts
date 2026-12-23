@@ -87,8 +87,8 @@ export function parseResponseReply(reply: string): ResponseObject[] | null {
   return objects.every(isResponseObject) ? objects : null;
 }
 
-/** The server's rule for a double quote that opens inside an open quotation, in `services/nested_quotes.py`. */
-export const NESTED_DOUBLE_QUOTE_RULE = "NESTED_DOUBLE_QUOTE";
+/** The server's rules for a quote that opens inside an open quotation of the same kind, in `services/nested_quotes.py`. */
+export const NESTED_QUOTE_RULES = ["NESTED_DOUBLE_QUOTE", "NESTED_SINGLE_QUOTE"];
 
 /**
  * Build the response-area objects for a right-clicked diagnostic: a line naming
@@ -108,7 +108,7 @@ export function proofreadingActionObjects(diagnostic: WysiwygDiagnostic): Respon
     ? [{ button: { label: "Fix \u201c \u2026 \u201d", function: PROOFREADING_FIX_PAIR_FUNCTION } }]
     : [];
   const addWord =
-    diagnostic.rule_id === NESTED_DOUBLE_QUOTE_RULE
+    NESTED_QUOTE_RULES.includes(diagnostic.rule_id)
       ? []
       : [
           {

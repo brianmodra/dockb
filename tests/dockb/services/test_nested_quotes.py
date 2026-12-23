@@ -1,10 +1,10 @@
-"""Tests for finding a double quote that opens inside an open quotation."""
+"""Tests for finding a quote that opens inside an open quotation of the same kind."""
 
 from __future__ import annotations
 
 import pytest
 
-from dockb.services.nested_quotes import nested_double_quotes
+from dockb.services.nested_quotes import nested_double_quotes, nested_single_quotes
 
 
 def _flagged(text: str) -> list[str]:
@@ -82,3 +82,37 @@ def test_a_quote_with_space_on_both_sides_opens_when_no_quotation_is_open() -> N
     text = "He said “ and then “Yes.”"
 
     assert _flagged(text) == ["“Yes.”"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "He left without a word.",
+        "'Go away,' she said, 'and don't come back.'",
+        "‘I know.’ She smiled. ‘You do?’",
+        "'The dogs' bowl is empty,' she said.",
+        "'Tell 'em about the '90s,' he said.",
+        "'He said \"never\" to me,' she said.",
+        "The 'safe' house and the 'other' one.",
+        "'It is a nice day.",
+        "‘I am too.\nThere is a place near the Uni.’",
+    ],
+)
+def test_single_quoted_dialogue_without_a_single_quote_inside_it_is_not_flagged(text: str) -> None:
+    assert not nested_single_quotes(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "flagged"),
+    [
+        ("'He said 'never' to me,' she said.", ["'never'"]),
+        ("‘He said ‘never’ to me,’ she said.", ["‘never’"]),
+        ("'She said 'yes' and then 'no' to me.'", ["'yes'"]),
+        ("'She said 'yes.' and left,' he said.", ["'yes.'"]),
+        ("'Go home. 'Never,' she said.", ["'Never,'"]),
+        ("'He said 'never to me.", ["'"]),
+        ("'He said 'no' to me,' she said. 'I said 'yes' to him.'", ["'no'", "'yes'"]),
+    ],
+)
+def test_a_single_quote_opened_inside_single_quoted_dialogue_is_flagged(text: str, flagged: list[str]) -> None:
+    assert [text[start:end] for start, end in nested_single_quotes(text)] == flagged

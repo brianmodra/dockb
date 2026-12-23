@@ -3,7 +3,7 @@ import {
   ResponseArea,
   parseResponseReply,
   proofreadingActionObjects,
-  NESTED_DOUBLE_QUOTE_RULE,
+  NESTED_QUOTE_RULES,
   unsavedChangesObjects,
 } from "../src/renderer/layout/responseArea";
 import type { WysiwygDiagnostic } from "../src/renderer/layout/wysiwyg";
@@ -265,10 +265,10 @@ describe("proofreadingActionObjects", () => {
     ]);
   });
 
-  it("offers no Add to dictionary for a quote inside a quotation, which names no word", () => {
+  it.each(NESTED_QUOTE_RULES)("offers no Add to dictionary for a %s, which names no word", (rule_id) => {
     const objects = proofreadingActionObjects(
       sampleDiagnostic({
-        rule_id: NESTED_DOUBLE_QUOTE_RULE,
+        rule_id,
         message: "A double quote opens inside a quotation that is still open.",
         replacements: [],
         word: "\u201cPNR\u201d",

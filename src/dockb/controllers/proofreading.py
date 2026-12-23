@@ -16,6 +16,7 @@ from typing import Any, cast
 from fastapi import APIRouter, Depends, HTTPException
 
 from dockb.controllers.auth import get_auth_service, get_current_user, get_owner
+from dockb.controllers.documents import get_doc_service
 from dockb.controllers.glossary import get_glossary_service
 from dockb.controllers.schemas.proofreading import (
     CheckRequest,
@@ -30,6 +31,7 @@ from dockb.controllers.schemas.proofreading import (
 from dockb.controllers.schemas.proofreading import (
     QuotePair as QuotePairWire,
 )
+from dockb.dialogue_quotes import DEFAULT_DIALOGUE_QUOTES, DialogueQuotes
 from dockb.editor_offsets import from_editor_offset, to_editor_offset
 from dockb.exceptions import DocumentNotFoundError
 from dockb.services.proofreading import (
@@ -105,11 +107,18 @@ def set_language(
     return _languages_response(svc, body.language)
 
 
+def _dialogue_quotes_of(documents: Any, document_id: str | None, owner: str) -> DialogueQuotes:
+    """The kind of quote the document uses, or the default for text that belongs to none."""
+    attrs = documents.get_attrs(document_id, owner=owner) if documents is not None and document_id is not None else None
+    return attrs["dialogue_quotes"] if attrs is not None else DEFAULT_DIALOGUE_QUOTES
+
+
 @router.post("/check")
 def check(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     body: CheckRequest,
     svc: Any = Depends(get_proofreading_service),
     glossary: Any = Depends(get_glossary_service),
+    documents: Any = Depends(get_doc_service),
     owner: str = Depends(get_owner),
     user: str = Depends(get_current_user),
     auth: Any = Depends(get_auth_service),
@@ -136,6 +145,7 @@ def check(  # pylint: disable=too-many-arguments,too-many-positional-arguments
             focus_start=focus_start,
             focus_end=focus_end,
             accepted_words=accepted_words,
+            dialogue_quotes=_dialogue_quotes_of(documents, body.document_id, owner),
         )
     except ProofreadingDisabledError as exc:
         raise HTTPException(status_code=503, detail=f"proofreading_disabled: {exc}") from exc

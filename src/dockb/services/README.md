@@ -133,7 +133,9 @@ no partner exists.
 Every check also adds a `NESTED_DOUBLE_QUOTE` warning (`services/nested_quotes.py`) over each
 double quote that opens inside a quotation that is still open. It judges a quote by the characters
 beside it rather than its shape, because the dialogue pass pairs quotes by position and can turn
-the quotes after a quote within a quote, or after a quotation left open, the wrong way round.
+the quotes after a quote within a quote, or after a quotation left open, the wrong way round. In a
+document whose dialogue is in single quotes, the warning is `NESTED_SINGLE_QUOTE` and covers single
+quotes, told from apostrophes as [README_dialogue_quotes.md](README_dialogue_quotes.md) says.
 
 ### Word notes
 
