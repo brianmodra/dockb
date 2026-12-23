@@ -23,6 +23,8 @@ export interface ExportDialogOptions {
   chapters: Array<{ id: string; title: string }>;
   /** The one chapter to start with ticked, or null to start with the whole document. */
   chosenChapterId: string | null;
+  /** Resolves when no change to the document's settings is still being saved. */
+  settingsSaved: Promise<void>;
   /** Save the open chapter's edits; false when they could not be saved. */
   saveEdits: () => Promise<boolean>;
   saveFile: (file: NamedFile) => void;
@@ -115,7 +117,7 @@ export function openExportDialog(options: ExportDialogOptions): void {
     const texts: string[] = [];
     if (byline !== null && byline.trim() === "") {
       texts.push("The document has no author, so the byline is empty. Set it in Settings → Document…");
-    } else if (byline !== null && byline.trim() === username) {
+    } else if (byline !== null && byline.trim() === username && byline.trim() !== contact?.legal_name.trim()) {
       texts.push(`The byline is your username, "${username}". Change the author in Settings → Document…`);
     }
     const titlePage = template()?.settings.title_page;
@@ -185,6 +187,7 @@ export function openExportDialog(options: ExportDialogOptions): void {
 
   /** Save the writer's edits, then build the file with the dialog's choices. */
   const build = async (request: ExportRequest): Promise<NamedFile> => {
+    await options.settingsSaved;
     if (!(await options.saveEdits())) {
       throw new Error(UNSAVED_EDITS);
     }
@@ -265,7 +268,7 @@ export function openExportDialog(options: ExportDialogOptions): void {
   refresh();
   void loadTemplates();
   // The warnings are only advice, so details that cannot be loaded leave their warning out.
-  void Promise.allSettled([api.getContactDetails(), api.getDocumentAttrs(documentId), api.getMe()]).then(
+  void Promise.allSettled([api.getContactDetails(), options.settingsSaved.then(() => api.getDocumentAttrs(documentId)), api.getMe()]).then(
     ([details, attrs, session]) => {
       contact = details.status === "fulfilled" ? details.value : null;
       byline = attrs.status === "fulfilled" ? attrs.value.author : null;

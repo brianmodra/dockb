@@ -1000,6 +1000,8 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         });
     };
 
+    let documentSettingsSaved: Promise<void> = Promise.resolve();
+
     const editDocumentWith = async (
       attrs: DocumentAttrs,
       perspectives: NarrativePerspective[],
@@ -1019,8 +1021,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
           return;
         }
         const oldTitle = currentDocumentTitle ?? attrs.title;
-        await fileCache.flush();
-        await options.api!.updateDocument(attrs.id, {
+        const saving = fileCache.flush().then(() => options.api!.updateDocument(attrs.id, {
           title: values.title,
           author: values.author,
           narrative_perspective: values.narrative_perspective,
@@ -1028,7 +1029,12 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
           pov_suggestions: values.pov_suggestions,
           dialogue_quotes: values.dialogue_quotes,
           header_name: values.header_name,
-        });
+        }));
+        documentSettingsSaved = saving.then(
+          () => undefined,
+          () => undefined,
+        );
+        await saving;
         if (oldTitle !== values.title) {
           await fileCache.renameDocument(oldTitle, values.title);
         }
@@ -1093,6 +1099,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         documentTitle: currentDocumentTitle ?? "",
         chapters,
         chosenChapterId: chapterId,
+        settingsSaved: documentSettingsSaved,
         saveEdits: saveEditsForExport,
         saveFile,
         editTemplates: editExportTemplates,

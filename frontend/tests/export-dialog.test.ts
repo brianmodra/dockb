@@ -31,6 +31,7 @@ interface World {
   templates?: ExportTemplate[];
   lastUsed?: string;
   chosenChapterId?: string | null;
+  settingsSaved?: Promise<void>;
 }
 
 async function open(world: World = {}) {
@@ -60,6 +61,7 @@ async function open(world: World = {}) {
     documentTitle: "Linchpin",
     chapters: CHAPTERS,
     chosenChapterId: world.chosenChapterId ?? null,
+    settingsSaved: world.settingsSaved ?? Promise.resolve(),
     ...callbacks,
   });
   await vi.waitFor(() => expect(headings()[0]).toBe("Prologue"));
@@ -167,6 +169,25 @@ describe("export warnings", () => {
     await open({ author });
     await vi.waitFor(() => expect(warnings()).toContain(warning));
     expect(isOff("export-confirm")).toBe(false);
+  });
+
+  it("accepts a username that is the writer's own name", async () => {
+    await open({ author: "abby", contact: { ...CONTACT, legal_name: "abby" } });
+    await settled();
+    expect(warnings()).toBe("");
+  });
+
+  it("reads the byline only after changed document settings are saved", async () => {
+    let finish: () => void = () => undefined;
+    const { api } = await open({ settingsSaved: new Promise((resolve) => (finish = resolve)) });
+    await settled();
+    expect(api.getDocumentAttrs).not.toHaveBeenCalled();
+    byTestId("export-confirm").click();
+    await settled();
+    expect(api.exportDocument).not.toHaveBeenCalled();
+    finish();
+    await vi.waitFor(() => expect(api.exportDocument).toHaveBeenCalled());
+    expect(api.getDocumentAttrs).toHaveBeenCalled();
   });
 
   it("warns about missing contact details only when a title page would show them", async () => {
