@@ -1,4 +1,6 @@
 import { errorText } from "../api/errorText";
+import { spaceLinesAsWordDoes } from "./lineSpacing";
+import { splitPages } from "./splitPages";
 import { openOverlay, type Overlay, type OverlayButtonSpec } from "./overlay";
 
 const POINTS_PER_MM = 72 / 25.4;
@@ -15,7 +17,7 @@ p.docx_dropcap { margin-right: var(--drop-cap-gap) !important; }
 p.docx_dropcap:not([style*="float"]) { position: absolute; transform: translateX(-100%); margin-right: 0 !important; padding-right: var(--drop-cap-gap); }
 `;
 
-/** Show a `.docx` file in *container*, in a shadow root so that its styles and the editor's do not affect each other. */
+/** Show a `.docx` file in *container*, which must be on screen, in a shadow root so that its styles and the editor's do not affect each other. */
 export async function renderWordFile(container: HTMLElement, file: Blob, dropCapGapMm: number): Promise<void> {
   const { renderAsync } = await import("docx-preview");
   const root = container.shadowRoot ?? container.attachShadow({ mode: "open" });
@@ -24,11 +26,13 @@ export async function renderWordFile(container: HTMLElement, file: Blob, dropCap
   // `experimental` turns on tab stops, which put the title page's word count at the right margin.
   await renderAsync(file, pages, fileStyles, { renderAltChunks: false, experimental: true });
   removeEmptyPages(pages);
-  numberPages(pages);
   const ownStyles = document.createElement("style");
   ownStyles.textContent = PREVIEW_CSS;
   container.style.setProperty("--drop-cap-gap", `${dropCapGapMm * POINTS_PER_MM}pt`);
   root.replaceChildren(fileStyles, ownStyles, pages);
+  spaceLinesAsWordDoes(root);
+  splitPages(pages);
+  numberPages(pages);
 }
 
 /** `docx-preview` ends a page before every chapter heading, even when nothing comes before the heading. */
@@ -85,7 +89,7 @@ export function openWordPreview(options: { title: string; buttons: OverlayButton
     latest += 1;
     const mine = latest;
     const pages = document.createElement("div");
-    scroller.replaceChildren();
+    scroller.replaceChildren(pages);
     status.className = "modal-note";
     status.textContent = "Building the preview…";
     let failure = "";
@@ -105,10 +109,10 @@ export function openWordPreview(options: { title: string; buttons: OverlayButton
     status.className = "modal-warning";
     status.textContent = failure;
     status.hidden = failure === "";
-    if (failure === "") {
-      scroller.replaceChildren(pages);
-      scroller.scrollTop = 0;
+    if (failure !== "") {
+      pages.remove();
     }
+    scroller.scrollTop = 0;
   };
   return { overlay, show };
 }

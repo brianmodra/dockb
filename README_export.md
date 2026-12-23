@@ -24,7 +24,7 @@ the same template can serve later formats.
 - Formats other than `.docx`.
 - Uploading a publisher's Word file as a template.
 - A preview that updates while the writer edits the manuscript or a template.
-- A preview with the same page breaks, page numbers or page count as Word.
+- A preview with exactly the same page breaks, page numbers or page count as Word.
 - Exporting while offline.
 - Table of contents, dedication, footnotes and images.
 - Chapter numbers spelled out in a language other than English.
@@ -218,8 +218,8 @@ typed only once.
   surnames such as "van der Berg" have more than one word.
 
 An imported document's `author` may be an account name. The export dialog warns when the byline is
-empty or equal to the account's username, and when a title page that shows contact details has none
-to show. The writer can export anyway, and empty details leave no blank lines.
+empty, or equal to the account's username but not to the legal name. It also warns when a title page
+that shows contact details has none to show. The writer can export anyway, and empty details leave no blank lines.
 
 Contact details are never written to logs.
 
@@ -266,8 +266,9 @@ download, which opens a save dialog in the Electron app.
 being shown, without building it again, so the writer gets exactly what they checked.
 
 The preview shows fonts, spacing, indents, headings, margins, the title page and the running header.
-It carries the note "Page breaks and page numbers may differ in Word", because text that overflows a
-page is not split into pages.
+Text that fills a page goes on to the next one, so each page has the template's size. It carries the
+note "Page breaks and page numbers may differ in Word", because Word may fit a line more or less on a
+page.
 
 An export that would be refused or stopped gives the same message when previewed. If the file is built
 but cannot be displayed, the preview says so and **Export** still works.
@@ -334,9 +335,13 @@ editor's styles do not affect each other.
 its own CSS to place that one. It shows the page number stored in the file, which is the same on every
 page, so the frontend counts the pages that have a running header and writes the numbers itself.
 
-`docx-preview` starts a new page only at a break recorded in the file. `python-docx` does not lay out
-pages, so it records none where text overflows. Exact pages would need a layout engine such as
-LibreOffice wherever the backend runs.
+`docx-preview` starts a new page only at a break recorded in the file, and lets a page grow when its text
+is too long. `python-docx` does not lay out pages, so it records no break where text overflows. The
+frontend therefore measures the lines and splits the pages itself. Like Word, it leaves no single line of
+a paragraph alone on a page and keeps a heading with the text below it. Before that it corrects the line
+spacing, because `docx-preview` counts a multiple from the type size and Word from the font's own line
+height, and because it makes room for the default font on every line. Exact pages would need a layout
+engine such as LibreOffice wherever the backend runs.
 
 ### Storage
 

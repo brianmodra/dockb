@@ -463,6 +463,8 @@ DOM as HTML.
   menu), specified in [`README_export.md`](../README_export.md#what-the-writer-sees).
 - `wordPreview.ts`, `templatePreview.ts` — a Word file shown read-only in a dialog, for an export and for a
   template. The file is rendered in a shadow root by `docx-preview`, which is imported only when a preview opens.
+  `splitPages.ts` then splits text too long for a page, at the places `pageBreaks.ts` works out,
+  after `lineSpacing.ts` has corrected the spacing of the lines.
 - `templatesDialog.ts`, `templateForm.ts`, `templateFields.ts` — the Export templates dialog
   (Settings ⚙ → Export templates…) and the form for one template, specified in
   [`README_export.md`](../README_export.md#templates). `templateFields.ts` lists every setting, and the
