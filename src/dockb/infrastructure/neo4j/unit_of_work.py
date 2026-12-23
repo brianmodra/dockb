@@ -45,12 +45,10 @@ class UnitOfWork:
         self,
         repos: dict[type[DockbModel], BaseRepository[Any]] | None = None,
         reconstructor: Any | None = None,
-        on_commit: Any | None = None,
         session: SessionLike | None = None,
     ) -> None:
         self._repos = repos
         self._reconstructor = reconstructor
-        self._on_commit = on_commit
         self._session = session
         self._new: list[tuple[DockbModel, dict[str, str]]] = []
         self._changed: list[tuple[DockbModel, dict[str, str]]] = []
@@ -96,19 +94,12 @@ class UnitOfWork:
         any write raises. The tracking lists clear only once the transaction commits.
         """
         session = self._session if self._session is not None else session_from_repos(repos)
-        success = False
-        try:
-            if session is None:
-                self._write(repos, session=None, lenient=lenient)
-            else:
-                with session.begin_transaction() as tx:
-                    self._write(repos, session=tx, lenient=lenient)
-            success = True
-        finally:
-            if success:
-                self._clear()
-        if success and self._on_commit is not None:
-            self._on_commit()
+        if session is None:
+            self._write(repos, session=None, lenient=lenient)
+        else:
+            with session.begin_transaction() as tx:
+                self._write(repos, session=tx, lenient=lenient)
+        self._clear()
 
     def _write(
         self,

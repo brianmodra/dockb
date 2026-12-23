@@ -326,7 +326,6 @@ class TestUnitOfWorkTransaction:
 
     def test_commit_rolls_back_and_keeps_lists_when_a_batch_fails(self):
         session = FakeSession()
-        on_commit = MagicMock()
         doc = Document()
         doc.state = DataState.NEW
         chapter = Chapter()
@@ -334,7 +333,7 @@ class TestUnitOfWorkTransaction:
         doc_repo = MagicMock()
         ch_repo = MagicMock()
         ch_repo.save_many.side_effect = RuntimeError("boom")
-        uow = UnitOfWork(session=session, on_commit=on_commit)
+        uow = UnitOfWork(session=session)
         uow.register(doc)
         uow.register(chapter, document_id="d1")
         with pytest.raises(RuntimeError, match="boom"):
@@ -342,7 +341,6 @@ class TestUnitOfWorkTransaction:
 
         assert len(session.transactions) == 1
         assert session.transactions[0].rolled_back and not session.transactions[0].committed
-        on_commit.assert_not_called()
         assert uow._new
 
     def test_commit_derives_the_session_from_a_real_repository(self):
@@ -375,45 +373,6 @@ class TestUnitOfWorkTransaction:
         assert tx.committed
         doc_repo.save.assert_called_once_with(doc, session=tx)
         ch_repo.save_many.assert_called_once_with([(chapter, {"document_id": "d1"})], session=tx)
-
-
-# ---------------------------------------------------------------------------
-# on_commit callback
-# ---------------------------------------------------------------------------
-
-
-class TestUnitOfWorkOnCommit:
-    def test_calls_on_commit_after_successful_commit(self):
-        on_commit = MagicMock()
-        uow = UnitOfWork(on_commit=on_commit)
-        model = Document()
-        model.state = DataState.NEW
-        repo = MagicMock()
-        uow.register(model)
-        uow.commit({Document: repo})
-        on_commit.assert_called_once()
-
-    def test_does_not_call_on_commit_if_save_fails(self):
-        on_commit = MagicMock()
-        uow = UnitOfWork(on_commit=on_commit)
-        model = Document()
-        model.state = DataState.NEW
-        repo = MagicMock()
-        repo.save_many.side_effect = RuntimeError("fail")
-        uow.register(model)
-        with pytest.raises(RuntimeError):
-            uow.commit({Document: repo})
-        on_commit.assert_not_called()
-
-    def test_on_commit_is_idempotent_when_called_twice(self):
-        on_commit = MagicMock()
-        uow = UnitOfWork(on_commit=on_commit)
-        model = Document()
-        model.state = DataState.NEW
-        repo = MagicMock()
-        uow.register(model)
-        uow.commit({Document: repo, Chapter: repo})
-        on_commit.assert_called_once()
 
 
 # ---------------------------------------------------------------------------
@@ -511,12 +470,10 @@ class TestUnitOfWorkFlushPending:
 
     def test_deleted_dirty_commit_fails_then_flush_succeeds(self):
         repo = MagicMock()
-        on_commit = MagicMock()
         reconstructor = MagicMock()
         uow = UnitOfWork(
             repos={Document: repo},
             reconstructor=reconstructor,
-            on_commit=on_commit,
         )
         model = Document()
         model.state = DataState.DELETED
@@ -524,7 +481,6 @@ class TestUnitOfWorkFlushPending:
         model.dirty = True
         with pytest.raises(ValueError, match="dirty"):
             uow.commit()
-        on_commit.assert_not_called()
         reconstructor.run.assert_not_called()
         repo.save.assert_not_called()
         uow.flush_pending()
@@ -533,13 +489,11 @@ class TestUnitOfWorkFlushPending:
 
     def test_deleted_dirty_and_changed_commit_fails_then_flush_succeeds(self):
         repo = MagicMock()
-        on_commit = MagicMock()
         reconstructor = MagicMock()
         reconstructor.run.side_effect = lambda m: setattr(m, "dirty", False)
         uow = UnitOfWork(
             repos={Document: repo},
             reconstructor=reconstructor,
-            on_commit=on_commit,
         )
         model = Document()
         model.state = DataState.DELETED
@@ -551,7 +505,6 @@ class TestUnitOfWorkFlushPending:
         assert uow._deleted == [(model, {})]
         with pytest.raises(ValueError, match="DELETED"):
             uow.commit()
-        on_commit.assert_not_called()
         reconstructor.run.assert_not_called()
         repo.save.assert_not_called()
         save_states: list[tuple[object, bool]] = []
@@ -571,12 +524,10 @@ class TestUnitOfWorkCommitFlushWithDeleted:
 
     def test_commit_fails_then_flush_deletes_dirty_deleted(self):
         repo = MagicMock()
-        on_commit = MagicMock()
         reconstructor = MagicMock()
         uow = UnitOfWork(
             repos={Document: repo},
             reconstructor=reconstructor,
-            on_commit=on_commit,
         )
         model = Document()
         model.state = model.state  # (shut up linter)
@@ -596,12 +547,10 @@ class TestUnitOfWorkCommitFlushWithDeleted:
 
     def test_commit_fails_then_flush_updates_resurrected_deleted(self):
         repo = MagicMock()
-        on_commit = MagicMock()
         reconstructor = MagicMock()
         uow = UnitOfWork(
             repos={Document: repo},
             reconstructor=reconstructor,
-            on_commit=on_commit,
         )
         model = Document()
         model.state = DataState.DELETED

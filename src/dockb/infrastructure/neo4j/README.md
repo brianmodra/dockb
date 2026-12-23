@@ -102,55 +102,24 @@ If this happens during a reconstruct, that is OK - the reconstruct is interrupte
 a new reconstruct job.
 However, if it happens while saving to the database, then it will throw.
 
-If the UnitOfWork is constructed by the ...Service when an edit request comes in, and committed when all the jobs
-related to the edit have completed, then the UnitOfWork can commit, and afterwards be freed up.
-If it gets interrupted by an exception, then we have a problem.
-The dirty model can't just be skipped because transactions often will contain many models that must be
-committed together.
-If one of the models is dirty, then we have to handle it carefully.
-Note that as the JobQueue is single threaded, then if the UnitOfWork commit was called from that thread,
-and no other mutating database accesses are ever done from any other threads (which is the case),
-then we can be certain that no other database modifications could be in progress.
+Each save has its own UnitOfWork. Requests save different documents on different threads at the same
+time, so a shared one would let one save write, or clear, another's models. `UnitOfWorkFactory`'s
+`get_unit_of_work()` therefore returns a new UnitOfWork on every call, and the caller keeps it from
+`register()` to `commit()`. A failed save leaves its models in its own UnitOfWork, where no later save
+can pick them up.
 
-Rather than create the UnitOfWork per ...Service function, we have a UnitOfWorkFactory, which
-has a get\_unit\_of\_work() function. That does not necessarily return a new one each time, but as needed.
-In fact it will always return the same UnitOfWork until that UnitOfWork's commit completes.
-UnitOfWorkFactory will also have a SyncReconstructor which it can provide to the UnitOfWork
-when it constructs them. The UnitOfWork will use the SyncReconstructor when its flush_pending() method is called.
-UnitOfWorkFactory will also have a SessionFactory, DocCache, and nlp.
+The factory gives each UnitOfWork the SyncReconstructor that `flush_pending()` uses.
 
 The ...Service function will synchronously:
-1. construct a CommitJob.
-2. All the modified models will be added to the CommitJob as it works on them
-3. make modifications to the models (this will cause jobs to be added to the JobQueue, and models to be dirty)
-4. It will then add the CommitJob to the queue. 
-5. Then it will return
+1. modify the models, which makes them dirty, and add their reconstruction jobs to the JobQueue
+2. construct a CommitJob and add the modified models to it
+3. add the CommitJob to the queue, and return
 
-What will happen asynchronously:
-1. models will have the semantics reconstructed
-2. each job will run.
-3. while this is happening, it is possible that one of the models will get zapped by another edit and become dirty
-4. finally the CommitJob will be run, it will:
-    1. call the UnitOfWorkFactory to get\_unit\_of\_work()
-	2. add all the models to the UnitOfWork.
-	3. The UnitOfWork will check if any of the models in it are dirty.
-	If so, it will throw, which will be caught by the CommitJob which will return and let the JobQueue continue processing
-	4. UnitOfWork will issue Cypher commands - if any throw, then return and let the JobQueue continue
-	5. UnitOfWork will commit (and this will signal the UnitOfWorkFactory to construct a new UnitOfWork next time
-	get\_unit\_of\_work() is called.)
-	The next time a CommitJob calls get\_unit\_of\_work(), it will get a new one.
-
-If the CommitJob had exited early (due to UnitOfWork throwing), then the UnitOfWork will retain the models and they will
-get committed next time - by the next CommitJob.
-
-However, what if there is not another CommitJob?
-The JobQueue will sense that nothing is happening in it after a short period of time, maybe 0.5 second.
-When its idle timer triggers, it will call the on\_idle() method on a listener, and the listener
-will check the UnitOfWorkFactory - calling its get_current\_unit\_of\_work().
-The get_current\_unit\_of\_work() function will return None if the previous one was committed successfully.
-If it is not None, then that pending UnitOfWork will have its flush_pending() method called,
-which will synchronously reconstruct any dirty models, and then commit.
-The "listener" in this case is the IdleFlushListener, which will be created from a factory.
+The queue then runs the reconstruction jobs, and the CommitJob after them. The CommitJob registers its
+models with a UnitOfWork of its own and commits them in one transaction. If another edit has made one of
+them dirty again, it calls `flush_pending()`, which reconstructs that model before saving. It does not
+leave the save to a later job, because no other job can reach its UnitOfWork. When the save raises, the
+JobQueue marks the CommitJob as failed and continues with the next job.
 
 ### Deleted-model validation in commit() vs flush_pending()
 

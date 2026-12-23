@@ -2,6 +2,8 @@
 
 from unittest.mock import MagicMock
 
+import pytest
+
 from dockb.infrastructure.neo4j.unit_of_work import UnitOfWork
 from dockb.infrastructure.neo4j.unit_of_work_factory import UnitOfWorkFactory
 from dockb.models.base import DataState
@@ -49,18 +51,42 @@ class TestCommitJob:
         assert uow.register.call_count == 2
         uow.commit.assert_called_once()
 
-    def test_defers_if_any_model_is_dirty(self):
-        factory = MagicMock(spec=UnitOfWorkFactory)
-        uow = MagicMock(spec=UnitOfWork)
-        factory.get_unit_of_work.return_value = uow
+    def test_reconstructs_and_saves_a_model_edited_since_it_was_queued(self):
+        reconstructor = MagicMock()
+        reconstructor.run.side_effect = lambda model: setattr(model, "dirty", False)
+        repo = MagicMock()
+        saved_dirty: list[bool] = []
+        repo.save_many.side_effect = lambda entries: saved_dirty.extend(model.dirty for model, _ in entries)
+        factory = UnitOfWorkFactory(repos={Document: repo}, session_factory=MagicMock(), reconstructor=reconstructor)
+        edited = Document()
+        edited.state = DataState.CHANGED
+        edited.dirty = True
+        clean = Document()
+        clean.state = DataState.CHANGED
+        clean.dirty = False
         job = CommitJob(factory)
-        model = Document()
-        model.state = DataState.NEW
-        model.dirty = True
-        job.add(model)
+        job.add(edited)
+        job.add(clean)
         job.run()
-        uow.register.assert_called_once()
-        uow.commit.assert_not_called()
+        reconstructor.run.assert_called_once_with(edited)
+        repo.save_many.assert_called_once_with([(edited, {}), (clean, {})])
+        assert saved_dirty == [False, False]
+
+    def test_a_failed_job_leaves_nothing_for_the_next_one(self):
+        repo = MagicMock()
+        repo.save_many.side_effect = [RuntimeError("boom"), None]
+        factory = UnitOfWorkFactory(repos={Document: repo}, session_factory=MagicMock(), reconstructor=None)
+        failing, following = Document(), Document()
+        for model in (failing, following):
+            model.state = DataState.NEW
+            model.dirty = False
+        first, second = CommitJob(factory), CommitJob(factory)
+        first.add(failing)
+        second.add(following)
+        with pytest.raises(RuntimeError, match="boom"):
+            first.run()
+        second.run()
+        assert repo.save_many.call_args_list[1].args == ([(following, {})],)
 
     def test_commits_when_no_models_dirty(self):
         factory = MagicMock(spec=UnitOfWorkFactory)

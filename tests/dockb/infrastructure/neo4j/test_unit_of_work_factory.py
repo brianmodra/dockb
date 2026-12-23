@@ -1,5 +1,6 @@
 """Tests for UnitOfWorkFactory."""
 
+import threading
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -12,52 +13,82 @@ from dockb.models.document import Document
 
 
 @pytest.fixture
-def factory() -> UnitOfWorkFactory:
-    session_factory = MagicMock(spec=SessionFactory)
-    reconstructor = MagicMock()
-    repos: dict[type[DockbModel], Any] = {Document: MagicMock()}
+def repo() -> MagicMock:
+    return MagicMock()
+
+
+@pytest.fixture
+def factory(repo: MagicMock) -> UnitOfWorkFactory:
+    repos: dict[type[DockbModel], Any] = {Document: repo}
     return UnitOfWorkFactory(
         repos=repos,
-        session_factory=session_factory,
-        reconstructor=reconstructor,
+        session_factory=MagicMock(spec=SessionFactory),
+        reconstructor=MagicMock(),
     )
 
 
-class TestUnitOfWorkFactoryGetUnitOfWork:
-    def test_returns_same_instance_before_commit(self, factory: UnitOfWorkFactory) -> None:
-        uow1 = factory.get_unit_of_work()
-        uow2 = factory.get_unit_of_work()
-        assert uow1 is uow2
-
-    def test_returns_same_instance_after_failed_commit(self, factory: UnitOfWorkFactory) -> None:
-        uow1 = factory.get_unit_of_work()
-        model = Document()
-        model.state = DataState.DELETED
-        model.dirty = True
-        uow1.register(model)
-        with pytest.raises(ValueError):
-            uow1.commit(factory._repos)
-        uow2 = factory.get_unit_of_work()
-        assert uow2 is uow1
-
-    def test_implicitly_creates_new_after_commit_on_next_call(self, factory: UnitOfWorkFactory) -> None:
-        uow1 = factory.get_unit_of_work()
-        uow1.commit(factory._repos)
-        assert factory.get_unit_of_work() is not uow1
+def _new_document(document_id: str) -> Document:
+    document = Document(id=document_id)
+    document.state = DataState.NEW
+    return document
 
 
-class TestUnitOfWorkFactoryGetCurrentUnitOfWork:
-    def test_returns_none_before_first_call(self, factory: UnitOfWorkFactory) -> None:
-        assert factory.get_current_unit_of_work() is None
+def _saved_ids(repo: MagicMock) -> list[list[str]]:
+    """The document ids of each batch *repo* was asked to save, in call order."""
+    return [[str(model.id) for model, _ in call.args[0]] for call in repo.save_many.call_args_list]
 
-    def test_returns_current_uow(self, factory: UnitOfWorkFactory) -> None:
+
+class TestSavesDoNotShareAUnitOfWork:
+    def test_each_call_returns_a_new_unit_of_work(self, factory: UnitOfWorkFactory) -> None:
+        assert factory.get_unit_of_work() is not factory.get_unit_of_work()
+
+    def test_interleaved_saves_each_write_only_their_own_document(self, factory: UnitOfWorkFactory, repo: MagicMock) -> None:
+        both_registered = threading.Barrier(2, timeout=5)
+        errors: list[BaseException] = []
+
+        def save(document_id: str) -> None:
+            try:
+                uow = factory.get_unit_of_work()
+                uow.register(_new_document(document_id))
+                both_registered.wait()
+                uow.commit()
+            except BaseException as exc:  # pylint: disable=broad-exception-caught
+                errors.append(exc)
+
+        threads = [threading.Thread(target=save, args=(document_id,)) for document_id in ("d1", "d2")]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=10)
+
+        assert not errors
+        assert sorted(_saved_ids(repo)) == [["d1"], ["d2"]]
+
+    def test_a_document_registered_during_another_commit_is_still_saved(self, factory: UnitOfWorkFactory, repo: MagicMock) -> None:
+        late: list[Any] = []
+
+        def register_another_save(_entries: object) -> None:
+            if not late:
+                late.append(factory.get_unit_of_work())
+                late[0].register(_new_document("late"))
+
+        repo.save_many.side_effect = register_another_save
         uow = factory.get_unit_of_work()
-        assert factory.get_current_unit_of_work() is uow
+        uow.register(_new_document("first"))
+        uow.commit()
+        late[0].commit()
+        assert _saved_ids(repo) == [["first"], ["late"]]
 
-    def test_returns_none_after_commit(self, factory: UnitOfWorkFactory) -> None:
-        uow = factory.get_unit_of_work()
-        uow.commit(factory._repos)
-        assert factory.get_current_unit_of_work() is None
+    def test_a_failed_save_is_not_written_by_the_next_one(self, factory: UnitOfWorkFactory, repo: MagicMock) -> None:
+        repo.save_many.side_effect = [RuntimeError("boom"), None]
+        failing = factory.get_unit_of_work()
+        failing.register(_new_document("failed"))
+        with pytest.raises(RuntimeError, match="boom"):
+            failing.commit()
+        following = factory.get_unit_of_work()
+        following.register(_new_document("following"))
+        following.commit()
+        assert _saved_ids(repo) == [["failed"], ["following"]]
 
 
 class TestUnitOfWorkFactoryConstructedUoW:
@@ -68,13 +99,3 @@ class TestUnitOfWorkFactoryConstructedUoW:
     def test_uow_has_repos(self, factory: UnitOfWorkFactory) -> None:
         uow = factory.get_unit_of_work()
         assert uow._repos is factory._repos
-
-    def test_uow_has_on_commit_callback(self, factory: UnitOfWorkFactory) -> None:
-        uow = factory.get_unit_of_work()
-        assert uow._on_commit is not None
-
-    def test_on_commit_callback_creates_new_uow(self, factory: UnitOfWorkFactory) -> None:
-        uow1 = factory.get_unit_of_work()
-        uow1.commit(factory._repos)
-        uow2 = factory.get_unit_of_work()
-        assert uow2 is not uow1

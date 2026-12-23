@@ -1,4 +1,4 @@
-"""CommitJob — registers models with the UnitOfWork and commits when clean."""
+"""CommitJob — saves previously-modified models in a UnitOfWork of its own."""
 
 from typing import Any
 
@@ -8,8 +8,11 @@ from dockb.services.semantics.job import Job
 
 
 class CommitJob(Job):
-    """Job that registers previously-modified models with the current
-    UnitOfWork and commits if none are dirty."""
+    """Job that saves previously-modified models together, in one transaction.
+
+    A model edited again since the job was queued is reconstructed here, because no
+    other job holds this job's UnitOfWork and could save it later.
+    """
 
     def __init__(self, factory: UnitOfWorkFactory) -> None:
         super().__init__()
@@ -21,10 +24,11 @@ class CommitJob(Job):
         self._models.append((model, parent_ids))
 
     def run(self) -> None:
-        """Register all models with the UoW, then commit if none are dirty."""
+        """Register every model, then save them, reconstructing any that are dirty."""
         uow = self._factory.get_unit_of_work()
         for model, parent_ids in self._models:
             uow.register(model, **parent_ids)
         if any(model.dirty for model, _ in self._models):
-            return
-        uow.commit()
+            uow.flush_pending()
+        else:
+            uow.commit()
