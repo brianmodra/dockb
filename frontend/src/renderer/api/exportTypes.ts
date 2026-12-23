@@ -9,7 +9,6 @@ export interface TextStyleSettings {
   italic: boolean;
   underline: boolean;
   alignment: TextAlignment;
-  line_spacing: { kind: "multiple" | "exact"; value: number };
   first_line_indent_mm: number;
   left_indent_mm: number;
   right_indent_mm: number;
@@ -18,6 +17,8 @@ export interface TextStyleSettings {
 }
 
 export interface TemplateSettings {
+  /** For every kind of paragraph. */
+  line_spacing: { kind: "multiple" | "exact"; value: number };
   page: {
     paper: "a4" | "us_letter" | "custom";
     custom_width_mm: number;

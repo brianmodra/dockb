@@ -66,16 +66,6 @@ function styleGroup(key: StyleKey, title: string, note?: string): TemplateFieldG
       { path: [key, "italic"], label: "Italic", kind: "checkbox" },
       { path: [key, "underline"], label: "Underline", kind: "checkbox" },
       { path: [key, "alignment"], label: "Alignment", kind: "select", choices: [...ALIGNMENTS, ["justify", "Justified"]] },
-      {
-        path: [key, "line_spacing", "kind"],
-        label: "Line spacing",
-        kind: "select",
-        choices: [
-          ["multiple", "Multiple of single spacing"],
-          ["exact", "Exact points"],
-        ],
-      },
-      { path: [key, "line_spacing", "value"], label: "Line spacing amount", kind: "number" },
       { path: [key, "first_line_indent_mm"], label: "First-line indent", kind: "length" },
       { path: [key, "left_indent_mm"], label: "Left indent", kind: "length" },
       { path: [key, "right_indent_mm"], label: "Right indent", kind: "length" },
@@ -91,6 +81,22 @@ const hasTitlePage = (settings: TemplateSettings): boolean => settings.title_pag
 const hasRunningHeader = (settings: TemplateSettings): boolean => settings.running_header.enabled;
 
 export const TEMPLATE_FIELD_GROUPS: TemplateFieldGroup[] = [
+  {
+    key: "general",
+    title: "General",
+    fields: [
+      {
+        path: ["line_spacing", "kind"],
+        label: "Line spacing",
+        kind: "select",
+        choices: [
+          ["multiple", "Multiple of single spacing"],
+          ["exact", "Exact points"],
+        ],
+      },
+      { path: ["line_spacing", "value"], label: "Line spacing amount", kind: "number" },
+    ],
+  },
   {
     key: "page",
     title: "Page",

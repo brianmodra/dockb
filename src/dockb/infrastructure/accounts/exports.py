@@ -48,6 +48,25 @@ def add_exports(connection: sqlite3.Connection) -> None:
     connection.executescript(EXPORTS_SCHEMA_SQL)
 
 
+def share_line_spacing(connection: sqlite3.Connection) -> None:
+    """Give each stored template one line spacing, the body's, in place of one for each kind of paragraph."""
+    connection.execute("""
+        UPDATE export_templates SET settings = json_remove(
+            json_set(
+                settings,
+                '$.line_spacing',
+                json(coalesce(json_extract(settings, '$.body.line_spacing'), '{"kind":"multiple","value":2}'))
+            ),
+            '$.body.line_spacing',
+            '$.first_paragraph.line_spacing',
+            '$.reading_quote.line_spacing',
+            '$.writing_quote.line_spacing',
+            '$.chapter_heading_style.line_spacing',
+            '$.scene_break_style.line_spacing'
+        )
+        """)
+
+
 @dataclass(frozen=True)
 class StoredTemplate:
     """One of a writer's templates, with its *settings* as JSON."""

@@ -64,7 +64,6 @@ class TextStyle(_Settings):
     italic: bool = False
     underline: bool = False
     alignment: Alignment = "left"
-    line_spacing: LineSpacing = LineSpacing()
     first_line_indent_mm: float = Field(default=12.7, ge=-200, le=200)
     left_indent_mm: LengthMm = 0
     right_indent_mm: LengthMm = 0
@@ -179,6 +178,7 @@ _STANDARD_STYLES = {
 class TemplateSettings(_Settings):
     """Everything about the look of an exported file; a field left out takes its standard value."""
 
+    line_spacing: LineSpacing = LineSpacing()
     page: PageSettings = PageSettings()
     body: TextStyle = _STANDARD_STYLES["body"]
     first_paragraph: TextStyle = _STANDARD_STYLES["first_paragraph"]

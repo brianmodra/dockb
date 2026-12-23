@@ -3,7 +3,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from dockb.export.template_settings import STANDARD_MANUSCRIPT, PageSettings, TemplateSettings, TextStyle
+from dockb.export.template_settings import STANDARD_MANUSCRIPT, PageSettings, TemplateSettings
 
 
 def changed(**groups: dict[str, Any]) -> TemplateSettings:
@@ -25,7 +25,7 @@ def test_the_standard_manuscript_has_the_specified_styles() -> None:
     settings = STANDARD_MANUSCRIPT
     body = settings.body
     assert (body.font, body.size_pt, body.alignment) == ("Times New Roman", 12, "left")
-    assert (body.line_spacing.kind, body.line_spacing.value) == ("multiple", 2)
+    assert (settings.line_spacing.kind, settings.line_spacing.value) == ("multiple", 2)
     assert (body.first_line_indent_mm, body.space_before_pt, body.space_after_pt) == (12.7, 0, 0)
     assert settings.first_paragraph == body
     quote = body.model_copy(update={"first_line_indent_mm": 0, "left_indent_mm": 12.7, "right_indent_mm": 12.7})
@@ -121,8 +121,8 @@ def test_known_placeholders_and_plain_text_are_accepted(text: str) -> None:
         ("body", {"size_pt": float("nan")}),
         ("body", {"alignment": "middle"}),
         ("body", {"space_before_pt": -1}),
-        ("body", {"line_spacing": {"kind": "multiple", "value": 0}}),
-        ("body", {"line_spacing": {"kind": "multiple", "value": 20}}),
+        ("line_spacing", {"kind": "multiple", "value": 0}),
+        ("line_spacing", {"kind": "multiple", "value": 20}),
         ("body", {"colour": "red"}),
         ("drop_cap", {"height_lines": 1}),
         ("drop_cap", {"height_lines": 11}),
@@ -151,6 +151,6 @@ def test_settings_survive_storage_as_json() -> None:
     assert TemplateSettings.model_validate_json(settings.model_dump_json()) == settings
 
 
-def test_a_style_can_use_exact_line_spacing() -> None:
-    style = TextStyle.model_validate({"line_spacing": {"kind": "exact", "value": 24}})
-    assert (style.line_spacing.kind, style.line_spacing.value) == ("exact", 24)
+def test_the_line_spacing_can_be_exact() -> None:
+    settings = changed(line_spacing={"kind": "exact", "value": 24})
+    assert (settings.line_spacing.kind, settings.line_spacing.value) == ("exact", 24)

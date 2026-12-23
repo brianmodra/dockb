@@ -106,6 +106,10 @@ marks re-paired by position, which can turn some the wrong way round.
 
 ### Settings
 
+**General:** line spacing, a multiple of the font's height or exact points. It is the same for every kind
+of paragraph, so that the lines of a page stay in step. A chapter heading too tall for an exact spacing
+gets single spacing instead, because Word would cut off its letters.
+
 **Page:** paper (A4, US Letter, or a custom width and height), four margins, and whether each chapter
 starts on a new page.
 
@@ -120,8 +124,7 @@ starts on a new page.
 | Chapter heading | Headings |
 | Scene break | The scene-break marker |
 
-Properties: font, size, bold, italic, underline, alignment, line spacing (a multiple, or exact
-points), first-line indent, left and right indent, space before and space after. A quote keeps its
+Properties: font, size, bold, italic, underline, alignment, first-line indent, left and right indent, space before and space after. A quote keeps its
 quote style even when it comes straight after a heading or scene break.
 
 **Drop cap:** a large first letter on the paragraph that follows a chapter heading.
@@ -186,8 +189,9 @@ there is always a working template to export with or to copy.
 
 | Setting | Value |
 | --- | --- |
+| Line spacing | Double |
 | Paper and margins | A4, 25.4 mm on all sides |
-| Body | Times New Roman 12 pt, left aligned, double spaced, 12.7 mm first-line indent, no space between paragraphs |
+| Body | Times New Roman 12 pt, left aligned, 12.7 mm first-line indent, no space between paragraphs |
 | First paragraph | As body |
 | Drop cap | None |
 | Quotes | As body, with a 12.7 mm left and right indent and no first-line indent |
@@ -228,14 +232,13 @@ Contact details are never written to logs.
 
 ## What the writer sees
 
-**File → Export…** opens the dialog with "Whole document" chosen. **Export…** in a chapter's context
+**File → Export…** opens the dialog with **Whole document** and every chapter ticked. **Export…** in a chapter's context
 menu opens it with that chapter ticked. It is not offered on `Character` chapters. Both are disabled
 offline.
 
 ```
 Export "Linchpin"
-  ( ) Whole document
-  (•) Chosen chapters
+  [ ] Whole document
         [ ] Prologue 0         Prologue
         [x] Opening 1          Chapter One
         [x] Setup 8            Chapter Six
@@ -243,6 +246,9 @@ Export "Linchpin"
   Format    [ Word (.docx)         v ]
                        [Cancel]  [Preview]  [Export]
 ```
+
+Ticking **Whole document** ticks every chapter. Unticking it goes back to the chapters that were ticked
+before, or to none, for as long as the dialog is open. Unticking a chapter unticks **Whole document**.
 
 The right-hand column shows the heading each chapter will get with the chosen template.
 
@@ -335,7 +341,8 @@ preview is opened. Its output goes in a container of its own, so that the docume
 editor's styles do not affect each other.
 
 `docx-preview` shows a drop cap in the paragraph but ignores the margin position, so the frontend adds
-its own CSS to place that one. It shows the page number stored in the file, which is the same on every
+its own CSS to place that one. The frontend also sets the height of both kinds from the template's number
+of lines, because `docx-preview` makes them higher than Word does. It shows the page number stored in the file, which is the same on every
 page, so the frontend counts the pages that have a running header and writes the numbers itself.
 
 `docx-preview` starts a new page only at a break recorded in the file, and lets a page grow when its text

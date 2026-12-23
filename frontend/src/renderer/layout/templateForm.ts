@@ -39,11 +39,10 @@ function shownLength(mm: number, unit: LengthUnit): string {
 }
 
 /** Keep the spacing looking about the same when its kind changes, because "2" means 2 points as an exact spacing. */
-function convertLineSpacing(settings: TemplateSettings, path: readonly string[]): void {
-  const style = valueAt(settings, path.slice(0, -2)) as TemplateSettings["body"];
-  const points = style.size_pt * SINGLE_SPACING;
-  const { kind, value } = style.line_spacing;
-  style.line_spacing.value = kind === "exact" ? Math.round(value * points) : Number((value / points).toFixed(2));
+function convertLineSpacing(settings: TemplateSettings): void {
+  const points = settings.body.size_pt * SINGLE_SPACING;
+  const { kind, value } = settings.line_spacing;
+  settings.line_spacing.value = kind === "exact" ? Math.round(value * points) : Number((value / points).toFixed(2));
 }
 
 /** The form for one template. Resolves once the form closes, to whether the template was saved. */
@@ -145,7 +144,7 @@ export function openTemplateForm(options: TemplateFormOptions): Promise<boolean>
         select.addEventListener("change", () => {
           set(select.value);
           if (field.path.includes("line_spacing")) {
-            convertLineSpacing(settings, field.path);
+            convertLineSpacing(settings);
             refresh();
           }
         });

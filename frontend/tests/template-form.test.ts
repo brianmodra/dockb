@@ -120,10 +120,10 @@ describe("template form", () => {
 
   it("keeps the spacing about the same when its kind changes", async () => {
     void open();
-    choose("template-body-line_spacing-kind", "exact");
-    expect(byTestId<HTMLInputElement>("template-body-line_spacing-value").value).toBe("28");
-    choose("template-body-line_spacing-kind", "multiple");
-    expect((await saved()).body.line_spacing.value).toBeCloseTo(2, 1);
+    choose("template-line_spacing-kind", "exact");
+    expect(byTestId<HTMLInputElement>("template-line_spacing-value").value).toBe("28");
+    choose("template-line_spacing-kind", "multiple");
+    expect((await saved()).line_spacing.value).toBeCloseTo(2, 1);
   });
 
   it("shows why the server refused the template and stays open", async () => {

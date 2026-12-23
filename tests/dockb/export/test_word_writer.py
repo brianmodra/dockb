@@ -87,14 +87,13 @@ def test_the_templates_settings_are_on_the_style(setting: str, name: str) -> Non
         "italic": True,
         "underline": True,
         "alignment": "justify",
-        "line_spacing": {"kind": "exact", "value": 20},
         "first_line_indent_mm": 5,
         "left_indent_mm": 10,
         "right_indent_mm": 15,
         "space_before_pt": 3,
         "space_after_pt": 4,
     }
-    style = style_of(write(**{setting: look}), name)
+    style = style_of(write(line_spacing={"kind": "exact", "value": 20}, **{setting: look}), name)
 
     assert (style.font.name, style.font.size, style.font.bold, style.font.italic, style.font.underline) == (
         "Garamond",
@@ -108,6 +107,13 @@ def test_the_templates_settings_are_on_the_style(setting: str, name: str) -> Non
     indents = (form.first_line_indent, form.left_indent, form.right_indent)
     assert indents == (pytest.approx(Mm(5), abs=700), pytest.approx(Mm(10), abs=700), pytest.approx(Mm(15), abs=700))
     assert (form.space_before, form.space_after) == (Pt(3), Pt(4))
+
+
+def test_a_heading_too_tall_for_an_exact_spacing_is_not_cut_off() -> None:
+    document = write(line_spacing={"kind": "exact", "value": 15}, chapter_heading_style={"size_pt": 24})
+
+    assert style_of(document, "Heading 1").paragraph_format.line_spacing == 1
+    assert style_of(document, "Body Text").paragraph_format.line_spacing == Pt(15)
 
 
 def test_a_style_says_what_it_is_not_so_that_words_own_look_cannot_show_through() -> None:
@@ -275,8 +281,7 @@ def test_the_paragraph_with_a_drop_cap_has_no_first_line_indent() -> None:
 def test_the_letter_grows_with_its_lines_and_with_the_space_between_them() -> None:
     def size(lines: int, spacing: float) -> float:
         cap = {"position": "paragraph", "height_lines": lines}
-        style = {"line_spacing": {"kind": "multiple", "value": spacing}}
-        found = write(HEADING, CAPPED, drop_cap=cap, first_paragraph=style).paragraphs[1].runs[0].font.size
+        found = write(HEADING, CAPPED, drop_cap=cap, line_spacing={"kind": "multiple", "value": spacing}).paragraphs[1].runs[0].font.size
         assert found is not None
         return float(found.pt)
 
@@ -285,8 +290,8 @@ def test_the_letter_grows_with_its_lines_and_with_the_space_between_them() -> No
 
 
 def test_the_frame_is_as_high_as_the_lines_it_covers() -> None:
-    style = {"line_spacing": {"kind": "exact", "value": 20}}
-    letter = write(HEADING, CAPPED, drop_cap={"position": "paragraph", "height_lines": 3}, first_paragraph=style).paragraphs[1]
+    spacing = {"kind": "exact", "value": 20}
+    letter = write(HEADING, CAPPED, drop_cap={"position": "paragraph", "height_lines": 3}, line_spacing=spacing).paragraphs[1]
     assert letter.paragraph_format.line_spacing == Pt(60)
 
 

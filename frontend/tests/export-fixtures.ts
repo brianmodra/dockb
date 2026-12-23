@@ -8,7 +8,6 @@ function style(overrides: Partial<TextStyleSettings> = {}): TextStyleSettings {
     italic: false,
     underline: false,
     alignment: "left",
-    line_spacing: { kind: "multiple", value: 2 },
     first_line_indent_mm: 12.7,
     left_indent_mm: 0,
     right_indent_mm: 0,
@@ -20,6 +19,7 @@ function style(overrides: Partial<TextStyleSettings> = {}): TextStyleSettings {
 
 export function standardSettings(): TemplateSettings {
   return {
+    line_spacing: { kind: "multiple", value: 2 },
     page: {
       paper: "a4",
       custom_width_mm: 210,

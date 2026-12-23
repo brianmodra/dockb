@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 
 import pytest
 
 from dockb.exceptions import DuplicateTemplateNameError
 from dockb.export.contact import ContactDetails
+from dockb.export.template_settings import TemplateSettings
 from dockb.infrastructure.accounts.exports import StoredTemplate
 from dockb.infrastructure.accounts.store import _SCHEMA_VERSION, AccountStore
 
@@ -141,3 +143,22 @@ def test_a_database_from_before_exports_gains_the_tables_and_keeps_its_accounts(
         assert connection.execute("PRAGMA user_version").fetchone()[0] == _SCHEMA_VERSION
     finally:
         connection.close()
+
+
+def test_a_template_with_a_spacing_for_each_kind_of_paragraph_keeps_the_bodys(store, abby, tmp_path) -> None:
+    exact = {"kind": "exact", "value": 15}
+    old = {"body": {"size_pt": 11, "line_spacing": exact}, "first_paragraph": {"line_spacing": {"kind": "multiple", "value": 2}}}
+    store.add_export_template(abby, StoredTemplate("t1", "Novel", json.dumps(old)))
+    store.add_export_template(abby, StoredTemplate("t2", "Plain", "{}"))
+    connection = sqlite3.connect(tmp_path / "dockb_app.db")
+    try:
+        connection.execute("PRAGMA user_version = 16")
+        connection.commit()
+    finally:
+        connection.close()
+
+    novel, plain = (json.loads(template.settings) for template in store.list_export_templates(abby))
+
+    assert novel == {"body": {"size_pt": 11}, "first_paragraph": {}, "line_spacing": exact}
+    assert plain == {"line_spacing": {"kind": "multiple", "value": 2}}
+    assert TemplateSettings.model_validate(novel).line_spacing.value == 15

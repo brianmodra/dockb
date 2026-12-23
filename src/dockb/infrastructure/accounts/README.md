@@ -152,6 +152,7 @@ the same check. Version 12 added `pov_analyses`, and version 13
 `chapter_pov`, because SQLite cannot alter a `CHECK`. Version 15 added `app_state.dialogue_quotes`, with
 the `PRAGMA table_info` check. Version 16 added `export_templates`, `contact_details` and
 `last_export_templates`, with `IF NOT EXISTS`.
+Version 17 gave each stored export template one line spacing, its body text's.
 
 ### `app_state`
 

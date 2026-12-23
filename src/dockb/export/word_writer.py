@@ -102,25 +102,29 @@ def _set_properties(document: WordDocument, properties: WordProperties) -> None:
 
 
 def _define_styles(document: WordDocument, template: TemplateSettings) -> None:
+    spacing, single = template.line_spacing, LineSpacing(value=1)
     for setting, name in _PARAGRAPH_STYLES.items():
-        _define_style(document, name, getattr(template, setting))
-    heading = _define_style(document, _HEADING, template.chapter_heading_style)
+        _define_style(document, name, getattr(template, setting), spacing)
+    heading_look = template.chapter_heading_style
+    # Word cuts off the tops of letters that are taller than an exact line spacing.
+    is_heading_cut_off = spacing.kind == "exact" and spacing.value < heading_look.size_pt * _LINE_HEIGHT
+    heading = _define_style(document, _HEADING, heading_look, single if is_heading_cut_off else spacing)
     heading.paragraph_format.page_break_before = template.page.chapter_on_new_page
     heading.paragraph_format.keep_with_next = True
     _show_in_navigation_pane(heading)
-    _define_style(document, _SCENE_BREAK, template.scene_break_style)
-    _define_style(document, _DROP_CAP, template.first_paragraph.model_copy(update={"first_line_indent_mm": 0}))
-    plain = TextStyle(font=template.body.font, size_pt=template.body.size_pt, first_line_indent_mm=0, line_spacing=LineSpacing(value=1))
-    _define_style(document, _CONTACT, plain)
-    _define_style(document, _RUNNING_HEADER, plain.model_copy(update={"alignment": template.running_header.alignment}))
-    centred = plain.model_copy(update={"alignment": "center", "line_spacing": LineSpacing(value=2)})
-    _define_style(document, _BOOK_TITLE, centred)
-    _define_style(document, _BYLINE, centred)
+    _define_style(document, _SCENE_BREAK, template.scene_break_style, spacing)
+    _define_style(document, _DROP_CAP, template.first_paragraph.model_copy(update={"first_line_indent_mm": 0}), spacing)
+    plain = TextStyle(font=template.body.font, size_pt=template.body.size_pt, first_line_indent_mm=0)
+    _define_style(document, _CONTACT, plain, single)
+    _define_style(document, _RUNNING_HEADER, plain.model_copy(update={"alignment": template.running_header.alignment}), single)
+    centred = plain.model_copy(update={"alignment": "center"})
+    _define_style(document, _BOOK_TITLE, centred, LineSpacing(value=2))
+    _define_style(document, _BYLINE, centred, LineSpacing(value=2))
     document.styles.add_style(_PAGE_NUMBER, WD_STYLE_TYPE.CHARACTER)
 
 
-def _define_style(document: WordDocument, name: str, look: TextStyle) -> WordStyle:
-    """Give the style *name* exactly this *look*, whatever Word's own style of that name looks like."""
+def _define_style(document: WordDocument, name: str, look: TextStyle, spacing: LineSpacing) -> WordStyle:
+    """Give the style *name* exactly this *look* and *spacing*, whatever Word's own style of that name looks like."""
     if name in document.styles:
         style = cast(WordStyle, document.styles[name])
         # Some programs give a paragraph the look of the character style it is linked to, which is Word's own look.
@@ -138,7 +142,7 @@ def _define_style(document: WordDocument, name: str, look: TextStyle) -> WordSty
 
     form = style.paragraph_format
     form.alignment = _ALIGNMENTS[look.alignment]
-    form.line_spacing = look.line_spacing.value if look.line_spacing.kind == "multiple" else Pt(look.line_spacing.value)
+    form.line_spacing = spacing.value if spacing.kind == "multiple" else Pt(spacing.value)
     form.first_line_indent = Mm(look.first_line_indent_mm)
     form.left_indent, form.right_indent = Mm(look.left_indent_mm), Mm(look.right_indent_mm)
     form.space_before, form.space_after = Pt(look.space_before_pt), Pt(look.space_after_pt)
@@ -296,8 +300,8 @@ def _add_run(paragraph: Paragraph, text: TextRun) -> Run:
 
 def _write_drop_cap(document: WordDocument, letters: Sequence[TextRun], template: TemplateSettings) -> None:
     """Write *letters* as a framed paragraph of their own, which the next paragraph's lines run around."""
-    settings, style = template.drop_cap, template.first_paragraph
-    line = style.line_spacing.value if style.line_spacing.kind == "exact" else style.line_spacing.value * style.size_pt * _LINE_HEIGHT
+    settings, style, spacing = template.drop_cap, template.first_paragraph, template.line_spacing
+    line = spacing.value if spacing.kind == "exact" else spacing.value * style.size_pt * _LINE_HEIGHT
     height = settings.height_lines * line
     # The letter reaches from the top of the first line's capitals down to the last line's baseline.
     size = ((settings.height_lines - 1) * line + _CAPITAL_HEIGHT * style.size_pt) / _CAPITAL_HEIGHT
