@@ -412,6 +412,28 @@ def test_a_renamed_characters_document_job_calls_no_model(monkeypatch) -> None:
     complete.assert_not_called()
 
 
+@pytest.mark.parametrize("recheck", [True, False])
+def test_a_document_job_outdates_the_dialogue_before_any_chapter_only_when_asked(monkeypatch, recheck) -> None:
+    order = MagicMock()
+    monkeypatch.setattr(mentions_module, "_evaluate_chapter", order.evaluate)
+    chapter_repo = MagicMock()
+    chapter_repo.list_by_document.return_value = [{"id": "c1", "category": "Chapter"}]
+
+    mentions_module.DocumentMentionsJob(
+        document_id="d1",
+        mentions_repo=MagicMock(),
+        chapter_repo=chapter_repo,
+        sentence_repo=order.sentence_repo,
+        owner="acct-1",
+        recheck_dialogue=recheck,
+    ).run()
+
+    names = [call[0] for call in order.mock_calls]
+    assert names == (["sentence_repo.outdate_document_dialogue", "evaluate"] if recheck else ["evaluate"])
+    if recheck:
+        order.sentence_repo.outdate_document_dialogue.assert_called_once_with("d1", owner="acct-1")
+
+
 def test_judging_a_document_asks_the_model_only_about_manuscript_chapters_with_pending_paragraphs(monkeypatch) -> None:
     mentions_repo, chapter_repo = _ambiguity_fixture(monkeypatch)
     chapter_repo.list_by_document.return_value = [

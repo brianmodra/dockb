@@ -26,7 +26,8 @@ that already exists.
 A change to a document's setting alters which of its text counts as dialogue, so it clears
 `dialogue_checked_at` on every sentence of that document, and the dialogue pass runs again. A quote that
 is no longer found loses its utterance and its `model` speaker. The dialog says this and asks the writer
-to confirm. Chapter files are not changed, so `data-speakers` corrections are kept.
+to confirm. `data-speakers` corrections are kept in the chapter files. The change asks the model nothing:
+a newly found quote has only its deterministic speaker until its chapter is next saved or analysed.
 
 ## Finding dialogue
 

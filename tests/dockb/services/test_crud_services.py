@@ -131,6 +131,7 @@ class StubDocumentRepo(StubRepo):
             "title": model.title,
             "author": model.author,
             "narrative_perspective": model.narrative_perspective,
+            "dialogue_quotes": model.dialogue_quotes,
         }
 
     def find_summary(self, model_id: str) -> dict[str, str | None] | None:
@@ -419,6 +420,7 @@ class TestDocumentService:  # pylint: disable=too-many-public-methods
             "title": "T",
             "author": "A",
             "narrative_perspective": "third_person_limited",
+            "dialogue_quotes": "double",
         }
 
     def test_get_attrs_returns_none_when_missing(self) -> None:
@@ -649,9 +651,8 @@ class TestDocumentService:  # pylint: disable=too-many-public-methods
         assert result.stdout.strip()
 
     @pytest.mark.parametrize("tree_exists", [True, False])
-    def test_open_writes_the_dialogue_quotes_to_metadata(
-        self, tmp_path, nlp, tree_exists, git_identity
-    ) -> None:  # pylint: disable=unused-argument
+    @pytest.mark.usefixtures("git_identity")
+    def test_open_writes_the_dialogue_quotes_to_metadata(self, tmp_path, nlp, tree_exists) -> None:
         self.repo._store["d1"] = Document(
             owner=self._OWNER, id="d1", title="Faith", author="Paul", state=DataState.SYNC, dialogue_quotes="single"
         )
@@ -769,6 +770,24 @@ class TestDocumentService:  # pylint: disable=too-many-public-methods
         self.svc.update("d1", title="T", author="A", owner=self._OWNER, dialogue_quotes=sent)
 
         assert doc.dialogue_quotes == expected
+
+    @pytest.mark.parametrize(("sent", "rechecks"), [("single", True), ("double", False), (None, False)])
+    def test_a_changed_kind_of_dialogue_quotes_rechecks_the_document_once_it_is_saved(self, sent, rechecks) -> None:
+        self.repo._store["d1"] = Document(owner=self._OWNER, id="d1", title="T", author="A", state=DataState.SYNC)
+        chapter_service = MagicMock()
+        chapter_service.recheck_dialogue.side_effect = lambda *_args, **_kwargs: self.uow.committed or pytest.fail("not saved yet")
+        svc = DocumentService(uow_factory=self.factory, document_repo=self.repo, chapter_service=chapter_service)
+
+        svc.update("d1", title="T", author="A", owner=self._OWNER, dialogue_quotes=sent)
+
+        assert [call.args for call in chapter_service.recheck_dialogue.call_args_list] == ([("d1",)] if rechecks else [])
+
+    def test_changing_the_dialogue_quotes_of_a_missing_document_rechecks_nothing(self) -> None:
+        chapter_service = MagicMock()
+        svc = DocumentService(uow_factory=self.factory, document_repo=self.repo, chapter_service=chapter_service)
+
+        assert svc.update("d1", title="T", author="A", owner=self._OWNER, dialogue_quotes="single") is None
+        chapter_service.recheck_dialogue.assert_not_called()
 
     def test_update_stores_the_narrative_perspective(self) -> None:
         doc = Document(owner=self._OWNER, id="d1", title="T", author="A", state=DataState.SYNC)
@@ -1007,9 +1026,8 @@ class TestDocumentRenameJournal:  # pylint: disable=too-many-public-methods
         assert store.read_metadata("Linchpin") == DocumentMetadata(title="Linchpin", author="B")
 
     @pytest.mark.parametrize("new_title", ["Linchpin", "Wheels"])
-    def test_update_writes_the_dialogue_quotes_to_metadata(
-        self, tmp_path, git_identity, new_title
-    ) -> None:  # pylint: disable=unused-argument
+    @pytest.mark.usefixtures("git_identity")
+    def test_update_writes_the_dialogue_quotes_to_metadata(self, tmp_path, new_title) -> None:
         store, _ = self._seed(tmp_path)
 
         self._service(tmp_path).update("d1", title=new_title, author="A", owner=self._OWNER, dialogue_quotes="single")
@@ -3798,3 +3816,32 @@ class TestSentenceServiceOwnership:
 
         assert self.repo.owner_calls
         assert {owner for _, owner in self.repo.owner_calls} == {self._OWNER}
+
+
+def test_rechecking_dialogue_outdates_the_document_and_schedules_one_job_without_model_work() -> None:
+    mentions_scheduler, attribution_scheduler, sentence_repo = MagicMock(), MagicMock(), MagicMock()
+    svc = ChapterService(
+        uow_factory=MagicMock(),
+        chapter_repo=MagicMock(),
+        mentions_repo=MagicMock(),
+        mentions_sentence_repo=sentence_repo,
+        mentions_scheduler=mentions_scheduler,
+        attribution_scheduler=attribution_scheduler,
+    )
+
+    svc.recheck_dialogue("d1", owner="acct-1")
+
+    sentence_repo.outdate_document_dialogue.assert_called_once_with("d1", owner="acct-1")
+    _key, make_job = mentions_scheduler.schedule.call_args.args
+    job = make_job()
+    assert (job.document_id, job.recheck_dialogue) == ("d1", True)
+    attribution_scheduler.schedule.assert_not_called()
+
+
+def test_rechecking_dialogue_does_nothing_without_the_mention_repositories() -> None:
+    mentions_scheduler = MagicMock()
+    svc = ChapterService(uow_factory=MagicMock(), chapter_repo=MagicMock(), mentions_scheduler=mentions_scheduler)
+
+    svc.recheck_dialogue("d1", owner="acct-1")
+
+    mentions_scheduler.schedule.assert_not_called()

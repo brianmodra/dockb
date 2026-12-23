@@ -233,3 +233,43 @@ def test_the_stored_marks_stand_where_no_pass_will_run() -> None:
     for chapter in (checked, character):
         marks = dialogue_pipeline.expected_speaker_marks(chapter, _DOC, owner=_OWNER, chapter_repo=MagicMock(), sentence_repo=sentence_repo)
         assert marks == {"t-1": SpeakerMark(title="Mary", utterance_id="stored")}
+
+
+def _single_quoted_sentence() -> Sentence:
+    sentence = _dialogue_sentence()
+    for index in (0, 3):
+        sentence.tokens[index].text = "'"
+    return sentence
+
+
+def test_the_pipeline_finds_single_quoted_dialogue_in_a_document_that_uses_it() -> None:
+    chapter_repo, sentence_repo = _repos(_single_quoted_sentence())
+    chapter_repo.find_dialogue_quotes.return_value = "single"
+
+    dialogue_pipeline.evaluate_chapter_dialogue(_CHAPTER, owner=_OWNER, chapter_repo=chapter_repo, sentence_repo=sentence_repo)
+
+    chapter_repo.find_dialogue_quotes.assert_called_once_with(_CHAPTER, _OWNER)
+    (stamp,) = sentence_repo.stamp_dialogue.call_args.args[0]
+    assert stamp["spans"] == [(1, 2)]
+    assert [token["text"] for token in stamp["tokens"]] == ["‘", "’"]
+
+
+def test_the_pipeline_ignores_single_quotes_in_a_document_that_uses_double() -> None:
+    chapter_repo, sentence_repo = _repos(_single_quoted_sentence())
+    chapter_repo.find_dialogue_quotes.return_value = "double"
+
+    dialogue_pipeline.evaluate_chapter_dialogue(_CHAPTER, owner=_OWNER, chapter_repo=chapter_repo, sentence_repo=sentence_repo)
+
+    assert sentence_repo.write_utterances.call_args.args[1] == []
+
+
+def test_the_expected_marks_follow_the_documents_kind_of_quote() -> None:
+    chapter_repo, sentence_repo = _repos(_single_quoted_sentence())
+    chapter_repo.find_dialogue_quotes.return_value = "single"
+    sentence_repo.list_utterances.return_value = []
+    chapter = chapter_repo.load.return_value
+    chapter.paragraphs[0].id = "p-1"
+
+    marks = dialogue_pipeline.expected_speaker_marks(chapter, _DOC, owner=_OWNER, chapter_repo=chapter_repo, sentence_repo=sentence_repo)
+
+    assert set(marks.values()) == {SpeakerMark(title="Mary", utterance_id=_HELLO_ID)}

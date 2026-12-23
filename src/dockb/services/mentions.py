@@ -723,6 +723,11 @@ class DocumentMentionsJob:  # pylint: disable=too-few-public-methods
     ambiguity set is document-wide, so a rename re-judges the whole book. It
     evaluates one manuscript chapter at a time, checking *cancel* between
     chapters, and shares the scheduler's cooperative stop signal.
+
+    *recheck_dialogue* finds the document's dialogue afresh, for a document
+    whose kind of quote changed. The job outdates the dialogue itself, because
+    an evaluation that was running at the change may have stamped sentences
+    with what it found under the old kind.
     """
 
     def __init__(  # pylint: disable=too-many-arguments,too-many-positional-arguments
@@ -736,6 +741,7 @@ class DocumentMentionsJob:  # pylint: disable=too-few-public-methods
         cancel: threading.Event | None = None,
         refresh_markup: MarkupRefresh | None = None,
         nlp: Any = None,
+        recheck_dialogue: bool = False,
     ) -> None:
         self.document_id = document_id
         self._repos = (mentions_repo, chapter_repo)
@@ -744,10 +750,13 @@ class DocumentMentionsJob:  # pylint: disable=too-few-public-methods
         self.cancel = cancel
         self._refresh_markup = refresh_markup
         self._nlp = nlp
+        self.recheck_dialogue = recheck_dialogue
 
     def run(self) -> None:
         """Evaluate every manuscript chapter of the document, both tiers."""
         mentions_repo, chapter_repo = self._repos
+        if self.recheck_dialogue and self._sentence_repo is not None:
+            self._sentence_repo.outdate_document_dialogue(self.document_id, owner=self._owner)
         _evaluate_document(
             self.document_id,
             owner=self._owner,

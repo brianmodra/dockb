@@ -925,6 +925,19 @@ class TestFindNarrativeContext:
         assert chapter_repo.find_narrative_context("ch-1", "mallory") is None
 
 
+@pytest.mark.parametrize(
+    ("records", "expected"), [([{"dialogue_quotes": "single"}], "single"), ([{"dialogue_quotes": None}], "double"), ([], "double")]
+)
+def test_the_dialogue_quotes_are_those_the_chapters_document_uses(chapter_repo, neo4j_session, records, expected):
+    neo4j_session.run.return_value = records
+
+    assert chapter_repo.find_dialogue_quotes("ch-1", _OWNER) == expected
+
+    cypher, params = extract_call(neo4j_session)
+    assert "(c:Chapter {id: $chapter_id})-[:PART_OF]->(d:Document {owner: $owner})" in cypher
+    assert params == {"chapter_id": "ch-1", "owner": _OWNER}
+
+
 # ---------------------------------------------------------------------------
 # reorder
 # ---------------------------------------------------------------------------

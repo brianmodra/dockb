@@ -128,6 +128,7 @@ class SavedChapterPovAnalysis(Protocol):  # pylint: disable=too-few-public-metho
 
 
 _POV_WORK_KEY_PREFIX = "pov:"
+_DIALOGUE_RECHECK_KEY_PREFIX = "dialogue:"
 
 
 def _forget_pov_records(store: PovRecordEraser | None, chapter_ids: list[str]) -> None:
@@ -328,7 +329,8 @@ class DocumentService:
 
         Returns None when *owner* does not own the document, which is deliberately the
         same answer as when no such document exists. *dialogue_quotes* left out keeps
-        the document's own. A title change with a document
+        the document's own, and a changed one makes the document's dialogue be found
+        again in the background. A title change with a document
         store is journaled before anything moves: the record names the old and new
         titles, so a crash between the git mv and the graph commit is repaired at the
         next boot by ``recover``. Without a store, or when the title is unchanged,
@@ -337,9 +339,13 @@ class DocumentService:
         never interleaves with a save of one of its chapters.
         """
         with self._document_locks.exclusive(document_id):
-            return self._update(
+            before = self._document_repo.load_attrs(document_id, owner) if dialogue_quotes is not None else None
+            doc = self._update(
                 document_id, title, author, owner, narrative_perspective, nightly_pov_analysis, pov_suggestions, dialogue_quotes
             )
+        if before is not None and before["dialogue_quotes"] != dialogue_quotes and self._chapter_service is not None:
+            self._chapter_service.recheck_dialogue(document_id, owner=owner)
+        return doc
 
     def _update(  # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-locals
         self,
@@ -943,19 +949,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
         if ch.category == "Character" and not identity_changed:
             return
         if identity_changed:
-            self._mentions_scheduler.schedule(
-                ch.id,
-                partial(
-                    DocumentMentionsJob,
-                    document_id=document_id,
-                    mentions_repo=self._mentions_repo,
-                    chapter_repo=self._mentions_chapter_repo,
-                    sentence_repo=self._mentions_sentence_repo,
-                    owner=owner,
-                    refresh_markup=partial(self._refresh_mentions_markup, owner=owner),
-                    nlp=self._nlp,
-                ),
-            )
+            self._mentions_scheduler.schedule(ch.id, partial(self._document_mentions_job, document_id, owner=owner))
             self._attribution_scheduler.schedule(
                 ch.id,
                 self._document_judge_job(document_id, owner=owner),
@@ -979,6 +973,33 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
             )
             self._schedule_attribution(ch.id, owner=owner)
             self._schedule_pov_analysis(ch.id, owner=owner)
+
+    def recheck_dialogue(self, document_id: str, *, owner: str) -> None:
+        """Find the document's dialogue again in the background, after its kind of quote changed.
+
+        The dialogue is outdated here as well as in the job, so that a chapter's
+        next save still rechecks it if the server stops before the job runs.
+        No model work is scheduled, because the writer did not ask for its cost.
+        """
+        if self._mentions_repo is None or self._mentions_sentence_repo is None:
+            return
+        self._mentions_sentence_repo.outdate_document_dialogue(document_id, owner=owner)
+        self._mentions_scheduler.schedule(
+            _DIALOGUE_RECHECK_KEY_PREFIX + document_id,
+            partial(self._document_mentions_job, document_id, owner=owner, recheck_dialogue=True),
+        )
+
+    def _document_mentions_job(self, document_id: str, *, owner: str, recheck_dialogue: bool = False) -> DocumentMentionsJob:
+        return DocumentMentionsJob(
+            document_id=document_id,
+            mentions_repo=self._mentions_repo,
+            chapter_repo=self._mentions_chapter_repo,
+            sentence_repo=self._mentions_sentence_repo,
+            owner=owner,
+            refresh_markup=partial(self._refresh_mentions_markup, owner=owner),
+            nlp=self._nlp,
+            recheck_dialogue=recheck_dialogue,
+        )
 
     def _schedule_attribution(self, chapter_id: str, *, owner: str) -> None:
         """Schedule structured attribution for a saved manuscript chapter, to run after hours.

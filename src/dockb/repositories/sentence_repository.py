@@ -75,6 +75,11 @@ OPTIONAL MATCH (s)-[spoken:SPOKEN_BY]->(:Chapter)
 DELETE spoken
 """
 
+_OUTDATE_DOCUMENT_DIALOGUE_CYPHER = """
+MATCH (s:Sentence)-[:PART_OF]->(:Paragraph)-[:PART_OF]->(:Chapter)-[:PART_OF]->(:Document {id: $document_id, owner: $owner})
+SET s.dialogue_checked_at = null
+"""
+
 _DELETE_CHAPTER_UTTERANCES_CYPHER = """
 MATCH (u:Utterance)-[:PART_OF]->(:Paragraph)-[:PART_OF]->(:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
 DETACH DELETE u
@@ -509,6 +514,14 @@ class SentenceRepository(BaseRepository[Sentence]):
         params = {"chapter_id": chapter_id, "owner": owner}
         self._session.run(_RESET_CHAPTER_DIALOGUE_CYPHER, params)
         self._session.run(_DELETE_CHAPTER_UTTERANCES_CYPHER, params)
+
+    def outdate_document_dialogue(self, document_id: str, *, owner: str) -> None:
+        """Make the next dialogue pass of each of the document's chapters check every sentence.
+
+        The utterances stay until that pass, which keeps the model's speaker of
+        every quote it finds again.
+        """
+        self._session.run(_OUTDATE_DOCUMENT_DIALOGUE_CYPHER, {"document_id": document_id, "owner": owner})
 
     def write_utterances(
         self,

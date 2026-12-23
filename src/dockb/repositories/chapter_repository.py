@@ -4,6 +4,7 @@ import logging
 import re
 from typing import Any
 
+from dockb.dialogue_quotes import DialogueQuotes, stored_dialogue_quotes
 from dockb.infrastructure.neo4j.base import BaseRepository
 from dockb.infrastructure.neo4j.serialized_session import SessionLike
 from dockb.models.base import DataState
@@ -258,6 +259,11 @@ MATCH (c:Chapter {id: $chapter_id})-[:PART_OF]->(d:Document {owner: $owner})
 RETURN d.id AS document_id
 """
 
+_FIND_DIALOGUE_QUOTES_CYPHER = """
+MATCH (c:Chapter {id: $chapter_id})-[:PART_OF]->(d:Document {owner: $owner})
+RETURN d.dialogue_quotes AS dialogue_quotes
+"""
+
 _FIND_NARRATIVE_CONTEXT_CYPHER = """
 MATCH (c:Chapter {id: $chapter_id})-[:PART_OF]->(d:Document {owner: $owner})
 OPTIONAL MATCH (pov:Chapter {id: c.pov, category: 'Character'})-[:PART_OF]->(d)
@@ -425,6 +431,11 @@ class ChapterRepository(BaseRepository[Chapter]):
         if not records:
             return None
         return str(records[0].get("document_id")) if records[0].get("document_id") is not None else None
+
+    def find_dialogue_quotes(self, chapter_id: str, owner: str) -> DialogueQuotes:
+        """Return the kind of quote the chapter's document puts its dialogue in."""
+        records = list(self._session.run(_FIND_DIALOGUE_QUOTES_CYPHER, {"chapter_id": chapter_id, "owner": owner}))
+        return stored_dialogue_quotes(records[0].get("dialogue_quotes") if records else None)
 
     def find_narrative_context(self, chapter_id: str, owner: str) -> dict[str, Any] | None:
         """Return the document's point-of-view settings, and the chapter's ``pov_character`` with its id.

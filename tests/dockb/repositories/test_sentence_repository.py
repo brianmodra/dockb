@@ -681,6 +681,17 @@ class TestResetDialogue:
         assert params == {"chapter_id": "c-1", "owner": _OWNER}
 
 
+def test_outdating_a_documents_dialogue_clears_its_stamps_and_deletes_nothing(repo, neo4j_session):
+    repo.outdate_document_dialogue("d-1", owner=_OWNER)
+
+    assert neo4j_session.run.call_count == 1
+    cypher, params = extract_call(neo4j_session)
+    assert "(:Chapter)-[:PART_OF]->(:Document {id: $document_id, owner: $owner})" in cypher
+    assert "SET s.dialogue_checked_at = null" in cypher
+    assert "DELETE" not in cypher
+    assert params == {"document_id": "d-1", "owner": _OWNER}
+
+
 class TestWriteUtterances:
     """Behaviour of SentenceRepository.write_utterances()."""
 

@@ -45,7 +45,7 @@ def evaluate_chapter_dialogue(  # pylint: disable=too-many-arguments,too-many-po
         return
 
     texts = [[sentence.get_text() for sentence in paragraph] for paragraph in paragraphs]
-    result = find_dialogue(texts)
+    result = find_dialogue(texts, chapter_repo.find_dialogue_quotes(chapter_id, owner))
     characters = chapter_repo.list_characters(document_id, owner)
     verdicts = find_speakers(
         paragraphs,
@@ -114,7 +114,9 @@ def expected_speaker_marks(
         return speaker_markup(chapter.id, owner=owner, sentence_repo=sentence_repo)
     paragraphs = list(chapter.paragraphs)
     sentences = [list(paragraph.sentences) for paragraph in paragraphs]
-    spans = find_dialogue([[sentence.get_text() for sentence in group] for group in sentences]).spans
+    spans = find_dialogue(
+        [[sentence.get_text() for sentence in group] for group in sentences], chapter_repo.find_dialogue_quotes(chapter.id, owner)
+    ).spans
     if not spans:
         return {}
     characters = chapter_repo.list_characters(document_id, owner)
