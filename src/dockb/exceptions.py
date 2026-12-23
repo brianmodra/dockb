@@ -66,6 +66,10 @@ class DuplicateTitleError(Exception):
     """Raised when a document title already exists in the knowledge graph."""
 
 
+class UnreadableChapterError(Exception):
+    """Raised when a chapter's file cannot be read for an export; the message starts with the chapter's title."""
+
+
 class DuplicateTemplateNameError(Exception):
     """Raised when an account already has an export template of that name, ignoring case."""
 

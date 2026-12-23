@@ -96,6 +96,7 @@ marks re-paired by position, which can turn some the wrong way round.
   found. Apostrophes never change. Curly marks stay curly and straight marks stay straight.
 - Speaker marks, character marks, mentions, ids and front matter are never exported.
 - Control characters that a Word file cannot hold are removed.
+- A backslash at the very end of a paragraph is dropped, because there is nothing to break before.
 - Bold, italic and underline are always kept.
 - Monospace and text size are kept only if the template says so, because many publishers want a
   single font. A size in `em` is relative to the size of the paragraph's own style.
@@ -155,7 +156,7 @@ rounded to the nearest 100 or 1,000 or exact. A count that would round to 0 is s
 **Running header:** on or off, top or bottom of the page, alignment, and its text. The text may use
 `{name}`, `{title}`, `{TITLE}` (capitals) and `{page}`. Any other name in braces is refused when the
 template is saved. When there is no name to show, the text between `{name}` and the next placeholder is
-left out too, so that the header does not start with a separator.
+left out too, or the text before it when `{name}` comes last, so that no separator is left over.
 
 Lengths are stored in millimetres and type sizes in points. The form can show lengths in millimetres
 or inches.
