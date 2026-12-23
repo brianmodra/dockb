@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
 from dockb.services.dialogue import (
@@ -273,3 +276,59 @@ def test_token_quote_fixes_ignores_offsets_in_whitespace() -> None:
     tokens = [("Hello", " "), ("world", "")]
 
     assert not token_quote_fixes(tokens, [QuoteCorrection(paragraph=0, sentence=0, offset=5, replacement=OPENING_QUOTE)])
+
+
+SINGLE_QUOTED_DIALOGUE = json.loads((Path(__file__).parents[2] / "fixtures" / "single_quoted_dialogue.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("case", SINGLE_QUOTED_DIALOGUE, ids=lambda case: case["name"])
+def test_dialogue_is_found_between_single_quotes(case: dict[str, object]) -> None:
+    text = str(case["text"])
+
+    result = find_dialogue([[text]], "single")
+
+    assert [text[span.start : span.end] for span in result.spans] == case["quotes"]
+
+
+def test_single_dialogue_marks_are_normalized_and_apostrophes_are_not() -> None:
+    text = "'I don't,' she said."
+
+    result = find_dialogue([[text]], "single")
+
+    assert _corrections(result) == [(0, 0, 0, "‘"), (0, 0, text.index(",'") + 1, "’")]
+
+
+def test_single_quoted_dialogue_continues_into_the_next_paragraph() -> None:
+    first = "'It wasn't a fine day."
+    second = "'And then it rained,' she said."
+
+    result = find_dialogue([[first], [second]], "single")
+
+    assert _spans(result) == [
+        (0, 0, 1, len(first), 1, True),
+        (1, 0, 1, second.index(",'") + 1, 1, False),
+    ]
+    assert _corrections(result) == [(0, 0, 0, "‘"), (1, 0, 0, "‘"), (1, 0, second.index(",'") + 1, "’")]
+
+
+def test_a_paragraph_that_starts_with_an_apostrophe_does_not_continue_dialogue() -> None:
+    result = find_dialogue([["'It was a fine day."], ["'Twas raining, she said."]], "single")
+
+    assert not result.spans
+    assert not result.corrections
+
+
+def test_single_quoted_dialogue_is_found_across_sentences_stored_without_spaces() -> None:
+    sentences = ["'Not now.'", "'Go.", "Leave.'"]
+
+    result = find_dialogue([sentences], "single")
+
+    assert [(span.group, sentences[span.sentence][span.start : span.end]) for span in result.spans] == [
+        (1, "Not now."),
+        (2, "Go."),
+        (2, "Leave."),
+    ]
+
+
+def test_single_quotes_are_not_dialogue_in_a_document_that_uses_double_quotes() -> None:
+    assert not find_dialogue([["'Go home,' she said."]]).spans

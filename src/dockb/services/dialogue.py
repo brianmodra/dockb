@@ -1,15 +1,20 @@
 """Dialogue detection and quotation-mark normalization.
 
 Dialogue spans are read from a chapter's paragraphs as runs of text between
-double-quote characters. Any of the characters in ``DOUBLE_QUOTE_CHARS`` may
-open or close a span; position, not glyph, decides the role. Opening marks are
-normalized to U+201C and closing marks to U+201D.
+quotation marks of the kind the document uses. Any of the characters in
+``DOUBLE_QUOTE_CHARS`` may open or close a double-quoted span; position, not
+glyph, decides the role. ``single_quotes`` decides the role of a single mark.
+Marks are normalized to the curly opening and closing marks of their kind.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from itertools import pairwise
+
+from dockb.dialogue_quotes import DEFAULT_DIALOGUE_QUOTES, DialogueQuotes
+from dockb.services.single_quotes import QuoteRole, closing_single_quote, single_quote_roles
 
 DOUBLE_QUOTE_CHARS = frozenset(
     {
@@ -29,6 +34,8 @@ DOUBLE_QUOTE_CHARS = frozenset(
 
 OPENING_QUOTE = "“"
 CLOSING_QUOTE = "”"
+OPENING_SINGLE_QUOTE = "‘"
+CLOSING_SINGLE_QUOTE = "’"
 
 
 @dataclass(frozen=True)
@@ -61,36 +68,63 @@ class DialogueResult:
     corrections: list[QuoteCorrection]
 
 
-def find_dialogue(paragraphs: Sequence[Sequence[str]]) -> DialogueResult:
+def find_dialogue(paragraphs: Sequence[Sequence[str]], quotes_used: DialogueQuotes = DEFAULT_DIALOGUE_QUOTES) -> DialogueResult:
     """Find dialogue spans across *paragraphs* and the quote fixes they need.
 
-    Each inner sequence holds one paragraph's sentence texts. Quote marks are
-    paired by position: the first opens, the next closes. A span left open at
-    a paragraph boundary continues when the following paragraph starts with a
-    quote mark; otherwise that opening mark is an error and no span is kept.
+    Each inner sequence holds one paragraph's sentence texts. An opening mark
+    pairs with the mark that closes it in its paragraph. A span left open at
+    a paragraph boundary continues when the following paragraph starts with an
+    opening mark; otherwise that first mark is an error and no span is kept.
     """
+    read_marks = _single_marks if quotes_used == "single" else _double_marks
     chunks = [_chunk(sentences) for sentences in paragraphs]
-    quotes = [
-        (paragraph, offset)
-        for paragraph, (_, _, text) in enumerate(chunks)
-        for offset, char in enumerate(text)
-        if char in DOUBLE_QUOTE_CHARS
-    ]
+    marks = [read_marks(offsets, text) for _, offsets, text in chunks]
+    glyphs = (OPENING_SINGLE_QUOTE, CLOSING_SINGLE_QUOTE) if quotes_used == "single" else (OPENING_QUOTE, CLOSING_QUOTE)
 
     spans: list[DialogueSpan] = []
     corrections: list[QuoteCorrection] = []
     group = 0
-    cursor = 0
-    while cursor < len(quotes):
-        local_spans, local_corrections, next_cursor = _read_dialogue(chunks, quotes, cursor, group + 1)
-        if next_cursor is not None:
-            group += 1
-            spans.extend(local_spans)
-            corrections.extend(local_corrections)
-            cursor = next_cursor
-        else:
-            cursor += 1
+    dialogue_end = (0, -1)
+    for paragraph, paragraph_marks in enumerate(marks):
+        for opening in paragraph_marks.openings:
+            if (paragraph, opening) <= dialogue_end:
+                continue
+            dialogue = _read_dialogue(chunks, marks, paragraph, opening, group + 1, glyphs)
+            if dialogue is not None:
+                group += 1
+                spans.extend(dialogue.spans)
+                corrections.extend(dialogue.corrections)
+                dialogue_end = dialogue.end
     return DialogueResult(spans=spans, corrections=corrections)
+
+
+@dataclass(frozen=True)
+class _ParagraphMarks:
+    """The offsets in one paragraph where dialogue may open, and the mark that would close each."""
+
+    openings: list[int]
+    closings: dict[int, int]
+
+
+@dataclass(frozen=True)
+class _Dialogue:
+    """One logical dialogue, and the paragraph and offset of the mark that closes it."""
+
+    spans: list[DialogueSpan]
+    corrections: list[QuoteCorrection]
+    end: tuple[int, int]
+
+
+def _double_marks(_sentence_starts: Sequence[int], text: str) -> _ParagraphMarks:
+    offsets = [offset for offset, char in enumerate(text) if char in DOUBLE_QUOTE_CHARS]
+    return _ParagraphMarks(openings=offsets, closings=dict(pairwise(offsets)))
+
+
+def _single_marks(sentence_starts: Sequence[int], text: str) -> _ParagraphMarks:
+    roles = single_quote_roles(text, frozenset(sentence_starts))
+    openings = [offset for offset, role in roles.items() if role is QuoteRole.OPENING]
+    closings = {opening: closing_single_quote(text, roles, opening) for opening in openings}
+    return _ParagraphMarks(openings=openings, closings={opening: end for opening, end in closings.items() if end is not None})
 
 
 def _chunk(sentences: Sequence[str]) -> tuple[list[str], list[int], str]:
@@ -104,55 +138,45 @@ def _chunk(sentences: Sequence[str]) -> tuple[list[str], list[int], str]:
     return texts, offsets, "".join(texts)
 
 
-def _read_dialogue(  # pylint: disable=too-many-locals
+def _read_dialogue(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     chunks: list[tuple[list[str], list[int], str]],
-    quotes: list[tuple[int, int]],
-    cursor: int,
+    marks: list[_ParagraphMarks],
+    paragraph: int,
+    opening: int,
     group: int,
-) -> tuple[list[DialogueSpan], list[QuoteCorrection], int | None]:
-    """Walk one logical dialogue from its opening mark to its close or failure.
+    glyphs: tuple[str, str],
+) -> _Dialogue | None:
+    """Walk one logical dialogue from its opening mark to its close.
 
-    A ``None`` cursor means the opening mark was unbounded: the caller drops
-    every fragment and correction collected here.
+    None means the dialogue never closes, so none of its fragments or
+    corrections are kept.
     """
+    opening_glyph, closing_glyph = glyphs
     spans: list[DialogueSpan] = []
     corrections: list[QuoteCorrection] = []
-    paragraph, offset = quotes[cursor]
-    opening_cursor = cursor
     while True:
         texts, offsets, text = chunks[paragraph]
-        close_cursor = next((i for i in range(opening_cursor + 1, len(quotes)) if quotes[i][0] == paragraph), None)
-        if close_cursor is not None:
-            close_offset = quotes[close_cursor][1]
-            spans.extend(_fragments(paragraph, texts, offsets, offset + 1, close_offset, group, continues=False))
-            corrections.append(_correction(paragraph, offsets, offset, OPENING_QUOTE))
-            corrections.append(_correction(paragraph, offsets, close_offset, CLOSING_QUOTE))
-            return spans, corrections, close_cursor + 1
+        corrections.append(_correction(paragraph, offsets, opening, opening_glyph))
+        closing = marks[paragraph].closings.get(opening)
+        if closing is not None:
+            spans.extend(_fragments(paragraph, texts, offsets, opening + 1, closing, group, continues=False))
+            corrections.append(_correction(paragraph, offsets, closing, closing_glyph))
+            return _Dialogue(spans=spans, corrections=corrections, end=(paragraph, closing))
 
-        continuation = _continuation(chunks, paragraph, quotes, opening_cursor)
-        if continuation is None:
-            return spans, corrections, None
-        leading_offset, leading_cursor = continuation
-        spans.extend(_fragments(paragraph, texts, offsets, offset + 1, len(text), group, continues=True))
-        corrections.append(_correction(paragraph, offsets, offset, OPENING_QUOTE))
-        paragraph, offset, opening_cursor = paragraph + 1, leading_offset, leading_cursor
+        spans.extend(_fragments(paragraph, texts, offsets, opening + 1, len(text), group, continues=True))
+        paragraph += 1
+        leading = _leading_mark(chunks, marks, paragraph)
+        if leading is None:
+            return None
+        opening = leading
 
 
-def _continuation(
-    chunks: list[tuple[list[str], list[int], str]],
-    paragraph: int,
-    quotes: list[tuple[int, int]],
-    opening_cursor: int,
-) -> tuple[int, int] | None:
-    """The leading quote of the next paragraph, when it continues the dialogue."""
-    next_paragraph = paragraph + 1
-    if next_paragraph >= len(chunks):
+def _leading_mark(chunks: list[tuple[list[str], list[int], str]], marks: list[_ParagraphMarks], paragraph: int) -> int | None:
+    """The opening mark that *paragraph* starts with, which continues the dialogue before it."""
+    if paragraph >= len(chunks) or not marks[paragraph].openings:
         return None
-    text = chunks[next_paragraph][2]
-    leading = next((index for index, char in enumerate(text) if char in DOUBLE_QUOTE_CHARS), None)
-    if leading is None or text[:leading].strip():
-        return None
-    return leading, quotes.index((next_paragraph, leading), opening_cursor + 1)
+    leading = marks[paragraph].openings[0]
+    return None if chunks[paragraph][2][:leading].strip() else leading
 
 
 def _correction(paragraph: int, offsets: list[int], offset: int, replacement: str) -> QuoteCorrection:
