@@ -21,6 +21,7 @@ from dockb.controllers.app_state import set_after_hours_listener
 from dockb.controllers.auth import set_auth_service
 from dockb.controllers.chapters import set_ch_service
 from dockb.controllers.documents import set_doc_service
+from dockb.controllers.exports import set_export_service, set_export_template_service
 from dockb.controllers.glossary import set_glossary_service
 from dockb.controllers.history import set_history_service
 from dockb.controllers.imports import set_import_service
@@ -61,6 +62,8 @@ from dockb.services.attribution_scheduler import AfterHoursScheduler
 from dockb.services.auth_service import AuthService
 from dockb.services.crud_services import ChapterService, DocumentService, ParagraphService, SentenceService
 from dockb.services.document_locks import DocumentLocks
+from dockb.services.export_service import ExportService
+from dockb.services.export_templates import ExportTemplateService
 from dockb.services.glossary_service import GlossaryService
 from dockb.services.history_service import HistoryService
 from dockb.services.import_service import ImportService
@@ -339,6 +342,10 @@ def wire(  # pylint: disable=too-many-locals
     if account_store is not None:
         set_auth_service(_build_auth_service(account_store, secret))
         set_glossary_service(GlossaryService(account_store, repos[Document], repos[Chapter]))
+        export_templates = ExportTemplateService(account_store, repos[Document])
+        set_export_template_service(export_templates)
+        if document_store_factory is not None:
+            set_export_service(ExportService(export_templates, repos[Document], repos[Chapter], ch_svc))
         ch_svc.restore_pending_work(account_store.list_pending_work())
 
     doc_svc.recover()
@@ -359,6 +366,8 @@ def unwire() -> None:
     set_word_notes_service(None)
     set_auth_service(None)
     set_glossary_service(None)
+    set_export_template_service(None)
+    set_export_service(None)
     set_doc_service(None)
     set_ch_service(None)
     set_para_service(None)

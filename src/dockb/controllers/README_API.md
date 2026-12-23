@@ -1147,6 +1147,39 @@ case-insensitively. Character names are deliberately not part of this list:
 they are merged only when `POST /api/check` builds the effective glossary, so a renamed character
 does not leave stale words behind. `503` when the glossary service is unwired.
 
+### Exporting a manuscript
+
+What is exported, and what a template holds, is specified in
+[`README_export.md`](../../../README_export.md). The request and response bodies are in
+`schemas/exports.py`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/export/templates` | The built-in template, then the account's own by name; `?document_id=` also fills `last_used_id` |
+| `POST` | `/api/export/templates` | Create a template from `{name, settings}`; the server makes its id |
+| `PUT` | `/api/export/templates/{template_id}` | Replace a template's name and settings |
+| `DELETE` | `/api/export/templates/{template_id}` | Delete a template (`204`) |
+| `GET`, `PUT` | `/api/export/contact` | The account's `{legal_name, address, email, phone}` |
+| `POST` | `/api/documents/{document_id}/export/headings` | `{template_id}` → the heading lines of each chapter that can be exported |
+| `POST` | `/api/documents/{document_id}/export` | `{template_id, format: "docx", chapter_ids}` → the file |
+| `PUT` | `/api/documents/{document_id}/export/last-template` | `{template_id}`, sent once a file has been saved (`204`) |
+| `POST` | `/api/documents/{document_id}/export/template-preview` | `{settings, chapter_id}` → a `.docx` file |
+
+- `chapter_ids: null` means the whole document. The field is required, so that a client which
+  forgets it does not export everything.
+- `chapter_id: null` previews the title page.
+- An exported file carries its name in `Content-Disposition`, always as `filename*`.
+- A setting left out of `settings` takes its standard value, and an unknown one is refused.
+
+| Code | HTTP status | Meaning |
+|---|---|---|
+| `document_not_found`, `template_not_found` | 404 | It does not exist or belongs to another account |
+| `template_read_only` | 403 | The built-in template cannot be changed or deleted |
+| `duplicate_template_name` | 409 | The name is taken, ignoring case |
+| `export_refused` | 422 | A chosen chapter is never exported, or there is nothing to export |
+| `chapter_unreadable` | 422 | A chapter's file cannot be read; the message starts with its title |
+| `export_service_unavailable` | 503 | The server has no account database or no chapter files |
+
 ### Word notes
 
 | Method | Path | Purpose |

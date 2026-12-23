@@ -342,8 +342,8 @@ LibreOffice wherever the backend runs.
 Templates, contact details and the last-used templates live in the account database, in tables that
 cascade when the account is deleted. Template settings are stored as one JSON value, validated on both
 read and write, with defaults filled in for settings added later. The last-used template is stored per
-account and document. An export records it and a preview does not, and deleting the document or the
-template removes the record. The header name is stored on the document beside `author`, both in the graph and in the
+account and document. It is recorded when a file is saved, by a request of its own, because a file saved
+from the preview is not built again. Deleting the document or the template removes the record. The header name is stored on the document beside `author`, both in the graph and in the
 document's metadata file.
 
 ### API
@@ -357,11 +357,14 @@ document's metadata file.
 | `GET` and `PUT /api/export/contact` | Read and change contact details |
 | `POST /api/documents/{id}/export/headings` | The heading each chapter gets with a template |
 | `POST /api/documents/{id}/export` | Build the file; the response is the file |
+| `PUT /api/documents/{id}/export/last-template` | Record the template a saved file was made with |
 | `POST /api/documents/{id}/export/template-preview` | Build one tab of a template preview; the response is a `.docx` file |
 
 An export request names a template, a format, and either the whole document or a list of chapter ids.
 Another account's document or template reads as not found. An empty list, a `Character` chapter or a
-chapter from another document is refused with 422. A duplicate template name is refused with 409.
+chapter from another document is refused with 422. A duplicate template name is refused with 409,
+and changing or deleting the built-in template with 403. A chapter that cannot be read and a document with
+no chapter to export are refused with 422.
 
 A template preview request holds the template settings themselves, and either the title page or one
 chapter id. It saves nothing, and its settings and chapter are checked by the same rules as a saved

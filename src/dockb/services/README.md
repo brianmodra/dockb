@@ -240,6 +240,13 @@ names are never persisted into the glossary, so editing a character name cannot 
 word behind. The routes are `GET`/`PUT`/`POST /api/documents/{document_id}/glossary` and
 `DELETE /api/documents/{document_id}/glossary/{word}`.
 
+### Export
+
+`ExportService` (`services/export_service.py`) builds exported files and template previews, and
+`ExportTemplateService` (`services/export_templates.py`) keeps templates and contact details. Chapter
+files are read through `ChapterService.read_manuscript_files`, never through `open_document`, which
+takes the document's lock for each chapter and changes the graph when a file was edited by hand.
+
 ## Character mentions
 
 The paragraph-to-character mention pipeline (candidates, the model's judgement,

@@ -70,6 +70,18 @@ class UnreadableChapterError(Exception):
     """Raised when a chapter's file cannot be read for an export; the message starts with the chapter's title."""
 
 
+class TemplateNotFoundError(Exception):
+    """Raised when the account has no export template with the requested id."""
+
+
+class ReadOnlyTemplateError(Exception):
+    """Raised on an attempt to change or delete the built-in export template."""
+
+
+class ExportRefusedError(Exception):
+    """Raised when an export asks for something that is never exported; the message says what."""
+
+
 class DuplicateTemplateNameError(Exception):
     """Raised when an account already has an export template of that name, ignoring case."""
 

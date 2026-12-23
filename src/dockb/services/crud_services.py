@@ -33,6 +33,7 @@ from dockb.exceptions import (
     DocumentOwnershipError,
     DuplicateTitleError,
     ParagraphNotFoundError,
+    UnreadableChapterError,
 )
 from dockb.infrastructure.accounts.pending_work import CHAPTER_ATTRIBUTION, CHAPTER_POV, DOCUMENT_JUDGE, PendingWork
 from dockb.infrastructure.document_store.journal import JournalRecord
@@ -565,12 +566,21 @@ def _crosses_category(members: list[dict[str, str | int]], mover: Chapter, after
     return following is None or _row_category(following) != mover_category
 
 
+@dataclass(frozen=True)
+class ManuscriptFiles:
+    """A document's shell, its chapter list rows, and the file content of some of its chapters by id."""
+
+    document: Document
+    rows: list[dict[str, object]]
+    markdown: dict[str, str]
+
+
 # The editor stays locked while it waits. The model call itself stops after two
 # minutes; the rest allows for other chapters' work ahead of it in the queue.
 _ANALYSIS_TIMEOUT_SECONDS = 600.0
 
 
-class ChapterService:  # pylint: disable=too-many-instance-attributes
+class ChapterService:  # pylint: disable=too-many-instance-attributes,too-many-public-methods
     """CRUD operations for Chapter entities."""
 
     def __init__(  # pylint: disable=too-many-arguments,too-many-positional-arguments
@@ -1191,6 +1201,52 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes
                     store.git_commit(document.title, f"open: chapter {chapter_id[:8]}")
         with measure("stage.read_chapter"):
             return store.read_chapter(document.title, ch.act, ch.title, ch.category)
+
+    def read_manuscript_files(
+        self, document_id: str, choose: Callable[[Sequence[dict[str, object]]], Iterable[str]], *, owner: str
+    ) -> ManuscriptFiles:
+        """Read the files of the chapters *choose* picks from the document's rows, writing any that do not exist yet.
+
+        The document's lock is taken once for all of them, because a waiting
+        rename would block a second request for it and neither would finish.
+        Raises DocumentNotFoundError, or UnreadableChapterError naming a chapter.
+        """
+        store = self._store(owner)
+        if store is None or self._document_repo is None:
+            raise RuntimeError("a document store is required to read chapter files")
+        with self._document_locks.shared(document_id):
+            document = self._document_repo.load_shell(document_id, owner)
+            if document is None:
+                raise DocumentNotFoundError(document_id)
+            rows = self._chapter_repo.list_for_display(document_id, owner)
+            chosen = set(choose(rows))
+            markdown = {str(row["id"]): self._read_or_write_file(store, document, row, owner) for row in rows if row["id"] in chosen}
+        return ManuscriptFiles(document, rows, markdown)
+
+    def _read_or_write_file(self, store: DocumentStore, document: Document, row: dict[str, object], owner: str) -> str:
+        """The content of one chapter's file; the caller holds the document's lock."""
+        chapter_id, title = str(row["id"]), str(row["title"])
+        place = (document.title, str(row["act"]), title, str(row["category"]))
+        with self._save_scope(chapter_id):
+            if not store.chapter_exists(*place):
+                chapter = self._chapter_repo.load(chapter_id, owner)
+                if chapter is None:
+                    raise UnreadableChapterError(f"{title}: the chapter no longer exists")
+                self._materialize_chapter(
+                    store,
+                    document,
+                    chapter,
+                    mentions=self._mentions_markup(document.id, owner),
+                    names=self._names_markup(chapter_id, owner),
+                    speakers=self._speakers_markup(chapter_id, owner),
+                )
+            try:
+                content = store.read_chapter(*place)
+            except (OSError, UnicodeDecodeError) as exc:
+                raise UnreadableChapterError(f"{title}: its file cannot be read") from exc
+        if content is None:
+            raise UnreadableChapterError(f"{title}: its file is missing")
+        return content
 
     def _materialize_chapter(  # pylint: disable=too-many-arguments
         self,

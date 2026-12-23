@@ -83,6 +83,16 @@ def test_contact_details_do_not_show_in_a_log() -> None:
     assert not any(detail in repr(_CONTACT) for detail in ("Ann", "Road", "ann@", "555"))
 
 
+def test_a_template_the_account_does_not_have_is_not_recorded_as_the_last_one(store, abby, bob) -> None:
+    store.add_export_template(abby, _MINE)
+
+    store.set_last_export_template(bob, "d1", "t1")
+    store.set_last_export_template(abby, "d1", "gone")
+
+    assert store.get_last_export_template(bob, "d1") is None
+    assert store.get_last_export_template(abby, "d1") is None
+
+
 def test_the_last_template_is_kept_for_each_document_and_goes_with_the_template(store, abby) -> None:
     store.add_export_template(abby, _MINE)
     store.add_export_template(abby, StoredTemplate("t2", "Other", "{}"))

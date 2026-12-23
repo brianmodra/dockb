@@ -55,6 +55,16 @@ MANUSCRIPT_ROUTES = [
     ("GET", "/api/history/ch-1"),
     ("PATCH", "/api/history/ch-1"),
     ("GET", "/api/notifications"),
+    ("GET", "/api/export/templates"),
+    ("POST", "/api/export/templates"),
+    ("PUT", "/api/export/templates/t-1"),
+    ("DELETE", "/api/export/templates/t-1"),
+    ("GET", "/api/export/contact"),
+    ("PUT", "/api/export/contact"),
+    ("POST", "/api/documents/doc-1/export"),
+    ("POST", "/api/documents/doc-1/export/headings"),
+    ("POST", "/api/documents/doc-1/export/template-preview"),
+    ("PUT", "/api/documents/doc-1/export/last-template"),
 ]
 
 # A request the gate must not close off, or an editor cannot sign in.

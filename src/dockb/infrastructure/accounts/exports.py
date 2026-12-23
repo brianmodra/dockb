@@ -118,13 +118,14 @@ class ExportStoreMixin:
         return str(rows[0]["template_id"]) if rows else None
 
     def set_last_export_template(self, user_id: str, document_id: str, template_id: str) -> None:
-        """Record that the document was exported with the template."""
+        """Record that the document was exported with the template, if the account still has it."""
         self._write_export_row(
             """
-            INSERT INTO last_export_templates (user_id, document_id, template_id) VALUES (?, ?, ?)
+            INSERT INTO last_export_templates (user_id, document_id, template_id)
+            SELECT user_id, ?, id FROM export_templates WHERE user_id = ? AND id = ?
             ON CONFLICT (user_id, document_id) DO UPDATE SET template_id = excluded.template_id
             """,
-            (user_id, document_id, template_id),
+            (document_id, user_id, template_id),
         )
 
     def forget_last_export_template(self, document_id: str) -> None:

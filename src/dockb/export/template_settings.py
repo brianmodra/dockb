@@ -19,7 +19,8 @@ HEADER_PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
 _KNOWN_PLACEHOLDERS = frozenset({"name", "title", "TITLE", "page"})
 
 
-def _single_line(value: str) -> str:
+def single_line(value: str) -> str:
+    """Refuse line breaks and control characters, which would break a heading or a file name."""
     if any(unicodedata.category(char) in _LINE_AND_CONTROL_CATEGORIES for char in value):
         raise ValueError("must be a single line without control characters")
     return value
@@ -31,7 +32,7 @@ def _named(value: str) -> str:
     return value.strip()
 
 
-SingleLine = Annotated[str, AfterValidator(_single_line)]
+SingleLine = Annotated[str, AfterValidator(single_line)]
 FontName = Annotated[SingleLine, Field(max_length=100), AfterValidator(_named)]
 LengthMm = Annotated[float, Field(ge=0, le=500)]
 SpacePt = Annotated[float, Field(ge=0, le=500)]
