@@ -9,7 +9,8 @@ import, and proofreading, whose warnings appear as squiggles the writer can righ
 corrections. Purple squiggles mark actions turned into things and the sentences that break the
 narrative perspective. A rule typed on a line of its own becomes a scene break. Selecting text
 opens a popup of formatting buttons beside it, and Ctrl-I, Ctrl-B and Ctrl-U toggle italic, bold
-and underline. The desktop app adds a local copy of the chapters on disk and can carry on working
+and underline. The writer can export the manuscript as a Word file and look at it before saving it.
+The desktop app adds a local copy of the chapters on disk and can carry on working
 offline. The server keeps the manuscript and its history, and serves the editor from the same
 address as its API so the sign-in cookie reaches every request.
 

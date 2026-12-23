@@ -12,7 +12,7 @@ It describes creating, reading, changing, reordering, renumbering and deleting d
 chapters, a chapter's point of view, word counts, mentions and the speakers of quotes, history, and
 notifications. It also covers signing in, two-factor authentication, password recovery,
 proofreading (spelling, grammar, style, and a warning for a quote opened inside another), glossaries,
-AI chat, finding and ignoring breaks of the narrative perspective, import, the editor shell and the error codes. Read it before changing either side of the
+AI chat, finding and ignoring breaks of the narrative perspective, import, exporting a manuscript with a template, the editor shell and the error codes. Read it before changing either side of the
 connection between editor and server.
 
 ## Core Principle
@@ -170,7 +170,7 @@ text:      { inline: true,          attrs: {} }
 
 `category` is either `"Chapter"` (the manuscript) or `"Character"` (supporting
 material that is never published — see the publishing note in
-[`services/README.md`](../services/README.md#publishing)). It defaults to `"Chapter"` for chapters created through
+[`services/README.md`](../services/README.md#export)). It defaults to `"Chapter"` for chapters created through
 the API or loaded from pre-`category` data.
 
 Note: attrs in this codebase at the point of typing up this spec file are simple. Obviously

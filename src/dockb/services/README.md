@@ -17,11 +17,8 @@ character names are not flagged, and a double quote that opens inside a quotatio
 reported as a warning. They mark actions turned into things, and ask a language model which sentences break the document's
 narrative perspective or are weakened by an -ing word, telling it where each scene starts; its answers are kept, so the same text is not paid for twice. How character mentions and the speakers of quotes are worked out is in
 [README_mentions.md](README_mentions.md) and [README_utterances.md](README_utterances.md).
-
-### Publishing
-
-Publishing a manuscript is a later feature. There is no whole-book exporter. When it is added, a
-`Character` chapter is never published. Only `category` `Chapter` is manuscript text.
+A manuscript is exported as a Word file with the writer's own template; `Character` chapters are never
+exported.
 
 ### Shell loads
 

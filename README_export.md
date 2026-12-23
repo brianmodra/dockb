@@ -5,8 +5,8 @@
 DockB exports one chapter, several chapters or a whole book as a file that can be sent to a
 publisher. The writer picks a template, which holds everything about the look of the pages: paper,
 margins, fonts, spacing, how chapters are headed, the title page and the running header. Writers
-keep a list of their own templates, because publishers ask for different things. They can look at the
-finished file in DockB before saving it.
+keep a list of their own templates, because publishers ask for different things. They can look at
+sample pages while changing a template, and at the finished file before saving it.
 
 The first format is Microsoft Word (`.docx`). A template says nothing that belongs to Word alone, so
 the same template can serve later formats.
@@ -372,10 +372,3 @@ no chapter to export are refused with 422.
 A template preview request holds the template settings themselves, and either the title page or one
 chapter id. It saves nothing, and its settings and chapter are checked by the same rules as a saved
 template and an export.
-
-## Left to the builder
-
-- Module and class names, and how the work is divided into sections.
-- The limits on sizes, margins and text lengths, provided the margins always leave room for text.
-- The list of fonts the form suggests, provided the writer can also type a font name.
-- The wording of messages.
