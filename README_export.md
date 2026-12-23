@@ -217,9 +217,12 @@ typed only once.
   running header. The header name defaults to the last word of the byline and can be changed, because
   surnames such as "van der Berg" have more than one word.
 
-An imported document's `author` may be an account name. The export dialog warns when the byline is
-empty, or equal to the account's username but not to the legal name. It also warns when a title page
-that shows contact details has none to show. The writer can export anyway, and empty details leave no blank lines.
+When the document's `author` is empty or is the account's username, as it may be after an import, the
+legal name is the byline instead, and the export dialog says so. Any other author is a name the writer
+chose, perhaps a pen name, and is never replaced. The document itself is not changed.
+
+The dialog warns when there is no legal name to use either, and when a title page that shows contact
+details has none to show. The writer can export anyway, and empty details leave no blank lines.
 
 Contact details are never written to logs.
 

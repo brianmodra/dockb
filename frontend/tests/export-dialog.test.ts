@@ -166,9 +166,15 @@ describe("export warnings", () => {
     [" ", "The document has no author"],
     ["abby", "The byline is your username"],
   ])("warns about the byline %j but still exports", async (author, warning) => {
-    await open({ author });
+    await open({ author, contact: { ...CONTACT, legal_name: " ", phone: "555" } });
     await vi.waitFor(() => expect(warnings()).toContain(warning));
     expect(isOff("export-confirm")).toBe(false);
+  });
+
+  it.each([" ", "abby"])("says that the legal name stands in for the author %j", async (author) => {
+    await open({ author });
+    await vi.waitFor(() => expect(warnings()).toContain('The byline will be your legal name, "Ann Berg".'));
+    expect(document.querySelector("[data-testid='export-warnings'] .modal-warning")).toBeNull();
   });
 
   it("accepts a username that is the writer's own name", async () => {

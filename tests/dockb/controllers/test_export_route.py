@@ -291,6 +291,32 @@ def test_the_whole_document_has_a_title_page_and_every_chapter_but_the_character
     assert response.headers["content-type"].endswith("wordprocessingml.document")
 
 
+@pytest.mark.parametrize(
+    ("author", "legal_name", "byline", "header_name"),
+    [
+        (" ", "Ann Berg", "Ann Berg", "Berg"),
+        ("abby", "Ann Berg", "Ann Berg", "Berg"),
+        ("A. Penn", "Ann Berg", "A. Penn", "Penn"),
+        ("abby", " ", "abby", "abby"),
+    ],
+)
+def test_the_legal_name_is_the_byline_of_a_document_without_an_author_of_its_own(
+    world: _World, author: str, legal_name: str, byline: str, header_name: str
+) -> None:
+    world.client.put("/api/export/contact", json={**_CONTACT, "legal_name": legal_name})
+    world.documents["d1"].author = author
+
+    exported = open_word(io.BytesIO(world.export(None).content))
+    title_page = open_word(io.BytesIO(world.preview(None).content))
+    chapter = open_word(io.BytesIO(world.preview("c1").content))
+
+    for document in (exported, title_page):
+        assert f"by {byline}" in [paragraph.text for paragraph in document.paragraphs]
+    for document in (exported, chapter):
+        assert document.sections[-1].header.paragraphs[0].text.startswith(f"{header_name} / ")
+    assert exported.core_properties.author == byline
+
+
 def test_an_empty_contact_detail_is_never_a_placeholder_in_an_exported_file(world: _World) -> None:
     assert lines(world.export(None))[:2] == ["\tabout 3,000 words", "LINCHPIN"]
 

@@ -115,9 +115,10 @@ export function openExportDialog(options: ExportDialogOptions): void {
 
   const warningTexts = (): string[] => {
     const texts: string[] = [];
-    if (byline !== null && byline.trim() === "") {
+    const legalName = contact?.legal_name.trim() ?? "";
+    if (byline !== null && legalName === "" && byline.trim() === "") {
       texts.push("The document has no author, so the byline is empty. Set it in Settings → Document…");
-    } else if (byline !== null && byline.trim() === username && byline.trim() !== contact?.legal_name.trim()) {
+    } else if (byline !== null && legalName === "" && byline.trim() === username) {
       texts.push(`The byline is your username, "${username}". Change the author in Settings → Document…`);
     }
     const titlePage = template()?.settings.title_page;
@@ -126,6 +127,15 @@ export function openExportDialog(options: ExportDialogOptions): void {
       texts.push("The title page has no contact details to show. Add them in your user settings.");
     }
     return texts;
+  };
+
+  /** Says when the server puts the legal name in place of an author that is empty or an account name. */
+  const bylineNote = (): string | null => {
+    const legalName = contact?.legal_name.trim() ?? "";
+    const isReplaced = byline !== null && legalName !== "" && ["", username].includes(byline.trim()) && byline.trim() !== legalName;
+    return isReplaced
+      ? `The byline will be your legal name, "${legalName}". To use another name, set the author in Settings → Document…`
+      : null;
   };
 
   const refresh = (): void => {
@@ -138,13 +148,10 @@ export function openExportDialog(options: ExportDialogOptions): void {
     const canExport = !busy && template() !== undefined && (whole.radio.checked || tickedIds().length > 0);
     overlay.buttons["export-preview"].disabled = !canExport;
     overlay.buttons["export-confirm"].disabled = !canExport;
+    const note = bylineNote();
     warnings.replaceChildren(
-      ...warningTexts().map((text) => {
-        const line = document.createElement("div");
-        line.className = "modal-warning";
-        line.textContent = text;
-        return line;
-      }),
+      ...(note === null ? [] : [messageLine("modal-note", note)]),
+      ...warningTexts().map((text) => messageLine("modal-warning", text)),
     );
   };
 
@@ -276,6 +283,13 @@ export function openExportDialog(options: ExportDialogOptions): void {
       refresh();
     },
   );
+}
+
+function messageLine(className: string, text: string): HTMLElement {
+  const line = document.createElement("div");
+  line.className = className;
+  line.textContent = text;
+  return line;
 }
 
 function scopeChoice(testid: string, text: string, checked: boolean): { label: HTMLElement; radio: HTMLInputElement } {

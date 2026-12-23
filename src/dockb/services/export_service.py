@@ -67,14 +67,14 @@ class ExportService:
         """The file of the chosen chapters, or of the whole document when *chapter_ids* is None."""
         settings = self._templates.get(template_id, owner=owner).settings
         contact = self._templates.get_contact(owner=owner)
-        document, plan, headings = self._plan(document_id, settings, chapter_ids, contact, owner)
+        book, plan, headings = self._plan(document_id, settings, chapter_ids, contact, owner)
         chosen = None if chapter_ids is None else [heading.lines for heading in headings if heading.chapter_id in chapter_ids]
-        return ExportedFile(export_file_name(document.title, chosen, "docx"), _word_file(document, plan))
+        return ExportedFile(export_file_name(book.title, chosen, "docx"), _word_file(book, plan))
 
     def preview_chapter(self, document_id: str, settings: TemplateSettings, chapter_id: str, *, owner: str) -> bytes:
         """The file of one chapter in the look of *settings*, which need not be saved."""
-        document, plan, _ = self._plan(document_id, settings, [chapter_id], ContactDetails(), owner)
-        return _word_file(document, plan)
+        book, plan, _ = self._plan(document_id, settings, [chapter_id], ContactDetails(), owner)
+        return _word_file(book, plan)
 
     def preview_title_page(self, document_id: str, settings: TemplateSettings, *, owner: str) -> bytes:
         """A file of the title page alone, with a placeholder for each empty contact detail."""
@@ -84,10 +84,11 @@ class ExportService:
         missing = {
             field.name: getattr(_CONTACT_PLACEHOLDERS, field.name) for field in fields(contact) if not getattr(contact, field.name).strip()
         }
-        page = _title_page(document, rows, replace(contact, **missing), settings)
+        book = self._book(document, rows, owner)
+        page = _title_page(book, rows, replace(contact, **missing), settings)
         if page is None:
             raise ExportRefusedError("the template has no title page")
-        return _word_file(document, plan_export(_book(document, rows), [], settings, title_page=page))
+        return _word_file(book, plan_export(book, [], settings, title_page=page))
 
     def _load_document(self, document_id: str, owner: str) -> Document:
         document = self._document_repo.load_shell(document_id, owner)
@@ -97,7 +98,7 @@ class ExportService:
 
     def _plan(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         self, document_id: str, settings: TemplateSettings, chapter_ids: Collection[str] | None, contact: ContactDetails, owner: str
-    ) -> tuple[Document, ExportPlan, list[ChapterHeading]]:
+    ) -> tuple[BookDetails, ExportPlan, list[ChapterHeading]]:
         files = self._chapter_service.read_manuscript_files(document_id, lambda rows: _chosen(rows, chapter_ids), owner=owner)
         manuscript = _manuscript_rows(files.rows)
         numbers = number_chapters([str(row["title"]) for row in manuscript])
@@ -106,9 +107,19 @@ class ExportService:
             for row, number in zip(manuscript, numbers, strict=True)
             if row["id"] in files.markdown
         ]
-        page = _title_page(files.document, files.rows, contact, settings) if chapter_ids is None else None
-        plan = plan_export(_book(files.document, files.rows), chapters, settings, title_page=page)
-        return files.document, plan, _headings(files.rows, settings)
+        book = self._book(files.document, files.rows, owner)
+        page = _title_page(book, files.rows, contact, settings) if chapter_ids is None else None
+        plan = plan_export(book, chapters, settings, title_page=page)
+        return book, plan, _headings(files.rows, settings)
+
+    def _book(self, document: Document, rows: Sequence[_Row], owner: str) -> BookDetails:
+        return BookDetails(
+            title=document.title,
+            byline=self._templates.byline(document.author, owner=owner),
+            header_name=document.header_name,
+            dialogue_quotes=document.dialogue_quotes,
+            characters=[str(row["title"]) for row in rows if row["category"] == "Character"],
+        )
 
 
 def _manuscript_rows(rows: Sequence[_Row]) -> list[_Row]:
@@ -138,20 +149,10 @@ def _headings(rows: Sequence[_Row], settings: TemplateSettings) -> list[ChapterH
     ]
 
 
-def _book(document: Document, rows: Sequence[_Row]) -> BookDetails:
-    return BookDetails(
-        title=document.title,
-        byline=document.author,
-        header_name=document.header_name,
-        dialogue_quotes=document.dialogue_quotes,
-        characters=[str(row["title"]) for row in rows if row["category"] == "Character"],
-    )
-
-
-def _title_page(document: Document, rows: Sequence[_Row], contact: ContactDetails, settings: TemplateSettings) -> TitlePage | None:
+def _title_page(book: BookDetails, rows: Sequence[_Row], contact: ContactDetails, settings: TemplateSettings) -> TitlePage | None:
     word_count = sum(int(str(row["word_count"])) for row in _manuscript_rows(rows))
-    return plan_title_page(_book(document, rows), contact, word_count, settings)
+    return plan_title_page(book, contact, word_count, settings)
 
 
-def _word_file(document: Document, plan: ExportPlan) -> bytes:
-    return write_word(plan, WordProperties(title=document.title, author=document.author))
+def _word_file(book: BookDetails, plan: ExportPlan) -> bytes:
+    return write_word(plan, WordProperties(title=book.title, author=book.byline))

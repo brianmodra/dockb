@@ -91,6 +91,16 @@ class ExportTemplateService:
         """Replace the account's contact details."""
         self._account_store.set_contact_details(owner, contact)
 
+    def byline(self, author: str, *, owner: str) -> str:
+        """The name a book by *author* is published under.
+
+        An imported document may have its account's username as its author, and
+        nobody publishes under that, so the legal name stands in for it.
+        """
+        user = self._account_store.get_user_by_id(owner)
+        is_chosen_name = author.strip() not in ("", user["username"] if user is not None else "")
+        return author if is_chosen_name else self.get_contact(owner=owner).legal_name.strip() or author
+
     def _require_document(self, document_id: str, owner: str) -> None:
         if self._document_repo.load_shell(document_id, owner) is None:
             raise DocumentNotFoundError(document_id)
