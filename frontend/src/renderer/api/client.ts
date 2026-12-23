@@ -8,6 +8,7 @@ import type {
   ChapterNode,
   ChapterRelations,
   ChatResponse,
+  DialogueQuotes,
   DocumentAttrs,
   DocumentContentResponse,
   DocumentInfoResponse,
@@ -95,6 +96,7 @@ export interface UpdateDocumentData {
   narrative_perspective?: string;
   nightly_pov_analysis?: boolean;
   pov_suggestions?: boolean;
+  dialogue_quotes?: DialogueQuotes;
 }
 
 export class ApiClient {

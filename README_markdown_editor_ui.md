@@ -467,8 +467,10 @@ response-area function that opens a chapter scrolled to a paragraph, is in
   document was the one open in the editor, the editor and the chapter list clear
   (`PUT /api/app/state` forgets it as the last document).
 - **Edit document** (Settings → Document) — a modal pre-filled with the open document's
-  title, author, and narrative perspective; the perspective field is a select containing
-  **None** and the codes from `GET /api/documents/narrative-perspectives`. A checkbox, off by default,
+  title, author, narrative perspective, and dialogue quotes; the perspective field is a select containing
+  **None** and the codes from `GET /api/documents/narrative-perspectives`. **Dialogue uses** chooses
+  double or single quotes; **Save** asks for confirmation when it changed, and declining returns to the
+  dialog with its edits. A checkbox, off by default,
   has the point of view of saved chapters analysed every night with the rest of the AI work; it does
   nothing while the perspective is **None**. The checkbox under it, **Allow the LLM to reply with
   suggestions**, also off by default, lets every point-of-view analysis, nightly or not, say how to fix

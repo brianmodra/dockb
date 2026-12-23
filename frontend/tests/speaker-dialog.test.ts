@@ -307,6 +307,7 @@ describe("dialogAttribution", () => {
       unsavedSpeakerEntry: vi.fn().mockReturnValue(null),
       setSpeakerEntry: vi.fn().mockReturnValue(true),
       onMessage: vi.fn(),
+      dialogueQuotes: "double" as const,
       ...overrides,
     };
   }
@@ -345,6 +346,16 @@ describe("dialogAttribution", () => {
   it("finds the selected one of two quotes with the same words", async () => {
     const d = deps([record({ id: "u-1", ordinal: 1, text: "No." }), record({ id: "u-2", ordinal: 2, text: "No." })]);
     const done = dialogAttribution({ paragraph_id: "p-42", text: "\u201cNo.\u201d", preceding_text: 'No. "No." he said. ' }, d);
+    await settle();
+    button("Apply")!.click();
+    await done;
+
+    expect(d.setSpeakerEntry).toHaveBeenCalledWith("p-42", 2, "2:Mary@e07c");
+  });
+
+  it("finds the selected one of two single quotes with the same words", async () => {
+    const d = deps([record({ id: "u-1", ordinal: 1, text: "Don't." }), record({ id: "u-2", ordinal: 2, text: "Don't." })], { dialogueQuotes: "single" });
+    const done = dialogAttribution({ paragraph_id: "p-42", text: "\u2018Don\u2019t.\u2019", preceding_text: "Don't. 'Don't.' he said. " }, d);
     await settle();
     button("Apply")!.click();
     await done;

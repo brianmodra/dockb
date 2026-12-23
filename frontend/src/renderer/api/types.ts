@@ -56,6 +56,7 @@ export interface DocumentAttrs {
   nightly_pov_analysis: boolean;
   /** The model may say how to fix the sentences that break the perspective. */
   pov_suggestions: boolean;
+  dialogue_quotes: DialogueQuotes;
 }
 
 /** One selectable narrative perspective: a stable code and its label. */

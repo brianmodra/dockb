@@ -35,9 +35,12 @@ ever off an edge. It does not take focus, so the selection and the caret stay in
    selection covers a whole paragraph (or all but one character of it), and only the layouts that
    would change it.
 4. **Clear formatting**
-5. **Dialogue** — only when the selection is a whole quote, or lies inside one. A quote opens at
-   a double quote character of any kind with an even number of them before it in the paragraph,
-   and closes at the next one.
+5. **Dialogue** — only when the selection is a whole quote, or lies inside one, of the kind the
+   document uses (`dialogue_quotes`). In double quotes, a quote opens at a double quote character of
+   any kind with an even number of them before it in the paragraph, and closes at the next one. In
+   single quotes, `quotedText.ts` repeats the server's rules in
+   `src/dockb/services/README_dialogue_quotes.md`. Both sides are tested with
+   `tests/fixtures/single_quoted_dialogue.json`, so a change to one needs the same change to the other.
 
 Italic, Bold and Underline toggle (see the frontend README). **Normal font** clears italic, bold,
 monospace and underline but leaves the size; **Normal size** sets `1em`; **Clear formatting** does

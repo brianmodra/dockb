@@ -286,8 +286,8 @@ speaker mark. Its args are `{ paragraph_id, text, preceding_text }`: the first s
 the whole quote with its quote characters, and that paragraph's text before the quote.
 
 - The quote is found among the paragraph's saved quotes,
-  `GET /api/utterances?paragraph_id=…`, by its words, ignoring whitespace and double quote
-  characters. When the paragraph has several quotes with the same words, the number of them in
+  `GET /api/utterances?paragraph_id=…`, by its words, ignoring whitespace and quote
+  characters of the kind the document uses. When the paragraph has several quotes with the same words, the number of them in
   `preceding_text` says which one is selected.
 - When none matches, the message log asks the writer to select one whole quote and to save the
   chapter if the quote has changed, because a correction must carry the hash of saved words.

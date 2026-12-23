@@ -34,7 +34,7 @@ function verdict(title: string, method: string) {
   return { character_id: `c-${title}`, title, method, confidence: 1 };
 }
 
-async function openChapter(content: string, speaker: ReturnType<typeof verdict> | null = null) {
+async function openChapter(content: string, speaker: ReturnType<typeof verdict> | null = null, dialogueQuotes = "double") {
   const record = {
     id: "u-1",
     paragraph_id: "p1",
@@ -60,7 +60,7 @@ async function openChapter(content: string, speaker: ReturnType<typeof verdict> 
     putAppState: vi.fn(async () => ({})),
     listDocuments: vi.fn(async () => []),
     listChapters: vi.fn(async () => [{ id: "c1", title: "Opening 1", act: "", index: 0, category: "Chapter" }]),
-    getDocumentAttrs: vi.fn(async () => ({ id: "d1", title: "", author: "", narrative_perspective: "" })),
+    getDocumentAttrs: vi.fn(async () => ({ id: "d1", title: "", author: "", narrative_perspective: "", dialogue_quotes: dialogueQuotes })),
     getDocumentMentions: vi.fn(async () => ({ mentions: {} })),
     getChapterDocument: vi.fn(async () => ({ content, summary: null })),
     saveChapterDocument: vi.fn(async () => ({ content, summary: null })),
@@ -96,6 +96,22 @@ it("gives a selected quote without a speaker mark its speaker, and notes it unti
 
   editor.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 16)));
   expect(strip()).not.toContain("Spoken by Mary");
+});
+
+it("finds the quote around selected words in the kind of quote the open document uses", async () => {
+  const { wysiwyg, editor } = await openChapter(UNMARKED_QUOTE.replaceAll("&quot;", "'"), null, "single");
+  editor.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 7, 11)));
+  document
+    .querySelector("[data-testid='edit-wysiwyg']")!
+    .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+
+  press("Dialogue", ".format-popup button");
+  await settle();
+  document.querySelector<HTMLInputElement>("[data-testid='speaker-input']")!.value = "mary";
+  press("Apply", "[data-testid='modal-button']");
+  await settle();
+
+  expect(wysiwyg.content()).toContain('data-speakers="1:Mary@3fa2"');
 });
 
 const MARKED_QUOTE = UNMARKED_QUOTE.replace("Come here,", '<span speaker="Mary" utterance="u-1">Come here,</span>');

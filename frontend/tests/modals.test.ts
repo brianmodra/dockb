@@ -140,6 +140,7 @@ describe("modals", () => {
       narrative_perspective: "epistolary",
       nightly_pov_analysis: false,
       pov_suggestions: false,
+      dialogue_quotes: "double",
     });
     expect(modal()).toBeNull();
   });
@@ -162,6 +163,45 @@ describe("modals", () => {
     expect(checkbox().checked).toBe(true);
     save();
     expect((await second)?.[setting]).toBe(true);
+  });
+
+  describe("editDocumentModal dialogue quotes", () => {
+    const quotes = (): HTMLSelectElement => document.querySelector<HTMLSelectElement>("[data-testid='document-dialogue-quotes']")!;
+    const click = (label: string): void =>
+      Array.from(document.querySelectorAll<HTMLElement>("[data-testid='modal-button']")).findLast((button) => button.textContent === label)!.click();
+    const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
+    it("offers the kind the document uses, and saves it without asking when it is left alone", async () => {
+      const promise = editDocumentModal({ title: "Faith", author: "Paul", dialogue_quotes: "single" });
+      expect(quotes().closest("label")!.textContent).toContain("Dialogue uses");
+      expect(Array.from(quotes().options, (option) => option.text)).toEqual(["Double quotes", "Single quotes"]);
+      expect(quotes().value).toBe("single");
+      click("Save");
+      expect((await promise)?.dialogue_quotes).toBe("single");
+    });
+
+    it("asks before a change, and saves it once confirmed", async () => {
+      const promise = editDocumentModal({ title: "Faith", author: "Paul", dialogue_quotes: "double" });
+      quotes().value = "single";
+      click("Save");
+      expect(document.body.textContent).toContain("Speakers the AI found are lost");
+      click("Change");
+      expect((await promise)?.dialogue_quotes).toBe("single");
+      expect(modal()).toBeNull();
+    });
+
+    it("keeps the dialog and its other edits when the change is declined", async () => {
+      const promise = editDocumentModal({ title: "Faith", author: "Paul", dialogue_quotes: "double" });
+      modal()!.querySelector<HTMLInputElement>("[data-testid='modal-input-title']")!.value = "Hope";
+      quotes().value = "single";
+      click("Save");
+      click("Cancel");
+      await settle();
+      expect(document.querySelectorAll("[data-testid='modal']")).toHaveLength(1);
+      quotes().value = "double";
+      click("Save");
+      expect(await promise).toMatchObject({ title: "Hope", dialogue_quotes: "double" });
+    });
   });
 
   it("editDocumentModal resolves the None perspective as an empty code", async () => {

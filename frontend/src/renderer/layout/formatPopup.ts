@@ -1,3 +1,4 @@
+import type { DialogueQuotes } from "../api/types";
 import { enclosingQuote } from "./quotedText";
 import { DIALOG_ATTRIBUTION_FUNCTION, type ResponseButton } from "./responseArea";
 import type { FormatPatch, FormatToggle, ParagraphLayout, ScreenEdge, SelectionContext } from "./wysiwyg";
@@ -67,8 +68,8 @@ function quoteRow(context: SelectionContext): ResponseButton[] {
   }));
 }
 
-function dialogueRow(context: SelectionContext): ResponseButton[] {
-  const quote = enclosingQuote(context.precedingText, context.text, context.followingText);
+function dialogueRow(context: SelectionContext, quotesUsed: DialogueQuotes): ResponseButton[] {
+  const quote = enclosingQuote(context.precedingText, context.text, context.followingText, quotesUsed);
   if (quote === null) {
     return [];
   }
@@ -84,15 +85,15 @@ function dialogueRow(context: SelectionContext): ResponseButton[] {
 /**
  * The formatting popup's rows for a selection: fonts, sizes, the quote
  * layouts a whole paragraph could take, Clear formatting, and Dialogue when the
- * selection is in a quote. A row with nothing to offer is left out.
+ * selection is in a quote of the kind the document uses. A row with nothing to offer is left out.
  */
-export function selectionPopupRows(context: SelectionContext): ResponseButton[][] {
+export function selectionPopupRows(context: SelectionContext, quotesUsed: DialogueQuotes): ResponseButton[][] {
   const rows: ResponseButton[][] = [
     FONT_ROW.map((choice) => ({ label: choice.label, function: "format", args: choice.args })),
     SIZE_ROW.map((choice) => ({ label: choice.label, function: "format", args: choice.args })),
     quoteRow(context),
     [CLEAR_FORMATTING],
-    dialogueRow(context),
+    dialogueRow(context, quotesUsed),
   ];
   return rows.filter((row) => row.length > 0);
 }

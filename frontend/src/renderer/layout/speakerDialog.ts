@@ -5,7 +5,7 @@
  * are specified in `README_response_area.md` under `speaker`.
  */
 
-import type { UtteranceRecordResponse, UtteranceVerdict } from "../api/types";
+import type { DialogueQuotes, UtteranceRecordResponse, UtteranceVerdict } from "../api/types";
 import { reportError } from "../log";
 import { openModal } from "./modals";
 import { countQuoted, quotedWords, withoutWhitespace } from "./quotedText";
@@ -40,6 +40,8 @@ export interface ChangeSpeakerDeps extends SpeakerDialogDeps {
 
 export interface DialogAttributionDeps extends SpeakerDialogDeps {
   listParagraphUtterances: (paragraphId: string) => Promise<UtteranceRecordResponse[]>;
+  /** The kind of quote the open document puts its dialogue in. */
+  dialogueQuotes: DialogueQuotes;
 }
 
 /** The character id the server gives a verdict that found no speaker; it names nobody. */
@@ -270,8 +272,8 @@ export async function dialogAttribution(
     reportError("Dialogue", error, deps.onMessage);
     return null;
   }
-  const sameWords = records.filter((candidate) => quotedWords(candidate.text) === quotedWords(text));
-  const record = sameWords[countQuoted(precedingText, text)];
+  const sameWords = records.filter((candidate) => quotedWords(candidate.text, deps.dialogueQuotes) === quotedWords(text, deps.dialogueQuotes));
+  const record = sameWords[countQuoted(precedingText, text, deps.dialogueQuotes)];
   if (record === undefined) {
     deps.onMessage(NO_SAVED_QUOTE);
     return null;

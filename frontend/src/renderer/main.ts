@@ -119,6 +119,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
   let newDocumentQuotes = DEFAULT_DIALOGUE_QUOTES;
   let currentDocumentId: () => string | null = () => null;
   let currentDocumentTitle: string | null = null;
+  let currentDialogueQuotes = DEFAULT_DIALOGUE_QUOTES;
   let runAnalyseChapter: () => void = () => {};
   let runAnalysePov: () => void = () => {};
   let runAnalyseChapterPov: () => void = () => {};
@@ -317,12 +318,15 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
 
   if (options.api && editPanel) {
     const api = options.api;
-    const loadDocumentTitle = async (documentId: string): Promise<void> => {
+    const loadDocumentAttrs = async (documentId: string): Promise<void> => {
       currentDocumentTitle = null;
+      currentDialogueQuotes = DEFAULT_DIALOGUE_QUOTES;
       try {
-        currentDocumentTitle = (await api.getDocumentAttrs(documentId)).title;
+        const attrs = await api.getDocumentAttrs(documentId);
+        currentDocumentTitle = attrs.title;
+        currentDialogueQuotes = attrs.dialogue_quotes;
       } catch (error) {
-        reportError("Document title", error, (text) => layout.pushMessage(text));
+        reportError("Document attributes", error, (text) => layout.pushMessage(text));
       }
     };
     const onMessage = (text: string): void => layout.pushMessage(text);
@@ -476,7 +480,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     };
     editPanel.onWarning = (text) => void warningModal("POV warning", text);
     editPanel.onSelectionActions = (context) => {
-      editPanel.openSelectionPopup(selectionPopupRows(context), (button) => layout.runResponseButton(button));
+      editPanel.openSelectionPopup(selectionPopupRows(context, currentDialogueQuotes), (button) => layout.runResponseButton(button));
     };
     editPanel.onSelectionChange = () => {
       layout.closeMenu();
@@ -693,6 +697,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         return;
       }
       void dialogAttribution(rawArgs, {
+        dialogueQuotes: currentDialogueQuotes,
         listParagraphUtterances: async (id) => {
           const records = await api.listParagraphUtterances(id);
           records.forEach(rememberQuotePlace);
@@ -963,7 +968,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
           return;
         }
         void (async () => {
-          await loadDocumentTitle(documentId);
+          await loadDocumentAttrs(documentId);
           await panel.load(documentId);
           loadDocumentMentions(documentId);
           if (connectivity.isOnline()) {
@@ -997,6 +1002,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
           narrative_perspective: attrs.narrative_perspective,
           nightly_pov_analysis: attrs.nightly_pov_analysis,
           pov_suggestions: attrs.pov_suggestions,
+          dialogue_quotes: attrs.dialogue_quotes,
           perspectives,
         });
         if (values === null) {
@@ -1010,11 +1016,13 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
           narrative_perspective: values.narrative_perspective,
           nightly_pov_analysis: values.nightly_pov_analysis,
           pov_suggestions: values.pov_suggestions,
+          dialogue_quotes: values.dialogue_quotes,
         });
         if (oldTitle !== values.title) {
           await fileCache.renameDocument(oldTitle, values.title);
         }
         currentDocumentTitle = values.title;
+        currentDialogueQuotes = values.dialogue_quotes;
         layout.pushMessage(`Updated "${values.title}".`);
         void panel.reload();
         refreshPovMarks();
@@ -1136,7 +1144,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       editPanel,
       fileCache,
       connectivity,
-      loadDocumentTitle,
+      loadDocumentAttrs,
       signOut,
       loadDocumentMentions,
       restoreChapterListFields: (fields) => {
@@ -1172,7 +1180,7 @@ interface BootContext {
   editPanel: EditPanel;
   fileCache: FileCache;
   connectivity: Connectivity;
-  loadDocumentTitle: (documentId: string) => Promise<void>;
+  loadDocumentAttrs: (documentId: string) => Promise<void>;
   signOut: SignOutFlow;
   loadDocumentMentions: (documentId: string) => void;
   restoreChapterListFields: (fields: ChapterListField[]) => void;
@@ -1188,7 +1196,7 @@ async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
     editPanel,
     fileCache,
     connectivity,
-    loadDocumentTitle,
+    loadDocumentAttrs,
     signOut: signOutFlow,
     loadDocumentMentions,
     restoreChapterListFields,
@@ -1363,7 +1371,7 @@ async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
         layout.restoreState({ panel_widths: panelWidths, edit_mode: editMode }),
       pickDocument: () => openDocumentPicker(api),
       loadDocument: async (documentId) => {
-        await loadDocumentTitle(documentId);
+        await loadDocumentAttrs(documentId);
         await panel.load(documentId);
         loadDocumentMentions(documentId);
         if (connectivity.isOnline()) {

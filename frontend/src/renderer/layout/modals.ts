@@ -134,6 +134,7 @@ export interface EditDocumentResult {
   narrative_perspective: string;
   nightly_pov_analysis: boolean;
   pov_suggestions: boolean;
+  dialogue_quotes: DialogueQuotes;
 }
 
 const EDITOR_FONT_LABELS: Array<[EditorFont, string]> = [
@@ -323,6 +324,7 @@ export interface EditDocumentOptions {
   narrative_perspective?: string;
   nightly_pov_analysis?: boolean;
   pov_suggestions?: boolean;
+  dialogue_quotes?: DialogueQuotes;
   perspectives?: NarrativePerspective[];
 }
 
@@ -335,6 +337,15 @@ function labelledCheckbox(testid: string, text: string, checked: boolean): { lab
   label.className = "modal-field-label";
   label.append(checkbox, document.createTextNode(text));
   return { label, checkbox };
+}
+
+function confirmDialogueQuotesChange(): Promise<boolean> {
+  return confirmModal({
+    title: "Change the dialogue quotes?",
+    message:
+      "The document's dialogue will be found again. Speakers the AI found are lost for text that is no longer dialogue. Speakers you chose yourself are kept.",
+    confirmLabel: "Change",
+  });
 }
 
 export function editDocumentModal(options: EditDocumentOptions): Promise<EditDocumentResult | null> {
@@ -399,7 +410,13 @@ export function editDocumentModal(options: EditDocumentOptions): Promise<EditDoc
 
     const body = document.createElement("div");
     body.className = "modal-fields";
-    body.append(titleLabel, authorLabel, perspectiveLabel, nightlyPov.label, povSuggestions.label);
+    const initialQuotes = options.dialogue_quotes ?? "double";
+    const dialogueQuotes = dialogueQuotesSelect("document-dialogue-quotes", initialQuotes);
+    const dialogueQuotesLabel = document.createElement("label");
+    dialogueQuotesLabel.className = "modal-field-label";
+    dialogueQuotesLabel.append(document.createTextNode("Dialogue uses"), dialogueQuotes);
+
+    body.append(titleLabel, authorLabel, perspectiveLabel, dialogueQuotesLabel, nightlyPov.label, povSuggestions.label);
 
     const save = document.createElement("button");
     save.type = "button";
@@ -427,10 +444,7 @@ export function editDocumentModal(options: EditDocumentOptions): Promise<EditDoc
       overlay.remove();
       resolve(null);
     });
-    save.addEventListener("click", () => {
-      if (save.disabled) {
-        return;
-      }
+    const close = (): void => {
       overlay.remove();
       resolve({
         title: titleInput.value,
@@ -438,6 +452,21 @@ export function editDocumentModal(options: EditDocumentOptions): Promise<EditDoc
         narrative_perspective: perspectiveSelect.value,
         nightly_pov_analysis: nightlyPov.checkbox.checked,
         pov_suggestions: povSuggestions.checkbox.checked,
+        dialogue_quotes: dialogueQuotes.value as DialogueQuotes,
+      });
+    };
+    save.addEventListener("click", () => {
+      if (save.disabled) {
+        return;
+      }
+      if (dialogueQuotes.value === initialQuotes) {
+        close();
+        return;
+      }
+      void confirmDialogueQuotesChange().then((confirmed) => {
+        if (confirmed) {
+          close();
+        }
       });
     });
 

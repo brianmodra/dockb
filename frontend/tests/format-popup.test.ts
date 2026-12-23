@@ -29,7 +29,7 @@ const labels = (rows: ResponseButton[][]): string[][] => rows.map((row) => row.m
 
 describe("the formatting popup's rows", () => {
   it("offers the font row, the size row and Clear formatting for part of a paragraph", () => {
-    expect(labels(selectionPopupRows(sampleContext()))).toEqual([
+    expect(labels(selectionPopupRows(sampleContext(), "double"))).toEqual([
       ["Italic (^I)", "Bold (^B)", "Underline (^U)", "Monospace", "Normal font"],
       ["Large", "Small", "Normal size"],
       ["Clear formatting"],
@@ -37,7 +37,7 @@ describe("the formatting popup's rows", () => {
   });
 
   it("gives each font and size button its format args", () => {
-    const rows = selectionPopupRows(sampleContext());
+    const rows = selectionPopupRows(sampleContext(), "double");
     const buttons = [...rows[0], ...rows[1], ...rows[2]];
 
     expect(buttons.every((button) => button.function === "format")).toBe(true);
@@ -55,7 +55,7 @@ describe("the formatting popup's rows", () => {
   });
 
   it("adds a quote row before Clear formatting when the whole paragraph is selected", () => {
-    const rows = selectionPopupRows(sampleContext({ wholeParagraph: true }));
+    const rows = selectionPopupRows(sampleContext({ wholeParagraph: true }), "double");
 
     expect(labels(rows)[2]).toEqual(["Quote paragraph (as being read)", "Quote paragraph (as being written)"]);
     expect(labels(rows)[3]).toEqual(["Clear formatting"]);
@@ -74,8 +74,8 @@ describe("the formatting popup's rows", () => {
   });
 
   it("offers only the quote layout that would change an already quoted paragraph", () => {
-    const reading = selectionPopupRows(sampleContext({ wholeParagraph: true, layout: { kind: "quoted", variant: "reading" } }));
-    const writing = selectionPopupRows(sampleContext({ wholeParagraph: true, layout: { kind: "quoted", variant: "writing" } }));
+    const reading = selectionPopupRows(sampleContext({ wholeParagraph: true, layout: { kind: "quoted", variant: "reading" } }), "double");
+    const writing = selectionPopupRows(sampleContext({ wholeParagraph: true, layout: { kind: "quoted", variant: "writing" } }), "double");
 
     expect(labels(reading)[2]).toEqual(["Quote paragraph (as being written)"]);
     expect(labels(writing)[2]).toEqual(["Quote paragraph (as being read)"]);
@@ -84,6 +84,7 @@ describe("the formatting popup's rows", () => {
   it("ends with Dialogue, for the whole quote, when words inside a quote are selected", () => {
     const rows = selectionPopupRows(
       sampleContext({ text: "will", precedingText: 'He said "I ', followingText: ' go," and left.' }),
+      "double",
     );
 
     expect(labels(rows).at(-1)).toEqual(["Dialogue"]);
@@ -95,9 +96,21 @@ describe("the formatting popup's rows", () => {
     });
   });
 
+  it("offers Dialogue for the kind of quote the document uses", () => {
+    const inSingleQuotes = sampleContext({ text: "will", precedingText: "He said 'I ", followingText: " go,' and left." });
+
+    expect(selectionPopupRows(inSingleQuotes, "single").at(-1)![0].args).toEqual({
+      paragraph_id: "p1",
+      text: "'I will go,'",
+      preceding_text: "He said ",
+    });
+    expect(labels(selectionPopupRows(inSingleQuotes, "double")).flat()).not.toContain("Dialogue");
+  });
+
   it("offers no Dialogue for words outside any quote", () => {
     const rows = selectionPopupRows(
       sampleContext({ text: "left", precedingText: 'He said "I will go," and ', followingText: "." }),
+      "double",
     );
 
     expect(labels(rows).flat()).not.toContain("Dialogue");
@@ -107,22 +120,22 @@ describe("the formatting popup's rows", () => {
 describe("finding the quote around a selection", () => {
   it("takes a selection that is a whole quote, of any double quote character, as it is", () => {
     for (const text of ['"Hi."', "\u201cHi.\u201d", "\u00abHi.\u00bb"]) {
-      expect(enclosingQuote("He said ", text, " and left.")).toEqual({ text, precedingText: "He said " });
+      expect(enclosingQuote("He said ", text, " and left.", "double")).toEqual({ text, precedingText: "He said " });
     }
   });
 
   it("widens words inside a quote to the whole quote", () => {
-    expect(enclosingQuote("\u201cNo,\u201d she said. \u201cWe ", "should", " wait.\u201d")).toEqual({
+    expect(enclosingQuote("\u201cNo,\u201d she said. \u201cWe ", "should", " wait.\u201d", "double")).toEqual({
       text: "\u201cWe should wait.\u201d",
       precedingText: "\u201cNo,\u201d she said. ",
     });
   });
 
   it("finds nothing outside a quote, across a quote's edge, or in a quote that never closes", () => {
-    expect(enclosingQuote('"No," she ', "said", ".")).toBeNull();
-    expect(enclosingQuote("He said ", '"I will', ' go."')).toBeNull();
-    expect(enclosingQuote('He said "I ', "will", " go.")).toBeNull();
-    expect(enclosingQuote("", "Hi.", "")).toBeNull();
+    expect(enclosingQuote('"No," she ', "said", ".", "double")).toBeNull();
+    expect(enclosingQuote("He said ", '"I will', ' go."', "double")).toBeNull();
+    expect(enclosingQuote('He said "I ', "will", " go.", "double")).toBeNull();
+    expect(enclosingQuote("", "Hi.", "", "double")).toBeNull();
   });
 });
 

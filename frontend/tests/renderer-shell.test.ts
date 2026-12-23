@@ -778,6 +778,7 @@ describe("renderer shell", () => {
       narrative_perspective: "first_person",
       nightly_pov_analysis: true,
       pov_suggestions: true,
+      dialogue_quotes: "double",
     }));
     const getNarrativePerspectives = vi.fn(async () => ({
       perspectives: [
@@ -824,7 +825,9 @@ describe("renderer shell", () => {
     authorInput.value = "Anna";
     perspective.value = "epistolary";
     const buttons = Array.from(document.querySelectorAll<HTMLElement>("[data-testid='modal-button']"));
+    document.querySelector<HTMLSelectElement>("[data-testid='document-dialogue-quotes']")!.value = "single";
     (buttons[1] as HTMLElement).click();
+    clickModalButton("Change");
     await new Promise((r) => setTimeout(r, 0));
 
     expect(updateDocument).toHaveBeenCalledWith("d1", {
@@ -833,6 +836,7 @@ describe("renderer shell", () => {
       narrative_perspective: "epistolary",
       nightly_pov_analysis: true,
       pov_suggestions: true,
+      dialogue_quotes: "single",
     });
   });
 
