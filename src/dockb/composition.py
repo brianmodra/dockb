@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import os
-from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
@@ -39,7 +38,7 @@ from dockb.infrastructure.document_store import DocumentStoreFactory
 from dockb.infrastructure.email.service import EmailService, EmailSettings
 from dockb.infrastructure.history.snapshot_reader import SnapshotReader
 from dockb.infrastructure.mcp.prompt_tokens import PromptTokenIssuer
-from dockb.infrastructure.neo4j.serialized_session import SerializedSession
+from dockb.infrastructure.neo4j.pooled_session import PooledSession
 from dockb.infrastructure.neo4j.unit_of_work_factory import UnitOfWorkFactory
 from dockb.infrastructure.oauth.factory import providers_from_env
 from dockb.infrastructure.oauth.pending_login import PendingLoginStore
@@ -72,8 +71,6 @@ from dockb.services.pov_analysis import PovAnalysisService
 from dockb.services.proofreading import DEFAULT_LANGUAGE, ProofreadingService
 from dockb.services.session_context import SessionContext
 from dockb.services.word_notes import WordNotesService
-
-_stack: ExitStack | None = None
 
 _ctx: SessionContext | None = None
 
@@ -221,19 +218,15 @@ def wire(  # pylint: disable=too-many-locals
     needs it to pass to the JobQueue / DocCache wiring later). Calling ``wire``
     again with the *same* session factory while already wired is a no-op that
     returns the existing context, so a second caller in the same process cannot
-    duplicate the session stack or the shared issuer. A different factory
+    duplicate the schedulers or the shared issuer. A different factory
     re-wires (the previous wiring is replaced, as before this guard existed);
     ``unwire`` returns the module to the unwired state.
     """
-    global _ctx, _stack, _wired_factory, _attribution_scheduler  # noqa: PLW0603
-    if _stack is not None and _ctx is not None and session_factory is _wired_factory:
+    global _ctx, _wired_factory, _attribution_scheduler  # noqa: PLW0603
+    if _ctx is not None and session_factory is _wired_factory:
         return _ctx
-    _stack = ExitStack()
     _wired_factory = session_factory
-    # one session shared by every repository in the process; the serialized
-    # shell keeps its request threads, MCP tool calls, and the daemon-thread
-    # mentions jobs from interleaving on one bolt connection
-    session = SerializedSession(_stack.enter_context(session_factory.session()))
+    session = PooledSession(session_factory, account_locks=DocumentLocks())
 
     repos: dict[type, Any] = {
         Document: DocumentRepository(session),
@@ -241,13 +234,6 @@ def wire(  # pylint: disable=too-many-locals
         Paragraph: ParagraphRepository(session),
         Sentence: SentenceRepository(session),
     }
-
-    # The mentions evaluation runs on a daemon thread after each save. It gets
-    # its own session and chapter repository so its background reads and verdict
-    # writes never contend with the live request path on the shared session above.
-    mentions_session = SerializedSession(_stack.enter_context(session_factory.session()))
-    mentions_chapter_repo = ChapterRepository(mentions_session)
-    mentions_sentence_repo = SentenceRepository(mentions_session)
 
     uow_factory = UnitOfWorkFactory(
         repos=repos,
@@ -277,14 +263,14 @@ def wire(  # pylint: disable=too-many-locals
         document_repo=repos[Document],
         document_store_factory=document_store_factory,
         nlp=nlp,
-        mentions_repo=MentionsRepository(mentions_session),
-        mentions_chapter_repo=mentions_chapter_repo,
-        mentions_sentence_repo=mentions_sentence_repo,
+        mentions_repo=MentionsRepository(session),
+        mentions_chapter_repo=repos[Chapter],
+        mentions_sentence_repo=repos[Sentence],
         mentions_scheduler=mentions_scheduler,
         attribution_scheduler=_attribution_scheduler,
         document_locks=document_locks,
         pov_analyses=account_store,
-        pov_analysis=PovAnalysisService(nlp, mentions_chapter_repo, store=account_store) if nlp is not None else None,
+        pov_analysis=PovAnalysisService(nlp, repos[Chapter], store=account_store) if nlp is not None else None,
     )
     doc_svc = DocumentService(
         uow_factory=uow_factory,
@@ -354,7 +340,7 @@ def wire(  # pylint: disable=too-many-locals
 
 def unwire() -> None:
     """Clear all route-level DI globals and release resources."""
-    global _ctx, _stack, _wired_factory, _attribution_scheduler  # noqa: PLW0603
+    global _ctx, _wired_factory, _attribution_scheduler  # noqa: PLW0603
     set_after_hours_listener(lambda: None)
     if _attribution_scheduler is not None:
         _attribution_scheduler.shutdown()
@@ -381,8 +367,5 @@ def unwire() -> None:
     set_utterance_repo(None)
     set_mint_issuer(None)
     set_mint_secret(None)
-    if _stack is not None:
-        _stack.close()
-        _stack = None
     _ctx = None
     _wired_factory = None

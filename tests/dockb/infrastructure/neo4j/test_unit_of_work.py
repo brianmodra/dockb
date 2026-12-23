@@ -40,8 +40,10 @@ class FakeSession:  # pylint: disable=too-few-public-methods
 
     def __init__(self) -> None:
         self.transactions: list[FakeTransaction] = []
+        self.metadata: list[object] = []
 
-    def begin_transaction(self, *_args: object, **_kwargs: object) -> FakeTransaction:
+    def begin_transaction(self, *_args: object, **kwargs: object) -> FakeTransaction:
+        self.metadata.append(kwargs.get("metadata"))
         tx = FakeTransaction()
         self.transactions.append(tx)
         return tx
@@ -342,6 +344,30 @@ class TestUnitOfWorkTransaction:
         assert len(session.transactions) == 1
         assert session.transactions[0].rolled_back and not session.transactions[0].committed
         assert uow._new
+
+    def test_the_transaction_names_the_account_that_owns_the_models(self):
+        document = Document(owner="acct-1", state=DataState.NEW)
+        chapter = Chapter(state=DataState.DELETED)
+        for model, parent_ids in ((document, {}), (chapter, {"document_id": "d1", "owner": "acct-1"})):
+            session = FakeSession()
+            uow = UnitOfWork(repos={Document: MagicMock(), Chapter: MagicMock()}, session=session)
+            uow.register(model, **parent_ids)
+            uow.commit()
+            assert session.metadata == [{"owner": "acct-1"}]
+
+    def test_refuses_models_of_two_accounts(self):
+        session = FakeSession()
+        uow = UnitOfWork(repos={Document: MagicMock()}, session=session)
+        uow.register(Document(owner="acct-1", state=DataState.NEW))
+        uow.register(Document(owner="acct-2", state=DataState.NEW))
+        with pytest.raises(ValueError, match="one account"):
+            uow.commit()
+        assert not session.transactions
+
+    def test_committing_nothing_opens_no_transaction(self):
+        session = FakeSession()
+        UnitOfWork(repos={Document: MagicMock()}, session=session).commit()
+        assert not session.transactions
 
     def test_commit_derives_the_session_from_a_real_repository(self):
         session = FakeSession()

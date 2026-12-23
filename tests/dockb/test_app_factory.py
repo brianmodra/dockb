@@ -375,7 +375,7 @@ class TestWireServices:
     @patch("dockb.composition.ParagraphRepository")
     @patch("dockb.composition.SentenceRepository")
     @patch("dockb.composition.UnitOfWorkFactory")
-    def test_wire_gives_mentions_a_separate_session(
+    def test_wire_gives_every_repository_the_pooled_session(
         self,
         mock_uow_factory: MagicMock,
         mock_sent_repo: MagicMock,
@@ -385,23 +385,19 @@ class TestWireServices:
         mock_mentions_repo: MagicMock,
     ) -> None:
         from dockb.composition import wire
+        from dockb.infrastructure.neo4j.pooled_session import PooledSession
 
         mock_sf = MagicMock()
-        mock_sf.session.return_value.__enter__ = MagicMock(return_value=MagicMock())
 
         wire(mock_sf)
 
-        # ChapterRepository is built twice — once on the request session, once on the
-        # mentions session — and the mentions one must not share the request session.
-        assert mock_ch_repo.call_count == 2
-        request_session = mock_ch_repo.call_args_list[0][0][0]
-        mentions_session = mock_ch_repo.call_args_list[1][0][0]
-        assert request_session is not mentions_session
-        # MentionsRepository is built twice: the background job's on the mentions
-        # session, the route's on the request session.
-        assert mock_mentions_repo.call_count == 2
-        assert mock_mentions_repo.call_args_list[0][0][0] is mentions_session
-        assert mock_mentions_repo.call_args_list[1][0][0] is request_session
+        pooled = mock_doc_repo.call_args[0][0]
+        assert isinstance(pooled, PooledSession)
+        for repository in (mock_sent_repo, mock_para_repo, mock_ch_repo, mock_mentions_repo):
+            assert repository.call_args_list
+            assert all(call[0][0] is pooled for call in repository.call_args_list)
+        assert mock_uow_factory.call_args.kwargs["session"] is pooled
+        mock_sf.session.assert_not_called()
 
     @patch("dockb.composition.DocumentRepository")
     @patch("dockb.composition.ChapterRepository")
@@ -766,9 +762,7 @@ class TestWireMcpIssuer:
             first = wire(mock_sf)
             second = wire(mock_sf)
             assert second is first
-            # one session for the request path, one for the mentions worker;
-            # the no-op second wire creates no more.
-            assert mock_sf.session.call_count == 2
+            assert mock_doc_repo.call_count == 1
         finally:
             unwire()
 

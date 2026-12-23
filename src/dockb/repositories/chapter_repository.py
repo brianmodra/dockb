@@ -6,7 +6,7 @@ from typing import Any
 
 from dockb.dialogue_quotes import DialogueQuotes, stored_dialogue_quotes
 from dockb.infrastructure.neo4j.base import BaseRepository
-from dockb.infrastructure.neo4j.serialized_session import SessionLike
+from dockb.infrastructure.neo4j.session_like import SessionLike
 from dockb.models.base import DataState
 from dockb.models.chapter import Chapter, folded_name_words
 from dockb.models.paragraph import Paragraph
@@ -628,7 +628,7 @@ class ChapterRepository(BaseRepository[Chapter]):
         it was.
         """
         params = {"document_id": document_id, "owner": owner, "entries": entries}
-        with self._session.begin_transaction() as tx:
+        with self._session.begin_transaction(metadata={"owner": owner}) as tx:
             tx.run(_CLEAR_TITLE_KEYS_CYPHER, params)
             tx.run(_RETITLE_CYPHER, params)
 

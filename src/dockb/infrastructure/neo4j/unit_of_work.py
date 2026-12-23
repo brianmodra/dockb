@@ -3,7 +3,7 @@
 from typing import Any
 
 from dockb.infrastructure.neo4j.base import BaseRepository
-from dockb.infrastructure.neo4j.serialized_session import SessionLike
+from dockb.infrastructure.neo4j.session_like import SessionLike
 from dockb.models.base import DataState, DockbModel
 
 # Model type name → required parent_id key for Cypher relationship matching.
@@ -20,7 +20,7 @@ _HIERARCHY: tuple[str, ...] = ("Document", "Chapter", "Paragraph", "Sentence")
 
 
 def session_from_repos(repos: dict[type[DockbModel], Any]) -> SessionLike | None:
-    """Return the shared session a set of repositories runs through, if any.
+    """Return the session a set of repositories runs through, if any.
 
     The unit of work commits through one transaction on this session. Production
     repositories are the concrete subclasses that expose it; a test double has none,
@@ -93,13 +93,23 @@ class UnitOfWork:
         the managed context commits on a clean exit or rolls the whole set back when
         any write raises. The tracking lists clear only once the transaction commits.
         """
+        if not (self._new or self._changed or self._deleted):
+            return
         session = self._session if self._session is not None else session_from_repos(repos)
         if session is None:
             self._write(repos, session=None, lenient=lenient)
         else:
-            with session.begin_transaction() as tx:
+            with session.begin_transaction(metadata={"owner": self._owner()}) as tx:
                 self._write(repos, session=tx, lenient=lenient)
         self._clear()
+
+    def _owner(self) -> str:
+        """The account that owns every registered model."""
+        entries = self._new + self._changed + self._deleted
+        owners = {str(parent_ids.get("owner") or getattr(model, "owner", "")) for model, parent_ids in entries}
+        if len(owners) > 1:
+            raise ValueError("a unit of work saves the models of one account")
+        return owners.pop()
 
     def _write(
         self,

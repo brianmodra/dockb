@@ -2,8 +2,8 @@
 
 from typing import Any
 
-from dockb.infrastructure.neo4j.serialized_session import SessionLike
 from dockb.infrastructure.neo4j.session_factory import SessionFactory
+from dockb.infrastructure.neo4j.session_like import SessionLike
 from dockb.infrastructure.neo4j.unit_of_work import UnitOfWork, session_from_repos
 from dockb.models.base import DockbModel
 

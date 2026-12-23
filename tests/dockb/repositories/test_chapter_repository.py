@@ -1001,7 +1001,7 @@ class TestRetitle:
     def test_clearing_and_finals_share_one_transaction(self, chapter_repo, neo4j_session):
         chapter_repo.retitle("d-1", owner=_OWNER, entries=[{"id": "ch-1", "title": "Opening 1"}])
 
-        neo4j_session.begin_transaction.assert_called_once_with()
+        neo4j_session.begin_transaction.assert_called_once_with(metadata={"owner": _OWNER})
         tx = neo4j_session.begin_transaction.return_value.__enter__.return_value
         assert tx.run.call_count == 2
 

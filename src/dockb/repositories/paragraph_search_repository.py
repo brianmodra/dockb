@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from dockb.infrastructure.neo4j.serialized_session import SessionLike
+from dockb.infrastructure.neo4j.session_like import SessionLike
 
 _MATCH_CYPHER = """
 MATCH (d:Document {id: $document_id, owner: $owner})

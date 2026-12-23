@@ -4,7 +4,7 @@ import logging
 from abc import ABC, abstractmethod
 from typing import Any, Generic, TypeVar
 
-from dockb.infrastructure.neo4j.serialized_session import SessionLike
+from dockb.infrastructure.neo4j.session_like import SessionLike
 from dockb.models.base import DataState, DockbModel
 
 logger = logging.getLogger(__name__)

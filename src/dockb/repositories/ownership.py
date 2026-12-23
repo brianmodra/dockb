@@ -17,7 +17,7 @@ so there is nothing to inject.
 
 from __future__ import annotations
 
-from dockb.infrastructure.neo4j.serialized_session import SessionLike
+from dockb.infrastructure.neo4j.session_like import SessionLike
 
 _OWNED_CYPHER = """
 MATCH (n:{label} {{id: $id}})-[:PART_OF*1..3]->(d:Document {{owner: $owner}})

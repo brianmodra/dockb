@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from dockb.infrastructure.neo4j.serialized_session import SessionLike
+from dockb.infrastructure.neo4j.session_like import SessionLike
 
 _CHAPTER_STATES_CYPHER = """
 MATCH (p:Paragraph)-[pr:PART_OF]->(ch:Chapter {id: $chapter_id})-[:PART_OF]->(d:Document {owner: $owner})

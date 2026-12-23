@@ -2,24 +2,47 @@
 
 ## Executive Summary
 
-This note explains how DockB talks to its Neo4j graph database — for someone changing the storage layer. Every repository shares one serialized session (a Neo4j session is not thread-safe), and a UnitOfWork collects the models a request changed and commits them together as a single transaction — grouping like-typed models so the paragraph and sentence writes go out as a few batched queries, and rolling everything back together if any write fails.
+This note explains how DockB talks to its Neo4j graph database — for someone changing the storage layer. Every repository runs through one `PooledSession`, which takes a connection from the driver's pool for each query or transaction, so requests and background work do not wait for each other. A UnitOfWork collects the models one save changed and commits them together as a single transaction — grouping like-typed models so the paragraph and sentence writes go out as a few batched queries, and rolling everything back together if any write fails.
 
 A base repository class carries the shared save dispatch — which query runs for a new, changed, or deleted model — leaving each repository to supply only its own Cypher and how it serializes its children. The note walks through the session, the factory, and the unit of work, including how the strict commit path differs from the lenient flush that recovers after a cancelled reconstruction.
 
-This package has a SessionFactory, a UnitOfWork class, a SerializedSession, and a Repository
+This package has a SessionFactory, a UnitOfWork class, a PooledSession, and a Repository
 base class/mixin for repository classes in @src/dockb/repositories
 
-## SerializedSession
+## PooledSession
 
-The application shares one session between every repository of the process — FastAPI's request
-threads, MCP tool calls, and the daemon-thread mentions jobs run through it at the same time —
-and a neo4j session is not thread-safe: two threads interleave the bolt protocol and corrupt the
-connection. `SerializedSession` shells the shared session in a re-entrant lock: one query runs
-start-to-finish (its rows buffered into a list) at a time, `begin_transaction` holds the lock
-across the whole with-block, and unknown attributes reach the raw session unchanged
-(`SessionLike` is what repository annotations accept, so a bare or a serialized session both
-pass). A slow process between two queries — an LLM evaluation, say — holds no lock:
-the lock belongs to each query, never to the caller.
+A neo4j session is not thread-safe, and FastAPI's request threads, MCP tool calls and the background
+mentions work all query at the same time. `PooledSession` therefore opens a driver session for each
+`run()` and for each `begin_transaction()`, and closes it afterwards, which returns the connection to
+the pool. `run()` reads all the rows into a list, because they cannot be read once the session closes.
+
+Neo4j isolates transactions only as far as "read committed": a query that overlaps a commit can return
+part of the old chapter and part of the new one. A save compares the incoming text with the chapter it
+has loaded, so such a mixture must never reach it. `PooledSession` therefore holds a read/write lock for
+each account. A query that has an `owner` parameter shares the lock with the account's other queries, and
+a transaction, which names its account in `metadata["owner"]`, holds it alone. Different accounts never
+wait for each other. The locks live in process memory, so they rely on there being one server process.
+
+`RESULTS_DECODED_AT_ONCE` limits how many results are decoded at the same time, since decoding competes
+for the one thread that Python runs. A query waits for Neo4j outside this limit, so a slow query does
+not hold up the others. `scripts/load_test.py` measures the effect.
+
+Every query inside a transaction goes through that transaction. One through the repository's own session
+would use another connection, would not see the uncommitted writes, and would wait forever for the
+account's lock.
+
+`SessionLike` is what repository annotations accept. A command-line tool, which has one thread, can
+therefore hand its repositories a bare neo4j session.
+
+## Load test
+
+`scripts/load_test.py` starts the server on temporary directories, has many writers open and save chapters
+without pausing, and checks that each writer's last save is in the database unmixed. It needs an empty,
+throwaway Neo4j with the migrations applied, whose login it takes from `LOAD_TEST_NEO4J_USER` and
+`LOAD_TEST_NEO4J_PASSWORD`.
+
+Python's work on a chapter, not Neo4j, is what limits how many people one server process serves. More
+request threads or more connections therefore do not raise the number.
 
 ## SessionFactory
 
@@ -63,7 +86,7 @@ Groups model saves into a single Neo4j transaction, so partial failure rolls eve
 Maps model type → repository instance (e.g. {Sentence: SentenceRepository(...)}).
 The register(model) adds a model to the unit of work.
 
-At commit the UoW opens **one** transaction on the shared session and runs every batch's writes through it, so
+At commit the UoW opens **one** transaction on the repositories' session and runs every batch's writes through it, so
 the whole commit lands or none of it does. It finds that session from the repositories it was built with — the
 first one exposing a `session` — or takes one passed to its constructor; a repository that has none (a test
 double) is written to directly. Each `save`/`save_many` accepts an optional `session`, and the UoW passes the

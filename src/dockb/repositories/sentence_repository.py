@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from dockb.infrastructure.neo4j.base import BaseRepository
-from dockb.infrastructure.neo4j.serialized_session import SessionLike
+from dockb.infrastructure.neo4j.session_like import SessionLike
 from dockb.models.base import DataState
 from dockb.models.sentence import Sentence, flatten_dialogue_spans, sentence_from_record
 from dockb.models.token import POS, Token, Type
