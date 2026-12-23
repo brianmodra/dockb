@@ -78,6 +78,13 @@ describe("AppStateController", () => {
     expect(api.putAppState).toHaveBeenCalledWith({ editor_font_size: 20 });
   });
 
+  it("persists the dialogue quotes of new documents", async () => {
+    const api = fakeApi();
+    const controller = new AppStateController(api as never);
+    await controller.saveNewDocumentQuotes("single");
+    expect(api.putAppState).toHaveBeenCalledWith({ dialogue_quotes: "single" });
+  });
+
   it("saves the after-hours start with the time zone it is read in", async () => {
     vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ timeZone: "Australia/Brisbane" } as Intl.ResolvedDateTimeFormatOptions);
     const api = fakeApi();

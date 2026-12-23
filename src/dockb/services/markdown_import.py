@@ -13,7 +13,7 @@ from typing import Literal, TypeVar
 import yaml
 from spacy.language import Language
 
-from dockb.dialogue_quotes import stored_dialogue_quotes
+from dockb.dialogue_quotes import DEFAULT_DIALOGUE_QUOTES, DialogueQuotes, stored_dialogue_quotes
 from dockb.exceptions import ChapterMismatchError, DocumentFormatError
 from dockb.infrastructure.changes.detect_changes import (
     ChangedParagraph,
@@ -261,6 +261,7 @@ def import_document_directory(  # pylint: disable=too-many-arguments,too-many-po
     write_back: bool = True,
     *,
     owner: str,
+    new_document_quotes: DialogueQuotes = DEFAULT_DIALOGUE_QUOTES,
 ) -> list[ChapterImportSummary]:
     """Import every chapter file under a document directory into its graph Document.
 
@@ -288,11 +289,13 @@ def import_document_directory(  # pylint: disable=too-many-arguments,too-many-po
     the document created when nothing matches are both scoped to *owner*, so two
     accounts may each import a document of the same title without colliding, and a
     document imported with no owner belongs to nobody until the admin CLI assigns one.
+    *new_document_quotes* is the kind of dialogue quotes a new document uses when its
+    metadata file names none.
     """
     dir_path = Path(document_dir)
     if not dir_path.is_dir():
         raise DocumentFormatError(f"Document directory '{dir_path}' does not exist")
-    metadata = _read_document_metadata(dir_path, user_name)
+    metadata = _read_document_metadata(dir_path, user_name, new_document_quotes)
     document = _resolve_document(dir_path, metadata, document_repo, uow_factory, write_back=write_back, owner=owner)
     summaries = []
     for act, category, chapter_file in _discover_chapter_files(dir_path):
@@ -478,10 +481,13 @@ def _write_back_front_matter(chapter_file: Path, summary: ChapterImportSummary) 
     chapter_file.write_text(front_matter.merge(content, updates), encoding="utf-8")
 
 
-def _read_document_metadata(document_dir: Path, user_name: str) -> DocumentMetadata:
+def _read_document_metadata(
+    document_dir: Path, user_name: str, new_document_quotes: DialogueQuotes = DEFAULT_DIALOGUE_QUOTES
+) -> DocumentMetadata:
     """Read a document directory's metadata, defaulting the missing fields.
 
-    ``title`` defaults to the directory name, ``author`` to *user_name* when
+    ``title`` defaults to the directory name, ``author`` to *user_name* and
+    ``dialogue_quotes`` to *new_document_quotes* when
     ``document_metadata.yaml`` is absent or does not carry the field. A metadata
     file whose YAML does not parse raises ``DocumentFormatError`` — the caller's
     file is wrong, and the reader needs to be told that rather than have a YAML
@@ -500,7 +506,7 @@ def _read_document_metadata(document_dir: Path, user_name: str) -> DocumentMetad
         title=str(attrs.get("title") or document_dir.name),
         author=str(attrs.get("author") or user_name),
         narrative_perspective=str(attrs.get("narrative_perspective") or ""),
-        dialogue_quotes=stored_dialogue_quotes(attrs.get("dialogue_quotes")),
+        dialogue_quotes=stored_dialogue_quotes(attrs.get("dialogue_quotes"), new_document_quotes),
     )
 
 
@@ -519,7 +525,7 @@ def _resolve_document(  # pylint: disable=too-many-arguments,too-many-positional
     and reused as a shell (attrs and chapter ids — the import needs no paragraph
     hierarchy); a directory whose title no Document *owner* owns is turned into a
     fresh NEW Document stamped with *owner* and persisted immediately, so later
-    chapter imports can link to it. The resolved ``title``/``author`` are written
+    chapter imports can link to it. The resolved ``title``/``author``/``dialogue_quotes`` are written
     back to the directory's ``document_metadata.yaml`` (preserving other keys)
     unless ``write_back`` is false.
     """
@@ -549,9 +555,9 @@ def _resolve_document(  # pylint: disable=too-many-arguments,too-many-positional
 
 
 def _write_document_metadata(document_dir: Path, metadata: DocumentMetadata) -> None:
-    """Record the resolved ``title``/``author`` in the directory's metadata file.
+    """Record the resolved ``title``/``author``/``dialogue_quotes`` in the directory's metadata file.
 
-    Existing attributes are preserved; only the two fields are set. This keeps
+    Existing attributes are preserved; only the three fields are set. This keeps
     the values the import derived (the directory name and current user, say)
     explicit in the file for the next run.
     """
@@ -563,6 +569,7 @@ def _write_document_metadata(document_dir: Path, metadata: DocumentMetadata) -> 
             attrs = dict(parsed)
     attrs["title"] = metadata.title
     attrs["author"] = metadata.author
+    attrs["dialogue_quotes"] = metadata.dialogue_quotes
     metadata_path.write_text(
         yaml.dump(attrs, default_flow_style=False, allow_unicode=True, sort_keys=False),
         encoding="utf-8",

@@ -30,6 +30,7 @@ from dockb.cli.startup import (
     account_id_for,
     load_spacy_model,
     neo4j_settings,
+    new_document_quotes_for,
 )
 from dockb.infrastructure.neo4j.session_factory import SessionFactory
 from dockb.infrastructure.neo4j.unit_of_work_factory import UnitOfWorkFactory
@@ -98,6 +99,7 @@ def main(argv: list[str] | None = None) -> int:  # pylint: disable=too-many-loca
         settings = neo4j_settings()
         nlp = load_spacy_model()
         owner = account_id_for(args.owner)
+        new_document_quotes = new_document_quotes_for(owner)
     except UnknownUserError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -131,6 +133,7 @@ def main(argv: list[str] | None = None) -> int:  # pylint: disable=too-many-loca
             args.single_newline_paragraphs,
             write_back=write_back_enabled,
             owner=owner,
+            new_document_quotes=new_document_quotes,
         )
         session_factory.close()
     for summary in summaries:

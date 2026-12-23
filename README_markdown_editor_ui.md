@@ -495,6 +495,8 @@ response-area function that opens a chapter scrolled to a paragraph, is in
   **"Editor font size"** is a pulldown of typical sizes, 18 pixels by default. A stored size that is
   not a typical one is offered as well, so it survives **Done**. The size applies to the text in both
   modes and is stored as `editor_font_size`.
+  **"New documents use"** chooses double (the default) or single quotes for the dialogue of documents
+  created or imported later. It is stored as `dialogue_quotes`, and disabled offline.
 - **Sign in** — always: `GET /api/auth/config` always reports `login_required: true`, so there
   is no mode in which the gate is skipped. The gate carries a **username / password form**, which
   posts to `POST /api/auth/login/password`, and a **Forgot password?** button. It is password-only:

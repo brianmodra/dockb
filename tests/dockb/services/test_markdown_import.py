@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+import yaml
 
 from dockb.exceptions import ChapterMismatchError, DocumentFormatError
 from dockb.infrastructure.markdown.writer import SpeakerMark
@@ -1074,7 +1075,7 @@ class TestResolveDocument:
 
         _resolve_document(tmp_path, DocumentMetadata("Linchpin", "User"), repo, uow_factory, owner=_OWNER)
 
-        assert (tmp_path / "document_metadata.yaml").read_text() == "title: Linchpin\nauthor: User\n"
+        assert (tmp_path / "document_metadata.yaml").read_text() == "title: Linchpin\nauthor: User\ndialogue_quotes: double\n"
 
     def test_write_back_false_writes_no_metadata_file(self, tmp_path):
         repo = self._repo_with([])
@@ -1096,7 +1097,7 @@ class TestResolveDocument:
 
         _resolve_document(tmp_path, DocumentMetadata("Linchpin", "User"), repo, uow_factory, owner=_OWNER)
 
-        assert (tmp_path / "document_metadata.yaml").read_text() == "isbn: 123\ntitle: Linchpin\nauthor: User\n"
+        assert (tmp_path / "document_metadata.yaml").read_text() == "isbn: 123\ntitle: Linchpin\nauthor: User\ndialogue_quotes: double\n"
 
     def test_existing_document_leaves_metadata_file_untouched(self, tmp_path):
         metadata_file = tmp_path / "document_metadata.yaml"
@@ -1132,6 +1133,17 @@ class TestResolveDocument:
         result = _resolve_document(tmp_path, _read_document_metadata(tmp_path, "User"), self._repo_with([]), MagicMock(), owner=_OWNER)
 
         assert result.dialogue_quotes == "single"
+
+    @pytest.mark.parametrize(("in_the_file", "expected"), [("", "single"), ("dialogue_quotes: double\n", "double")])
+    def test_the_accounts_dialogue_quotes_are_used_only_when_the_metadata_file_has_none(self, tmp_path, in_the_file, expected):
+        path = tmp_path / "document_metadata.yaml"
+        path.write_text(f"title: Linchpin\nauthor: Brian\n{in_the_file}")
+        metadata = _read_document_metadata(tmp_path, "User", "single")
+
+        result = _resolve_document(tmp_path, metadata, self._repo_with([]), MagicMock(), owner=_OWNER)
+
+        assert result.dialogue_quotes == expected
+        assert yaml.safe_load(path.read_text())["dialogue_quotes"] == expected
 
     def test_new_document_carries_the_metadata_narrative_perspective(self, tmp_path):
         repo = self._repo_with([])
@@ -1353,7 +1365,11 @@ class TestImportDocumentDirectory:
         resolved: list[tuple] = []
         chapter_repo = MagicMock(spec=ChapterRepository)
         uow_factory = MagicMock()
-        monkeypatch.setattr(markdown_import, "_read_document_metadata", lambda d, u: DocumentMetadata("T", u))
+        monkeypatch.setattr(
+            markdown_import,
+            "_read_document_metadata",
+            lambda d, u, quotes: DocumentMetadata("T", u, dialogue_quotes=quotes),
+        )
         monkeypatch.setattr(
             markdown_import,
             "_resolve_document",
@@ -1365,9 +1381,11 @@ class TestImportDocumentDirectory:
             lambda document, file, nlp, chapter_repo, uow_factory, **_kwargs: ChapterImportSummary("c1", False),
         )
 
-        import_document_directory(tmp_path, "User", nlp, MagicMock(), chapter_repo, uow_factory, owner="acct-1")
+        import_document_directory(
+            tmp_path, "User", nlp, MagicMock(), chapter_repo, uow_factory, owner="acct-1", new_document_quotes="single"
+        )
 
-        assert resolved == [(tmp_path, DocumentMetadata("T", "User"))]
+        assert resolved == [(tmp_path, DocumentMetadata("T", "User", dialogue_quotes="single"))]
 
     def test_no_chapter_files_returns_empty(self, nlp, tmp_path, monkeypatch):
         document = Document(id="d1", state=DataState.SYNC)

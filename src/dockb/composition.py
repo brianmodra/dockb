@@ -32,6 +32,7 @@ from dockb.controllers.proofreading import get_proofreading_service, set_proofre
 from dockb.controllers.sentences import set_sent_service
 from dockb.controllers.utterances import set_utterance_repo
 from dockb.controllers.word_notes import set_word_notes_service
+from dockb.dialogue_quotes import AccountDialogueQuotes, default_new_document_quotes
 from dockb.infrastructure.accounts.store import AccountStore
 from dockb.infrastructure.document_store import DocumentStoreFactory
 from dockb.infrastructure.email.service import EmailService, EmailSettings
@@ -266,6 +267,7 @@ def wire(  # pylint: disable=too-many-locals
     )
     set_after_hours_listener(_attribution_scheduler.wake)
     mentions_scheduler.on_idle = _attribution_scheduler.wake
+    new_document_quotes = AccountDialogueQuotes(account_store) if account_store is not None else default_new_document_quotes
     ch_svc = ChapterService(
         uow_factory=uow_factory,
         chapter_repo=repos[Chapter],
@@ -289,6 +291,7 @@ def wire(  # pylint: disable=too-many-locals
         document_locks=document_locks,
         chapter_service=ch_svc,
         pov_analyses=account_store,
+        new_document_quotes=new_document_quotes,
     )
     para_svc = ParagraphService(uow_factory=uow_factory, paragraph_repo=repos[Paragraph])
     sent_svc = SentenceService(uow_factory=uow_factory, sentence_repo=repos[Sentence])
@@ -299,6 +302,7 @@ def wire(  # pylint: disable=too-many-locals
                 document_repo=repos[Document],
                 chapter_repo=repos[Chapter],
                 uow_factory=uow_factory,
+                new_document_quotes=new_document_quotes,
             )
         )
 

@@ -287,8 +287,8 @@ def test_migration_from_v6_adds_raw_markdown_enabled(tmp_path) -> None:
     assert state["raw_markdown_enabled"] is None
 
 
-@pytest.mark.parametrize(("version", "column"), [(9, "editor_font"), (10, "editor_font_size")])
-def test_migration_adds_the_editor_font_settings(tmp_path, version: int, column: str) -> None:
+@pytest.mark.parametrize(("version", "column"), [(9, "editor_font"), (10, "editor_font_size"), (14, "dialogue_quotes")])
+def test_migration_adds_the_later_settings(tmp_path, version: int, column: str) -> None:
     store = _store(tmp_path)
     store.create_user(_USERNAME, email=_EMAIL, display_name="Abby")
     store.set_app_state(_USERNAME, {"edit_mode": "raw"})

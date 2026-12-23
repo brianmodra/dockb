@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from starlette.concurrency import run_in_threadpool
 
+from dockb.dialogue_quotes import NewDocumentQuotes, default_new_document_quotes
 from dockb.exceptions import DocumentOwnershipError
 from dockb.services.markdown_import import ChapterImportSummary, import_document_directory
 from dockb.uploads import (
@@ -61,7 +62,9 @@ class ImportService:  # pylint: disable=too-few-public-methods
         document_repo: DocumentRepository,
         chapter_repo: ChapterRepository,
         uow_factory: UnitOfWorkFactory,
+        new_document_quotes: NewDocumentQuotes = default_new_document_quotes,
     ) -> None:
+        self._new_document_quotes = new_document_quotes
         self._nlp = nlp
         self._document_repo = document_repo
         self._chapter_repo = chapter_repo
@@ -130,6 +133,7 @@ class ImportService:  # pylint: disable=too-few-public-methods
                 single_newline_paragraphs=single_newline_paragraphs,
                 write_back=False,
                 owner=owner,
+                new_document_quotes=self._new_document_quotes(owner),
             )
         finally:
             shutil.rmtree(temp_dir, ignore_errors=True)

@@ -23,7 +23,7 @@ from dataclasses import asdict, dataclass, replace
 from functools import partial
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Protocol
 
-from dockb.dialogue_quotes import DEFAULT_DIALOGUE_QUOTES, DialogueQuotes
+from dockb.dialogue_quotes import DialogueQuotes, NewDocumentQuotes, default_new_document_quotes
 from dockb.exceptions import (
     ChapterAfterNotFoundError,
     ChapterAnalysisUnavailableError,
@@ -171,7 +171,9 @@ class DocumentService:
         document_locks: DocumentLocks | None = None,
         chapter_service: ChapterService | None = None,
         pov_analyses: PovRecordEraser | None = None,
+        new_document_quotes: NewDocumentQuotes = default_new_document_quotes,
     ) -> None:
+        self._new_document_quotes = new_document_quotes
         self._uow_factory = uow_factory
         self._document_repo = document_repo
         self._document_store_factory = document_store_factory
@@ -284,6 +286,7 @@ class DocumentService:
         A case-insensitive title match against *owner*'s documents is rejected, so two
         accounts may each hold a document with the same title. The server-owned metadata
         file for the document is materialized when a document store is configured.
+        *dialogue_quotes* left out takes the kind the account chose for new documents.
 
         Raises DocumentOwnershipError when *owner* is blank, before anything is
         written: a document with no account has no directory to keep its manuscript
@@ -303,7 +306,7 @@ class DocumentService:
             narrative_perspective=narrative_perspective,
             nightly_pov_analysis=nightly_pov_analysis,
             pov_suggestions=pov_suggestions,
-            dialogue_quotes=dialogue_quotes or DEFAULT_DIALOGUE_QUOTES,
+            dialogue_quotes=dialogue_quotes or self._new_document_quotes(owner),
             state=DataState.NEW,
         )
         uow = self._uow_factory.get_unit_of_work()

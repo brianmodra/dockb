@@ -75,7 +75,8 @@ left byte-for-byte untouched. `--write-back` and `--no-write-back` override that
 its directory kept within that account's own documents, and it is created there if the account
 has no document of that title. Without an owner the import would write a document into the graph
 that no account can see, so the command refuses instead of guessing. Two accounts may therefore
-each import a directory holding a document of the same title.
+each import a directory holding a document of the same title. A new document takes the account's
+choice of dialogue quotes for new documents unless its `document_metadata.yaml` names one.
 
 ## Administer accounts
 

@@ -199,7 +199,7 @@ describe("modals", () => {
   });
 
   it("userSettingsModal starts with the session value and answers the new one on Done", async () => {
-    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "andrea-typed", editorFontSize: 18 });
+    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "andrea-typed", editorFontSize: 18, newDocumentQuotes: "double" });
     const box = modal()!.querySelector<HTMLInputElement>("[data-testid='raw-markdown-checkbox']")!;
     expect(box).not.toBeNull();
     expect(box.checked).toBe(false);
@@ -208,42 +208,65 @@ describe("modals", () => {
     const buttons = modal()!.querySelectorAll("[data-testid='modal-button']");
     expect(Array.from(buttons).map((b) => b.textContent)).toEqual(["Cancel", "Done"]);
     buttons[1].dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(await promise).toEqual({ rawMarkdownEnabled: true, afterHoursStart: "22:00", editorFont: "andrea-typed", editorFontSize: 18 });
+    expect(await promise).toEqual({ rawMarkdownEnabled: true, afterHoursStart: "22:00", editorFont: "andrea-typed", editorFontSize: 18, newDocumentQuotes: "double" });
     expect(modal()).toBeNull();
   });
 
   it("userSettingsModal shows when AI work runs and answers the time chosen", async () => {
-    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "andrea-typed", editorFontSize: 18 });
+    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "andrea-typed", editorFontSize: 18, newDocumentQuotes: "double" });
     const start = modal()!.querySelector<HTMLInputElement>("[data-testid='after-hours-start']")!;
     expect(start.type).toBe("time");
     expect(start.value).toBe("22:00");
     expect(modal()!.textContent).toContain("Run AI work after");
     start.value = "20:30";
     modal()!.querySelectorAll<HTMLElement>("[data-testid='modal-button']")[1].click();
-    expect(await promise).toEqual({ rawMarkdownEnabled: false, afterHoursStart: "20:30", editorFont: "andrea-typed", editorFontSize: 18 });
+    expect(await promise).toEqual({ rawMarkdownEnabled: false, afterHoursStart: "20:30", editorFont: "andrea-typed", editorFontSize: 18, newDocumentQuotes: "double" });
   });
 
   it("userSettingsModal keeps the time it started with when the box is cleared", async () => {
-    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "21:00", editorFont: "andrea-typed", editorFontSize: 18 });
+    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "21:00", editorFont: "andrea-typed", editorFontSize: 18, newDocumentQuotes: "double" });
     modal()!.querySelector<HTMLInputElement>("[data-testid='after-hours-start']")!.value = "";
     modal()!.querySelectorAll<HTMLElement>("[data-testid='modal-button']")[1].click();
-    expect(await promise).toEqual({ rawMarkdownEnabled: false, afterHoursStart: "21:00", editorFont: "andrea-typed", editorFontSize: 18 });
+    expect(await promise).toEqual({ rawMarkdownEnabled: false, afterHoursStart: "21:00", editorFont: "andrea-typed", editorFontSize: 18, newDocumentQuotes: "double" });
   });
 
   it("userSettingsModal offers the editor fonts and answers the one chosen", async () => {
-    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "victoria", editorFontSize: 18 });
+    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "victoria", editorFontSize: 18, newDocumentQuotes: "double" });
     const font = modal()!.querySelector<HTMLSelectElement>("[data-testid='editor-font']")!;
     expect(font.closest("label")!.textContent).toContain("Editor font");
     expect(Array.from(font.options, (option) => option.text)).toEqual(["Courier", "Andrea Typed", "Victoria", "Splendid", "Monospace", "JMH Typewriter", "Alte Haas Grotesk", "Liberation Sans", "Latin Modern Sans"]);
     expect(font.value).toBe("victoria");
     font.value = "courier";
     modal()!.querySelectorAll<HTMLElement>("[data-testid='modal-button']")[1].click();
-    expect(await promise).toEqual({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "courier", editorFontSize: 18 });
+    expect(await promise).toEqual({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "courier", editorFontSize: 18, newDocumentQuotes: "double" });
+  });
+
+  describe("userSettingsModal dialogue quotes of new documents", () => {
+    const settings = { rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "courier", editorFontSize: 18, newDocumentQuotes: "single" } as const;
+    const quotes = (): HTMLSelectElement => modal()!.querySelector<HTMLSelectElement>("[data-testid='new-document-quotes']")!;
+
+    it("offers double and single quotes and answers the one chosen", async () => {
+      const promise = userSettingsModal(settings);
+      expect(quotes().closest("label")!.textContent).toContain("New documents use");
+      expect(Array.from(quotes().options, (option) => option.text)).toEqual(["Double quotes", "Single quotes"]);
+      expect(quotes().value).toBe("single");
+      expect(quotes().disabled).toBe(false);
+      quotes().value = "double";
+      modal()!.querySelectorAll<HTMLElement>("[data-testid='modal-button']")[1].click();
+      expect((await promise)!.newDocumentQuotes).toBe("double");
+    });
+
+    it("cannot be changed offline", async () => {
+      const promise = userSettingsModal(settings, { offline: true });
+      expect(quotes().disabled).toBe(true);
+      modal()!.querySelectorAll<HTMLElement>("[data-testid='modal-button']")[1].click();
+      expect((await promise)!.newDocumentQuotes).toBe("single");
+    });
   });
 
   describe("userSettingsModal editor font size", () => {
     const settingsWithSize = (editorFontSize: number) =>
-      ({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "courier", editorFontSize }) as const;
+      ({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "courier", editorFontSize, newDocumentQuotes: "double" }) as const;
     const sizePulldown = (): HTMLSelectElement =>
       modal()!.querySelector<HTMLSelectElement>("select[data-testid='editor-font-size']")!;
     const offeredSizes = (): string[] => Array.from(sizePulldown().options, (option) => option.value);
@@ -271,7 +294,7 @@ describe("modals", () => {
 
   it("userSettingsModal offers to remove two-factor once it is known to be on", async () => {
     const onRemoveTwoFactor = vi.fn(async () => true);
-    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "andrea-typed", editorFontSize: 18 }, { twoFactorMethod: Promise.resolve("totp"), onRemoveTwoFactor });
+    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "andrea-typed", editorFontSize: 18, newDocumentQuotes: "double" }, { twoFactorMethod: Promise.resolve("totp"), onRemoveTwoFactor });
     await Promise.resolve();
     await Promise.resolve();
 
@@ -291,7 +314,7 @@ describe("modals", () => {
   });
 
   it("userSettingsModal keeps the remove button when the removal is cancelled", async () => {
-    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "andrea-typed", editorFontSize: 18 }, {
+    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "andrea-typed", editorFontSize: 18, newDocumentQuotes: "double" }, {
       twoFactorMethod: Promise.resolve("email"),
       onRemoveTwoFactor: async () => false,
     });
@@ -307,7 +330,7 @@ describe("modals", () => {
   });
 
   it("userSettingsModal shows no remove button without two-factor", async () => {
-    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "andrea-typed", editorFontSize: 18 }, {
+    const promise = userSettingsModal({ rawMarkdownEnabled: false, afterHoursStart: "22:00", editorFont: "andrea-typed", editorFontSize: 18, newDocumentQuotes: "double" }, {
       twoFactorMethod: Promise.resolve(null),
       onRemoveTwoFactor: async () => true,
     });
@@ -320,7 +343,7 @@ describe("modals", () => {
   });
 
   it("userSettingsModal returns null on cancel and starts checked when it was enabled", async () => {
-    const promise = userSettingsModal({ rawMarkdownEnabled: true, afterHoursStart: "22:00", editorFont: "andrea-typed", editorFontSize: 18 });
+    const promise = userSettingsModal({ rawMarkdownEnabled: true, afterHoursStart: "22:00", editorFont: "andrea-typed", editorFontSize: 18, newDocumentQuotes: "double" });
     const box = modal()!.querySelector<HTMLInputElement>("[data-testid='raw-markdown-checkbox']")!;
     expect(box.checked).toBe(true);
     const buttons = modal()!.querySelectorAll("[data-testid='modal-button']");

@@ -39,7 +39,7 @@ def _build_service(tmp_path) -> AuthService:
     return AuthService({"fake": fake}, pending, store, sessions, signer, pepper=pepper_from(_SECRET))
 
 
-class TestAppState:
+class TestAppState:  # pylint: disable=too-many-public-methods
     def setup_method(self) -> None:
         self.app = _make_app()
         self.client = TestClient(self.app, base_url=HTTPS_TEST_SERVER)
@@ -74,6 +74,7 @@ class TestAppState:
             "time_zone": None,
             "editor_font": None,
             "editor_font_size": None,
+            "dialogue_quotes": None,
         }
 
     def test_put_then_get_round_trips(self, tmp_path) -> None:
@@ -147,6 +148,13 @@ class TestAppState:
         refused = ({"editor_font": "comic-sans"}, {"editor_font_size": 7}, {"editor_font_size": 73}, {"editor_font_size": "large"})
         for setting in refused:
             assert self.client.put("/api/app/state", json=setting).status_code == 422, setting
+
+    def test_put_then_get_round_trips_the_dialogue_quotes_of_new_documents(self, tmp_path) -> None:
+        self._sign_in(tmp_path)
+        assert self.client.put("/api/app/state", json={"dialogue_quotes": "single"}).json()["dialogue_quotes"] == "single"
+        self.client.put("/api/app/state", json={"edit_mode": "raw"})
+        assert self.client.get("/api/app/state").json()["dialogue_quotes"] == "single"
+        assert self.client.put("/api/app/state", json={"dialogue_quotes": "triple"}).status_code == 422
 
     def test_an_empty_chapter_list_field_list_is_kept_as_empty(self, tmp_path) -> None:
         self._sign_in(tmp_path)

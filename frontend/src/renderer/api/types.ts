@@ -425,7 +425,12 @@ export interface AppState {
   editor_font?: EditorFont | null;
   /** The size of the editor's text in pixels; null for the default. */
   editor_font_size?: number | null;
+  /** The kind of quote a new document puts its dialogue in; null for the default. */
+  dialogue_quotes?: DialogueQuotes | null;
 }
+
+/** The kind of quote a document puts its dialogue in. */
+export type DialogueQuotes = "double" | "single";
 
 export interface AppStatePatch {
   last_document_id?: string | null;
@@ -437,6 +442,7 @@ export interface AppStatePatch {
   time_zone?: string | null;
   editor_font?: EditorFont | null;
   editor_font_size?: number | null;
+  dialogue_quotes?: DialogueQuotes | null;
 }
 /** One speaker verdict on a quote, as the speaker dialog shows it. */
 export interface UtteranceVerdict {

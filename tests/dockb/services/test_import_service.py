@@ -67,6 +67,22 @@ def walker(monkeypatch):
     return recorder
 
 
+@pytest.mark.asyncio
+async def test_an_import_is_told_the_dialogue_quotes_the_accounts_new_documents_use(walker):
+    asked: list[str] = []
+
+    def new_document_quotes(owner: str) -> str:
+        asked.append(owner)
+        return "single"
+
+    service = ImportService(nlp=None, document_repo=None, chapter_repo=None, uow_factory=None, new_document_quotes=new_document_quotes)
+
+    await service.import_parts([FakeUpload("Linchpin/Act I/Opening 1.md")], _USERNAME, owner=_OWNER)
+
+    assert asked == [_OWNER]
+    assert walker.calls[0]["new_document_quotes"] == "single"
+
+
 class TestImportParts:
     @pytest.mark.asyncio
     async def test_stages_files_and_imports_them(self, service, walker, tmp_path):

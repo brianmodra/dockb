@@ -33,7 +33,7 @@ absent, `title` defaults to the document directory's name and `author` to the cu
 reuses it (new chapters are appended to it, existing ones changed); a directory whose title no
 document answers for becomes a new `Document` persisted before any chapter import, because the
 chapter write path requires the parent `Document` node to already exist. Creating that `Document`
-also writes the resolved `title`/`author` into `document_metadata.yaml`, preserving any other
+also writes the resolved `title`/`author`/`dialogue_quotes` into `document_metadata.yaml`, preserving any other
 attributes already in the file, so the derived values are explicit on the next run. (Later, an `id`
 field in the yaml could replace the title-based match.)
 

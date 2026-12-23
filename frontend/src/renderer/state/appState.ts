@@ -1,5 +1,5 @@
 import type { ApiClient } from "../api/client";
-import type { AppState, AppStatePatch, ChapterListField, EditorFont } from "../api/types";
+import type { AppState, AppStatePatch, ChapterListField, DialogueQuotes, EditorFont } from "../api/types";
 import { reportError } from "../log";
 
 /** The time the server starts waiting AI work when the writer has chosen none. */
@@ -10,6 +10,9 @@ export const DEFAULT_EDITOR_FONT: EditorFont = "andrea-typed";
 
 /** The size of the editor's text, in pixels, when the writer has chosen none. */
 export const DEFAULT_EDITOR_FONT_SIZE = 18;
+
+/** The kind of quote new documents put their dialogue in when the writer has chosen none. */
+export const DEFAULT_DIALOGUE_QUOTES: DialogueQuotes = "double";
 
 function browserTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -52,6 +55,10 @@ export class AppStateController {
 
   async saveEditorFontSize(size: number): Promise<void> {
     await this.persist({ editor_font_size: size });
+  }
+
+  async saveNewDocumentQuotes(quotes: DialogueQuotes): Promise<void> {
+    await this.persist({ dialogue_quotes: quotes });
   }
 
   async saveAfterHoursStart(start: string): Promise<void> {

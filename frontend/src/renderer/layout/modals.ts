@@ -1,4 +1,4 @@
-import type { EditorFont, NarrativePerspective, TwoFactorMethod } from "../api/types";
+import type { DialogueQuotes, EditorFont, NarrativePerspective, TwoFactorMethod } from "../api/types";
 
 export interface ModalButton {
   label: string;
@@ -158,6 +158,8 @@ export interface UserSettings {
   editorFont: EditorFont;
   /** The size of the editor's text, in pixels. */
   editorFontSize: number;
+  /** The kind of quote a new document puts its dialogue in. */
+  newDocumentQuotes: DialogueQuotes;
 }
 
 export interface UserSettingsOptions {
@@ -165,12 +167,14 @@ export interface UserSettingsOptions {
   twoFactorMethod?: Promise<TwoFactorMethod | null>;
   /** Removes two-factor and answers whether it was removed. */
   onRemoveTwoFactor?: (method: TwoFactorMethod) => Promise<boolean>;
+  /** Whether the server is out of reach, which disables the settings only the server uses. */
+  offline?: boolean;
 }
 
 /**
  * The user's settings modal: a checkbox, "Enable raw markdown mode", a time, "Run AI work
- * after", a choice of "Editor font", and an "Editor font size", that start at *initial* and answer
- * the new values on Done. A cleared time answers the one it started with. A starting size that is
+ * after", a choice of "Editor font", an "Editor font size", and the quotes "New documents use",
+ * that start at *initial* and answer the new values on Done. A cleared time answers the one it started with. A starting size that is
  * not a typical one is offered too, so that pressing Done does not change it.
  *
  * Once the account's two-factor method is known to be set, it also offers a
@@ -222,9 +226,15 @@ export function userSettingsModal(initial: UserSettings, options: UserSettingsOp
     editorFontSizeLabel.className = "modal-field-label";
     editorFontSizeLabel.append(document.createTextNode("Editor font size (pixels)"), editorFontSize);
 
+    const newDocumentQuotes = dialogueQuotesSelect("new-document-quotes", initial.newDocumentQuotes);
+    newDocumentQuotes.disabled = options.offline === true;
+    const newDocumentQuotesLabel = document.createElement("label");
+    newDocumentQuotesLabel.className = "modal-field-label";
+    newDocumentQuotesLabel.append(document.createTextNode("New documents use"), newDocumentQuotes);
+
     const body = document.createElement("div");
     body.className = "modal-fields";
-    body.append(fieldLabel, afterHoursLabel, editorFontLabel, editorFontSizeLabel);
+    body.append(fieldLabel, afterHoursLabel, editorFontLabel, editorFontSizeLabel, newDocumentQuotesLabel);
     const { twoFactorMethod, onRemoveTwoFactor } = options;
     if (twoFactorMethod && onRemoveTwoFactor) {
       void twoFactorMethod.then(
@@ -266,6 +276,7 @@ export function userSettingsModal(initial: UserSettings, options: UserSettingsOp
         afterHoursStart: afterHoursStart.value || initial.afterHoursStart,
         editorFont: editorFont.value as EditorFont,
         editorFontSize: Number(editorFontSize.value),
+        newDocumentQuotes: newDocumentQuotes.value as DialogueQuotes,
       }),
     );
 
@@ -273,6 +284,15 @@ export function userSettingsModal(initial: UserSettings, options: UserSettingsOp
     document.body.append(overlay);
     queueMicrotask(() => checkbox.focus());
   });
+}
+
+function dialogueQuotesSelect(testid: string, current: DialogueQuotes): HTMLSelectElement {
+  const select = document.createElement("select");
+  select.className = "modal-input";
+  select.dataset.testid = testid;
+  select.append(new Option("Double quotes", "double"), new Option("Single quotes", "single"));
+  select.value = current;
+  return select;
 }
 
 function removeTwoFactorButton(

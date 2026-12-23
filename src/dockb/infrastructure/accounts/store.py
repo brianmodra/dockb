@@ -637,7 +637,7 @@ class AccountStore(TwoFactorStoreMixin, PendingWorkStoreMixin, PovAnalysisStoreM
             connection.close()
 
 
-_SCHEMA_VERSION = 14
+_SCHEMA_VERSION = 15
 
 # The app-state columns the editor writes through ``set_app_state``.
 APP_STATE_FIELDS = (
@@ -650,6 +650,7 @@ APP_STATE_FIELDS = (
     "time_zone",
     "editor_font",
     "editor_font_size",
+    "dialogue_quotes",
 )
 
 # Created by name rather than as an inline UNIQUE on the column, so a fresh database and
@@ -796,6 +797,17 @@ def _add_editor_font_size(connection: sqlite3.Connection) -> None:
         connection.execute("ALTER TABLE app_state ADD COLUMN editor_font_size INTEGER")
 
 
+def _add_dialogue_quotes(connection: sqlite3.Connection) -> None:
+    """Add the kind of dialogue quotes the writer chose for new documents to app state.
+
+    ``_SCHEMA`` creates ``app_state`` with the column already in place when the
+    table was missing entirely, so the ``ALTER`` is skipped there.
+    """
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(app_state)")}
+    if "dialogue_quotes" not in columns:
+        connection.execute("ALTER TABLE app_state ADD COLUMN dialogue_quotes TEXT")
+
+
 def _add_raw_markdown_enabled(connection: sqlite3.Connection) -> None:
     """Add whether the writer has enabled raw markdown mode to app state.
 
@@ -837,6 +849,7 @@ _MIGRATIONS: tuple[tuple[int, Callable[[sqlite3.Connection], None]], ...] = (
     (12, add_pov_analyses),
     (13, add_ignored_pov_sentences),
     (14, allow_pov_work),
+    (15, _add_dialogue_quotes),
 )
 
 _BASE_SCHEMA = """
@@ -879,6 +892,7 @@ CREATE TABLE IF NOT EXISTS app_state (
     time_zone              TEXT,
     editor_font            TEXT,
     editor_font_size       INTEGER,
+    dialogue_quotes        TEXT,
     updated_at             TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (username) REFERENCES users (username) ON DELETE CASCADE
 );

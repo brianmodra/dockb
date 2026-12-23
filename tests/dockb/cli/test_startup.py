@@ -127,6 +127,15 @@ class TestAccountIdFor:
         self.store.get_user.assert_called_once_with("alice")
         assert self.seen_kwargs["secret"] == "secret"
 
+    def test_reads_the_dialogue_quotes_the_account_chose_for_new_documents(self, monkeypatch):
+        monkeypatch.setenv("DOCKB_SECRET_KEY", "secret")
+        self.store.get_user_by_id.return_value = {"username": "alice"}
+        self.store.get_app_state.return_value = {"dialogue_quotes": "single"}
+
+        assert startup.new_document_quotes_for(_ACCOUNT_ID) == "single"
+
+        self.store.get_app_state.assert_called_once_with("alice")
+
     def test_a_user_id_is_accepted_instead_of_a_username(self, monkeypatch):
         monkeypatch.setenv("DOCKB_SECRET_KEY", "secret")
         self.store.get_user.return_value = None

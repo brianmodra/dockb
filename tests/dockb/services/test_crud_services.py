@@ -520,6 +520,16 @@ class TestDocumentService:  # pylint: disable=too-many-public-methods
         assert doc.dialogue_quotes == "single"
         assert self._store(tmp_path).read_metadata("Faith").dialogue_quotes == "single"
 
+    @pytest.mark.parametrize(("sent", "expected"), [(None, "single"), ("double", "double")])
+    def test_create_uses_the_accounts_dialogue_quotes_when_none_are_given(self, sent, expected) -> None:
+        svc = DocumentService(
+            uow_factory=self.factory,
+            document_repo=self.repo,
+            new_document_quotes=lambda owner: "single" if owner == self._OWNER else "double",
+        )
+
+        assert svc.create("d1", title="Faith", author="Paul", owner=self._OWNER, dialogue_quotes=sent).dialogue_quotes == expected
+
     def test_create_uses_double_dialogue_quotes_when_none_are_given(self) -> None:
         assert self.svc.create("d1", title="Faith", author="Paul", owner=self._OWNER).dialogue_quotes == "double"
 

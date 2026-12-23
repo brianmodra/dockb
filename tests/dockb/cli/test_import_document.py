@@ -68,10 +68,15 @@ class TestMainFlags:
         monkeypatch.setattr(startup.spacy, "load", lambda *a, **k: MagicMock())
         monkeypatch.setattr(import_document_cli, "SessionFactory", lambda **k: MagicMock())
         monkeypatch.setattr(import_document_cli, "account_id_for", lambda username: _ACCOUNT_ID)
+        monkeypatch.setattr(import_document_cli, "new_document_quotes_for", {_ACCOUNT_ID: "single"}.__getitem__)
 
         main([*extra_args, "--owner", "alice", str(source)])
 
         return captured, source, base
+
+    def test_the_accounts_dialogue_quotes_for_new_documents_reach_the_import(self, monkeypatch, tmp_path):
+        captured, _, _ = self._run(monkeypatch, tmp_path, inside_base=False)
+        assert captured["kwargs"]["new_document_quotes"] == "single"
 
     def test_no_flag_with_external_source_passes_write_back_false(self, monkeypatch, tmp_path):
         captured, _, _ = self._run(monkeypatch, tmp_path, inside_base=False)
@@ -108,6 +113,7 @@ class TestMissingStartupSettings:
         monkeypatch.setattr(import_document_cli, "load_dotenv", MagicMock())
         monkeypatch.setattr(import_document_cli, "SessionFactory", MagicMock())
         monkeypatch.setattr(import_document_cli, "account_id_for", lambda username: _ACCOUNT_ID)
+        monkeypatch.setattr(import_document_cli, "new_document_quotes_for", {_ACCOUNT_ID: "single"}.__getitem__)
 
     def test_missing_neo4j_url_reports_and_exits_1(self, monkeypatch, capsys, tmp_path):
         for name in startup.NEO4J_VARS:

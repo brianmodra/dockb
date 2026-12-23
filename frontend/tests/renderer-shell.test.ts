@@ -1241,6 +1241,42 @@ describe("user settings", () => {
     expect(sizeSelect().value).toBe("24");
   });
 
+  it("shows the stored dialogue quotes of new documents, and stores the ones chosen", async () => {
+    const { api, bridge } = localModeApi({
+      getAppState: vi.fn(async () => ({ last_document_id: null, panel_widths: null, edit_mode: null, chapter_list_fields: null, dialogue_quotes: "single" })),
+    });
+    mountShell(document.body, { api: api as never, bridge: bridge as never });
+    await tick();
+    await tick();
+    const quotes = () => document.querySelector<HTMLSelectElement>("[data-testid='new-document-quotes']")!;
+
+    chooseUserAction("Settings");
+    expect(quotes().value).toBe("single");
+    clickModalButton("Done");
+    await tick();
+    expect(api.putAppState).not.toHaveBeenCalledWith({ dialogue_quotes: expect.anything() });
+
+    chooseUserAction("Settings");
+    quotes().value = "double";
+    clickModalButton("Done");
+    await tick();
+    expect(api.putAppState).toHaveBeenCalledWith({ dialogue_quotes: "double" });
+
+    chooseUserAction("Settings");
+    expect(quotes().value).toBe("double");
+  });
+
+  it("uses double quotes for new documents when nothing is stored", async () => {
+    const { api, bridge } = localModeApi();
+    mountShell(document.body, { api: api as never, bridge: bridge as never });
+    await tick();
+    await tick();
+
+    chooseUserAction("Settings");
+
+    expect(document.querySelector<HTMLSelectElement>("[data-testid='new-document-quotes']")!.value).toBe("double");
+  });
+
   it("tells the server the writer's time zone at start-up, so after hours follow their clock", async () => {
     const { api, bridge } = localModeApi();
     mountShell(document.body, { api: api as never, bridge: bridge as never });

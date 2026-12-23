@@ -439,7 +439,8 @@ document: { attrs: { id: string, title: string, author: string, narrative_perspe
 ```
 `narrative_perspective` defaults to `""` (none). Any other value must be one of the codes from
 `GET /api/documents/narrative-perspectives`; an unknown code is rejected with `422`.
-`dialogue_quotes`, the kind of quote mark the document puts its dialogue in, defaults to `"double"`.
+`dialogue_quotes`, the kind of quote mark the document puts its dialogue in, defaults to the
+one the account chose for new documents (`dialogue_quotes` in `/api/app/state`), or `"double"`.
 Note also that the POST data for a document does not have a relations field, because a document does
 not have a parent or peers. It is a stand-alone entity. However, the database can have many documents in it.
 

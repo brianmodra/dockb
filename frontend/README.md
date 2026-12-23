@@ -413,7 +413,8 @@ DOM as HTML.
   The
   document-edit modal carries title, author, and a narrative-perspective select built from
   `getNarrativePerspectives()`; Settings → Document is its only entry point. The user-settings
-  modal (`userSettingsModal`) carries the editor font and its size, saved as `editor_font` and `editor_font_size` in app state, and the "Enable raw markdown mode" checkbox, which gates the
+  modal (`userSettingsModal`) carries the editor font and its size, saved as `editor_font` and `editor_font_size` in app state,
+  the quotes new documents use, saved as `dialogue_quotes`, and the "Enable raw markdown mode" checkbox, which gates the
   mode toggle. Its value is saved as `raw_markdown_enabled` in app state (when online) and
   restored at start-up before the stored edit mode, which a disabled raw mode would refuse. When `getMe()` reports two-factor on (and the editor
   is online), it also shows **Remove two-factor authentication**, which opens

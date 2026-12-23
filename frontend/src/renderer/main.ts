@@ -48,7 +48,7 @@ import { ensureSignedIn, signInAgain } from "./layout/signInFlow";
 import { SessionKeeper } from "./state/sessionKeeper";
 import { openPasswordResetDialog } from "./layout/passwordReset";
 import { openTwoFactorRemoval } from "./layout/twoFactor";
-import { AppStateController, DEFAULT_AFTER_HOURS_START, DEFAULT_EDITOR_FONT, DEFAULT_EDITOR_FONT_SIZE } from "./state/appState";
+import { AppStateController, DEFAULT_AFTER_HOURS_START, DEFAULT_DIALOGUE_QUOTES, DEFAULT_EDITOR_FONT, DEFAULT_EDITOR_FONT_SIZE } from "./state/appState";
 import { Connectivity } from "./state/connectivity";
 import { FileCache } from "./state/fileCache";
 import { runStartup } from "./state/startup";
@@ -57,7 +57,7 @@ import { defaultProofreadingLanguage } from "./state/language";
 import { confirmUnsaved } from "./state/quit";
 import { warningModal } from "./layout/modals";
 import { reportError } from "./log";
-import type { ChapterListField, DocumentAttrs, NarrativePerspective } from "./api/types";
+import type { ChapterListField, DialogueQuotes, DocumentAttrs, NarrativePerspective } from "./api/types";
 import { DEFAULT_CHAPTER_LIST_FIELDS } from "./layout/chapterList";
 import { openChapterListSettings } from "./layout/chapterListSettings";
 import { WordFrequencyDialog } from "./layout/wordFrequencyDialog";
@@ -116,6 +116,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
   let runChapterListSettings: () => void = () => {};
   let chapterListFields: ChapterListField[] = DEFAULT_CHAPTER_LIST_FIELDS;
   let afterHoursStart = DEFAULT_AFTER_HOURS_START;
+  let newDocumentQuotes = DEFAULT_DIALOGUE_QUOTES;
   let currentDocumentId: () => string | null = () => null;
   let currentDocumentTitle: string | null = null;
   let runAnalyseChapter: () => void = () => {};
@@ -1048,8 +1049,10 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         afterHoursStart,
         editorFont: layout.editorFont,
         editorFontSize: layout.editorFontSize,
+        newDocumentQuotes,
       };
       void userSettingsModal(initial, {
+        offline: !connectivity.isOnline(),
         twoFactorMethod,
         onRemoveTwoFactor: (method) => openTwoFactorRemoval(api, method),
       }).then((chosen) => {
@@ -1075,6 +1078,10 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         if (chosen.afterHoursStart !== initial.afterHoursStart) {
           afterHoursStart = chosen.afterHoursStart;
           void stateController?.saveAfterHoursStart(chosen.afterHoursStart);
+        }
+        if (chosen.newDocumentQuotes !== initial.newDocumentQuotes) {
+          newDocumentQuotes = chosen.newDocumentQuotes;
+          void stateController?.saveNewDocumentQuotes(chosen.newDocumentQuotes);
         }
       });
     };
@@ -1139,6 +1146,9 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       restoreAfterHoursStart: (start) => {
         afterHoursStart = start;
       },
+      restoreNewDocumentQuotes: (quotes) => {
+        newDocumentQuotes = quotes;
+      },
     });
   }
 
@@ -1167,6 +1177,7 @@ interface BootContext {
   loadDocumentMentions: (documentId: string) => void;
   restoreChapterListFields: (fields: ChapterListField[]) => void;
   restoreAfterHoursStart: (start: string) => void;
+  restoreNewDocumentQuotes: (quotes: DialogueQuotes) => void;
 }
 
 async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
@@ -1182,6 +1193,7 @@ async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
     loadDocumentMentions,
     restoreChapterListFields,
     restoreAfterHoursStart,
+    restoreNewDocumentQuotes,
   } = ctx;
   const onMessage = (text: string): void => layout.pushMessage(text);
   const showSignedIn = (username: string): void => {
@@ -1339,6 +1351,7 @@ async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
     layout.setEditorFont(savedState.editor_font ?? DEFAULT_EDITOR_FONT);
     layout.setEditorFontSize(savedState.editor_font_size ?? DEFAULT_EDITOR_FONT_SIZE);
     restoreAfterHoursStart(savedState.after_hours_start ?? DEFAULT_AFTER_HOURS_START);
+    restoreNewDocumentQuotes(savedState.dialogue_quotes ?? DEFAULT_DIALOGUE_QUOTES);
     void controller.syncTimeZone(savedState);
     const language = await defaultProofreadingLanguage(api);
     if (language !== null) {
