@@ -2,36 +2,32 @@
 
 ## Executive Summary
 
-This note specifies a planned design that is not built yet. Some writers put dialogue in double quotes
-and others, often in Australia and Britain, in single quotes. A setting on each document tells DockB
-which kind it uses, so that DockB can find the dialogue and work out who speaks it. A user setting
-supplies the starting value for new documents.
+Some writers put dialogue in double quotes and others, often in Australia and Britain, in single
+quotes. A setting on each document tells DockB which kind it uses, so that DockB can find the dialogue
+and work out who speaks it. A user setting supplies the starting value for new documents.
 
 Single quotes are harder to read than double ones, because a closing single quote is the same character
-as an apostrophe. This note gives the rules that tell them apart.
+as an apostrophe. This note gives the rules that tell them apart, and says what else depends on the
+setting.
 
 ## The setting
 
-**Settings → Document…** gains **Dialogue uses**, with the choices **Double quotes** and **Single
-quotes**. It belongs to the document because a writer can have books of both kinds. It is stored as
-`dialogue_quotes` beside `narrative_perspective`, both in the graph and in the document's metadata file,
-so rebuilding the graph from the files keeps it. A document with no stored value uses double quotes, and
-an update that leaves the value out keeps the stored one.
+**Dialogue uses**, in **Settings → Document…**, belongs to the document because a writer can have books
+of both kinds. It is stored both in the graph and in the document's metadata file, so rebuilding the
+graph from the files keeps it. A document with no stored value uses double quotes.
 
-**Settings** in the user menu gains **New documents use**, with the same choices. It is stored as
-`app_state.dialogue_quotes`, is double until the writer changes it, and is disabled offline. An imported
-document takes this value unless its metadata file already has one. Changing it never affects a document
-that already exists.
+**New documents use**, in the user menu's **Settings**, is the starting value for a document that is
+created or imported without one. Changing it never affects a document that already exists.
 
-A change to a document's setting alters which of its text counts as dialogue, so it clears
-`dialogue_checked_at` on every sentence of that document, and the dialogue pass runs again. A quote that
-is no longer found loses its utterance and its `model` speaker. The dialog says this and asks the writer
-to confirm. `data-speakers` corrections are kept in the chapter files. The change asks the model nothing:
-a newly found quote has only its deterministic speaker until its chapter is next saved or analysed.
+A change to a document's setting alters which of its text counts as dialogue, so the dialogue pass runs
+again over the whole document. A quote that is no longer found loses its utterance and its `model`
+speaker, so the dialog asks the writer to confirm. `data-speakers` corrections are kept in the chapter
+files. The change asks the model nothing: a newly found quote has only its deterministic speaker until
+its chapter is next saved or analysed.
 
 ## Finding dialogue
 
-With double quotes, the rules are those of `find_dialogue` today.
+With double quotes, any mark can open or close, and each mark pairs with the next one in its paragraph.
 
 With single quotes, `'`, `‘` and `’` can mark dialogue, and double quotes are nested quotes that never
 open dialogue. Pairing and continuing into the next paragraph work as they do for double quotes, once

@@ -4,7 +4,7 @@
 
 This note describes the backend's server-owned account data, kept in one SQLite file: users,
 linked OAuth accounts, editor state including the chosen proofreading language, what the
-chapter list shows and when the writer's AI work may run, each document's accepted words, what the
+chapter list shows, which quotes the dialogue of new documents uses and when the writer's AI work may run, each document's accepted words, what the
 model said about each paragraph's point of view, the sentences the writer told it to ignore, and
 the AI work waiting for after hours, so a restart does not lose a day's saves. Editor state is saved one field at a
 time, so saving one setting never erases another. Accounts are not part of the document graph, so they live in a
