@@ -837,6 +837,7 @@ describe("renderer shell", () => {
       nightly_pov_analysis: true,
       pov_suggestions: true,
       dialogue_quotes: "single",
+      header_name: "",
     });
   });
 

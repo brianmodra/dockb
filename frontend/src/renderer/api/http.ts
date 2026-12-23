@@ -8,11 +8,28 @@ export class ApiError extends Error {
   }
 }
 
+interface InvalidField {
+  loc?: unknown[];
+  msg?: unknown;
+}
+
+/** The server's list of invalid fields in words, such as "page margin left mm: Input should be less than 500". */
+function invalidFieldsText(fields: InvalidField[]): string {
+  return fields
+    .map(({ loc = [], msg }) => {
+      const place = loc.filter((part) => part !== "body" && part !== "settings").join(" ").replace(/_/g, " ");
+      const message = String(msg).replace(/^Value error, /, "");
+      return place === "" ? message : `${place}: ${message}`;
+    })
+    .join("; ");
+}
+
 async function parseError(response: Response): Promise<string> {
   try {
     const body: unknown = await response.json();
     if (body && typeof body === "object" && "detail" in body) {
-      return String((body as { detail: unknown }).detail);
+      const { detail } = body as { detail: unknown };
+      return Array.isArray(detail) ? invalidFieldsText(detail as InvalidField[]) : String(detail);
     }
   } catch {
     // non-JSON error body: fall back to the status text
@@ -74,5 +91,5 @@ export async function request<T>(
     }
     throw failure;
   }
-  return (await response.json()) as T;
+  return (response.status === 204 ? undefined : await response.json()) as T;
 }

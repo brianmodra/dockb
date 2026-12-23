@@ -249,7 +249,7 @@ the contact details, which belong to the account.
 
 **Settings** in the user menu gains a **Contact details…** button, which opens a dialog for the legal
 name, address, email and phone. The button is disabled offline. **Done** in that dialog saves the
-details straight away, so **Cancel** in **Settings** does not undo them.
+details straight away and **Cancel** leaves them as they were, so **Cancel** in **Settings** does not undo them.
 
 Unsaved edits to the open chapter are saved before an export or a preview starts. If that save fails,
 nothing is exported or previewed.

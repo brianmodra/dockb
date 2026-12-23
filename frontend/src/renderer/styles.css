@@ -921,6 +921,62 @@ body {
   background: var(--accent-light-bright-azure);
 }
 
+.modal-note {
+  margin: 0 0 8px;
+  color: var(--neutral);
+  font-size: 12px;
+}
+
+.modal-input.is-unreadable {
+  border-color: var(--accent-red);
+}
+
+.template-dialog {
+  width: min(520px, 90vw);
+}
+
+.template-groups {
+  max-height: 50vh;
+  overflow-y: auto;
+  padding-right: 8px;
+}
+
+.template-group {
+  border-bottom: 1px solid var(--accent-light-stone);
+  padding: 6px 0;
+}
+
+.template-group > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.template-group > .modal-field-label,
+.template-group > .modal-note {
+  margin-left: 14px;
+}
+
+.template-list {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.template-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--accent-light-stone);
+}
+
+.template-row-name {
+  flex: 1;
+}
+
+.modal-dialog .template-row > .modal-button {
+  margin-top: 0;
+}
+
 .dictionary-field {
   display: flex;
   gap: 8px;

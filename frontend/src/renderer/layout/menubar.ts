@@ -19,6 +19,7 @@ export interface MenubarOptions {
   onOpenLanguageSettings?: () => void;
   onOpenDictionary?: () => void;
   onOpenChapterListSettings?: () => void;
+  onOpenExportTemplates?: () => void;
   showFileCache?: boolean;
   onFileCache?: () => void;
   showConnectivity?: boolean;
@@ -68,6 +69,7 @@ const MENUS: MenuSpec[] = [
       { key: "language", label: "Language…" },
       { key: "dictionary", label: "Dictionary…" },
       { key: "chapter-list", label: "Chapter list…" },
+      { key: "export-templates", label: "Export templates…", disabledWhenOffline: true },
     ],
   },
   {
@@ -375,6 +377,8 @@ function dispatchItem(menu: MenuSpec, item: MenuItemSpec, options: MenubarOption
     options.onOpenDictionary?.();
   } else if (menu.key === "Settings" && item.key === "chapter-list") {
     options.onOpenChapterListSettings?.();
+  } else if (menu.key === "Settings" && item.key === "export-templates") {
+    options.onOpenExportTemplates?.();
   } else if (menu.key === "Settings" && item.key === "file-cache") {
     options.onFileCache?.();
   } else if (menu.key === "user" && item.key === "sign-out") {

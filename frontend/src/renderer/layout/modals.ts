@@ -135,6 +135,8 @@ export interface EditDocumentResult {
   nightly_pov_analysis: boolean;
   pov_suggestions: boolean;
   dialogue_quotes: DialogueQuotes;
+  /** Empty follows the author. */
+  header_name: string;
 }
 
 const EDITOR_FONT_LABELS: Array<[EditorFont, string]> = [
@@ -170,6 +172,8 @@ export interface UserSettingsOptions {
   onRemoveTwoFactor?: (method: TwoFactorMethod) => Promise<boolean>;
   /** Whether the server is out of reach, which disables the settings only the server uses. */
   offline?: boolean;
+  /** Opens the writer's contact details, which are saved on their own; without it there is no button. */
+  onContactDetails?: () => void;
 }
 
 /**
@@ -236,6 +240,9 @@ export function userSettingsModal(initial: UserSettings, options: UserSettingsOp
     const body = document.createElement("div");
     body.className = "modal-fields";
     body.append(fieldLabel, afterHoursLabel, editorFontLabel, editorFontSizeLabel, newDocumentQuotesLabel);
+    if (options.onContactDetails) {
+      body.append(contactDetailsButton(options.onContactDetails, options.offline === true));
+    }
     const { twoFactorMethod, onRemoveTwoFactor } = options;
     if (twoFactorMethod && onRemoveTwoFactor) {
       void twoFactorMethod.then(
@@ -296,6 +303,19 @@ function dialogueQuotesSelect(testid: string, current: DialogueQuotes): HTMLSele
   return select;
 }
 
+function contactDetailsButton(onContactDetails: () => void, offline: boolean): HTMLElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "modal-button";
+  button.dataset.testid = "contact-details";
+  button.textContent = "Contact details…";
+  button.disabled = offline;
+  button.addEventListener("click", onContactDetails);
+  const row = document.createElement("div");
+  row.append(button);
+  return row;
+}
+
 function removeTwoFactorButton(
   method: TwoFactorMethod,
   onRemoveTwoFactor: (method: TwoFactorMethod) => Promise<boolean>,
@@ -325,6 +345,7 @@ export interface EditDocumentOptions {
   nightly_pov_analysis?: boolean;
   pov_suggestions?: boolean;
   dialogue_quotes?: DialogueQuotes;
+  header_name?: string;
   perspectives?: NarrativePerspective[];
 }
 
@@ -373,8 +394,23 @@ export function editDocumentModal(options: EditDocumentOptions): Promise<EditDoc
 
     const authorLabel = document.createElement("label");
     authorLabel.className = "modal-field-label";
-    authorLabel.textContent = "Author";
+    authorLabel.textContent = "Author (byline)";
     authorLabel.append(authorInput);
+
+    const headerNameInput = document.createElement("input");
+    headerNameInput.className = "modal-input";
+    headerNameInput.dataset.testid = "modal-input-header-name";
+    headerNameInput.type = "text";
+    headerNameInput.value = options.header_name ?? "";
+    const showDefaultHeaderName = (): void => {
+      headerNameInput.placeholder = authorInput.value.trim().split(/\s+/).pop() ?? "";
+    };
+    showDefaultHeaderName();
+    authorInput.addEventListener("input", showDefaultHeaderName);
+    const headerNameLabel = document.createElement("label");
+    headerNameLabel.className = "modal-field-label";
+    headerNameLabel.textContent = "Name in the running header of an export";
+    headerNameLabel.append(headerNameInput);
 
     const perspectiveSelect = document.createElement("select");
     perspectiveSelect.className = "modal-input";
@@ -416,7 +452,7 @@ export function editDocumentModal(options: EditDocumentOptions): Promise<EditDoc
     dialogueQuotesLabel.className = "modal-field-label";
     dialogueQuotesLabel.append(document.createTextNode("Dialogue uses"), dialogueQuotes);
 
-    body.append(titleLabel, authorLabel, perspectiveLabel, dialogueQuotesLabel, nightlyPov.label, povSuggestions.label);
+    body.append(titleLabel, authorLabel, headerNameLabel, perspectiveLabel, dialogueQuotesLabel, nightlyPov.label, povSuggestions.label);
 
     const save = document.createElement("button");
     save.type = "button";
@@ -453,6 +489,7 @@ export function editDocumentModal(options: EditDocumentOptions): Promise<EditDoc
         nightly_pov_analysis: nightlyPov.checkbox.checked,
         pov_suggestions: povSuggestions.checkbox.checked,
         dialogue_quotes: dialogueQuotes.value as DialogueQuotes,
+        header_name: headerNameInput.value.trim(),
       });
     };
     save.addEventListener("click", () => {

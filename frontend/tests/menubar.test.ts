@@ -255,14 +255,14 @@ describe("menubar", () => {
     expect(onOpenChapterListSettings).toHaveBeenCalledTimes(1);
   });
 
-  it("offers Document, Language, Dictionary and Chapter list in the Settings menu", () => {
+  it("offers Document, Language, Dictionary, Chapter list and Export templates in the Settings menu", () => {
     const bar = buildMenubar({});
     document.body.append(bar.element);
     openMenu(bar, "Settings");
     const labels = Array.from(dropdown(bar, "Settings").querySelectorAll(".menu-item")).map(
       (n) => n.textContent,
     );
-    expect(labels).toEqual(["Document…", "Language…", "Dictionary…", "Chapter list…"]);
+    expect(labels).toEqual(["Document…", "Language…", "Dictionary…", "Chapter list…", "Export templates…"]);
   });
 });
 
@@ -369,6 +369,7 @@ describe("menubar connectivity", () => {
     expect(toggle.dataset.online).toBe("false");
     expect(bar.element.querySelector<HTMLButtonElement>('[data-testid="menu-item-import"]')!.disabled).toBe(true);
     expect(bar.element.querySelector<HTMLButtonElement>('[data-testid="menu-item-document"]')!.disabled).toBe(true);
+    expect(bar.element.querySelector<HTMLButtonElement>('[data-testid="menu-item-export-templates"]')!.disabled).toBe(true);
     expect(bar.element.querySelector<HTMLButtonElement>('[data-testid="menu-item-delete-document"]')!.disabled).toBe(true);
     expect(bar.element.querySelector<HTMLButtonElement>('[data-testid="menu-item-open"]')!.disabled).toBe(false);
   });
@@ -389,7 +390,7 @@ describe("menubar file cache", () => {
     const labels = Array.from(dropdown(bar, "Settings").querySelectorAll(".menu-item")).map(
       (n) => n.textContent,
     );
-    expect(labels).toEqual(["Document…", "Language…", "Dictionary…", "Chapter list…", "File Cache"]);
+    expect(labels).toEqual(["Document…", "Language…", "Dictionary…", "Chapter list…", "Export templates…", "File Cache"]);
   });
 
   it("reports Settings → File Cache to onFileCache", () => {

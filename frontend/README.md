@@ -343,7 +343,7 @@ from white at the top left to a subtle grey at the bottom right, stays still.
 Panels are built with `createElement`/`textContent` — no user data enters the
 DOM as HTML.
 - `menubar.ts` — File (Open, Import…, Info, Word frequency…, Delete ▸ Document) and a mode toggle on the left; Settings
-  (Document…, Language…, Dictionary…, Chapter list…) is the cog in the right-aligned group. The mode toggle sits
+  (Document…, Language…, Dictionary…, Chapter list…, Export templates…) is the cog in the right-aligned group. The mode toggle sits
   right of File: in WYSIWYG mode it shows a markdown icon (tooltip "Switch editor to raw markdown
   mode") and clicking it switches to raw; in raw mode it shows an Aa icon (tooltip "Switch editor
   to WYSIWYG") and clicking it switches back. The toggle is disabled — tooltip "Change user
@@ -411,7 +411,8 @@ DOM as HTML.
   user-settings dialogs (the delete/document-edit flows live in `main.ts`). The sign-in gate carries
   a **Forgot password?** button and routes a `two_factor_required` result to the challenge dialog.
   The
-  document-edit modal carries title, author, the quotes its dialogue uses, and a narrative-perspective
+  document-edit modal carries title, author, the name for an export's running header (empty follows the author),
+  the quotes its dialogue uses, and a narrative-perspective
   select built from `getNarrativePerspectives()`; Settings → Document is its only entry point. The user-settings
   modal (`userSettingsModal`) carries the editor font and its size, saved as `editor_font` and `editor_font_size` in app state,
   the quotes new documents use, saved as `dialogue_quotes`, and the "Enable raw markdown mode" checkbox, which gates the
@@ -457,6 +458,12 @@ DOM as HTML.
 - `chapterListSettings.ts` — the Chapter list dialog (Settings ⚙ → Chapter list…):
   checkboxes for POV and Word count. The choice applies at once and is saved per user as
   `chapter_list_fields` in app state (when online); before the first choice the list shows POV.
+- `templatesDialog.ts`, `templateForm.ts`, `templateFields.ts` — the Export templates dialog
+  (Settings ⚙ → Export templates…) and the form for one template, specified in
+  [`README_export.md`](../README_export.md#templates). `templateFields.ts` lists every setting, and the
+  form is built from it, so a setting added to a template needs only an entry there. The form keeps
+  lengths in millimetres whatever unit it shows, so that switching units never changes a value.
+- `contactDialog.ts` — the writer's contact details, opened from the user-settings modal.
 - `languageSettings.ts` — the Language dialog (Settings ⚙ → Language…): a
   scrollable proofreading-language list with Cancel/Apply; the list comes from
   `GET /api/check/languages`, with the built-in list as the offline fallback. The

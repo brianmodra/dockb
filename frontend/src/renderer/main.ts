@@ -41,6 +41,8 @@ import { RightPanel, type ShelfChapter } from "./layout/rightPanel";
 import { openDocumentPicker, openDocumentPickerConfirm, openDeleteDocumentPicker } from "./layout/documentPicker";
 import { confirmModal, editDocumentModal, openModal, userSettingsModal } from "./layout/modals";
 import { LANGUAGES, openLanguageSettings } from "./layout/languageSettings";
+import { openContactDialog } from "./layout/contactDialog";
+import { openTemplatesDialog } from "./layout/templatesDialog";
 import { openDictionaryDialog } from "./layout/dictionaryDialog";
 import { openFileCacheModal } from "./layout/fileCacheModal";
 import { openImportDialog, showImportSummaries, type ImportSelection } from "./layout/importDialog";
@@ -177,6 +179,11 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       void runUserSettings();
     },
     onOpenChapterListSettings: () => runChapterListSettings(),
+    onOpenExportTemplates: () => {
+      if (options.api && connectivity.isOnline()) {
+        void openTemplatesDialog({ api: options.api });
+      }
+    },
     onSave: () => {
       void editPanel?.save();
     },
@@ -1003,6 +1010,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
           nightly_pov_analysis: attrs.nightly_pov_analysis,
           pov_suggestions: attrs.pov_suggestions,
           dialogue_quotes: attrs.dialogue_quotes,
+          header_name: attrs.header_name,
           perspectives,
         });
         if (values === null) {
@@ -1017,6 +1025,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
           nightly_pov_analysis: values.nightly_pov_analysis,
           pov_suggestions: values.pov_suggestions,
           dialogue_quotes: values.dialogue_quotes,
+          header_name: values.header_name,
         });
         if (oldTitle !== values.title) {
           await fileCache.renameDocument(oldTitle, values.title);
@@ -1063,6 +1072,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         offline: !connectivity.isOnline(),
         twoFactorMethod,
         onRemoveTwoFactor: (method) => openTwoFactorRemoval(api, method),
+        onContactDetails: () => openContactDialog({ api }),
       }).then((chosen) => {
         if (chosen === null) {
           return;

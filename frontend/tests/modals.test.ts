@@ -141,6 +141,7 @@ describe("modals", () => {
       nightly_pov_analysis: false,
       pov_suggestions: false,
       dialogue_quotes: "double",
+      header_name: "",
     });
     expect(modal()).toBeNull();
   });

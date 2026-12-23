@@ -57,6 +57,8 @@ export interface DocumentAttrs {
   /** The model may say how to fix the sentences that break the perspective. */
   pov_suggestions: boolean;
   dialogue_quotes: DialogueQuotes;
+  /** The name in an exported file's running header; empty means the last word of the author. */
+  header_name: string;
 }
 
 /** One selectable narrative perspective: a stable code and its label. */

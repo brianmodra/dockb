@@ -1,3 +1,4 @@
+import type { ContactDetails, ExportTemplate, ExportTemplatesResponse, TemplateSettings } from "./exportTypes";
 import { request } from "./http";
 import type {
   AppState,
@@ -97,6 +98,7 @@ export interface UpdateDocumentData {
   nightly_pov_analysis?: boolean;
   pov_suggestions?: boolean;
   dialogue_quotes?: DialogueQuotes;
+  header_name?: string;
 }
 
 export class ApiClient {
@@ -238,6 +240,38 @@ export class ApiClient {
       this.url(`/documents/${encodeURIComponent(documentId)}/glossary/${encodeURIComponent(word)}`),
       { method: "DELETE" },
     );
+  }
+
+  /** The export templates the writer can use; with *documentId*, also which one that document last used. */
+  async listExportTemplates(documentId?: string): Promise<ExportTemplatesResponse> {
+    const query = documentId === undefined ? "" : `?document_id=${encodeURIComponent(documentId)}`;
+    return request<ExportTemplatesResponse>(this.url(`/export/templates${query}`));
+  }
+
+  async createExportTemplate(name: string, settings: TemplateSettings): Promise<ExportTemplate> {
+    return request<ExportTemplate>(this.url("/export/templates"), {
+      method: "POST",
+      body: JSON.stringify({ name, settings }),
+    });
+  }
+
+  async updateExportTemplate(templateId: string, name: string, settings: TemplateSettings): Promise<ExportTemplate> {
+    return request<ExportTemplate>(this.url(`/export/templates/${encodeURIComponent(templateId)}`), {
+      method: "PUT",
+      body: JSON.stringify({ name, settings }),
+    });
+  }
+
+  async deleteExportTemplate(templateId: string): Promise<void> {
+    await request<void>(this.url(`/export/templates/${encodeURIComponent(templateId)}`), { method: "DELETE" });
+  }
+
+  async getContactDetails(): Promise<ContactDetails> {
+    return request<ContactDetails>(this.url("/export/contact"));
+  }
+
+  async setContactDetails(contact: ContactDetails): Promise<ContactDetails> {
+    return request<ContactDetails>(this.url("/export/contact"), { method: "PUT", body: JSON.stringify(contact) });
   }
 
   async listChapters(documentId: string): Promise<ChapterListRow[]> {
