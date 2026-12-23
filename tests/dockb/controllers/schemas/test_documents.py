@@ -106,6 +106,7 @@ def test_document_summary():
         "nightly_pov_analysis": False,
         "pov_suggestions": False,
         "dialogue_quotes": "double",
+        "header_name": "",
     }
 
 

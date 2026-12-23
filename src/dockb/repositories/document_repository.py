@@ -25,7 +25,8 @@ _NEW_CYPHER = """
 MERGE (d:Document {id: $document_id})
 SET d.title = $title, d.author = $author, d.owner = $owner, d.title_key = toLower($title),
     d.narrative_perspective = $narrative_perspective, d.nightly_pov_analysis = $nightly_pov_analysis,
-    d.pov_suggestions = $pov_suggestions, d.dialogue_quotes = $dialogue_quotes
+    d.pov_suggestions = $pov_suggestions, d.dialogue_quotes = $dialogue_quotes,
+    d.header_name = $header_name
 WITH d
 UNWIND $chapters AS ch
 MERGE (chapter:Chapter {id: ch.id})
@@ -69,6 +70,7 @@ RETURN
   d.nightly_pov_analysis AS document_nightly_pov_analysis,
   d.pov_suggestions AS document_pov_suggestions,
   d.dialogue_quotes AS document_dialogue_quotes,
+  d.header_name AS document_header_name,
   c.id AS chapter_id, rc.index AS chapter_index,
   c.title AS chapter_title, c.act AS chapter_act, c.category AS chapter_category,
   c.first_name AS chapter_first_name, c.surname AS chapter_surname, c.middle_names AS chapter_middle_names,
@@ -104,7 +106,8 @@ RETURN d.id AS id, d.title AS title, d.author AS author,
        d.narrative_perspective AS narrative_perspective,
        d.nightly_pov_analysis AS nightly_pov_analysis,
        d.pov_suggestions AS pov_suggestions,
-       d.dialogue_quotes AS dialogue_quotes
+       d.dialogue_quotes AS dialogue_quotes,
+       d.header_name AS header_name
 ORDER BY d.id
 """
 
@@ -118,6 +121,7 @@ RETURN
   d.nightly_pov_analysis AS document_nightly_pov_analysis,
   d.pov_suggestions AS document_pov_suggestions,
   d.dialogue_quotes AS document_dialogue_quotes,
+  d.header_name AS document_header_name,
   c.id AS chapter_id
 """
 
@@ -127,7 +131,8 @@ RETURN d.id AS id, d.title AS title, d.author AS author,
        d.narrative_perspective AS narrative_perspective,
        d.nightly_pov_analysis AS nightly_pov_analysis,
        d.pov_suggestions AS pov_suggestions,
-       d.dialogue_quotes AS dialogue_quotes
+       d.dialogue_quotes AS dialogue_quotes,
+       d.header_name AS header_name
 """
 
 _FIND_SUMMARY_CYPHER = """
@@ -189,6 +194,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
             "nightly_pov_analysis": model.nightly_pov_analysis,
             "pov_suggestions": model.pov_suggestions,
             "dialogue_quotes": model.dialogue_quotes,
+            "header_name": model.header_name,
             "chapters": [{"id": ch.id, "index": i} for i, ch in enumerate(model.chapters)],
         }
 
@@ -209,6 +215,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
                 "nightly_pov_analysis": bool(r.get("nightly_pov_analysis")),
                 "pov_suggestions": bool(r.get("pov_suggestions")),
                 "dialogue_quotes": stored_dialogue_quotes(r.get("dialogue_quotes")),
+                "header_name": str(r.get("header_name") or ""),
             }
             for r in records
         ]
@@ -299,6 +306,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
             "nightly_pov_analysis": bool(rec.get("nightly_pov_analysis")),
             "pov_suggestions": bool(rec.get("pov_suggestions")),
             "dialogue_quotes": stored_dialogue_quotes(rec.get("dialogue_quotes")),
+            "header_name": str(rec.get("header_name") or ""),
         }
 
     def load_shell(self, id: str, owner: str) -> Document | None:  # pylint: disable=redefined-builtin
@@ -326,6 +334,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
             nightly_pov_analysis=bool(first.get("document_nightly_pov_analysis")),
             pov_suggestions=bool(first.get("document_pov_suggestions")),
             dialogue_quotes=stored_dialogue_quotes(first.get("document_dialogue_quotes")),
+            header_name=str(first.get("document_header_name") or ""),
             state=DataState.SYNC,
         )
         seen: set[str] = set()
@@ -375,6 +384,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
             nightly_pov_analysis=bool(first.get("document_nightly_pov_analysis")),
             pov_suggestions=bool(first.get("document_pov_suggestions")),
             dialogue_quotes=stored_dialogue_quotes(first.get("document_dialogue_quotes")),
+            header_name=str(first.get("document_header_name") or ""),
             state=DataState.SYNC,
         )
 

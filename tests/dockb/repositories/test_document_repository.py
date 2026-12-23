@@ -239,6 +239,7 @@ class TestListAllDocuments:
                 "nightly_pov_analysis": False,
                 "pov_suggestions": False,
                 "dialogue_quotes": "double",
+                "header_name": "",
             },
             {
                 "id": "d-2",
@@ -248,6 +249,7 @@ class TestListAllDocuments:
                 "nightly_pov_analysis": False,
                 "pov_suggestions": False,
                 "dialogue_quotes": "double",
+                "header_name": "",
             },
         ]
 
@@ -553,6 +555,7 @@ class TestLoadDocumentAttrs:
             "nightly_pov_analysis": False,
             "pov_suggestions": False,
             "dialogue_quotes": "double",
+            "header_name": "",
         }
 
     def test_missing_narrative_perspective_reads_as_empty(self, document_repo, neo4j_session):
@@ -772,3 +775,35 @@ class TestDialogueQuotes:
         assert "d.dialogue_quotes AS dialogue_quotes" in neo4j_session.run.call_args.args[0]
         assert document_repo.list_all("acct-1")[0]["dialogue_quotes"] == expected
         assert "d.dialogue_quotes AS dialogue_quotes" in neo4j_session.run.call_args.args[0]
+
+
+# ---------------------------------------------------------------------------
+# header_name
+# ---------------------------------------------------------------------------
+
+
+class TestHeaderName:
+    """The name in the running header travels with every read and write of its document."""
+
+    @pytest.mark.parametrize("state", [DataState.NEW, DataState.CHANGED])
+    def test_is_saved(self, document_repo, neo4j_session, document, state):
+        document.state = state
+        document.header_name = "van der Berg"
+        document_repo.save(document)
+
+        cypher, params = extract_call(neo4j_session)
+        assert "d.header_name = $header_name" in cypher
+        assert params["header_name"] == "van der Berg"
+
+    @pytest.mark.parametrize(("stored", "expected"), [("van der Berg", "van der Berg"), (None, "")])
+    def test_is_read_by_every_load(self, document_repo, neo4j_session, stored, expected):
+        neo4j_session.run.return_value = [{"document_id": "d-1", "document_header_name": stored}]
+        for load in (document_repo.load, document_repo.load_shell):
+            assert load("d-1", "acct-1").header_name == expected
+            assert "d.header_name AS document_header_name" in neo4j_session.run.call_args.args[0]
+
+        neo4j_session.run.return_value = [{"id": "d-1", "title": "T", "author": "A", "header_name": stored}]
+        assert document_repo.load_attrs("d-1", "acct-1")["header_name"] == expected
+        assert "d.header_name AS header_name" in neo4j_session.run.call_args.args[0]
+        assert document_repo.list_all("acct-1")[0]["header_name"] == expected
+        assert "d.header_name AS header_name" in neo4j_session.run.call_args.args[0]

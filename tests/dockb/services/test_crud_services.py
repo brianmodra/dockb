@@ -109,6 +109,7 @@ class StubDocumentRepo(StubRepo):
             nightly_pov_analysis=model.nightly_pov_analysis,
             pov_suggestions=model.pov_suggestions,
             dialogue_quotes=model.dialogue_quotes,
+            header_name=model.header_name,
             state=DataState.SYNC,
         )
         for chapter in model.chapters:
@@ -520,6 +521,12 @@ class TestDocumentService:  # pylint: disable=too-many-public-methods
         assert doc.dialogue_quotes == "single"
         assert self._store(tmp_path).read_metadata("Faith").dialogue_quotes == "single"
 
+    def test_create_keeps_the_header_name_in_the_graph_and_the_metadata(self, tmp_path) -> None:
+        doc = self._service_with_store(tmp_path).create("d1", title="Faith", author="Paul", owner=self._OWNER, header_name="of Tarsus")
+
+        assert doc.header_name == "of Tarsus"
+        assert self._store(tmp_path).read_metadata("Faith").header_name == "of Tarsus"
+
     @pytest.mark.parametrize(("sent", "expected"), [(None, "single"), ("double", "double")])
     def test_create_uses_the_accounts_dialogue_quotes_when_none_are_given(self, sent, expected) -> None:
         svc = DocumentService(
@@ -781,6 +788,15 @@ class TestDocumentService:  # pylint: disable=too-many-public-methods
 
         assert doc.dialogue_quotes == expected
 
+    @pytest.mark.parametrize(("sent", "expected"), [("Berg", "Berg"), ("", ""), (None, "van der Berg")])
+    def test_update_changes_the_header_name_only_when_it_is_given(self, sent, expected) -> None:
+        doc = Document(owner=self._OWNER, id="d1", title="T", author="A", state=DataState.SYNC, header_name="van der Berg")
+        self.repo._store["d1"] = doc
+
+        self.svc.update("d1", title="T", author="A", owner=self._OWNER, header_name=sent)
+
+        assert doc.header_name == expected
+
     @pytest.mark.parametrize(("sent", "rechecks"), [("single", True), ("double", False), (None, False)])
     def test_a_changed_kind_of_dialogue_quotes_rechecks_the_document_once_it_is_saved(self, sent, rechecks) -> None:
         self.repo._store["d1"] = Document(owner=self._OWNER, id="d1", title="T", author="A", state=DataState.SYNC)
@@ -931,6 +947,18 @@ class TestDocumentService:  # pylint: disable=too-many-public-methods
         assert doc.state == DataState.DELETED
         assert self.uow.committed
 
+    @pytest.mark.parametrize("failure", [None, sqlite3.OperationalError("locked")])
+    def test_delete_forgets_the_last_export_template_and_survives_a_failure_to(self, failure) -> None:
+        self.repo._store["d1"] = Document(owner=self._OWNER, id="d1", title="T", author="A", state=DataState.SYNC)
+        choices = MagicMock()
+        choices.forget_last_export_template.side_effect = failure
+        svc = DocumentService(uow_factory=self.factory, document_repo=self.repo, export_choices=choices)
+
+        assert not svc.delete("d1", owner="somebody-else")
+        choices.forget_last_export_template.assert_not_called()
+        assert svc.delete("d1", owner=self._OWNER)
+        choices.forget_last_export_template.assert_called_once_with("d1")
+
     def test_delete_forgets_the_pov_analyses_of_its_chapters(self) -> None:
         store = StubPovAnalyses()
         svc = DocumentService(uow_factory=self.factory, document_repo=self.repo, pov_analyses=store)
@@ -1044,9 +1072,19 @@ class TestDocumentRenameJournal:  # pylint: disable=too-many-public-methods
 
         assert store.read_metadata(new_title).dialogue_quotes == "single"
 
+    @pytest.mark.parametrize("new_title", ["Linchpin", "Wheels"])
+    @pytest.mark.usefixtures("git_identity")
+    def test_update_writes_the_header_name_to_metadata(self, tmp_path, new_title) -> None:
+        store, _ = self._seed(tmp_path)
+
+        self._service(tmp_path).update("d1", title=new_title, author="A", owner=self._OWNER, header_name="van der Berg")
+
+        assert store.read_metadata(new_title).header_name == "van der Berg"
+
     def test_recovering_a_rename_keeps_the_documents_settings(self, tmp_path, git_identity) -> None:  # pylint: disable=unused-argument
         store, doc = self._seed(tmp_path)
         doc.dialogue_quotes = "single"
+        doc.header_name = "van der Berg"
         doc.nightly_pov_analysis = doc.pov_suggestions = True
         self._journal_record(store)
 
@@ -1054,7 +1092,9 @@ class TestDocumentRenameJournal:  # pylint: disable=too-many-public-methods
 
         recovered = self.uow.registered[-1][0]
         assert (recovered.dialogue_quotes, recovered.nightly_pov_analysis, recovered.pov_suggestions) == ("single", True, True)
+        assert recovered.header_name == "van der Berg"
         assert store.read_metadata("Wheels").dialogue_quotes == "single"
+        assert store.read_metadata("Wheels").header_name == "van der Berg"
 
     def test_rename_without_a_store_commits_the_graph_only(self) -> None:
         self.repo._store["d1"] = Document(owner=self._OWNER, id="d1", title="Linchpin", author="A", state=DataState.SYNC)

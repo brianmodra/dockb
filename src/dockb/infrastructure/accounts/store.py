@@ -37,6 +37,7 @@ from .common import (
 from .common import (
     reject_unknown_user as _reject_unknown_user,
 )
+from .exports import EXPORTS_SCHEMA_SQL, ExportStoreMixin, add_exports
 from .pending_work import PENDING_WORK_SCHEMA_SQL, PendingWorkStoreMixin, add_pending_model_work, allow_pov_work
 from .pov_analyses import (
     IGNORED_POV_SENTENCES_SCHEMA_SQL,
@@ -66,7 +67,9 @@ _DB_FILENAME = "dockb_app.db"
 logger = logging.getLogger(__name__)
 
 
-class AccountStore(TwoFactorStoreMixin, PendingWorkStoreMixin, PovAnalysisStoreMixin):  # pylint: disable=too-many-public-methods
+class AccountStore(  # pylint: disable=too-many-public-methods
+    TwoFactorStoreMixin, PendingWorkStoreMixin, PovAnalysisStoreMixin, ExportStoreMixin
+):
     """SQLite store for users, oauth accounts, and per-user app state.
 
     Identities are usernames. ``users`` keeps an internal numeric-style UUID
@@ -637,7 +640,7 @@ class AccountStore(TwoFactorStoreMixin, PendingWorkStoreMixin, PovAnalysisStoreM
             connection.close()
 
 
-_SCHEMA_VERSION = 15
+_SCHEMA_VERSION = 16
 
 # The app-state columns the editor writes through ``set_app_state``.
 APP_STATE_FIELDS = (
@@ -850,6 +853,7 @@ _MIGRATIONS: tuple[tuple[int, Callable[[sqlite3.Connection], None]], ...] = (
     (13, add_ignored_pov_sentences),
     (14, allow_pov_work),
     (15, _add_dialogue_quotes),
+    (16, add_exports),
 )
 
 _BASE_SCHEMA = """
@@ -906,4 +910,11 @@ CREATE TABLE IF NOT EXISTS document_glossary (
 );
 """
 
-_SCHEMA = _BASE_SCHEMA + TWO_FACTOR_SCHEMA_SQL + PENDING_WORK_SCHEMA_SQL + POV_ANALYSES_SCHEMA_SQL + IGNORED_POV_SENTENCES_SCHEMA_SQL
+_SCHEMA = (
+    _BASE_SCHEMA
+    + TWO_FACTOR_SCHEMA_SQL
+    + PENDING_WORK_SCHEMA_SQL
+    + POV_ANALYSES_SCHEMA_SQL
+    + IGNORED_POV_SENTENCES_SCHEMA_SQL
+    + EXPORTS_SCHEMA_SQL
+)

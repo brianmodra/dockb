@@ -26,6 +26,7 @@ class Document(DockbModel):
     nightly_pov_analysis: bool = False
     pov_suggestions: bool = False
     dialogue_quotes: DialogueQuotes = DEFAULT_DIALOGUE_QUOTES
+    header_name: str = ""
     chapters: DockbCollection[Chapter] = Field(default_factory=DockbCollection)
 
     def get_text(self) -> str:

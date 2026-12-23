@@ -260,6 +260,7 @@ def test_serialize_document_empty():
             "nightly_pov_analysis": False,
             "pov_suggestions": False,
             "dialogue_quotes": "double",
+            "header_name": "",
         },
         "chapter_summaries": [],
     }

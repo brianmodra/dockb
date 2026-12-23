@@ -120,6 +120,13 @@ class PovRecordEraser(Protocol):  # pylint: disable=too-few-public-methods
         """Remove every kept point-of-view analysis and ignored sentence of the chapters."""
 
 
+class ExportChoiceEraser(Protocol):  # pylint: disable=too-few-public-methods
+    """The account store's view that deleting a document needs."""
+
+    def forget_last_export_template(self, document_id: str) -> None:
+        """Remove the record of the template the document was last exported with."""
+
+
 class SavedChapterPovAnalysis(Protocol):  # pylint: disable=too-few-public-methods
     """The point-of-view analysis that a saved chapter waits for."""
 
@@ -139,6 +146,16 @@ def _forget_pov_records(store: PovRecordEraser | None, chapter_ids: list[str]) -
         store.delete_pov_records(chapter_ids)
     except sqlite3.Error:
         logger.exception("Could not remove the point-of-view records of deleted chapters")
+
+
+def _forget_export_choice(store: ExportChoiceEraser | None, document_id: str) -> None:
+    """Remove a deleted document's last-used template; a failure is only logged, because the document is already gone."""
+    if store is None:
+        return
+    try:
+        store.forget_last_export_template(document_id)
+    except sqlite3.Error:
+        logger.exception("Could not remove the last export template of a deleted document")
 
 
 @dataclass
@@ -172,8 +189,10 @@ class DocumentService:
         chapter_service: ChapterService | None = None,
         pov_analyses: PovRecordEraser | None = None,
         new_document_quotes: NewDocumentQuotes = default_new_document_quotes,
+        export_choices: ExportChoiceEraser | None = None,
     ) -> None:
         self._new_document_quotes = new_document_quotes
+        self._export_choices = export_choices
         self._uow_factory = uow_factory
         self._document_repo = document_repo
         self._document_store_factory = document_store_factory
@@ -195,6 +214,7 @@ class DocumentService:
             author=document.author,
             narrative_perspective=document.narrative_perspective,
             dialogue_quotes=document.dialogue_quotes,
+            header_name=document.header_name,
         )
 
     def list_all(self, *, owner: str) -> list[dict[str, Any]]:
@@ -280,6 +300,7 @@ class DocumentService:
         nightly_pov_analysis: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: DialogueQuotes | None = None,
+        header_name: str | None = None,
     ) -> Document:
         """Create a new empty document owned by *owner* and commit it.
 
@@ -307,6 +328,7 @@ class DocumentService:
             nightly_pov_analysis=nightly_pov_analysis,
             pov_suggestions=pov_suggestions,
             dialogue_quotes=dialogue_quotes or self._new_document_quotes(owner),
+            header_name=header_name or "",
             state=DataState.NEW,
         )
         uow = self._uow_factory.get_unit_of_work()
@@ -327,13 +349,14 @@ class DocumentService:
         nightly_pov_analysis: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: DialogueQuotes | None = None,
+        header_name: str | None = None,
     ) -> Document | None:
         """Update document attrs, renaming the owned tree and refreshing the graph.
 
         Returns None when *owner* does not own the document, which is deliberately the
-        same answer as when no such document exists. *dialogue_quotes* left out keeps
-        the document's own, and a changed one makes the document's dialogue be found
-        again in the background. A title change with a document
+        same answer as when no such document exists. *dialogue_quotes* or *header_name*
+        left out keeps the document's own, and changed quotes make the document's
+        dialogue be found again in the background. A title change with a document
         store is journaled before anything moves: the record names the old and new
         titles, so a crash between the git mv and the graph commit is repaired at the
         next boot by ``recover``. Without a store, or when the title is unchanged,
@@ -344,7 +367,15 @@ class DocumentService:
         with self._document_locks.exclusive(document_id):
             before = self._document_repo.load_attrs(document_id, owner) if dialogue_quotes is not None else None
             doc = self._update(
-                document_id, title, author, owner, narrative_perspective, nightly_pov_analysis, pov_suggestions, dialogue_quotes
+                document_id,
+                title,
+                author,
+                owner,
+                narrative_perspective,
+                nightly_pov_analysis,
+                pov_suggestions,
+                dialogue_quotes,
+                header_name,
             )
         if before is not None and before["dialogue_quotes"] != dialogue_quotes and self._chapter_service is not None:
             self._chapter_service.recheck_dialogue(document_id, owner=owner)
@@ -360,6 +391,7 @@ class DocumentService:
         nightly_pov_analysis: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: DialogueQuotes | None = None,
+        header_name: str | None = None,
     ) -> Document | None:
         doc = self._document_repo.load(document_id, owner)
         if doc is None:
@@ -375,6 +407,7 @@ class DocumentService:
         doc.nightly_pov_analysis = nightly_pov_analysis
         doc.pov_suggestions = pov_suggestions
         doc.dialogue_quotes = dialogue_quotes or doc.dialogue_quotes
+        doc.header_name = doc.header_name if header_name is None else header_name
         doc.state = DataState.CHANGED
         store = self._store(owner)
         uow = self._uow_factory.get_unit_of_work()
@@ -468,6 +501,7 @@ class DocumentService:
                 nightly_pov_analysis=shell.nightly_pov_analysis,
                 pov_suggestions=shell.pov_suggestions,
                 dialogue_quotes=shell.dialogue_quotes,
+                header_name=shell.header_name,
                 state=DataState.CHANGED,
             )
             uow = self._uow_factory.get_unit_of_work()
@@ -497,6 +531,7 @@ class DocumentService:
             uow.register(doc)
             uow.commit()
         _forget_pov_records(self._pov_analyses, [chapter.id for chapter in doc.chapters])
+        _forget_export_choice(self._export_choices, document_id)
         return True
 
 

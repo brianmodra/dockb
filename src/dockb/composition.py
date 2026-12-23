@@ -292,6 +292,7 @@ def wire(  # pylint: disable=too-many-locals
         chapter_service=ch_svc,
         pov_analyses=account_store,
         new_document_quotes=new_document_quotes,
+        export_choices=account_store,
     )
     para_svc = ParagraphService(uow_factory=uow_factory, paragraph_repo=repos[Paragraph])
     sent_svc = SentenceService(uow_factory=uow_factory, sentence_repo=repos[Sentence])

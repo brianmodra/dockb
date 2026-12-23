@@ -66,6 +66,10 @@ class DuplicateTitleError(Exception):
     """Raised when a document title already exists in the knowledge graph."""
 
 
+class DuplicateTemplateNameError(Exception):
+    """Raised when an account already has an export template of that name, ignoring case."""
+
+
 class ChapterAfterNotFoundError(Exception):
     """Raised when after_chapter_id names a chapter that does not belong to the document."""
 

@@ -69,12 +69,13 @@ class ChapterRename:
 
 @dataclass
 class DocumentMetadata:
-    """A document's on-disk title, author, narrative perspective, and kind of dialogue quotes."""
+    """A document's on-disk title, author, narrative perspective, kind of dialogue quotes, and running header name."""
 
     title: str
     author: str
     narrative_perspective: str = ""
     dialogue_quotes: DialogueQuotes = DEFAULT_DIALOGUE_QUOTES
+    header_name: str = ""
 
 
 P = ParamSpec("P")
@@ -232,6 +233,7 @@ class DocumentStore:  # pylint: disable=too-many-public-methods
             author=str(attrs.get("author") or ""),
             narrative_perspective=str(attrs.get("narrative_perspective") or ""),
             dialogue_quotes=stored_dialogue_quotes(attrs.get("dialogue_quotes")),
+            header_name=str(attrs.get("header_name") or ""),
         )
 
     def write_metadata(self, document_title: str, metadata: DocumentMetadata) -> None:
@@ -246,6 +248,7 @@ class DocumentStore:  # pylint: disable=too-many-public-methods
         attrs["author"] = metadata.author
         attrs["narrative_perspective"] = metadata.narrative_perspective
         attrs["dialogue_quotes"] = metadata.dialogue_quotes
+        attrs["header_name"] = metadata.header_name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
             yaml.dump(attrs, default_flow_style=False, allow_unicode=True, sort_keys=False),

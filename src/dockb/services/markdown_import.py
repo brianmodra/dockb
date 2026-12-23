@@ -507,6 +507,7 @@ def _read_document_metadata(
         author=str(attrs.get("author") or user_name),
         narrative_perspective=str(attrs.get("narrative_perspective") or ""),
         dialogue_quotes=stored_dialogue_quotes(attrs.get("dialogue_quotes"), new_document_quotes),
+        header_name=str(attrs.get("header_name") or ""),
     )
 
 
@@ -543,6 +544,7 @@ def _resolve_document(  # pylint: disable=too-many-arguments,too-many-positional
         owner=owner,
         narrative_perspective=metadata.narrative_perspective,
         dialogue_quotes=metadata.dialogue_quotes,
+        header_name=metadata.header_name,
         state=DataState.NEW,
     )
     uow = uow_factory.get_unit_of_work()

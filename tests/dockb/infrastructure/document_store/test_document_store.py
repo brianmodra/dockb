@@ -502,6 +502,14 @@ def test_rename_document_preserves_the_dialogue_quotes(git_store):
     assert git_store.read_metadata("Tome").dialogue_quotes == "single"
 
 
+def test_the_header_name_is_kept_and_reads_as_empty_when_absent(store):
+    store.write_metadata("Linchpin", DocumentMetadata(title="Linchpin", author="Ann van der Berg", header_name="van der Berg"))
+    assert store.read_metadata("Linchpin").header_name == "van der Berg"
+
+    store.metadata_file("Linchpin").write_text("title: Linchpin\nauthor: Ann\n", encoding="utf-8")
+    assert store.read_metadata("Linchpin").header_name == ""
+
+
 def test_metadata_without_dialogue_quotes_reads_as_double(store):
     path = store.metadata_file("Linchpin")
     path.parent.mkdir(parents=True)

@@ -66,6 +66,7 @@ class _MockDocService:
         nightly_pov_analysis: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: str | None = None,
+        header_name: str | None = None,
     ) -> Document:
         doc = Document(
             id=document_id,
@@ -87,6 +88,7 @@ class _MockDocService:
         nightly_pov_analysis: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: str | None = None,
+        header_name: str | None = None,
     ) -> Document | None:
         doc = self._docs.get(document_id)
         if doc is None:

@@ -73,6 +73,7 @@ class MockDocumentService:
                 "nightly_pov_analysis": d.nightly_pov_analysis,
                 "pov_suggestions": d.pov_suggestions,
                 "dialogue_quotes": d.dialogue_quotes,
+                "header_name": d.header_name,
             }
             for d in self._docs.values()
         ]
@@ -92,6 +93,7 @@ class MockDocumentService:
             "nightly_pov_analysis": doc.nightly_pov_analysis,
             "pov_suggestions": doc.pov_suggestions,
             "dialogue_quotes": doc.dialogue_quotes,
+            "header_name": doc.header_name,
         }
 
     def open(self, document_id: str, owner: str = "") -> Document | None:
@@ -112,6 +114,7 @@ class MockDocumentService:
         nightly_pov_analysis: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: str | None = None,
+        header_name: str | None = None,
     ) -> Document:
         if any(d.title == title for d in self._docs.values()):
             raise DuplicateTitleError(title)
@@ -120,6 +123,8 @@ class MockDocumentService:
         doc.pov_suggestions = pov_suggestions
         if dialogue_quotes is not None:
             doc.dialogue_quotes = dialogue_quotes
+        if header_name is not None:
+            doc.header_name = header_name
         self._docs[document_id] = doc
         return doc
 
@@ -133,6 +138,7 @@ class MockDocumentService:
         nightly_pov_analysis: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: str | None = None,
+        header_name: str | None = None,
     ) -> Document | None:
         doc = self._docs.get(document_id)
         if doc is None:
@@ -147,6 +153,8 @@ class MockDocumentService:
         doc.pov_suggestions = pov_suggestions
         if dialogue_quotes is not None:
             doc.dialogue_quotes = dialogue_quotes
+        if header_name is not None:
+            doc.header_name = header_name
         return doc
 
     def delete(self, document_id: str, owner: str = "") -> bool:
@@ -445,6 +453,7 @@ class TestDocumentRoutes:  # pylint: disable=too-many-public-methods
             "nightly_pov_analysis": False,
             "pov_suggestions": False,
             "dialogue_quotes": "double",
+            "header_name": "",
         }
 
     def test_get_document_attrs_not_found(self) -> None:
@@ -559,6 +568,20 @@ class TestDocumentRoutes:  # pylint: disable=too-many-public-methods
 
         assert self.client.put("/api/documents/d1", json={"attrs": attrs | {"dialogue_quotes": "double"}}).status_code == 200
         assert self.svc._docs["d1"].dialogue_quotes == "double"
+
+    def test_the_header_name_travels_with_the_document(self) -> None:
+        attrs = {"id": "d1", "title": "Faith", "author": "Ann van der Berg", "header_name": "van der Berg"}
+        assert self.client.post("/api/documents", json={"attrs": attrs}).status_code == 200
+
+        assert self.client.get("/api/documents").json()[0]["attrs"]["header_name"] == "van der Berg"
+        assert self.client.get("/api/documents/d1").json()["attrs"]["header_name"] == "van der Berg"
+        assert self.client.get("/api/documents/d1/attrs").json()["header_name"] == "van der Berg"
+
+        without = {key: value for key, value in attrs.items() if key != "header_name"}
+        assert self.client.put("/api/documents/d1", json={"attrs": without}).status_code == 200
+        assert self.svc._docs["d1"].header_name == "van der Berg"
+        assert self.client.put("/api/documents/d1", json={"attrs": attrs | {"header_name": ""}}).status_code == 200
+        assert self.svc._docs["d1"].header_name == ""
 
     def test_unknown_dialogue_quotes_are_refused(self) -> None:
         attrs = {"id": "d1", "title": "Faith", "author": "Paul", "dialogue_quotes": "triple"}

@@ -159,8 +159,8 @@ The FE loads a chapter via `GET /api/chapters/{id}` to get its full tree.
 ### Schema
 
 ```
-document: { attrs: { id: string, title: string, author: string, narrative_perspective: string, nightly_pov_analysis: boolean, pov_suggestions: boolean, dialogue_quotes: "double" | "single" }, chapter_summaries: chapter_summary* }
-document_summary: { id: string, title: string, author: string, narrative_perspective: string, nightly_pov_analysis: boolean, pov_suggestions: boolean, dialogue_quotes: "double" | "single" }
+document: { attrs: { id: string, title: string, author: string, narrative_perspective: string, nightly_pov_analysis: boolean, pov_suggestions: boolean, dialogue_quotes: "double" | "single", header_name: string }, chapter_summaries: chapter_summary* }
+document_summary: { id: string, title: string, author: string, narrative_perspective: string, nightly_pov_analysis: boolean, pov_suggestions: boolean, dialogue_quotes: "double" | "single", header_name: string }
 chapter_summary: { id: string, title: string, act: string, category: "Chapter" | "Character" }
 chapter:   { content: "paragraph+", attrs: { id: string, title: string, act: string, category: "Chapter" | "Character" } }
 paragraph: { content: "sentence+",  attrs: { id: string } }
@@ -435,12 +435,14 @@ it creates an empty document with the supplied attributes.
 The body of a POST method to the /api/document endpoint will conform to the following schema:
 
 ```
-document: { attrs: { id: string, title: string, author: string, narrative_perspective?: string, nightly_pov_analysis?: boolean, pov_suggestions?: boolean, dialogue_quotes?: "double" | "single" } }
+document: { attrs: { id: string, title: string, author: string, narrative_perspective?: string, nightly_pov_analysis?: boolean, pov_suggestions?: boolean, dialogue_quotes?: "double" | "single", header_name?: string } }
 ```
 `narrative_perspective` defaults to `""` (none). Any other value must be one of the codes from
 `GET /api/documents/narrative-perspectives`; an unknown code is rejected with `422`.
 `dialogue_quotes`, the kind of quote mark the document puts its dialogue in, defaults to the
 one the account chose for new documents (`dialogue_quotes` in `/api/app/state`), or `"double"`.
+`header_name` is the name an exported file's running header shows; `""`, the default, stands for the
+last word of `author`.
 Note also that the POST data for a document does not have a relations field, because a document does
 not have a parent or peers. It is a stand-alone entity. However, the database can have many documents in it.
 
@@ -463,13 +465,13 @@ Note that the ID is passed in from the FE, not generated in the BE.
 The body of a PUT method to the /api/document endpoint will conform to the following schema:
 
 ```
-document: { attrs: { id?: string, title: string, author: string, narrative_perspective?: string, nightly_pov_analysis?: boolean, pov_suggestions?: boolean, dialogue_quotes?: "double" | "single" } }
+document: { attrs: { id?: string, title: string, author: string, narrative_perspective?: string, nightly_pov_analysis?: boolean, pov_suggestions?: boolean, dialogue_quotes?: "double" | "single", header_name?: string } }
 ```
 When using PUT, the ID is supplied in the URL, so is optional in the body of the PUT,
 but must be exactly the same if included. PUT replaces the document attributes: omitting
 `narrative_perspective`, or sending `""`, clears the stored perspective, and omitting
-`nightly_pov_analysis` or `pov_suggestions` turns it off. Omitting `dialogue_quotes` keeps the
-document's own.
+`nightly_pov_analysis` or `pov_suggestions` turns it off. Omitting `dialogue_quotes` or
+`header_name` keeps the document's own.
 
 E.g.
 ``` json

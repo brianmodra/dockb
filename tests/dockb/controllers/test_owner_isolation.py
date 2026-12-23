@@ -70,6 +70,7 @@ class StubDocumentService(_Recording):
         nightly_pov_analysis: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: str | None = None,
+        header_name: str | None = None,
     ) -> None:
         self._record("create", owner=owner, document_id=document_id)
 
@@ -92,6 +93,7 @@ class StubDocumentService(_Recording):
         nightly_pov_analysis: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: str | None = None,
+        header_name: str | None = None,
     ) -> None:
         self._record("update", owner=owner, document_id=document_id)
 

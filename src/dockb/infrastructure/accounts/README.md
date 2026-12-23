@@ -150,7 +150,8 @@ Version 10 added `app_state.editor_font`, and version 11 `app_state.editor_font_
 the same check. Version 12 added `pov_analyses`, and version 13
 `ignored_pov_sentences`, both with `IF NOT EXISTS`. Version 14 rebuilt `pending_model_work` to accept
 `chapter_pov`, because SQLite cannot alter a `CHECK`. Version 15 added `app_state.dialogue_quotes`, with
-the `PRAGMA table_info` check.
+the `PRAGMA table_info` check. Version 16 added `export_templates`, `contact_details` and
+`last_export_templates`, with `IF NOT EXISTS`.
 
 ### `app_state`
 
@@ -179,6 +180,17 @@ waiting work is judged by the new time; a value that is unreadable anyway, from 
 falls back to the default. `set_proofreading_language` writes only its own column — first inserting the
 row when absent — so saving the editor state afterwards cannot erase the writer's language,
 and choosing a language cannot disturb the rest of the state.
+
+### `export_templates`, `contact_details` and `last_export_templates`
+
+These hold what [`README_export.md`](../../../../README_export.md) says is kept per account. They are keyed
+by `users.id`, the id that also owns documents, and cascade with it.
+
+- `export_templates` has `name` as typed and `name_key`, its case-folded form, which is unique within the
+  account. `settings` is JSON that the store does not read.
+- `contact_details` is one row per account and is separate from `users.email`, the sign-in address.
+- `last_export_templates` cascades with its template. The built-in template has no row to refer to, so a
+  document last exported with it has none here either.
 
 ### `document_glossary`
 

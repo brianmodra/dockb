@@ -1134,6 +1134,15 @@ class TestResolveDocument:
 
         assert result.dialogue_quotes == "single"
 
+    def test_new_document_carries_the_header_name_of_its_metadata_file(self, tmp_path):
+        path = tmp_path / "document_metadata.yaml"
+        path.write_text("title: Linchpin\nauthor: Ann\nheader_name: van der Berg\n")
+
+        result = _resolve_document(tmp_path, _read_document_metadata(tmp_path, "User"), self._repo_with([]), MagicMock(), owner=_OWNER)
+
+        assert result.header_name == "van der Berg"
+        assert yaml.safe_load(path.read_text())["header_name"] == "van der Berg"
+
     @pytest.mark.parametrize(("in_the_file", "expected"), [("", "single"), ("dialogue_quotes: double\n", "double")])
     def test_the_accounts_dialogue_quotes_are_used_only_when_the_metadata_file_has_none(self, tmp_path, in_the_file, expected):
         path = tmp_path / "document_metadata.yaml"

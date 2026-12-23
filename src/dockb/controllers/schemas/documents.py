@@ -20,7 +20,7 @@ class DocumentAttrs(BaseModel):
     ``id`` is optional here: POST endpoints require it, PUT endpoints treat
     it as optional (validated at the controller layer).  ``extra='allow'``
     ensures future fields (premise, elevator_pitch, …) flow through.
-    ``dialogue_quotes`` is None only in a request that leaves it out.
+    ``dialogue_quotes`` and ``header_name`` are None only in a request that leaves them out.
     """
 
     model_config = ConfigDict(extra="allow")
@@ -32,6 +32,7 @@ class DocumentAttrs(BaseModel):
     nightly_pov_analysis: bool = False
     pov_suggestions: bool = False
     dialogue_quotes: DialogueQuotes | None = None
+    header_name: str | None = None
 
     @field_validator("title")
     @classmethod
@@ -66,6 +67,7 @@ class DocumentSummary(BaseModel):
     nightly_pov_analysis: bool = False
     pov_suggestions: bool = False
     dialogue_quotes: DialogueQuotes = DEFAULT_DIALOGUE_QUOTES
+    header_name: str = ""
 
 
 class DocumentInfo(BaseModel):
