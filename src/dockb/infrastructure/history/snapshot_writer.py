@@ -46,8 +46,9 @@ class SnapshotWriter:  # pylint: disable=too-few-public-methods
 
     def _git(self, *args: str) -> str:
         try:
+            # A signature would make every save wait for the owner's key, and could stop it with a passphrase prompt.
             result = subprocess.run(
-                ["git", *args],
+                ["git", "-c", "commit.gpgsign=false", *args],
                 cwd=str(self._base_dir),
                 capture_output=True,
                 text=True,

@@ -52,3 +52,11 @@ def token():
     from dockb.models.token import Token
 
     return Token()
+
+
+@pytest.fixture()
+def git_that_signs_and_fails(tmp_path_factory, monkeypatch):
+    """A global git config that signs every commit with a program that always fails."""
+    config = tmp_path_factory.mktemp("git-config") / "config"
+    config.write_text("[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n", encoding="utf-8")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))

@@ -57,6 +57,14 @@ def test_write_creates_file(writer, git_repo):
     assert expected.exists()
 
 
+@pytest.mark.usefixtures("git_that_signs_and_fails")
+def test_snapshot_commits_are_never_signed(writer):
+    chapter = Chapter(id="c-00000000-0000-0000-0000-000000000002", title="Test")
+    chapter.paragraphs.append(_make_paragraph("Some text."))
+
+    assert writer.write(chapter)
+
+
 def test_write_returns_commit_id(writer):
     chapter = Chapter(id="c-00000000-0000-0000-0000-000000000002", title="Test")
     chapter.paragraphs.append(_make_paragraph("Some text."))

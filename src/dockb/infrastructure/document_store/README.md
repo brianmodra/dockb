@@ -117,7 +117,8 @@ never committed and never trip the commit. A document with nothing new to commit
 is a no-op — the call does not fail on git's "nothing to commit" — as is a
 document whose directory does not exist on disk, which is what "not on disk"
 already means to `remove_document` and `rename_document`. This is how newly
-materialized trees enter history with a single commit.
+materialized trees enter history with a single commit. These commits are never signed, whatever the owner's
+git settings say.
 
 Within the server, the operations that change an account's repository take turns
 (`_changes_repository`). The services' locks cover one chapter or one document,

@@ -299,6 +299,13 @@ def test_git_commit_records_added_files(git_store):
     assert result.stdout.strip()
 
 
+@pytest.mark.usefixtures("git_that_signs_and_fails")
+def test_manuscript_commits_are_never_signed(git_store):
+    git_store.write_chapter(_SAFE_TITLE, "", _SAFE_CHAPTER, "# body\n")
+    git_store.git_commit(_SAFE_TITLE, "materialize: doc")
+    git_store.remove_document(_SAFE_TITLE)
+
+
 def test_git_commit_only_commits_the_document_dir(git_store):
     git_store.write_chapter(_SAFE_TITLE, "", _SAFE_CHAPTER, "# mine\n")
     git_store.write_chapter("Other", "", "other", "# other\n")
