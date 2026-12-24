@@ -250,6 +250,19 @@ class TestWireServices:
 
         assert usage_rows() == [("acct-1",)]
 
+    def test_wire_reports_usage_from_the_account_store_until_unwired(self, tmp_path: Path) -> None:
+        from dockb.composition import unwire, wire
+        from dockb.controllers.admin import get_usage_report_service
+        from dockb.infrastructure.accounts.store import AccountStore
+
+        wire(MagicMock(), document_base_dir=tmp_path, accounts_base_dir=tmp_path)
+        try:
+            AccountStore(base_dir=tmp_path, secret="any").create_user("abby", email=None, display_name="Abby")
+            assert [account.username for account in get_usage_report_service().accounts()] == ["abby"]
+        finally:
+            unwire()
+        assert get_usage_report_service() is None
+
     def test_wire_marks_words_when_a_language_model_is_loaded(self, tmp_path: Path) -> None:
         from dockb.composition import unwire, wire
         from dockb.controllers.word_notes import get_word_notes_service

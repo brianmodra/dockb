@@ -15,6 +15,7 @@ from typing import Any
 import spacy
 from dotenv import load_dotenv
 
+from dockb.controllers.admin import set_usage_report_service
 from dockb.controllers.ai import set_ai_service, set_pov_service
 from dockb.controllers.app_state import set_after_hours_listener
 from dockb.controllers.auth import set_auth_service
@@ -71,6 +72,7 @@ from dockb.services.openai_usage import set_usage_store
 from dockb.services.pov_analysis import PovAnalysisService
 from dockb.services.proofreading import DEFAULT_LANGUAGE, ProofreadingService
 from dockb.services.session_context import SessionContext
+from dockb.services.usage_report import UsageReportService
 from dockb.services.word_notes import WordNotesService
 
 _ctx: SessionContext | None = None
@@ -329,6 +331,7 @@ def wire(  # pylint: disable=too-many-locals
 
     if account_store is not None:
         set_auth_service(_build_auth_service(account_store, secret))
+        set_usage_report_service(UsageReportService(account_store))
         set_glossary_service(GlossaryService(account_store, repos[Document], repos[Chapter]))
         export_templates = ExportTemplateService(account_store, repos[Document])
         set_export_template_service(export_templates)
@@ -354,6 +357,7 @@ def unwire() -> None:
     set_proofreading_service(None)
     set_word_notes_service(None)
     set_auth_service(None)
+    set_usage_report_service(None)
     set_glossary_service(None)
     set_export_template_service(None)
     set_export_service(None)

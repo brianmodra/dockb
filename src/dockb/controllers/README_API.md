@@ -270,7 +270,7 @@ a temporary password cannot reach the manuscript. `/api/auth/me`,
 `/api/auth/change-password` and `/api/auth/logout` stay open so the user can get out
 of it.
 
-**Administrators.** A route registered with `get_current_admin` answers `403` with
+**Administrators.** The routes under `/api/admin` are registered with `get_current_admin`, which answers `403` with
 `{"detail": "admin_required"}` to a signed-in account without the admin role. The role is read on every
 request, and only `dockb users grant-admin` and `revoke-admin` change it. `is_admin` in the session responses
 is for the editor's display. The role gives no access to another account's manuscripts, because those routes
@@ -1202,6 +1202,16 @@ Session-gated, and it writes nothing. The body is `{ "paragraphs": ["His approac
 Offsets are paragraph-relative (see **Text offsets**). `message` is the text the editor shows. A language other than English
 gets empty lists. Errors: `422` when the paragraphs together exceed 500,000 characters, `503` when no
 language model is loaded.
+
+### Token usage
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/admin/usage/filters` | The accounts and purposes a report can be limited to |
+| `GET` | `/api/admin/usage` | What accounts used on OpenAI in a period |
+
+For administrators only. [`README_token_usage.md`](../../../README_token_usage.md) §4 gives the parameters and the
+reply. A `+` in an instant's offset must be sent as `%2B`, because a query string reads it as a space.
 
 ### AI chat
 

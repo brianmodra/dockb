@@ -1,6 +1,6 @@
 """The check that admits administrators only, and what a session says about the role.
 
-No real route needs the role yet, so the check is driven through routes this test adds to the app.
+The check is driven through routes this test adds to the app, so that it depends on no real one.
 """
 
 from __future__ import annotations

@@ -9,9 +9,10 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from neo4j.exceptions import ConnectionAcquisitionTimeoutError
 
+from dockb.controllers.admin import router as admin_router
 from dockb.controllers.ai import router as ai_router
 from dockb.controllers.app_state import router as app_state_router
-from dockb.controllers.auth import get_current_user
+from dockb.controllers.auth import get_current_admin, get_current_user
 from dockb.controllers.auth import router as auth_router
 from dockb.controllers.chapters import router as chapters_router
 from dockb.controllers.documents import router as documents_router
@@ -65,6 +66,7 @@ def create_app() -> FastAPI:
     application.include_router(exports_router, dependencies=_authenticated)
     application.include_router(mentions_router, dependencies=_authenticated)
     application.include_router(utterances_router, dependencies=_authenticated)
+    application.include_router(admin_router, dependencies=(Depends(get_current_admin),))
     # The MCP mint route is the operator's, not the editor's: gated by the
     # server's own secret (not a session), and answered by the live in-memory
     # issuer this process holds.
