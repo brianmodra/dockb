@@ -268,7 +268,7 @@ RETURN d.dialogue_quotes AS dialogue_quotes
 _FIND_NARRATIVE_CONTEXT_CYPHER = """
 MATCH (c:Chapter {id: $chapter_id})-[:PART_OF]->(d:Document {owner: $owner})
 OPTIONAL MATCH (pov:Chapter {id: c.pov, category: 'Character'})-[:PART_OF]->(d)
-RETURN d.narrative_perspective AS narrative_perspective, d.nightly_pov_analysis AS nightly_pov_analysis,
+RETURN d.id AS document_id, d.narrative_perspective AS narrative_perspective, d.nightly_pov_analysis AS nightly_pov_analysis,
   d.pov_suggestions AS pov_suggestions, pov.id AS pov_character_id,
   pov {.title, .first_name, .surname, .nicknames, .gender} AS pov_character
 """
@@ -439,7 +439,7 @@ class ChapterRepository(BaseRepository[Chapter]):
         return stored_dialogue_quotes(records[0].get("dialogue_quotes") if records else None)
 
     def find_narrative_context(self, chapter_id: str, owner: str) -> dict[str, Any] | None:
-        """Return the document's point-of-view settings, and the chapter's ``pov_character`` with its id.
+        """Return the document's id and point-of-view settings, and the chapter's ``pov_character`` with its id.
 
         The perspective is empty and the character None when the writer has not chosen one.
         The answer is None when *owner* has no such chapter.
@@ -448,6 +448,7 @@ class ChapterRepository(BaseRepository[Chapter]):
         if not records:
             return None
         return {
+            "document_id": records[0].get("document_id"),
             "narrative_perspective": str(records[0].get("narrative_perspective") or ""),
             "pov_character_id": records[0].get("pov_character_id"),
             "pov_character": records[0].get("pov_character"),

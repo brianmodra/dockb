@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from dockb.infrastructure.accounts.model_usage import ModelUsage, UsagePurpose
 from dockb.services.ai_chat import (
     _DEFAULT_MODEL,
     _MODEL_ENV_VAR,
@@ -32,7 +33,7 @@ class TestCompleteSignature:
     def test_prompt_passes_to_the_model_and_reply_comes_back(self) -> None:
         seen: list[tuple[str, str | None, str | None, str | None]] = []
 
-        def complete(prompt: str, token: str | None, server_url: str | None, document_id: str | None = None) -> str:
+        def complete(prompt: str, token: str | None, server_url: str | None, document_id: str | None = None, **_: str) -> str:
             seen.append((prompt, token, server_url, document_id))
             return "the reply"
 
@@ -43,7 +44,7 @@ class TestCompleteSignature:
     def test_the_open_document_is_forwarded_to_the_call(self) -> None:
         seen: list[tuple[str, str | None, str | None, str | None]] = []
 
-        def complete(prompt: str, token: str | None, server_url: str | None, document_id: str | None = None) -> str:
+        def complete(prompt: str, token: str | None, server_url: str | None, document_id: str | None = None, **_: str) -> str:
             seen.append((prompt, token, server_url, document_id))
             return "the reply"
 
@@ -56,7 +57,7 @@ class TestCompleteSignature:
         issuer = _StubIssuer()
         seen: list[tuple[str, str | None, str | None, str | None]] = []
 
-        def complete(prompt: str, token: str | None, server_url: str | None, document_id: str | None = None) -> str:
+        def complete(prompt: str, token: str | None, server_url: str | None, document_id: str | None = None, **_: str) -> str:
             seen.append((prompt, token, server_url, document_id))
             return "the reply"
 
@@ -71,7 +72,7 @@ class TestCompleteSignature:
     def test_each_prompt_gets_its_own_prompt_id(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv(_PUBLIC_URL_ENV_VAR, "https://mcp.example.com")
         issuer = _StubIssuer()
-        service = AiChatService(token_issuer=lambda: issuer, complete=lambda *_: "ok")
+        service = AiChatService(token_issuer=lambda: issuer, complete=lambda *_, **__: "ok")
         service.complete("one", "account-1")
         service.complete("two", "account-1")
         assert len(issuer.mints) == 2
@@ -80,7 +81,7 @@ class TestCompleteSignature:
     def test_minted_prompt_ids_are_unmistakable_handles(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv(_PUBLIC_URL_ENV_VAR, "https://mcp.example.com")
         issuer = _StubIssuer()
-        service = AiChatService(token_issuer=lambda: issuer, complete=lambda *_: "ok")
+        service = AiChatService(token_issuer=lambda: issuer, complete=lambda *_, **__: "ok")
         service.complete("one", "account-1")
         assert uuid.UUID(issuer.mints[0][0])
 
@@ -89,7 +90,7 @@ class TestCompleteSignature:
         issuer = _StubIssuer()
         seen: list[tuple[str, str | None, str | None, str | None]] = []
 
-        def complete(prompt: str, token: str | None, server_url: str | None, document_id: str | None = None) -> str:
+        def complete(prompt: str, token: str | None, server_url: str | None, document_id: str | None = None, **_: str) -> str:
             seen.append((prompt, token, server_url, document_id))
             return "the reply"
 
@@ -102,7 +103,7 @@ class TestCompleteSignature:
         monkeypatch.setenv(_PUBLIC_URL_ENV_VAR, "https://mcp.example.com")
         seen: list[tuple[str, str | None, str | None, str | None]] = []
 
-        def complete(prompt: str, token: str | None, server_url: str | None, document_id: str | None = None) -> str:
+        def complete(prompt: str, token: str | None, server_url: str | None, document_id: str | None = None, **_: str) -> str:
             seen.append((prompt, token, server_url, document_id))
             return "the reply"
 
@@ -123,7 +124,7 @@ def token_seen(seen: list[tuple[str, str | None, str | None, str | None]]) -> st
     return seen[0][1]
 
 
-class TestResponsesCall:
+class TestResponsesCall:  # pylint: disable=too-many-public-methods
     """_openai_complete builds the Responses-API request."""
 
     def _post_capture(self, monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
@@ -140,21 +141,21 @@ class TestResponsesCall:
         monkeypatch.delenv(_MODEL_ENV_VAR, raising=False)
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         calls = self._post_capture(monkeypatch)
-        AiChatService()._default_complete("hi", None, None)
+        AiChatService()._default_complete("hi", None, None, account_id="account-1")
         assert calls[0]["json"]["model"] == _DEFAULT_MODEL
 
     def test_model_comes_from_the_environment(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv(_MODEL_ENV_VAR, "gpt-4.1-mini")
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         calls = self._post_capture(monkeypatch)
-        AiChatService()._default_complete("hi", None, None)
+        AiChatService()._default_complete("hi", None, None, account_id="account-1")
         assert calls[0]["json"]["model"] == "gpt-4.1-mini"
 
     def test_the_call_is_one_user_message_with_the_raw_prompt(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         monkeypatch.delenv(_PUBLIC_URL_ENV_VAR, raising=False)
         calls = self._post_capture(monkeypatch)
-        AiChatService()._default_complete("  the prompt  ", None, None)
+        AiChatService()._default_complete("  the prompt  ", None, None, account_id="account-1")
         assert calls[0]["url"] == "https://api.openai.com/v1/responses"
         assert calls[0]["json"]["input"] == [{"role": "user", "content": [{"type": "input_text", "text": "  the prompt  "}]}]
         assert "tools" not in calls[0]["json"]
@@ -163,7 +164,7 @@ class TestResponsesCall:
     def test_the_reply_comes_from_the_output_message_items(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         self._post_capture(monkeypatch)
-        reply = AiChatService()._default_complete("hi", None, None)
+        reply = AiChatService()._default_complete("hi", None, None, account_id="account-1")
         assert reply == "reply text"
 
     def test_each_call_logs_its_usage_as_chat(self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
@@ -171,22 +172,51 @@ class TestResponsesCall:
         monkeypatch.setenv(_MODEL_ENV_VAR, "gpt-5.4")
         self._post_capture(monkeypatch)
         with caplog.at_level("INFO", logger="dockb.services.openai_usage"):
-            AiChatService()._default_complete("hi", None, None)
+            AiChatService()._default_complete("hi", None, None, account_id="account-1")
         usage_lines = [record.getMessage() for record in caplog.records if record.name == "dockb.services.openai_usage"]
         assert usage_lines == ["OpenAI usage purpose=chat model=gpt-5.4 prompt_tokens=40 cached_tokens=8 completion_tokens=6"]
+
+    def test_each_call_is_recorded_for_the_account_and_its_open_document(
+        self, monkeypatch: pytest.MonkeyPatch, recorded_usage: list[ModelUsage]
+    ) -> None:
+        monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+        monkeypatch.setenv(_MODEL_ENV_VAR, "gpt-5.4")
+        self._post_capture(monkeypatch)
+        AiChatService().complete("hi", "account-7", document_id="d1")
+        (row,) = recorded_usage
+        assert (row.account_id, row.purpose, row.model) == ("account-7", UsagePurpose.CHAT, "gpt-5.4")
+        assert (row.document_id, row.chapter_id) == ("d1", None)
+
+    def test_a_reply_without_text_is_recorded_because_it_is_billed_too(
+        self, monkeypatch: pytest.MonkeyPatch, recorded_usage: list[ModelUsage]
+    ) -> None:
+        class _CutOff:
+            text = ""
+
+            def raise_for_status(self) -> None:
+                """The call succeeded."""
+
+            def json(self) -> dict[str, Any]:
+                return {"status": "incomplete", "output": [], "usage": {"input_tokens": 5, "output_tokens": 900}}
+
+        monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+        monkeypatch.setattr("dockb.services.ai_chat.httpx2.post", lambda _url, **_kwargs: _CutOff())
+        with pytest.raises(RuntimeError):
+            AiChatService().complete("hi", "account-7")
+        assert [row.account_id for row in recorded_usage] == ["account-7"]
 
     def test_the_reply_is_logged_to_the_backend_console(self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         self._post_capture(monkeypatch)
         with caplog.at_level("INFO", logger="dockb.services.ai_chat"):
-            AiChatService()._default_complete("hi", None, None)
+            AiChatService()._default_complete("hi", None, None, account_id="account-1")
         assert "reply text" in caplog.text
 
     def test_the_mcp_server_is_attached_with_the_token_in_authorization(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         monkeypatch.setenv(_PUBLIC_URL_ENV_VAR, "https://mcp.example.com")
         calls = self._post_capture(monkeypatch)
-        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp")
+        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp", account_id="account-1")
         tool = calls[0]["json"]["tools"][0]
         assert tool["type"] == "mcp"
         assert tool["server_label"] == "dockb"
@@ -199,7 +229,7 @@ class TestResponsesCall:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         monkeypatch.setenv(_PUBLIC_URL_ENV_VAR, "https://mcp.example.com")
         calls = self._post_capture(monkeypatch)
-        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp")
+        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp", account_id="account-1")
         instructions = str(calls[0]["json"]["instructions"])
         assert "mcp.example.com/mcp" in instructions
         assert "dockb" in instructions.lower()
@@ -211,7 +241,7 @@ class TestResponsesCall:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         monkeypatch.setenv(_PUBLIC_URL_ENV_VAR, "https://mcp.example.com")
         calls = self._post_capture(monkeypatch)
-        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp", "d1")
+        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp", "d1", account_id="account-1")
         instructions = str(calls[0]["json"]["instructions"])
         assert "d1" in instructions
         assert "document_id" in instructions
@@ -223,7 +253,7 @@ class TestResponsesCall:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         monkeypatch.setenv(_PUBLIC_URL_ENV_VAR, "https://mcp.example.com")
         calls = self._post_capture(monkeypatch)
-        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp")
+        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp", account_id="account-1")
         instructions = str(calls[0]["json"]["instructions"])
         assert '"response"' in instructions
         assert '"button"' in instructions
@@ -241,7 +271,7 @@ class TestResponsesCall:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         monkeypatch.setenv(_PUBLIC_URL_ENV_VAR, "https://mcp.example.com")
         calls = self._post_capture(monkeypatch)
-        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp")
+        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp", account_id="account-1")
         instructions = str(calls[0]["json"]["instructions"]).lower()
         assert "candidate list, not an answer" in instructions
         assert "read each returned paragraph's sentences" in instructions
@@ -253,7 +283,7 @@ class TestResponsesCall:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         monkeypatch.setenv(_PUBLIC_URL_ENV_VAR, "https://mcp.example.com")
         calls = self._post_capture(monkeypatch)
-        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp")
+        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp", account_id="account-1")
         instructions = str(calls[0]["json"]["instructions"]).lower()
         assert "first or earliest occurrence" in instructions
         assert "reading order" in instructions
@@ -269,7 +299,7 @@ class TestResponsesCall:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         monkeypatch.setenv(_PUBLIC_URL_ENV_VAR, "https://mcp.example.com")
         calls = self._post_capture(monkeypatch)
-        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp")
+        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp", account_id="account-1")
         instructions = str(calls[0]["json"]["instructions"]).lower()
         assert "related but does not answer" in instructions
         assert "do not phrase it as an answer to the question" in instructions
@@ -280,7 +310,7 @@ class TestResponsesCall:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         monkeypatch.setenv(_PUBLIC_URL_ENV_VAR, "https://mcp.example.com")
         calls = self._post_capture(monkeypatch)
-        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp")
+        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp", account_id="account-1")
         instructions = str(calls[0]["json"]["instructions"])
         assert '"highlight"' in instructions
         assert "document" not in instructions.lower()
@@ -289,7 +319,7 @@ class TestResponsesCall:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         monkeypatch.setenv(_PUBLIC_URL_ENV_VAR, "https://mcp.example.com")
         calls = self._post_capture(monkeypatch)
-        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp")
+        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp", account_id="account-1")
         text_format = calls[0]["json"]["text"]["format"]
         assert text_format["type"] == "json_schema"
         assert text_format["name"] == "response_syntax"
@@ -320,7 +350,7 @@ class TestResponsesCall:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         monkeypatch.setenv(_PUBLIC_URL_ENV_VAR, "https://mcp.example.com")
         calls = self._post_capture(monkeypatch)
-        AiChatService()._default_complete("hi", None, "https://mcp.example.com/mcp")
+        AiChatService()._default_complete("hi", None, "https://mcp.example.com/mcp", account_id="account-1")
         assert "text" not in calls[0]["json"]
         assert "instructions" not in calls[0]["json"]
 
@@ -328,14 +358,14 @@ class TestResponsesCall:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         monkeypatch.delenv(_PUBLIC_URL_ENV_VAR, raising=False)
         calls = self._post_capture(monkeypatch)
-        AiChatService()._default_complete("hi", None, None)
+        AiChatService()._default_complete("hi", None, None, account_id="account-1")
         assert "text" not in calls[0]["json"]
 
     def test_the_response_syntax_instructions_demand_only_json(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         monkeypatch.setenv(_PUBLIC_URL_ENV_VAR, "https://mcp.example.com")
         calls = self._post_capture(monkeypatch)
-        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp")
+        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp", account_id="account-1")
         instructions = str(calls[0]["json"]["instructions"]).lower()
         assert "reply with only" in instructions
         assert "no prose" in instructions
@@ -349,7 +379,7 @@ class TestResponsesCall:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         monkeypatch.setenv(_PUBLIC_URL_ENV_VAR, "https://mcp.example.com")
         calls = self._post_capture(monkeypatch)
-        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp")
+        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp", account_id="account-1")
         instructions = str(calls[0]["json"]["instructions"]).lower()
         assert "get_character_name" in instructions
         assert "character criteria" in instructions
@@ -363,7 +393,7 @@ class TestResponsesCall:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         monkeypatch.setenv(_PUBLIC_URL_ENV_VAR, "https://mcp.example.com")
         calls = self._post_capture(monkeypatch)
-        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp")
+        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp", account_id="account-1")
         instructions = str(calls[0]["json"]["instructions"]).lower()
         assert "call find_paragraphs once" in instructions
         assert "solely from the sentences" in instructions
@@ -392,7 +422,7 @@ class TestResponsesErrorHandling:
         monkeypatch.setattr("dockb.services.ai_chat.httpx2.post", lambda *_, **__: IncompleteResponse())
         with caplog.at_level("WARNING", logger="dockb.services.ai_chat"):
             with pytest.raises(RuntimeError, match=r"incomplete \(max_output_tokens\)"):
-                AiChatService()._default_complete("hi", None, None)
+                AiChatService()._default_complete("hi", None, None, account_id="account-1")
         assert "incomplete (max_output_tokens)" in caplog.text
 
         class EmptyResponse:
@@ -405,7 +435,7 @@ class TestResponsesErrorHandling:
         monkeypatch.setattr("dockb.services.ai_chat.httpx2.post", lambda *_, **__: EmptyResponse())
         with caplog.at_level("WARNING", logger="dockb.services.ai_chat"):
             with pytest.raises(RuntimeError, match="empty model reply"):
-                AiChatService()._default_complete("hi", None, None)
+                AiChatService()._default_complete("hi", None, None, account_id="account-1")
         assert "empty model reply" in caplog.text
 
     def test_an_openai_error_logs_and_raises_the_response_error_message(
@@ -430,7 +460,7 @@ class TestResponsesErrorHandling:
         monkeypatch.setattr("dockb.services.ai_chat.httpx2.post", lambda *_, **__: ErrorResponse())
         with caplog.at_level("WARNING", logger="dockb.services.ai_chat"):
             with pytest.raises(RuntimeError, match="context_length_exceeded: Context length exceeded"):
-                AiChatService()._default_complete("hi", None, None)
+                AiChatService()._default_complete("hi", None, None, account_id="account-1")
         assert "context_length_exceeded: Context length exceeded" in caplog.text
 
     def test_a_non_json_error_body_falls_back_to_the_response_text(
@@ -450,13 +480,13 @@ class TestResponsesErrorHandling:
         monkeypatch.setattr("dockb.services.ai_chat.httpx2.post", lambda *_, **__: PlainErrorResponse())
         with caplog.at_level("WARNING", logger="dockb.services.ai_chat"):
             with pytest.raises(RuntimeError, match="upstream gateway timeout"):
-                AiChatService()._default_complete("hi", None, None)
+                AiChatService()._default_complete("hi", None, None, account_id="account-1")
         assert "upstream gateway timeout" in caplog.text
 
     def test_a_whitespace_key_refuses_the_call(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("OPENAI_API_KEY", "   ")
         with pytest.raises(MissingApiKeyError):
-            AiChatService()._default_complete("hi", None, None)
+            AiChatService()._default_complete("hi", None, None, account_id="account-1")
 
 
 def _fake_response() -> Any:
@@ -484,6 +514,6 @@ def test_a_blank_chat_model_setting_uses_the_default(monkeypatch: pytest.MonkeyP
     calls: list[dict[str, Any]] = []
     monkeypatch.setattr("dockb.services.ai_chat.httpx2.post", lambda url, **kwargs: calls.append(kwargs) or _fake_response())
 
-    AiChatService()._default_complete("hi", None, None)
+    AiChatService()._default_complete("hi", None, None, account_id="account-1")
 
     assert calls[0]["json"]["model"] == _DEFAULT_MODEL

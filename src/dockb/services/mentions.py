@@ -31,6 +31,7 @@ from typing import Any
 
 import httpx2
 
+from dockb.infrastructure.accounts.model_usage import UsagePurpose
 from dockb.models.chapter import Chapter, name_entries, name_words
 from dockb.models.paragraph import Paragraph
 from dockb.models.token import POS
@@ -38,7 +39,7 @@ from dockb.services.dialogue_pipeline import evaluate_chapter_dialogue
 from dockb.services.mention_rechecks import kept_model_verdicts
 from dockb.services.model_settings import model_setting
 from dockb.services.name_matching import NAME_HYPHENS, matching_words
-from dockb.services.openai_usage import log_usage
+from dockb.services.openai_usage import UsageContext, record_usage
 from dockb.services.titles import title_gender_before
 
 logger = logging.getLogger(__name__)
@@ -435,9 +436,6 @@ def evaluate_chapter_tier2(  # pylint: disable=too-many-arguments,too-many-posit
     if pending is None or chapter is None or _stop_requested(cancel):
         return
 
-    if complete is None:
-        complete = partial(_openai_complete, purpose="mention-judge", model=mention_judge_model())
-
     paragraphs = {paragraph.id: paragraph for paragraph in chapter.paragraphs}
     stored = mentions_repo.paragraph_verdicts(owner, chapter_id=chapter_id)
     candidates: list[dict[str, Any]] = []
@@ -480,6 +478,14 @@ def evaluate_chapter_tier2(  # pylint: disable=too-many-arguments,too-many-posit
             len(candidates),
         )
         return
+    if complete is None:
+        usage_context = UsageContext(
+            account_id=owner,
+            purpose=UsagePurpose.MENTION_JUDGE,
+            document_id=chapter_repo.find_document_id(chapter_id, owner),
+            chapter_id=chapter_id,
+        )
+        complete = partial(_openai_complete, usage_context=usage_context, model=mention_judge_model())
     verdicts = judge_ambiguous(candidates, complete=complete)
     current_texts = _pending_texts_under_names(chapter_id, characters, owner=owner, mentions_repo=mentions_repo, chapter_repo=chapter_repo)
     per_paragraph = {
@@ -593,12 +599,12 @@ def _normalised(name: str) -> str:
 def _openai_complete(  # pylint: disable=too-many-arguments
     prompt: str,
     *,
-    purpose: str,
+    usage_context: UsageContext,
     model: str,
     instructions: str | None = None,
     cache_key: str | None = None,
 ) -> str:
-    """One chat-completion, temperature 0, JSON out; its usage is logged under *purpose*.
+    """One chat-completion, temperature 0, JSON out; its usage is recorded under *usage_context*.
 
     *instructions* go in a system message ahead of *prompt*, and *cache_key* is
     sent as ``prompt_cache_key`` so calls that share a prefix reach the same cache.
@@ -618,7 +624,7 @@ def _openai_complete(  # pylint: disable=too-many-arguments
     )
     response.raise_for_status()
     payload = response.json()
-    log_usage(purpose, model, payload)
+    record_usage(usage_context, model, payload)
     return _answer_text(payload["choices"][0])
 
 
@@ -651,13 +657,13 @@ def attribution_model() -> str:
 def openai_complete(  # pylint: disable=too-many-arguments
     prompt: str,
     *,
-    purpose: str,
+    usage_context: UsageContext,
     model: str,
     instructions: str | None = None,
     cache_key: str | None = None,
 ) -> str:
     """The shared chat-completion call used by the model-backed passes."""
-    return _openai_complete(prompt, purpose=purpose, model=model, instructions=instructions, cache_key=cache_key)
+    return _openai_complete(prompt, usage_context=usage_context, model=model, instructions=instructions, cache_key=cache_key)
 
 
 def _stop_requested(cancel: threading.Event | None) -> bool:

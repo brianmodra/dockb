@@ -26,6 +26,7 @@ from dockb.cli.startup import (
     MissingConfigurationError,
     UnknownUserError,
     account_id_for,
+    account_store,
     load_spacy_model,
     neo4j_settings,
 )
@@ -42,6 +43,7 @@ from dockb.repositories.sentence_repository import SentenceRepository
 from dockb.services.chapter_front_matter import write_mentions_markup
 from dockb.services.dialogue_pipeline import evaluate_chapter_dialogue
 from dockb.services.mentions import evaluate_chapter_tier1, evaluate_chapter_tier2, mentions_titles_by_paragraph, tag_character_names
+from dockb.services.openai_usage import set_usage_store
 from dockb.services.structured_attribution import evaluate_chapter_structured_attribution
 from dockb.services.utterances import speaker_markup
 
@@ -281,6 +283,7 @@ def main(argv: list[str] | None = None) -> int:  # pylint: disable=too-many-loca
     if started is None:
         return 1
     settings, owner, nlp = started
+    set_usage_store(account_store())
     with ExitStack() as stack:
         chapter_repo, document_repo, mentions_repo, sentence_repo = _build(stack, settings)
         markup_store: DocumentStore | None = None

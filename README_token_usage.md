@@ -2,9 +2,9 @@
 
 ## Executive Summary
 
-This document is the design for recording what each account spends on OpenAI and for letting an
-administrator report on it. None of it is implemented yet; today `log_usage` writes one log line per
-call, without naming the account.
+This document describes how DockB records what each account spends on OpenAI, and is the design for letting
+an administrator report on it. The recording (section 2) is implemented, except for calls that time out. The
+admin role, the report and the page are not.
 
 Every OpenAI call adds one timestamped row to the account store. A new admin role, granted only from the
 command line, opens a separate admin page that totals those rows for any accounts, purposes and period.
@@ -79,6 +79,8 @@ includes the background work that runs after hours and `dockb mentions sweep`, w
 `--owner` account.
 
 - The row is written before the reply is checked, because a refused or cut-off answer is billed too.
+- `wire()` and `dockb mentions sweep` each name the account store that their process records in. A process
+  that names none only logs its usage, with a warning.
 - A failed write is logged and the reply is still returned, because the call has already been paid for.
 - A call that times out waiting for its answer leaves a row without token counts, because OpenAI may bill it
   although its usage never arrives. It also logs a warning. A call that never reached OpenAI leaves no row. OpenAI's own bill can therefore be higher than the report, and the number of timeouts

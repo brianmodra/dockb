@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from dockb.infrastructure.accounts.model_usage import UsagePurpose
 from dockb.models.base import DataState
 from dockb.models.chapter import Chapter
 from dockb.models.paragraph import Paragraph
@@ -12,6 +13,7 @@ from dockb.models.sentence import Sentence
 from dockb.models.token import POS, Token
 from dockb.services import mentions as mentions_module
 from dockb.services.mentions import judge_ambiguous
+from dockb.services.openai_usage import UsageContext
 
 
 def _candidate(key: str, sentence: str, character_title: str, names: list[str]) -> dict:
@@ -367,13 +369,12 @@ def test_a_cancel_after_the_model_answers_stamps_nothing(monkeypatch) -> None:
     mentions_repo.stamp_many.assert_not_called()
 
 
-def test_the_default_judge_logs_its_usage_as_the_mention_judge(monkeypatch) -> None:
-
+def test_the_default_judges_usage_belongs_to_the_owner_and_the_chapter(monkeypatch) -> None:
     mentions_repo, chapter_repo = _ambiguity_fixture(monkeypatch)
     monkeypatch.setenv("DOCKB_MENTION_JUDGE_MODEL", "gpt-judge")
-    calls: list[dict[str, str]] = []
+    calls: list[dict[str, object]] = []
 
-    def fake_complete(_prompt: str, **options: str) -> str:
+    def fake_complete(_prompt: str, **options: object) -> str:
         calls.append(options)
         return '{"1": true, "2": false}'
 
@@ -381,7 +382,8 @@ def test_the_default_judge_logs_its_usage_as_the_mention_judge(monkeypatch) -> N
 
     mentions_module.evaluate_chapter_tier2("c1", owner="acct-1", mentions_repo=mentions_repo, chapter_repo=chapter_repo)
 
-    assert calls == [{"purpose": "mention-judge", "model": "gpt-judge"}]
+    context = UsageContext(account_id="acct-1", purpose=UsagePurpose.MENTION_JUDGE, document_id="d1", chapter_id="c1")
+    assert calls == [{"usage_context": context, "model": "gpt-judge"}]
 
 
 def _forbid_the_model(monkeypatch) -> MagicMock:

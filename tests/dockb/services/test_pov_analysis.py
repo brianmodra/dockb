@@ -13,6 +13,7 @@ import spacy
 from spacy.language import Language
 
 from dockb.exceptions import ChapterNotFoundError
+from dockb.infrastructure.accounts.model_usage import ModelUsage, UsagePurpose
 from dockb.infrastructure.accounts.store import AccountStore
 from dockb.models.chapter import Chapter
 from dockb.models.paragraph import Paragraph
@@ -20,6 +21,7 @@ from dockb.models.scene_break import SceneBreak
 from dockb.models.sentence import Sentence
 from dockb.narrative_perspectives import NARRATIVE_PERSPECTIVE_CODES
 from dockb.services.ai_chat import MissingApiKeyError
+from dockb.services.openai_usage import UsageContext
 from dockb.services.pov_analysis import (
     PERSPECTIVE_DEFINITIONS,
     NoNarrativePerspectiveError,
@@ -34,6 +36,7 @@ _KARAKAS = {"title": "Karakas", "first_name": "Edgar", "surname": "Karakas", "ni
 class _Chapters:
     def __init__(self, perspective: str = "third_person_deep_pov", pov_character: dict[str, Any] | None = None) -> None:
         self.context = {
+            "document_id": "d1",
             "narrative_perspective": perspective,
             "pov_character_id": "k1" if pov_character else None,
             "pov_character": pov_character,
@@ -53,8 +56,10 @@ class _Model:  # pylint: disable=too-few-public-methods
     def __init__(self, *problems: dict[str, Any]) -> None:
         self.reply = json.dumps({"problems": list(problems)})
         self.calls: list[tuple[str, dict[str, Any], dict[str, Any]]] = []
+        self.usage_contexts: list[UsageContext] = []
 
-    def __call__(self, instructions: str, prompt: str, schema: dict[str, Any]) -> str:
+    def __call__(self, instructions: str, prompt: str, schema: dict[str, Any], usage_context: UsageContext) -> str:
+        self.usage_contexts.append(usage_context)
         self.calls.append((instructions, json.loads(prompt), schema))
         return self.reply
 
@@ -345,7 +350,7 @@ class TestOpenAiCall:
         return PovAnalysisService(nlp, _Chapters()).analyse("ch-1", ["He ran."], "", owner="abby")
 
     def test_constrains_the_answer_and_logs_its_usage(
-        self, nlp: Language, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+        self, nlp: Language, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, recorded_usage: list[ModelUsage]
     ) -> None:
         sent: list[dict[str, Any]] = []
 
@@ -378,6 +383,8 @@ class TestOpenAiCall:
         assert sent[0]["text"]["format"]["strict"] is True
         assert "tools" not in sent[0]
         assert "purpose=pov model=chosen-model prompt_tokens=7" in caplog.text
+        (row,) = recorded_usage
+        assert (row.account_id, row.purpose, row.document_id, row.chapter_id) == ("abby", UsagePurpose.POV, "d1", "ch-1")
 
     def test_needs_an_api_key(self, nlp: Language, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv("OPENAI_API_KEY", raising=False)
@@ -647,3 +654,12 @@ class TestAnalyseSavedChapter:
         PovAnalysisService(nlp, chapters, complete=model).analyse_saved_chapter("ch-1", owner="abby")
 
         assert not model.calls
+
+
+def test_every_batch_of_a_saved_chapter_is_asked_for_the_owner(nlp: Language, tmp_path: Path) -> None:
+    memory = _Memory(nlp, tmp_path)
+    memory.chapters.chapter = _saved_chapter("He ran.")
+
+    memory.service.analyse_saved_chapter("ch-1", owner="abby")
+
+    assert memory.model.usage_contexts == [UsageContext(account_id="abby", purpose=UsagePurpose.POV, document_id="d1", chapter_id="ch-1")]

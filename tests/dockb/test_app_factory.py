@@ -9,7 +9,9 @@
 from __future__ import annotations
 
 import contextlib
+import sqlite3
 import threading
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -227,6 +229,26 @@ class TestWireServices:
         set_sent_service(None)
         set_history_service(None)
         set_session_context(None)
+
+    def test_wire_records_model_usage_in_the_account_store_until_unwired(self, tmp_path: Path) -> None:
+        from dockb.composition import unwire, wire
+        from dockb.infrastructure.accounts.model_usage import UsagePurpose
+        from dockb.services.openai_usage import UsageContext, record_usage
+
+        def usage_rows() -> list[tuple[str]]:
+            with closing(sqlite3.connect(tmp_path / "dockb_app.db")) as connection:
+                return connection.execute("SELECT account_id FROM model_usage").fetchall()
+
+        context = UsageContext(account_id="acct-1", purpose=UsagePurpose.CHAT)
+        body = {"usage": {"input_tokens": 1, "output_tokens": 1}}
+        wire(MagicMock(), document_base_dir=tmp_path, accounts_base_dir=tmp_path)
+        try:
+            record_usage(context, "gpt-5.4", body)
+        finally:
+            unwire()
+        record_usage(context, "gpt-5.4", body)
+
+        assert usage_rows() == [("acct-1",)]
 
     def test_wire_marks_words_when_a_language_model_is_loaded(self, tmp_path: Path) -> None:
         from dockb.composition import unwire, wire

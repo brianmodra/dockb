@@ -23,10 +23,12 @@ from pydantic import BaseModel, ValidationError
 from spacy.language import Language
 
 from dockb.exceptions import ChapterNotFoundError
+from dockb.infrastructure.accounts.model_usage import UsagePurpose
 from dockb.infrastructure.accounts.pov_analyses import PovAnalysis, PovProblem
 from dockb.models.paragraph import Paragraph
 from dockb.narrative_perspectives import NARRATIVE_PERSPECTIVES
 from dockb.services.ai_chat import chat_model, openai_reply
+from dockb.services.openai_usage import UsageContext
 
 logger = logging.getLogger(__name__)
 
@@ -320,7 +322,7 @@ class NoNarrativePerspectiveError(Exception):
     """The document has no narrative perspective to judge the text against."""
 
 
-def _complete_with_chat_model(instructions: str, prompt: str, schema: dict[str, Any]) -> str:
+def _complete_with_chat_model(instructions: str, prompt: str, schema: dict[str, Any], usage_context: UsageContext) -> str:
     return openai_reply(
         {
             "model": chat_model(),
@@ -328,7 +330,7 @@ def _complete_with_chat_model(instructions: str, prompt: str, schema: dict[str, 
             "text": {"format": {"type": "json_schema", "name": "pov_problems", "strict": True, "schema": schema}},
         },
         prompt,
-        purpose="pov",
+        usage_context=usage_context,
     )
 
 
@@ -344,7 +346,7 @@ class PovAnalysisService:
         nlp: Language,
         chapter_repo: Any,
         *,
-        complete: Callable[[str, str, dict[str, Any]], str] = _complete_with_chat_model,
+        complete: Callable[[str, str, dict[str, Any], UsageContext], str] = _complete_with_chat_model,
         store: PovAnalysisStore | None = None,
         clock: Callable[[], datetime] = _utc_now,
     ) -> None:
@@ -379,6 +381,7 @@ class PovAnalysisService:
             _INSTRUCTIONS + _SUGGESTION_INSTRUCTIONS if context["pov_suggestions"] else _INSTRUCTIONS,
             json.dumps(prompt, ensure_ascii=False),
             _ANSWER_SCHEMA_WITH_SUGGESTIONS if context["pov_suggestions"] else _ANSWER_SCHEMA,
+            UsageContext(account_id=owner, purpose=UsagePurpose.POV, document_id=context["document_id"], chapter_id=chapter_id),
         )
         for index, problems in zip(sent, _anchored(_parse(answer), [paragraphs[index] for index in sent], sentences), strict=True):
             results[index] = problems

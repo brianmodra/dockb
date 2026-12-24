@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from functools import partial
 from typing import Any
 
+from dockb.infrastructure.accounts.model_usage import UsagePurpose
 from dockb.models.chapter import Chapter
 from dockb.models.paragraph import Paragraph
 from dockb.models.utterance import UtteranceRecord
@@ -24,6 +25,7 @@ from dockb.services.mentions import (
     pending_paragraph_ids,
     refresh_chapter_rollup,
 )
+from dockb.services.openai_usage import UsageContext
 from dockb.services.pronoun_attribution import OTHER, PRONOUN_PROMPT, list_pronouns, marked_texts, pronoun_question, read_referents
 
 logger = logging.getLogger(__name__)
@@ -843,10 +845,11 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-return-
     if sent is None:
         return False
     chapter, payload = sent.chapter, sent.payload
+    usage_context = partial(UsageContext, account_id=owner, document_id=sent.document_id, chapter_id=chapter_id)
     if complete is None:
         complete = partial(
             openai_complete,
-            purpose=f"attribution chapter {chapter_id}",
+            usage_context=usage_context(purpose=UsagePurpose.ATTRIBUTION),
             model=attribution_model(),
             instructions=ATTRIBUTION_PROMPT,
             cache_key=f"dockb-attribution-{sent.document_id}",
@@ -854,7 +857,7 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-return-
     if complete_pronouns is None:
         complete_pronouns = partial(
             openai_complete,
-            purpose=f"pronouns chapter {chapter_id}",
+            usage_context=usage_context(purpose=UsagePurpose.PRONOUNS),
             model=attribution_model(),
             instructions=PRONOUN_PROMPT,
             cache_key=f"dockb-pronouns-{sent.document_id}",

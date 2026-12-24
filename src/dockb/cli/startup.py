@@ -71,7 +71,7 @@ def account_id_for(owner_ref: str) -> str:
     database is not configured or readable, and :class:`UnknownUserError` when
     neither spelling names an account.
     """
-    store = _account_store()
+    store = account_store()
     row = store.get_user(normalize_username(owner_ref))
     if row is not None:
         return str(row["id"])
@@ -83,10 +83,10 @@ def account_id_for(owner_ref: str) -> str:
 
 def new_document_quotes_for(owner: str) -> DialogueQuotes:
     """The kind of dialogue quotes the account with id *owner* chose for its new documents."""
-    return AccountDialogueQuotes(_account_store())(owner)
+    return AccountDialogueQuotes(account_store())(owner)
 
 
-def _account_store() -> AccountStore:
+def account_store() -> AccountStore:
     """The account database the environment or a ``.env`` file names."""
     repo_root = Path(__file__).resolve().parents[3]
     load_dotenv(repo_root / ".env")

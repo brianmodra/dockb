@@ -4,15 +4,18 @@
 
 import json
 import logging
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from dockb.infrastructure.accounts.model_usage import UsagePurpose
 from dockb.models.base import DataState
 from dockb.models.chapter import Chapter
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.models.utterance import SpeakerEdge, UtteranceRecord
+from dockb.services.openai_usage import UsageContext
 from dockb.services.structured_attribution import (
     ATTRIBUTION_PROMPT,
     ParsedAttribution,
@@ -723,15 +726,15 @@ def test_an_override_at_exactly_0_9_confidence_stands() -> None:
     assert rows[0]["overrides_manual"]
 
 
-def test_the_default_model_call_logs_its_usage_as_attribution_of_the_chapter(monkeypatch) -> None:
+def test_the_default_model_calls_usage_belongs_to_the_owner_and_the_chapter(monkeypatch) -> None:
     from dockb.services import structured_attribution
 
     mentions_repo, chapter_repo, sentence_repo = _fixture()
     monkeypatch.setenv("OPENAI_API_KEY", "key-test")
     monkeypatch.setenv("DOCKB_ATTRIBUTION_MODEL", "gpt-attribution")
-    calls: list[dict[str, str]] = []
+    calls: list[dict[str, Any]] = []
 
-    def fake_complete(prompt: str, **options: str) -> str:
+    def fake_complete(prompt: str, **options: Any) -> str:
         calls.append({"prompt": prompt, **options})
         return "not json"
 
@@ -745,7 +748,9 @@ def test_the_default_model_call_logs_its_usage_as_attribution_of_the_chapter(mon
         sentence_repo=sentence_repo,
     )
 
-    assert [call["purpose"] for call in calls] == ["attribution chapter c1"]
+    assert [call["usage_context"] for call in calls] == [
+        UsageContext(account_id=_OWNER, purpose=UsagePurpose.ATTRIBUTION, document_id="d1", chapter_id="c1")
+    ]
     assert calls[0]["instructions"] == ATTRIBUTION_PROMPT
     assert calls[0]["model"] == "gpt-attribution"
     assert calls[0]["cache_key"] == "dockb-attribution-d1"

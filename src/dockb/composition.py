@@ -67,6 +67,7 @@ from dockb.services.glossary_service import GlossaryService
 from dockb.services.history_service import HistoryService
 from dockb.services.import_service import ImportService
 from dockb.services.mentions_scheduler import MentionsScheduler
+from dockb.services.openai_usage import set_usage_store
 from dockb.services.pov_analysis import PovAnalysisService
 from dockb.services.proofreading import DEFAULT_LANGUAGE, ProofreadingService
 from dockb.services.session_context import SessionContext
@@ -249,6 +250,7 @@ def wire(  # pylint: disable=too-many-locals
     auth_base_dir = accounts_base_dir if accounts_base_dir is not None else document_base_dir
     secret = _secret_key() if auth_base_dir is not None else ""
     account_store = AccountStore(base_dir=auth_base_dir, secret=secret) if auth_base_dir is not None else None
+    set_usage_store(account_store)
     _attribution_scheduler = (
         AfterHoursScheduler(may_run=mentions_scheduler.is_idle, store=account_store, after_hours_for=AccountAfterHours(account_store))
         if account_store is not None
@@ -345,6 +347,7 @@ def unwire() -> None:
     if _attribution_scheduler is not None:
         _attribution_scheduler.shutdown()
         _attribution_scheduler = None
+    set_usage_store(None)
     proofreading = get_proofreading_service()
     if proofreading is not None:
         proofreading.close()

@@ -3,7 +3,7 @@
 import logging
 from contextlib import ExitStack
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, call
 
 import pytest
 
@@ -140,6 +140,8 @@ def wired(document, monkeypatch, hooks):  # pylint: disable=unused-argument
     monkeypatch.setattr(cli, "_build", lambda _stack, _settings: (chapter_repo, document_repo, mentions_repo, sentence_repo))
     monkeypatch.setattr(cli, "account_id_for", lambda _username: "acct-1")
     monkeypatch.setattr(cli, "neo4j_settings", lambda: {})
+    monkeypatch.setattr(cli, "account_store", MagicMock())
+    monkeypatch.setattr(cli, "set_usage_store", MagicMock())
     return chapter_repo, document_repo, mentions_repo
 
 
@@ -474,3 +476,17 @@ def test_without_full_structured_attribution_honours_its_fingerprint(wired, hook
 
     assert hooks.attribute.call_args_list
     assert all(call.kwargs.get("force") is False for call in hooks.attribute.call_args_list)
+
+
+def test_the_sweep_records_its_usage_in_the_account_store_before_it_calls_a_model(
+    wired, hooks, monkeypatch
+):  # pylint: disable=unused-argument
+    events, store = MagicMock(), MagicMock()
+    monkeypatch.setattr(cli, "account_store", lambda: store)
+    monkeypatch.setattr(cli, "set_usage_store", events.set_usage_store)
+    monkeypatch.setattr(cli, "evaluate_chapter_tier2", events.evaluate_chapter_tier2)
+
+    assert cli.main(["sweep", "Linchpin", "--owner", "brian"]) == 0
+
+    assert events.mock_calls[0] == call.set_usage_store(store)
+    assert events.evaluate_chapter_tier2.call_args.kwargs["owner"] == "acct-1"

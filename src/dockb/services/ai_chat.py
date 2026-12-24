@@ -17,8 +17,9 @@ from typing import Any
 
 import httpx2
 
+from dockb.infrastructure.accounts.model_usage import UsagePurpose
 from dockb.services.model_settings import model_setting
-from dockb.services.openai_usage import log_usage
+from dockb.services.openai_usage import UsageContext, record_usage
 
 logger = logging.getLogger(__name__)
 
@@ -147,11 +148,12 @@ class AiChatService:  # pylint: disable=too-few-public-methods
         self._complete = complete if complete is not None else self._default_complete
         self._token_issuer = token_issuer
 
-    def complete(self, prompt: str, account_id: str = "", document_id: str | None = None) -> str:
+    def complete(self, prompt: str, account_id: str, document_id: str | None = None) -> str:
         """Send *prompt* to the model and return its reply text.
 
-        *account_id* scopes the per-prompt MCP bearer token minted for the
-        call; without a public MCP URL the prompt is sent without MCP.
+        *account_id* is the account the call's usage is recorded for, and scopes
+        the per-prompt MCP bearer token minted for the call; without a public
+        MCP URL the prompt is sent without MCP.
         *document_id* names the manuscript the user has open, so the model is
         told which document its tool calls should read.
         """
@@ -162,14 +164,16 @@ class AiChatService:  # pylint: disable=too-few-public-methods
         if issuer is not None and public_url and public_url.strip():
             token = issuer.mint(uuid.uuid4().hex, account_id)
             server_url = f"{public_url.rstrip('/')}/mcp"
-        return str(self._complete(prompt, token, server_url, document_id))
+        return str(self._complete(prompt, token, server_url, document_id, account_id=account_id))
 
-    def _default_complete(
+    def _default_complete(  # pylint: disable=too-many-arguments
         self,
         prompt: str,
         token: str | None,
         server_url: str | None,
         document_id: str | None = None,
+        *,
+        account_id: str,
     ) -> str:
         """One responses call with the configured model; MCP tool when it runs."""
         payload: dict[str, Any] = {"model": chat_model()}
@@ -197,7 +201,8 @@ class AiChatService:  # pylint: disable=too-few-public-methods
                     "schema": _RESPONSE_SCHEMA,
                 }
             }
-        return openai_reply(payload, prompt, purpose="chat")
+        usage_context = UsageContext(account_id=account_id, purpose=UsagePurpose.CHAT, document_id=document_id)
+        return openai_reply(payload, prompt, usage_context=usage_context)
 
 
 def chat_model() -> str:
@@ -205,10 +210,10 @@ def chat_model() -> str:
     return model_setting(_MODEL_ENV_VAR, _DEFAULT_MODEL)
 
 
-def openai_reply(payload: dict[str, Any], prompt: str, *, purpose: str) -> str:
+def openai_reply(payload: dict[str, Any], prompt: str, *, usage_context: UsageContext) -> str:
     """Send *prompt* as the one user message of a Responses-API call and return the reply text.
 
-    *payload* holds the rest of the call, its ``model`` included. The usage is logged under *purpose*.
+    *payload* holds the rest of the call, its ``model`` included. The usage is recorded under *usage_context*.
     """
     key = os.environ.get(_KEY_ENV_VAR)
     if not key or not key.strip():
@@ -221,7 +226,7 @@ def openai_reply(payload: dict[str, Any], prompt: str, *, purpose: str) -> str:
     )
     _raise_for_status(response)
     body = response.json()
-    log_usage(purpose, payload["model"], body)
+    record_usage(usage_context, payload["model"], body)
     reply = _reply_from(body)
     if not reply.strip():
         detail = _incomplete_detail(body)

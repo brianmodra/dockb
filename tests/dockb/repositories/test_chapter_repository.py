@@ -888,6 +888,7 @@ class TestFindNarrativeContext:
         character = {"title": "Karakas", "first_name": "Edgar", "surname": "Karakas", "nicknames": ["Ed"], "gender": "male"}
         neo4j_session.run.return_value = [
             {
+                "document_id": "d1",
                 "narrative_perspective": "first_person",
                 "pov_character_id": "k1",
                 "pov_character": character,
@@ -897,6 +898,7 @@ class TestFindNarrativeContext:
         ]
 
         assert chapter_repo.find_narrative_context("ch-1", _OWNER) == {
+            "document_id": "d1",
             "narrative_perspective": "first_person",
             "pov_character_id": "k1",
             "pov_character": character,
@@ -907,12 +909,16 @@ class TestFindNarrativeContext:
         cypher, params = extract_call(neo4j_session)
         assert "(d:Document {owner: $owner})" in cypher
         assert "category: 'Character'" in cypher
+        assert "d.id AS document_id" in cypher
         assert params == {"chapter_id": "ch-1", "owner": _OWNER}
 
     def test_an_unset_perspective_and_pov_read_as_empty(self, chapter_repo, neo4j_session):
-        neo4j_session.run.return_value = [{"narrative_perspective": None, "pov_character_id": None, "pov_character": None}]
+        neo4j_session.run.return_value = [
+            {"document_id": "d1", "narrative_perspective": None, "pov_character_id": None, "pov_character": None}
+        ]
 
         assert chapter_repo.find_narrative_context("ch-1", _OWNER) == {
+            "document_id": "d1",
             "narrative_perspective": "",
             "pov_character_id": None,
             "pov_character": None,
