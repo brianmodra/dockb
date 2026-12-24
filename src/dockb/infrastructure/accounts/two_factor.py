@@ -202,6 +202,18 @@ class TwoFactorStoreMixin:
         finally:
             connection.close()
 
+    def is_password_reset_valid(self, token_hash: str, *, now: str) -> bool:
+        """Whether a reset token would be accepted, without consuming it."""
+        connection = self._connect()
+        try:
+            row = connection.execute(
+                "SELECT 1 FROM password_reset_tokens WHERE token_hash = ? AND expires_at > ?",
+                (token_hash, now),
+            ).fetchone()
+        finally:
+            connection.close()
+        return row is not None
+
     def consume_password_reset(self, token_hash: str, *, now: str) -> str | None:
         """Return the username for a valid reset token, consuming it once."""
         connection = self._connect()

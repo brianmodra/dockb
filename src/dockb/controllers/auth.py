@@ -38,6 +38,7 @@ from dockb.controllers.schemas.auth import (
     TwoFactorEnrollRequest,
     TwoFactorVerifyRequest,
 )
+from dockb.infrastructure.accounts.common import AccountError
 from dockb.infrastructure.email.service import EmailDeliveryError, EmailUnavailableError
 from dockb.passwords import MAX_SIMULTANEOUS_HASHES, PasswordPolicyError
 from dockb.services.auth_service import (
@@ -205,6 +206,10 @@ def auth_callback(
         sign_in = svc.complete_login(state=state, code=code)
     except InvalidLoginStateError as exc:
         return HTMLResponse(_error_page(f"Sign-in could not be completed ({exc}). Please try again."))
+    except LoginFailedError:
+        return HTMLResponse(_error_page("This account cannot sign in."))
+    except AccountError as exc:
+        return HTMLResponse(_error_page(f"Sign-in could not be completed: {exc}."))
     response = HTMLResponse(_SUCCESS_PAGE)
     _set_session_cookie(response, sign_in.cookie)
     return response
@@ -474,13 +479,16 @@ async def auth_request_password_reset(
 @router.post("/api/auth/password-reset/confirm")
 async def auth_confirm_password_reset(
     body: PasswordResetConfirmRequest,
+    request: Request,
     svc: Any = Depends(get_auth_service),
 ) -> StatusResponse:
     """Replace the password named by a reset token."""
     if svc is None:
         raise HTTPException(status_code=503, detail="backend_not_ready")
     try:
-        await _run_password_check(svc.reset_password, body.token, body.new_password)
+        await _run_password_check(svc.reset_password, body.token, body.new_password, client_ip=_caller_ip(request))
+    except RateLimitedError as exc:
+        raise _too_many_attempts(exc) from exc
     except InvalidResetTokenError as exc:
         raise HTTPException(status_code=400, detail="invalid_reset_token") from exc
     except PasswordPolicyError as exc:

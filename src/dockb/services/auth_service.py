@@ -50,6 +50,8 @@ MAX_WRONG_CHALLENGE_CODES = 5
 # Code checks from one address, across every account, so many accounts cannot be guessed
 # at once from one place.
 _CODE_CHECKS_PER_ADDRESS = ((60, 60.0),)
+# Password resets tried from one address, whatever their tokens.
+_RESETS_PER_ADDRESS = ((10, 60.0),)
 # Emails to one address, so the server cannot be used to flood someone's inbox.
 _EMAILS_PER_RECIPIENT = ((1, 60.0), (5, 3600.0))
 # Email-sending requests from one address, across every recipient.
@@ -215,6 +217,7 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         self._throttle = LoginThrottle(self._clock)
         self._code_throttle = LoginThrottle(self._clock)
         self._code_checks = RequestLimit(self._clock, _CODE_CHECKS_PER_ADDRESS)
+        self._reset_attempts = RequestLimit(self._clock, _RESETS_PER_ADDRESS)
         self._challenge_failures: dict[str, int] = {}
         self._challenge_lock = threading.Lock()
         self._emails_per_recipient = RequestLimit(self._clock, _EMAILS_PER_RECIPIENT)
@@ -326,7 +329,7 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
             expires_at=self._expiry(_RESET_TTL_SECONDS),
         )
 
-    def reset_password(self, token: str, new_password: str) -> None:
+    def reset_password(self, token: str, new_password: str, *, client_ip: str = "") -> None:
         """Replace the password named by a valid reset *token*, keeping the second factor.
 
         The token proves only that the caller can read the account's email, so it must not
@@ -334,9 +337,19 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         Live sessions end, and any sign-in challenge or code issued before the reset stops
         working. A writer who has lost their second factor asks an admin to run
         ``dockb users disable-2fa``.
+
+        The token is checked before the slow hash, so that invented ones cost little, and
+        consumed after it, so that a password the policy refuses does not spend the token.
+        One address may try only so many a minute; RateLimitedError says how long to wait.
         """
+        wait = self._reset_attempts.take(f"ip:{client_ip}")
+        if wait > 0:
+            raise RateLimitedError(wait)
+        token_hash = self._hash("password-reset", token)
+        if not self._accounts.is_password_reset_valid(token_hash, now=self._now()):
+            raise InvalidResetTokenError("invalid password-reset token")
         new_hash = hash_password(self._pepper, new_password)
-        username = self._accounts.consume_password_reset(self._hash("password-reset", token), now=self._now())
+        username = self._accounts.consume_password_reset(token_hash, now=self._now())
         if username is None:
             raise InvalidResetTokenError("invalid password-reset token")
         self._accounts.set_password_hash(username, new_hash, must_change_password=False)

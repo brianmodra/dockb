@@ -333,7 +333,8 @@ specifies; the other half — hashing, verification, sessions — is in `AuthSer
   encrypting or decrypting a TOTP secret around the database row.
 - `claim_totp_step` — accepts a TOTP time step only when it is newer than the last, in one statement, so a code
   sent twice at once is accepted once.
-- `issue_password_reset` / `consume_password_reset` — hashed, single-use reset tokens.
+- `issue_password_reset` / `is_password_reset_valid` / `consume_password_reset` — hashed, single-use reset tokens.
+  The check comes before the slow password hash, so an invented token costs little.
 - `issue_login_challenge` / `consume_login_challenge` — hashed, single-use 2FA challenges.
 - `issue_email_otp` / `verify_email_otp` — hashed email codes with an attempt limit.
 - `clear_pending_sign_ins` — removes reset tokens, login challenges and email codes but keeps 2FA;

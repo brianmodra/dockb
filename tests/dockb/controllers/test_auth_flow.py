@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -107,6 +108,32 @@ class TestCallbackEndpoint:
         resp = self.client.get("/callback", params={"code": "the-code", "state": "forged"})
         assert resp.status_code == 200
         assert "sign-in failed" in resp.text.lower()
+        assert "set-cookie" not in resp.headers
+
+    @pytest.mark.parametrize("ended_by", ["block_user", "soft_delete_user"])
+    def test_callback_refuses_an_account_that_may_not_sign_in(self, tmp_path, ended_by: str) -> None:
+        state = self._login_url_state(tmp_path)
+        self.client.get("/callback", params={"code": "the-code", "state": state})
+        getattr(AccountStore(base_dir=tmp_path, secret=_SECRET), ended_by)("fake-user")
+
+        state = self._login_url_state(tmp_path)
+        resp = self.client.get("/callback", params={"code": "the-code", "state": state})
+
+        assert resp.status_code == 200
+        assert "sign-in failed" in resp.text.lower()
+        assert "this account cannot sign in" in resp.text.lower()
+        assert "set-cookie" not in resp.headers
+
+    @pytest.mark.parametrize(("username", "email"), [("fake-user", None), ("abby", "abby@example.com")])
+    def test_callback_refuses_a_name_or_address_another_account_holds(self, tmp_path, username: str, email: str | None) -> None:
+        AccountStore(base_dir=tmp_path, secret=_SECRET).create_user(username, email=email, display_name="Abby")
+        state = self._login_url_state(tmp_path)
+
+        resp = self.client.get("/callback", params={"code": "the-code", "state": state})
+
+        assert resp.status_code == 200
+        assert "sign-in failed" in resp.text.lower()
+        assert "already in use" in resp.text.lower()
         assert "set-cookie" not in resp.headers
 
     def test_callback_escapes_provider_error_text(self, tmp_path) -> None:

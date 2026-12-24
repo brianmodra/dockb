@@ -161,6 +161,18 @@ class TestPasswordResetRoutes:
         assert len(email.password_resets) == 1
         set_auth_service(None)
 
+    def test_too_many_reset_attempts_from_one_address_get_429(self, tmp_path) -> None:
+        service, _ = _service(tmp_path, email=_Email())
+        set_auth_service(service)
+        test_client = TestClient(create_app(), base_url=HTTPS_TEST_SERVER)
+        body = {"token": "invented", "new_password": "a brand new password"}
+        answers = [test_client.post("/api/auth/password-reset/confirm", json=body) for _ in range(11)]
+
+        assert [answer.status_code for answer in answers] == [400] * 10 + [429]
+        assert answers[-1].json()["detail"] == "too_many_attempts"
+        assert int(answers[-1].headers["retry-after"]) >= 1
+        set_auth_service(None)
+
     def test_unconfigured_email_is_reported_before_the_request(self, tmp_path) -> None:
         service, _ = _service(tmp_path, email=_Email(configured=False))
         set_auth_service(service)

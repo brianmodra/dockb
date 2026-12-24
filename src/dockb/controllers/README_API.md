@@ -284,7 +284,8 @@ logged server-side. Without SMTP configuration the route answers `503` with
 `DOCKB_PUBLIC_URL` to `/editor/?reset-password=<token>`. `POST /api/auth/password-reset/confirm`
 takes `{ "token": "...", "new_password": "..." }`, answers `{"status": "ok"}` on success, and
 answers `400` with `invalid_reset_token` for a missing, spent, or expired token or with the password
-policy message for an invalid replacement. A successful reset ends every session and clears pending
+policy message for an invalid replacement. One address may try 10 resets a minute; past that the answer is
+`429` with `too_many_attempts` and a `Retry-After` header. A successful reset ends every session and clears pending
 enrollments, email OTPs, and challenges, but keeps the account's 2FA method and secret, so the next
 sign-in still asks for the second factor.
 

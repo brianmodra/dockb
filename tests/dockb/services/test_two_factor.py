@@ -338,6 +338,45 @@ class TestPasswordReset:
         with pytest.raises(InvalidResetTokenError):
             service.reset_password(token, "a brand new password")
 
+    @pytest.mark.parametrize("kind", ["unknown", "expired"])
+    def test_a_token_that_does_not_work_costs_no_hash(self, tmp_path, monkeypatch, kind: str) -> None:
+        """Hashing is slow, so anyone could otherwise keep the server busy with invented tokens."""
+        service, _, clock, email = _build(tmp_path)
+        service.request_password_reset("abby@example.com")
+        token = email.password_resets[0][1] if kind == "expired" else "invented"
+        clock.advance(86401)
+        hashed: list[str] = []
+        monkeypatch.setattr("dockb.services.auth_service.hash_password", lambda _pepper, password: hashed.append(password))
+
+        with pytest.raises(InvalidResetTokenError):
+            service.reset_password(token, "a brand new password")
+
+        assert not hashed
+
+    def test_one_address_may_try_only_so_many_resets_a_minute(self, tmp_path) -> None:
+        service, _, clock, email = _build(tmp_path)
+        service.request_password_reset("abby@example.com")
+        token = email.password_resets[0][1]
+        for _ in range(10):
+            with pytest.raises(InvalidResetTokenError):
+                service.reset_password("invented", "a brand new password", client_ip="10.0.0.1")
+
+        with pytest.raises(RateLimitedError) as limited:
+            service.reset_password(token, "a brand new password", client_ip="10.0.0.1")
+
+        assert 0 < limited.value.retry_after <= 60
+        clock.advance(60)
+        service.reset_password(token, "a brand new password", client_ip="10.0.0.1")
+
+    def test_one_address_trying_resets_does_not_stop_another(self, tmp_path) -> None:
+        service, _, _, email = _build(tmp_path)
+        service.request_password_reset("abby@example.com")
+        for _ in range(10):
+            with pytest.raises(InvalidResetTokenError):
+                service.reset_password("invented", "a brand new password", client_ip="10.0.0.1")
+
+        service.reset_password(email.password_resets[0][1], "a brand new password", client_ip="10.0.0.2")
+
     def test_a_bad_new_password_does_not_burn_the_token(self, tmp_path) -> None:
         service, _, _, email = _build(tmp_path)
         service.request_password_reset("abby@example.com")

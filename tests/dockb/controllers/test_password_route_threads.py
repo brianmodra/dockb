@@ -40,7 +40,8 @@ class _BusyAuthService:
     def change_password(self, _username: str, _current: str, _new: str) -> None:
         self._hold()
 
-    def reset_password(self, _token: str, _new: str) -> None:
+    def reset_password(self, _token: str, _new: str, *, client_ip: str) -> None:
+        assert client_ip
         self._hold()
 
 
