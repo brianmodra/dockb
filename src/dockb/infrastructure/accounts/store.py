@@ -53,6 +53,7 @@ from .two_factor import (
     TWO_FACTOR_KEY_CONTEXT,
     TWO_FACTOR_SCHEMA_SQL,
     TwoFactorStoreMixin,
+    add_last_totp_step,
     add_two_factor,
 )
 
@@ -681,7 +682,7 @@ class AccountStore(  # pylint: disable=too-many-public-methods
             connection.close()
 
 
-_SCHEMA_VERSION = 20
+_SCHEMA_VERSION = 21
 
 # The app-state columns the editor writes through ``set_app_state``.
 APP_STATE_FIELDS = (
@@ -906,6 +907,7 @@ _MIGRATIONS: tuple[tuple[int, Callable[[sqlite3.Connection], None]], ...] = (
     (18, add_model_usage_table),
     (19, _add_admin_role),
     (20, add_sessions),
+    (21, add_last_totp_step),
 )
 
 _BASE_SCHEMA = """
@@ -923,6 +925,7 @@ CREATE TABLE IF NOT EXISTS users (
     deleted_at              TEXT,
     two_factor_method       TEXT CHECK (two_factor_method IN ('totp', 'email')),
     totp_secret             BLOB,
+    last_totp_step          INTEGER,
     is_admin                INTEGER NOT NULL DEFAULT 0,
     created_at              TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

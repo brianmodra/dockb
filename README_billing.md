@@ -81,7 +81,7 @@ money.
 ## 4. Free accounts
 
 An account that never buys credits keeps working. No fee covers its storage, so the limit on stored
-manuscripts in [`README_auth_scaling.md`](README_auth_scaling.md) §3 matters more, and free services have a
+manuscripts in [`README_auth_scaling.md`](README_auth_scaling.md) §2 matters more, and free services have a
 limit on how often they can be used.
 
 ## 5. Payment provider
@@ -215,7 +215,7 @@ These need an accountant or lawyer's answer before the first sale:
 4. The credit ledger and credit packs, built against a mock, in the order given in
    [`README_paddle_mock.md`](README_paddle_mock.md) §6. This does not depend on steps 1 to 3.
 5. Charging for AI jobs, once prices are set from recorded usage.
-6. Registration, from [`README_auth_scaling.md`](README_auth_scaling.md) §3.
+6. Registration, from [`README_auth_scaling.md`](README_auth_scaling.md) §2.
 
 ## 9. Open questions
 

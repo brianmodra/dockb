@@ -217,10 +217,8 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         self._code_checks = RequestLimit(self._clock, _CODE_CHECKS_PER_ADDRESS)
         self._challenge_failures: dict[str, int] = {}
         self._challenge_lock = threading.Lock()
-        self._last_totp_step: dict[str, int] = {}
         self._emails_per_recipient = RequestLimit(self._clock, _EMAILS_PER_RECIPIENT)
         self._email_requests_per_caller = RequestLimit(self._clock, _EMAIL_REQUESTS_PER_CALLER)
-        self._totp_lock = threading.Lock()
         self._pending_enrollments: dict[str, tuple[str, str | None, datetime]] = {}
         self._enrollment_lock = threading.Lock()
 
@@ -491,8 +489,8 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
     def _totp_matches(self, username: str, secret: str, code: str, *, claim: bool = True) -> bool:
         """Whether *code* is a TOTP code for *secret* that *username* has not used yet.
 
-        One step of clock skew either way is allowed. Each account remembers the newest
-        time step it accepted and refuses that step and every older one, so a code seen
+        One step of clock skew either way is allowed. The account store keeps the
+        newest time step each account used and refuses that step and every older one, so a code seen
         over a shoulder or in a log cannot be used a second time within its window.
         Enrollment passes *claim* False: its code only proves the authenticator works,
         so it is not spent, and the first sign-in may use the same code.
@@ -504,18 +502,10 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
             for offset in (0, -1, 1):
                 moment = now + timedelta(seconds=offset * totp.interval)
                 if hmac.compare_digest(totp.at(moment), typed):
-                    return not claim or self._claim_totp_step(username, totp.timecode(moment))
+                    return not claim or self._accounts.claim_totp_step(username, totp.timecode(moment))
         except (TypeError, ValueError):
             return False
         return False
-
-    def _claim_totp_step(self, username: str, step: int) -> bool:
-        """Record *step* as *username*'s newest accepted step, refusing a step already passed."""
-        with self._totp_lock:
-            if step <= self._last_totp_step.get(username, -1):
-                return False
-            self._last_totp_step[username] = step
-            return True
 
     @staticmethod
     def _hash(domain: str, value: str) -> str:

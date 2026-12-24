@@ -77,6 +77,7 @@ The tables are declared in `_SCHEMA`, then brought up to `_SCHEMA_VERSION` by th
 | `deleted_at` | TEXT | Set by a soft delete. |
 | `two_factor_method` | TEXT | `totp` or `email` when 2FA is enrolled. |
 | `totp_secret` | BLOB | Encrypted TOTP secret; `NULL` for email 2FA or no 2FA. |
+| `last_totp_step` | INTEGER | The newest TOTP time step the account used; that step and older ones are refused. |
 | `is_admin` | INTEGER | Whether the account may read every account's token usage. Only the CLI changes it. |
 | `created_at` | TEXT | `CURRENT_TIMESTAMP` default. |
 
@@ -160,7 +161,8 @@ the `PRAGMA table_info` check. Version 16 added `export_templates`, `contact_det
 `last_export_templates`, with `IF NOT EXISTS`.
 Version 17 gave each stored export template one line spacing, its body text's.
 Version 18 added `model_usage` and its indexes, with `IF NOT EXISTS`, and version 19
-`users.is_admin`, with the `PRAGMA table_info` check. Version 20 added `sessions`, with `IF NOT EXISTS`.
+`users.is_admin`, with the `PRAGMA table_info` check. Version 20 added `sessions`, with `IF NOT EXISTS`, and
+version 21 `users.last_totp_step`, with the `PRAGMA table_info` check.
 
 ### `app_state`
 
@@ -335,6 +337,8 @@ specifies; the other half — hashing, verification, sessions — is in `AuthSer
 - `list_users()` — every account without hashes or ids.
 - `set_two_factor` / `get_two_factor_state` — write and read the single enrolled method,
   encrypting or decrypting a TOTP secret around the database row.
+- `claim_totp_step` — accepts a TOTP time step only when it is newer than the last, in one statement, so a code
+  sent twice at once is accepted once.
 - `issue_password_reset` / `consume_password_reset` — hashed, single-use reset tokens.
 - `issue_login_challenge` / `consume_login_challenge` — hashed, single-use 2FA challenges.
 - `issue_email_otp` / `verify_email_otp` — hashed email codes with an attempt limit.

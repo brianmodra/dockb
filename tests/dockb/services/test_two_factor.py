@@ -505,6 +505,28 @@ class TestTotpReplay:
         with pytest.raises(InvalidTwoFactorError):
             service.complete_two_factor_login(second, code)
 
+    def test_a_restart_does_not_make_a_used_code_work_again(self, tmp_path) -> None:
+        service, _, clock, _ = _build(tmp_path)
+        secret = _enroll_totp(service)
+        code = pyotp.TOTP(secret).at(clock.now)
+        first = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1").challenge
+        assert first is not None
+        service.complete_two_factor_login(first, code)
+
+        restarted = AuthService(
+            {},
+            PendingLoginStore(),
+            AccountStore(base_dir=tmp_path, secret=_SECRET),
+            SessionSigner(_SECRET, ttl_hours=2),
+            pepper=_PEPPER,
+            clock=clock,
+        )
+        second = restarted.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1").challenge
+
+        assert second is not None
+        with pytest.raises(InvalidTwoFactorError):
+            restarted.complete_two_factor_login(second, code)
+
     def test_an_older_code_is_refused_once_a_newer_one_was_used(self, tmp_path) -> None:
         service, _, clock, _ = _build(tmp_path)
         secret = _enroll_totp(service)

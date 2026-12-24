@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 from dockb.infrastructure.accounts.store import (
     _SCHEMA_VERSION,
@@ -302,3 +304,60 @@ def test_get_login_challenge_refuses_an_expired_challenge(tmp_path) -> None:
     store.issue_login_challenge(_USERNAME, token_hash="challenge-hash", method="totp", expires_at=_EXPIRES)
 
     assert store.get_login_challenge("challenge-hash", now=_AFTER) is None
+
+
+def _store_with_account(tmp_path) -> AccountStore:
+    store = _store(tmp_path)
+    store.create_user(_USERNAME, email=_EMAIL, display_name="Abby")
+    return store
+
+
+def test_a_totp_step_is_accepted_only_when_it_is_newer(tmp_path) -> None:
+    store = _store_with_account(tmp_path)
+
+    assert store.claim_totp_step(_USERNAME, 100)
+    assert not store.claim_totp_step(_USERNAME, 100)
+    assert not store.claim_totp_step(_USERNAME, 99)
+    assert store.claim_totp_step(_USERNAME, 101)
+
+
+def test_each_account_has_its_own_totp_step(tmp_path) -> None:
+    store = _store_with_account(tmp_path)
+    store.create_user("bob", email=None, display_name="Bob")
+
+    assert store.claim_totp_step(_USERNAME, 100)
+    assert store.claim_totp_step("bob", 100)
+
+
+def test_an_unknown_account_cannot_claim_a_totp_step(tmp_path) -> None:
+    assert not _store(tmp_path).claim_totp_step("nobody", 100)
+
+
+def test_one_code_sent_many_times_at_once_is_accepted_once(tmp_path) -> None:
+    store = _store_with_account(tmp_path)
+    together = threading.Barrier(8)
+
+    def claim(_index: int) -> bool:
+        together.wait()
+        return store.claim_totp_step(_USERNAME, 100)
+
+    with ThreadPoolExecutor(8) as pool:
+        accepted = list(pool.map(claim, range(8)))
+
+    assert accepted.count(True) == 1
+
+
+def test_a_database_from_before_the_totp_step_was_kept_gains_the_column(tmp_path) -> None:
+    _store_with_account(tmp_path)
+    connection = sqlite3.connect(tmp_path / "dockb_app.db")
+    try:
+        connection.execute("ALTER TABLE users DROP COLUMN last_totp_step")
+        connection.execute("PRAGMA user_version = 20")
+        connection.commit()
+    finally:
+        connection.close()
+
+    upgraded = _store(tmp_path)
+
+    assert upgraded.claim_totp_step(_USERNAME, 100)
+    assert _user_version(tmp_path) == _SCHEMA_VERSION

@@ -79,6 +79,13 @@ def add_two_factor(connection: sqlite3.Connection) -> None:
     connection.executescript(f"BEGIN;\n{TWO_FACTOR_MIGRATION_SQL}\nCOMMIT;")
 
 
+def add_last_totp_step(connection: sqlite3.Connection) -> None:
+    """Add the newest TOTP time step each account has used, which is unknown for the existing ones."""
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(users)")}
+    if "last_totp_step" not in columns:
+        connection.execute("ALTER TABLE users ADD COLUMN last_totp_step INTEGER")
+
+
 class TwoFactorStoreMixin:
     """Recovery-token and 2FA accessors for AccountStore."""
 
@@ -118,6 +125,26 @@ class TwoFactorStoreMixin:
         ciphertext = row["totp_secret"]
         secret = self._totp_encryptor.try_decrypt(ciphertext) if isinstance(ciphertext, bytes) else None
         return {"method": row["two_factor_method"], "totp_secret": secret}
+
+    def claim_totp_step(self, username: str, step: int) -> bool:
+        """Record *step* as the newest one the account used, refusing it unless it is newer.
+
+        One statement both checks and records, so of two requests carrying the same code
+        only one is accepted.
+        """
+        connection = self._connect()
+        try:
+            cursor = connection.execute(
+                """
+                UPDATE users SET last_totp_step = ?
+                 WHERE username = ? AND (last_totp_step IS NULL OR last_totp_step < ?)
+                """,
+                (step, normalize_username(username), step),
+            )
+            connection.commit()
+        finally:
+            connection.close()
+        return cursor.rowcount == 1
 
     def clear_pending_sign_ins(self, username: str) -> None:
         """Remove a user's reset tokens, sign-in challenges and email codes, keeping 2FA."""

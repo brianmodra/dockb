@@ -9,12 +9,7 @@ and then choosing a username and password. Because anyone can then hold an accou
 gets limits on paid model use and storage. Argon2id passwords, the signed cookie and two-factor
 authentication stay as they are.
 
-## 1. Two-factor codes across a restart
-
-The newest TOTP time step each account has used is also stored in the database. Held only in memory,
-it is forgotten on a restart, and a code could then be used a second time while it is still valid.
-
-## 2. Changes for hundreds of users
+## 1. Changes for hundreds of users
 
 ### Password hashing
 
@@ -40,7 +35,7 @@ sign-ins can take.
 - The admin CLI keeps creating accounts, and remains the only way to do so while registration is
   closed.
 
-## 3. Self-registration
+## 2. Self-registration
 
 ### Turning it on
 
@@ -102,7 +97,7 @@ People who can join without an administrator can also leave without one. An acco
 their manuscripts and then delete the account after entering their password. Unlike the CLI's soft
 delete, this erases the account row, manuscripts, graph data and git history after a grace period.
 
-## 4. Limits outside authentication
+## 3. Limits outside authentication
 
 - **Neo4j:** Python's work on each chapter limits how many people one server process serves.
   `src/dockb/infrastructure/neo4j/README.md` describes the load test that measures it.
@@ -110,7 +105,7 @@ delete, this erases the account row, manuscripts, graph data and git history aft
   Nothing in `src` adds a notification to it today. The queue must be per account before anything
   does, or one user's request could collect a notification meant for another.
 
-## 5. What stays the same
+## 4. What stays the same
 
 - **No JWTs.** Access must end as soon as an account is blocked, which needs a database check on each
   request, so a self-contained token saves nothing.
@@ -118,17 +113,14 @@ delete, this erases the account row, manuscripts, graph data and git history aft
   Running several server processes would reopen this, because the throttles, pending OAuth logins
   and document locks are also held in memory.
 
-## 6. Order of work
+## 5. Order of work
 
-1. The stored TOTP step.
-2. The hashing limit and throttling.
-3. One unit of work per operation, from section 1 of the Neo4j plan, because simultaneous saves can
-   otherwise lose changes.
-4. Usage recording, from `README_token_usage.md` §2, and then limits per account.
-5. Registration, including the check on OAuth sign-ins.
-6. Closing an account, and "sign out everywhere".
+1. The hashing limit and throttling.
+2. Limits per account.
+3. Registration, including the check on OAuth sign-ins.
+4. Closing an account, and "sign out everywhere".
 
-Registration stays `closed` on a public server until all six are done. `README_auth.md` §7 describes
+Registration stays `closed` on a public server until all four are done. `README_auth.md` §7 describes
 accounts as created only by an administrator, and changes when registration is built.
 
 DockB is free to write in, and AI is paid for with credits. A new account's welcome credits, and what happens
