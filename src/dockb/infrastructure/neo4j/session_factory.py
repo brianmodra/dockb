@@ -52,14 +52,14 @@ def _positive_number(environment: Mapping[str, str], name: str, default: float) 
 class SessionFactory:
     """Wraps a ``neo4j.Driver`` and provides contextual session creation."""
 
-    def __init__(self, uri: str, user: str, password: str, limits: Neo4jLimits = Neo4jLimits()) -> None:
-        self.limits = limits
+    def __init__(self, uri: str, user: str, password: str, limits: Neo4jLimits | None = None) -> None:
+        self.limits = limits or Neo4jLimits()
         self._driver = GraphDatabase.driver(
             uri,
             auth=(user, password),
             notifications_disabled_classifications=_DISABLED_NOTIFICATIONS,
-            max_connection_pool_size=limits.max_connections,
-            connection_acquisition_timeout=limits.connection_wait_seconds,
+            max_connection_pool_size=self.limits.max_connections,
+            connection_acquisition_timeout=self.limits.connection_wait_seconds,
         )
         self._closed = False
 

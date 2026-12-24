@@ -17,6 +17,7 @@ dependencies = [
   "pydantic>=2.6",
   "pydantic-settings>=2.2",
   "neo4j>=6.0",
+  "neo4j-rust-ext>=6.0",
   "cryptography>=42.0",
   "argon2-cffi>=23.1",
   "httpx>=0.27",

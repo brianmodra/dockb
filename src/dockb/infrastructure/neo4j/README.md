@@ -27,6 +27,9 @@ wait for each other. The locks live in process memory, so they rely on there bei
 for the one thread that Python runs at a time. A query waits for Neo4j outside this limit, so a slow query does
 not hold up the others. `scripts/load_test.py` measures the effect.
 
+The `neo4j-rust-ext` dependency is never imported by name. The driver finds it by itself and decodes results
+with it, which is faster than decoding them in Python.
+
 Every query inside a transaction goes through that transaction. One through the repository's own session
 would use another connection, would not see the uncommitted writes, and would wait forever for the
 account's lock.
