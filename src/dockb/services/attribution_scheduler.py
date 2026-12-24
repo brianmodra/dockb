@@ -118,6 +118,8 @@ class AfterHoursScheduler:
             chapter = self._take_if_due(key)
             if chapter is not None:
                 self._run(key, chapter.run_job)
+                if chapter.owner is not None:
+                    self._forget_finished_work(key)
                 any_ran = True
         return any_ran
 
@@ -140,7 +142,7 @@ class AfterHoursScheduler:
         """Put *chapter* on the list under *key*, and store *work_to_store* with it.
 
         The list and the store change under one lock, so a save that lands while
-        the worker takes the same key cannot have its row removed by that take.
+        a job for the same key ends cannot have its row removed with that job's.
         """
         with self._changed:
             if self._stopped:
@@ -181,10 +183,18 @@ class AfterHoursScheduler:
             chapter = self._dirty.get(key)
             if chapter is None or self._seconds_until_due(chapter) > 0:
                 return None
-            taken = self._dirty.pop(key)
-            if taken.owner is not None:
+            return self._dirty.pop(key)
+
+    def _forget_finished_work(self, key: str) -> None:
+        """Remove the row of a job that has ended, unless the row belongs to a save made while it ran.
+
+        After a shutdown the list no longer shows such a save, so the row stays; running a finished job again
+        costs little, because it skips what is already judged.
+        """
+        with self._changed:
+            newer = self._dirty.get(key)
+            if not self._stopped and (newer is None or newer.owner is None):
                 self._forget_work(key)
-            return taken
 
     def _worker_loop(self) -> None:
         while True:

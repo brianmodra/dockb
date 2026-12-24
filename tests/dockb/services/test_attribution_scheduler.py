@@ -353,15 +353,48 @@ def test_a_later_save_replaces_the_stored_row(stored, store, now) -> None:
     assert store.rows["c1"].saved_at == _AFTERNOON + timedelta(hours=1)
 
 
-def test_a_job_taken_to_run_loses_its_row_before_it_runs(stored, store, now) -> None:
-    rows_while_running: list[dict[str, PendingWork]] = []
-    stored.schedule("c1", lambda: rows_while_running.append(dict(store.rows)), owner=_OWNER, kind=CHAPTER_ATTRIBUTION)
+@pytest.mark.parametrize("failure", [None, RuntimeError("model down")])
+def test_a_jobs_row_stays_until_the_job_has_finished_or_failed(failure: Exception | None, stored, store, now) -> None:
+    rows_while_running: list[set[str]] = []
+
+    def job() -> None:
+        rows_while_running.append(set(store.rows))
+        if failure is not None:
+            raise failure
+
+    stored.schedule("c1", job, owner=_OWNER, kind=CHAPTER_ATTRIBUTION)
     now[0] = _TONIGHT
 
     stored.run_due_chapters()
 
-    assert rows_while_running == [{}]
+    assert rows_while_running == [{"c1"}]
     assert not store.rows
+
+
+def test_a_job_the_server_did_not_live_to_finish_keeps_its_row(stored, store, now) -> None:
+    def job() -> None:
+        raise SystemExit
+
+    stored.schedule("c1", job, owner=_OWNER, kind=CHAPTER_ATTRIBUTION)
+    now[0] = _TONIGHT
+
+    with pytest.raises(SystemExit):
+        stored.run_due_chapters()
+
+    assert set(store.rows) == {"c1"}
+
+
+def test_a_save_and_a_shutdown_during_a_run_keep_the_new_row(stored, store, now) -> None:
+    def job() -> None:
+        stored.schedule("c1", MagicMock(), owner=_OWNER, kind=CHAPTER_ATTRIBUTION)
+        stored.shutdown()
+
+    stored.schedule("c1", job, owner=_OWNER, kind=CHAPTER_ATTRIBUTION)
+    now[0] = _TONIGHT
+
+    stored.run_due_chapters()
+
+    assert store.rows["c1"].saved_at == _TONIGHT
 
 
 def test_a_save_during_its_own_run_keeps_the_new_row(stored, store, now) -> None:
