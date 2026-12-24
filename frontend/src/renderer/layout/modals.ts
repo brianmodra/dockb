@@ -132,6 +132,7 @@ export interface EditDocumentResult {
   title: string;
   author: string;
   narrative_perspective: string;
+  nightly_attribution: boolean;
   nightly_pov_analysis: boolean;
   pov_suggestions: boolean;
   dialogue_quotes: DialogueQuotes;
@@ -342,6 +343,7 @@ export interface EditDocumentOptions {
   title: string;
   author: string;
   narrative_perspective?: string;
+  nightly_attribution?: boolean;
   nightly_pov_analysis?: boolean;
   pov_suggestions?: boolean;
   dialogue_quotes?: DialogueQuotes;
@@ -433,6 +435,11 @@ export function editDocumentModal(options: EditDocumentOptions): Promise<EditDoc
     perspectiveLabel.textContent = "Narrative perspective";
     perspectiveLabel.append(perspectiveSelect);
 
+    const nightlyAttribution = labelledCheckbox(
+      "nightly-attribution-checkbox",
+      "Identify characters and speakers with AI in saved chapters every night",
+      options.nightly_attribution ?? false,
+    );
     const nightlyPov = labelledCheckbox(
       "nightly-pov-checkbox",
       "Analyse the point of view of saved chapters every night",
@@ -452,7 +459,16 @@ export function editDocumentModal(options: EditDocumentOptions): Promise<EditDoc
     dialogueQuotesLabel.className = "modal-field-label";
     dialogueQuotesLabel.append(document.createTextNode("Dialogue uses"), dialogueQuotes);
 
-    body.append(titleLabel, authorLabel, headerNameLabel, perspectiveLabel, dialogueQuotesLabel, nightlyPov.label, povSuggestions.label);
+    body.append(
+      titleLabel,
+      authorLabel,
+      headerNameLabel,
+      perspectiveLabel,
+      dialogueQuotesLabel,
+      nightlyAttribution.label,
+      nightlyPov.label,
+      povSuggestions.label,
+    );
 
     const save = document.createElement("button");
     save.type = "button";
@@ -486,6 +502,7 @@ export function editDocumentModal(options: EditDocumentOptions): Promise<EditDoc
         title: titleInput.value,
         author: authorInput.value,
         narrative_perspective: perspectiveSelect.value,
+        nightly_attribution: nightlyAttribution.checkbox.checked,
         nightly_pov_analysis: nightlyPov.checkbox.checked,
         pov_suggestions: povSuggestions.checkbox.checked,
         dialogue_quotes: dialogueQuotes.value as DialogueQuotes,

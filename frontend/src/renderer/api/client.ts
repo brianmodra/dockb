@@ -102,6 +102,7 @@ export interface UpdateDocumentData {
   title: string;
   author: string;
   narrative_perspective?: string;
+  nightly_attribution?: boolean;
   nightly_pov_analysis?: boolean;
   pov_suggestions?: boolean;
   dialogue_quotes?: DialogueQuotes;

@@ -52,6 +52,8 @@ export interface DocumentAttrs {
   author: string;
   /** Empty means no perspective has been chosen. */
   narrative_perspective: string;
+  /** A model finds the characters and speakers of saved chapters with the after-hours AI work. */
+  nightly_attribution: boolean;
   /** Saved chapters have their point of view analysed with the after-hours AI work. */
   nightly_pov_analysis: boolean;
   /** The model may say how to fix the sentences that break the perspective. */

@@ -469,9 +469,10 @@ response-area function that opens a chapter scrolled to a paragraph, is in
   title, author, narrative perspective, and dialogue quotes; the perspective field is a select containing
   **None** and the codes from `GET /api/documents/narrative-perspectives`. **Dialogue uses** chooses
   double or single quotes; **Save** asks for confirmation when it changed, and declining returns to the
-  dialog with its edits. A checkbox, off by default,
-  has the point of view of saved chapters analysed every night with the rest of the AI work; it does
-  nothing while the perspective is **None**. The checkbox under it, **Allow the LLM to reply with
+  dialog with its edits. Two checkboxes, both off by default, choose the AI work done on saved chapters every
+  night: **Identify characters and speakers with AI in saved chapters every night**, and **Analyse the
+  point of view of saved chapters every night**, which does nothing while the perspective is **None**.
+  The checkbox under them, **Allow the LLM to reply with
   suggestions**, also off by default, lets every point-of-view analysis, nightly or not, say how to fix
   a sentence at fault. A paragraph analysed before it was ticked gets them once `/analyse-pov` is run on it
   or `/analyse-chapter-pov` on its chapter. The dialog reads only the

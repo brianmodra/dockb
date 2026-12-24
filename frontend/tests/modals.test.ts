@@ -138,6 +138,7 @@ describe("modals", () => {
       title: "Hope",
       author: "Brian",
       narrative_perspective: "epistolary",
+      nightly_attribution: false,
       nightly_pov_analysis: false,
       pov_suggestions: false,
       dialogue_quotes: "double",
@@ -147,6 +148,7 @@ describe("modals", () => {
   });
 
   it.each([
+    ["nightly_attribution", "nightly-attribution-checkbox", "Identify characters and speakers with AI in saved chapters every night"],
     ["nightly_pov_analysis", "nightly-pov-checkbox", "Analyse the point of view of saved chapters every night"],
     ["pov_suggestions", "pov-suggestions-checkbox", "Allow the LLM to reply with suggestions"],
   ] as const)("editDocumentModal offers %s, off unless it was chosen", async (setting, testid, label) => {
@@ -158,7 +160,9 @@ describe("modals", () => {
     expect(checkbox().parentElement!.textContent).toBe(label);
     checkbox().checked = true;
     save();
-    expect((await first)?.[setting]).toBe(true);
+    const chosen = await first;
+    const settings = ["nightly_attribution", "nightly_pov_analysis", "pov_suggestions"] as const;
+    expect(settings.filter((name) => chosen?.[name])).toEqual([setting]);
 
     const second = editDocumentModal({ title: "Faith", author: "Paul", [setting]: true });
     expect(checkbox().checked).toBe(true);
