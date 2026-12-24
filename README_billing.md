@@ -2,9 +2,10 @@
 
 ## Executive Summary
 
-This document proposes how writers pay for DockB. None of it is implemented yet. Writing in DockB is free.
-Only AI costs credits, which are bought in packs as they are needed. There is no subscription, and no
-payment is ever taken automatically. A new account gets 100 credits. A writer who runs out is told so and
+This document proposes how writers pay for DockB. Credits and payments are not implemented yet; the settings
+that keep nightly AI work off until a writer asks for it are. Writing in DockB is free. Only AI costs credits,
+which are bought in packs as they are needed. There is no subscription, and no payment is ever taken
+automatically. A new account gets 100 credits. A writer who runs out is told so and
 may go slightly over at no charge; after that, AI stops until they buy more.
 
 DockB is sold worldwide from Australia, first by a sole trader and later by a company. A payment provider
