@@ -11,7 +11,7 @@ narrative perspective. A rule typed on a line of its own becomes a scene break. 
 opens a popup of formatting buttons beside it, and Ctrl-I, Ctrl-B and Ctrl-U toggle italic, bold
 and underline. The writer can export the manuscript as a Word file and look at it before saving it.
 The desktop app adds a local copy of the chapters on disk and can carry on working
-offline. The server keeps the manuscript and its history, and serves the editor from the same
+offline, and its window shows DockB's own pages only. The server keeps the manuscript and its history, and serves the editor from the same
 address as its API so the sign-in cookie reaches every request.
 
 The guide also records what a screenshot does not show: the menus and dialogs, the chapter list's

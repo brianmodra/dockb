@@ -12,7 +12,7 @@ It describes creating, reading, changing, reordering, renumbering and deleting d
 chapters, a chapter's point of view, word counts, mentions and the speakers of quotes, history, and
 notifications. It also covers signing in, two-factor authentication, password recovery,
 proofreading (spelling, grammar, style, and a warning for a quote opened inside another), glossaries,
-AI chat, finding and ignoring breaks of the narrative perspective, import, exporting a manuscript with a template, the editor shell and the error codes. Read it before changing either side of the
+AI chat and its daily limit for each account, finding and ignoring breaks of the narrative perspective, import, exporting a manuscript with a template, the editor shell and what its pages may load, and the error codes. Read it before changing either side of the
 connection between editor and server.
 
 ## Core Principle
@@ -1248,8 +1248,8 @@ position first, then lower paragraph position within that chapter — rather tha
 the first tool match, and searches manuscript chapters only. When either the URL or the issuer is missing,
 the prompt is sent without MCP, without the syntax constraint, and without the
 syntax instruction, so the reply may be prose.
-Each account may make `DOCKB_CHAT_CALLS_PER_DAY` chat calls (default 100) in any 24 hours, so that one
-account cannot run up the OpenAI bill. A failed call counts, because OpenAI may bill it. The count is in
+Each account may make `DOCKB_CHAT_CALLS_PER_DAY` chat calls (default 100) in any 24 hours, so that chat
+from one account cannot run up the OpenAI bill. A failed call counts, because OpenAI may bill it. The count is in
 memory and restarts with the server. Point-of-view analysis has no such limit, because one pass over a novel
 makes about 250 calls.
 Errors: `422` for an empty prompt or one over 50,000 characters, `429` (`ai_chat_limit`) with `Retry-After`

@@ -18,7 +18,7 @@ documents a writer sees and where their markdown and git history live. Accounts
 can use TOTP or email one-time-code two-factor authentication and recover a
 forgotten password through a 24-hour email link. The backend logs a per-stage
 timing breakdown for every HTTP request, so a slow save or open shows where the
-time went.
+time went, and no log line holds manuscript text or AI answers.
 
 ## Summary
 
@@ -194,7 +194,8 @@ same-origin with the API and the session cookie is sent. Point the window elsewh
 `DOCKB_API_ORIGIN` (default `http://localhost:8000`).
 
 Checks: `make` from the repo root for the backend, and
-`npm test && npm run lint && npm run build` in `frontend/`.
+`npm test && npm run lint && npm run build` in `frontend/`. Once a week `make` also scans the
+dependencies, source and git history for security problems, which needs `uv`, `npm`, Docker and network access.
 
 Run everything from the repo root. See [`AGENTS.md`](AGENTS.md) for the full developer workflow.
 
