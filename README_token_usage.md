@@ -3,11 +3,11 @@
 ## Executive Summary
 
 This document describes how DockB records what each account spends on OpenAI, and is the design for letting
-an administrator report on it. The recording (section 2) is implemented. The admin role, the report and the
-page are not.
+an administrator report on it. The recording (section 2) and the admin role (section 3) are
+implemented. The report and the page are not.
 
-Every OpenAI call adds one timestamped row to the account store. A new admin role, granted only from the
-command line, opens a separate admin page that totals those rows for any accounts, purposes and period.
+Every OpenAI call adds one timestamped row to the account store. The admin role, granted only from the
+command line, will open a separate admin page that totals those rows for any accounts, purposes and period.
 It is separate from the credits that writers are charged, which are in [`README_billing.md`](README_billing.md).
 
 ## 1. Scope
@@ -84,19 +84,17 @@ Usage from before the table existed is not in it, so early periods report too li
 
 ## 3. The admin role
 
-`users` gains `is_admin`, which is off for every account, including existing ones.
+`users.is_admin` holds the role. The commands are in [`src/dockb/cli/README.md`](src/dockb/cli/README.md), and what
+the API answers is in [`README_API.md`](src/dockb/controllers/README_API.md) under "Administrators".
 
-- `dockb users grant-admin <username>` and `dockb users revoke-admin <username>` are the only ways to
-  change it. No route can, so a stolen admin session cannot create another administrator.
-- `grant-admin` refuses a deleted account. Deleting an administrator keeps the flag, so `undelete` brings the
-  role back; `revoke-admin` removes it for good.
-- Neither command ends a session, because the flag is read on every request.
-- `dockb users list` shows which accounts are administrators.
-- A `get_current_admin` dependency builds on `get_current_user` and reads the flag on every request, so
-  revoking it takes effect at once. A signed-in account without it gets `403 admin_required`. One that must
-  first change a temporary password gets `403 password_change_required`, as on every other route.
-- `GET /api/auth/me` and the sign-in responses include `is_admin`, which only decides whether the editor
-  shows the link. The routes make their own check.
+- `dockb users grant-admin` and `revoke-admin` are the only ways to change it. No route can, so a stolen admin
+  session cannot create another administrator.
+- `get_current_admin` reads the flag on every request, so revoking it takes effect at once and neither command
+  has to end a session.
+- Deleting an administrator keeps the flag, so `undelete` brings the role back; `revoke-admin` removes it for
+  good.
+- `is_admin` in the session responses only decides whether the editor shows the link. The routes make their own
+  check.
 
 An administrator sees usernames and usage totals. The role gives no access to another account's
 manuscripts, because manuscript routes are still scoped by `get_owner`.
@@ -173,9 +171,8 @@ The page opens on the last 7 days, for all users and purposes, grouped by user. 
 
 ## 6. Order of work
 
-1. **Admin role:** the column, the CLI commands, `get_current_admin`, and `is_admin` in the session.
-2. **Report API.**
-3. **Admin page** and the editor's link to it.
+1. **Report API.**
+2. **Admin page** and the editor's link to it.
 
 ## 7. Alternatives
 
