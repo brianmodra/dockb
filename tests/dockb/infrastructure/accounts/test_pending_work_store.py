@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from dockb.infrastructure.accounts.pending_work import CHAPTER_ATTRIBUTION, CHAPTER_POV, DOCUMENT_JUDGE, PendingWork
+from dockb.infrastructure.accounts.pending_work import CHAPTER_ATTRIBUTION, CHAPTER_POV, CHAPTER_RETRY, DOCUMENT_JUDGE, PendingWork
 from dockb.infrastructure.accounts.store import _SCHEMA_VERSION, AccountStore
 
 _SECRET = "test-secret-key"
@@ -96,6 +96,36 @@ def test_migration_from_v13_accepts_pov_work_and_keeps_the_waiting_rows(tmp_path
     assert migrated.list_pending_work() == [
         PendingWork(key="k1", kind="document_judge", owner="acct-1", saved_at=waiting, document_id="d1"),
         pov_work,
+    ]
+
+
+def test_migration_from_v21_accepts_a_retry_and_keeps_the_waiting_rows(tmp_path) -> None:
+    _store(tmp_path).create_user("abby", email="abby@example.com", display_name="Abby")
+    connection = sqlite3.connect(tmp_path / "dockb_app.db")
+    try:
+        connection.executescript("""
+            DROP TABLE pending_model_work;
+            CREATE TABLE pending_model_work (
+                key          TEXT PRIMARY KEY,
+                kind         TEXT NOT NULL CHECK (kind IN ('chapter_attribution', 'document_judge', 'chapter_pov')),
+                owner        TEXT NOT NULL,
+                document_id  TEXT,
+                saved_at     TEXT NOT NULL
+            );
+            INSERT INTO pending_model_work VALUES ('pov:c1', 'chapter_pov', 'acct-1', NULL, '2026-12-13T15:00:00+00:00');
+            PRAGMA user_version = 21;
+            """)
+    finally:
+        connection.close()
+
+    migrated = _store(tmp_path)
+    retry = PendingWork(key="retry:c1", kind=CHAPTER_RETRY, owner="acct-1", saved_at=_SAVED + timedelta(days=30))
+    migrated.put_pending_work(retry)
+
+    waiting = datetime(2026, 12, 13, 15, 0, tzinfo=timezone.utc)
+    assert migrated.list_pending_work() == [
+        PendingWork(key="pov:c1", kind="chapter_pov", owner="acct-1", saved_at=waiting),
+        retry,
     ]
 
 

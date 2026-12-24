@@ -156,7 +156,8 @@ the `PRAGMA table_info` check. Version 16 added `export_templates`, `contact_det
 Version 17 gave each stored export template one line spacing, its body text's.
 Version 18 added `model_usage` and its indexes, with `IF NOT EXISTS`, and version 19
 `users.is_admin`, with the `PRAGMA table_info` check. Version 20 added `sessions`, with `IF NOT EXISTS`, and
-version 21 `users.last_totp_step`, with the `PRAGMA table_info` check.
+version 21 `users.last_totp_step`, with the `PRAGMA table_info` check. Version 22 rebuilt
+`pending_model_work` again, to accept `chapter_retry`.
 
 ### `app_state`
 
@@ -215,11 +216,11 @@ glossary rows away with its `users` row.
 
 | Column | Type | Notes |
 | --- | --- | --- |
-| `key` | TEXT | Primary key: the chapter the job belongs to, after `pov:` for a `chapter_pov`, because one save schedules two jobs. |
-| `kind` | TEXT | `chapter_attribution` (the saved chapter's speaker pass), `chapter_pov` (its point-of-view analysis) or `document_judge` (a changed character's mention judge); any other value is refused by a `CHECK`. |
+| `key` | TEXT | Primary key: the chapter the job belongs to, after `pov:` for a `chapter_pov` and `retry:` for a `chapter_retry`, because one chapter can have all three waiting. |
+| `kind` | TEXT | `chapter_attribution` (the saved chapter's speaker pass), `chapter_pov` (its point-of-view analysis), `chapter_retry` (the paragraphs an analysis the writer asked for did not finish) or `document_judge` (a changed character's mention judge); any other value is refused by a `CHECK`. |
 | `owner` | TEXT | The account id the job runs for. |
 | `document_id` | TEXT | The document a `document_judge` judges; `NULL` otherwise. |
-| `saved_at` | TEXT | ISO-8601 UTC time of the chapter's last save, which decides the after-hours run the job waits for. |
+| `saved_at` | TEXT | ISO-8601 UTC time of the chapter's last save, or of the unfinished analysis for a `chapter_retry`, which decides the after-hours run the job waits for. |
 
 The model work waiting for after hours (`services/attribution_scheduler.py`), so a restart keeps a
 day's saves. `owner` has no foreign key, because a write that failed on it would fail the save

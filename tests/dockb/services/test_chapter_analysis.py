@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from dockb.exceptions import ChapterAnalysisUnavailableError, ChapterCategoryMismatchError
-from dockb.infrastructure.accounts.pending_work import CHAPTER_ATTRIBUTION
+from dockb.infrastructure.accounts.pending_work import CHAPTER_ATTRIBUTION, CHAPTER_RETRY
 from dockb.models.chapter import Chapter
 from dockb.services import chapter_analysis
 from dockb.services.attribution_scheduler import AfterHoursScheduler
@@ -26,6 +26,7 @@ class _Setup:
     steps: MagicMock
     attribution: AfterHoursScheduler
     saved_chapter_job: MagicMock
+    store: MagicMock
 
 
 @pytest.fixture
@@ -38,7 +39,8 @@ def setup(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Setup]:
     monkeypatch.setattr(chapter_analysis, "MentionsJob", steps.mentions_job)
     monkeypatch.setattr(chapter_analysis, "evaluate_chapter_structured_attribution", steps.attribute)
     mentions = MentionsScheduler()
-    attribution = AfterHoursScheduler(may_run=mentions.is_idle)
+    store = MagicMock()
+    attribution = AfterHoursScheduler(may_run=mentions.is_idle, store=store)
     mentions.on_idle = attribution.wake
     chapter_repo = MagicMock()
     chapter_repo.load.return_value = Chapter(id="c1", title="Opening 1", category="Chapter")
@@ -52,7 +54,7 @@ def setup(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Setup]:
     )
     saved_chapter_job = MagicMock()
     attribution.schedule("c1", saved_chapter_job, owner=_OWNER, kind=CHAPTER_ATTRIBUTION)
-    yield _Setup(service, chapter_repo, steps, attribution, saved_chapter_job)
+    yield _Setup(service, chapter_repo, steps, attribution, saved_chapter_job, store)
     attribution.shutdown()
 
 
@@ -84,8 +86,29 @@ def test_an_unfinished_model_pass_is_retried_in_the_next_after_hours_run(setup: 
 
     assert setup.service.analyse("c1", owner=_OWNER) is False
 
-    assert _waiting(setup.attribution) == ["c1"]
+    assert _waiting(setup.attribution) == ["retry:c1"]
     assert setup.attribution.seconds_to_sleep() > 0
+    stored = setup.store.put_pending_work.call_args.args[0]
+    assert (stored.key, stored.kind, stored.owner) == ("retry:c1", CHAPTER_RETRY, _OWNER)
+
+
+def test_a_save_after_an_unfinished_analysis_leaves_its_retry_waiting(setup: _Setup) -> None:
+    setup.steps.attribute.return_value = False
+    setup.service.analyse("c1", owner=_OWNER)
+
+    setup.service._schedule_attribution("c1", owner=_OWNER)  # pylint: disable=protected-access
+
+    assert _waiting(setup.attribution) == ["retry:c1", "c1"]
+
+
+def test_a_new_analysis_takes_the_place_of_a_waiting_retry(setup: _Setup) -> None:
+    retry = MagicMock()
+    setup.attribution.schedule("retry:c1", retry, owner=_OWNER, kind=CHAPTER_RETRY)
+
+    assert setup.service.analyse("c1", owner=_OWNER) is True
+
+    assert not _waiting(setup.attribution)
+    retry.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -101,7 +124,7 @@ def test_a_failed_pass_raises_and_leaves_the_chapter_waiting_for_a_retry(setup: 
     with pytest.raises(RuntimeError, match="down"):
         setup.service.analyse("c1", owner=_OWNER)
 
-    assert _waiting(setup.attribution) == ["c1"]
+    assert _waiting(setup.attribution) == ["retry:c1"]
 
 
 def test_without_a_model_key_nothing_is_forgotten(setup: _Setup, monkeypatch: pytest.MonkeyPatch) -> None:

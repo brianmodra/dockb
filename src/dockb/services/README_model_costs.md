@@ -67,7 +67,7 @@ The instructions were written with this chapter's corrections in view, so anothe
 all 26 right, `gpt-5.4-mini` 25 and 24, and `gpt-4.1-mini` 24.
 
 Changing the attribution model makes every stored attribution stale, so each chapter is judged whole once,
-after its next save.
+the next time the model judges it.
 
 ## 2. What uses flex
 

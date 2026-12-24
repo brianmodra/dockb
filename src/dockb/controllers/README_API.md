@@ -655,7 +655,7 @@ written. The response carries `renames`: `{id, old_title, new_title}` per change
 A POST to `/api/chapters/{id}/analyse` has no body. It judges every paragraph of a manuscript chapter
 afresh (`services/README_mentions.md` §4) and answers `{ "complete": true }` once the chapter's file
 is rewritten, which can take minutes. `complete` is false when the model did not judge every
-paragraph; the server tries those again in the account's next after-hours run. A character chapter answers 409, and a
+paragraph; the server tries those again in the account's next after-hours run, whatever the document's `nightly_attribution`. A character chapter answers 409, and a
 server without `OPENAI_API_KEY` answers 503 before any verdict is deleted. After 10 minutes it answers
 504, and the analysis carries on in the background.
 

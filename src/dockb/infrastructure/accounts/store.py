@@ -40,7 +40,7 @@ from .common import (
 )
 from .exports import EXPORTS_SCHEMA_SQL, ExportStoreMixin, add_exports, share_line_spacing
 from .model_usage import MODEL_USAGE_SCHEMA_SQL, ModelUsageStoreMixin, add_model_usage_table
-from .pending_work import PENDING_WORK_SCHEMA_SQL, PendingWorkStoreMixin, add_pending_model_work, allow_pov_work
+from .pending_work import PENDING_WORK_SCHEMA_SQL, PendingWorkStoreMixin, accept_every_kind_of_work, add_pending_model_work
 from .pov_analyses import (
     IGNORED_POV_SENTENCES_SCHEMA_SQL,
     POV_ANALYSES_SCHEMA_SQL,
@@ -682,7 +682,7 @@ class AccountStore(  # pylint: disable=too-many-public-methods
             connection.close()
 
 
-_SCHEMA_VERSION = 21
+_SCHEMA_VERSION = 22
 
 # The app-state columns the editor writes through ``set_app_state``.
 APP_STATE_FIELDS = (
@@ -900,7 +900,7 @@ _MIGRATIONS: tuple[tuple[int, Callable[[sqlite3.Connection], None]], ...] = (
     (11, _add_editor_font_size),
     (12, add_pov_analyses),
     (13, add_ignored_pov_sentences),
-    (14, allow_pov_work),
+    (14, accept_every_kind_of_work),
     (15, _add_dialogue_quotes),
     (16, add_exports),
     (17, share_line_spacing),
@@ -908,6 +908,7 @@ _MIGRATIONS: tuple[tuple[int, Callable[[sqlite3.Connection], None]], ...] = (
     (19, _add_admin_role),
     (20, add_sessions),
     (21, add_last_totp_step),
+    (22, accept_every_kind_of_work),
 )
 
 _BASE_SCHEMA = """

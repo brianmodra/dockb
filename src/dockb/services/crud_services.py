@@ -35,7 +35,7 @@ from dockb.exceptions import (
     ParagraphNotFoundError,
     UnreadableChapterError,
 )
-from dockb.infrastructure.accounts.pending_work import CHAPTER_ATTRIBUTION, CHAPTER_POV, DOCUMENT_JUDGE, PendingWork
+from dockb.infrastructure.accounts.pending_work import CHAPTER_ATTRIBUTION, CHAPTER_POV, CHAPTER_RETRY, DOCUMENT_JUDGE, PendingWork
 from dockb.infrastructure.document_store.journal import JournalRecord
 from dockb.infrastructure.document_store.store import ChapterRename, DocumentMetadata
 from dockb.infrastructure.markdown import front_matter
@@ -136,6 +136,7 @@ class SavedChapterPovAnalysis(Protocol):  # pylint: disable=too-few-public-metho
 
 
 _POV_WORK_KEY_PREFIX = "pov:"
+_RETRY_WORK_KEY_PREFIX = "retry:"
 _DIALOGUE_RECHECK_KEY_PREFIX = "dialogue:"
 
 
@@ -1007,7 +1008,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes,too-many-p
             self._mentions_scheduler.schedule(ch.id, partial(self._document_mentions_job, document_id, owner=owner))
             self._attribution_scheduler.schedule(
                 ch.id,
-                self._document_judge_job(document_id, owner=owner),
+                partial(self._judge_changed_character, document_id, owner=owner),
                 owner=owner,
                 kind=DOCUMENT_JUDGE,
                 document_id=document_id,
@@ -1066,8 +1067,32 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes,too-many-p
         if self._mentions_repo is None or self._mentions_sentence_repo is None:
             return
         self._attribution_scheduler.schedule(
-            chapter_id, self._chapter_attribution_job(chapter_id, owner=owner), owner=owner, kind=CHAPTER_ATTRIBUTION
+            chapter_id, partial(self._attribute_saved_chapter, chapter_id, owner=owner), owner=owner, kind=CHAPTER_ATTRIBUTION
         )
+
+    def _schedule_analysis_retry(self, chapter_id: str, *, owner: str) -> None:
+        """Schedule the rest of an analysis the writer asked for, to run after hours."""
+        self._attribution_scheduler.schedule(
+            _RETRY_WORK_KEY_PREFIX + chapter_id, self._chapter_attribution_job(chapter_id, owner=owner), owner=owner, kind=CHAPTER_RETRY
+        )
+
+    def _wants_nightly_attribution(self, document_id: str | None, *, owner: str) -> bool:
+        """Say whether *owner* has the document and has turned its nightly attribution on."""
+        if self._document_repo is None or document_id is None:
+            return False
+        attrs = self._document_repo.load_attrs(document_id, owner)
+        return attrs is not None and bool(attrs["nightly_attribution"])
+
+    def _attribute_saved_chapter(self, chapter_id: str, *, owner: str) -> None:
+        """Run structured attribution for a saved chapter, if its document asks for that after hours."""
+        document_id = self._mentions_chapter_repo.find_document_id(chapter_id, owner)
+        if self._wants_nightly_attribution(document_id, owner=owner):
+            self._chapter_attribution_job(chapter_id, owner=owner)()
+
+    def _judge_changed_character(self, document_id: str, *, owner: str) -> None:
+        """Judge the names a changed character left ambiguous, if the document asks for that after hours."""
+        if self._wants_nightly_attribution(document_id, owner=owner):
+            self._document_judge_job(document_id, owner=owner)()
 
     def _schedule_pov_analysis(self, chapter_id: str, *, owner: str) -> None:
         """Schedule the point-of-view analysis of a saved manuscript chapter, to run after hours.
@@ -1114,9 +1139,12 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes,too-many-p
             return
         for work in works:
             if work.kind == CHAPTER_ATTRIBUTION:
-                self._attribution_scheduler.restore(work, self._chapter_attribution_job(work.key, owner=work.owner))
+                self._attribution_scheduler.restore(work, partial(self._attribute_saved_chapter, work.key, owner=work.owner))
+            elif work.kind == CHAPTER_RETRY:
+                chapter_id = work.key.removeprefix(_RETRY_WORK_KEY_PREFIX)
+                self._attribution_scheduler.restore(work, self._chapter_attribution_job(chapter_id, owner=work.owner))
             elif work.kind == DOCUMENT_JUDGE and work.document_id is not None:
-                self._attribution_scheduler.restore(work, self._document_judge_job(work.document_id, owner=work.owner))
+                self._attribution_scheduler.restore(work, partial(self._judge_changed_character, work.document_id, owner=work.owner))
             elif work.kind == CHAPTER_POV and self._pov_analysis is not None:
                 chapter_id = work.key.removeprefix(_POV_WORK_KEY_PREFIX)
                 self._attribution_scheduler.restore(work, partial(self._pov_analysis.analyse_saved_chapter, chapter_id, owner=work.owner))
@@ -1150,7 +1178,8 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes,too-many-p
             nlp=self._nlp,
             refresh_markup=partial(self._refresh_mentions_markup, owner=owner),
             attribution_scheduler=self._attribution_scheduler,
-            schedule_retry=partial(self._schedule_attribution, chapter_id, owner=owner),
+            schedule_retry=partial(self._schedule_analysis_retry, chapter_id, owner=owner),
+            retry_key=_RETRY_WORK_KEY_PREFIX + chapter_id,
         )
         self._mentions_scheduler.schedule(analysis.key, lambda: analysis)
         return analysis.outcome.result(timeout=_ANALYSIS_TIMEOUT_SECONDS)

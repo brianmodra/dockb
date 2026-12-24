@@ -23,9 +23,9 @@ details.
 The rule is that a job costs credits only if it calls a paid model. Language analysis with spaCy runs on DockB's
 own server at very little cost, so it is free.
 
-**Nothing that costs credits runs unless the writer has asked for it.** Attribution, pronouns and the check on
-ambiguous names now call a model after hours for every manuscript chapter saved that day. They need a setting
-on each document, off by default, as `nightly_pov_analysis` already is.
+**Nothing that costs credits runs unless the writer has asked for it.** The work a model does after hours on
+saved chapters has two settings on each document, both off by default: `nightly_attribution` for attribution,
+pronouns and the check on ambiguous names, and `nightly_pov_analysis`.
 
 Some jobs are charged by the word and others by the call; the charges are not decided yet. Point-of-view
 analysis sends at most about 2,000 characters, or 350 words, in each call, so one pass over an 85,000-word
@@ -210,12 +210,10 @@ These need an accountant or lawyer's answer before the first sale:
 ## 8. Order of work
 
 1. Written answers from the provider (§5). Only live sales wait for them.
-2. Usage recording, from `README_token_usage.md` §2.
-3. The setting that turns nightly attribution on for a document.
-4. The credit ledger and credit packs, built against a mock, in the order given in
-   [`README_paddle_mock.md`](README_paddle_mock.md) §6. This does not depend on steps 1 to 3.
-5. Charging for AI jobs, once prices are set from recorded usage.
-6. Registration, from [`README_auth_scaling.md`](README_auth_scaling.md) §2.
+2. The credit ledger and credit packs, built against a mock, in the order given in
+   [`README_paddle_mock.md`](README_paddle_mock.md) §6. This does not depend on step 1.
+3. Charging for AI jobs, once prices are set from recorded usage.
+4. Registration, from [`README_auth_scaling.md`](README_auth_scaling.md) §2.
 
 ## 9. Open questions
 

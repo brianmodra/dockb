@@ -9,11 +9,12 @@ from datetime import datetime
 CHAPTER_ATTRIBUTION = "chapter_attribution"
 DOCUMENT_JUDGE = "document_judge"
 CHAPTER_POV = "chapter_pov"
+CHAPTER_RETRY = "chapter_retry"
 
 PENDING_WORK_SCHEMA_SQL = f"""
 CREATE TABLE IF NOT EXISTS pending_model_work (
     key          TEXT PRIMARY KEY,
-    kind         TEXT NOT NULL CHECK (kind IN ('{CHAPTER_ATTRIBUTION}', '{DOCUMENT_JUDGE}', '{CHAPTER_POV}')),
+    kind         TEXT NOT NULL CHECK (kind IN ('{CHAPTER_ATTRIBUTION}', '{DOCUMENT_JUDGE}', '{CHAPTER_POV}', '{CHAPTER_RETRY}')),
     owner        TEXT NOT NULL,
     document_id  TEXT,
     saved_at     TEXT NOT NULL
@@ -28,8 +29,8 @@ class PendingWork:
     *key* is the chapter the job belongs to: the saved manuscript chapter for
     ``CHAPTER_ATTRIBUTION``, or the changed character chapter for
     ``DOCUMENT_JUDGE``, whose *document_id* names the document to judge. A
-    ``CHAPTER_POV`` key has a prefix before the chapter, because the same save
-    also schedules that chapter's attribution.
+    ``CHAPTER_POV`` or ``CHAPTER_RETRY`` key has a prefix before the chapter,
+    because that chapter's attribution can wait at the same time.
     """
 
     key: str
@@ -44,7 +45,7 @@ def add_pending_model_work(connection: sqlite3.Connection) -> None:
     connection.executescript(PENDING_WORK_SCHEMA_SQL)
 
 
-def allow_pov_work(connection: sqlite3.Connection) -> None:
+def accept_every_kind_of_work(connection: sqlite3.Connection) -> None:
     """Rebuild the waiting-work table with the kinds it accepts now, because SQLite cannot alter a ``CHECK``."""
     # PENDING_WORK_SCHEMA_SQL is a constant, so no input reaches the SQL text.
     connection.executescript(f"""

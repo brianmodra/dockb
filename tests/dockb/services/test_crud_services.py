@@ -2675,9 +2675,13 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
         scheduler = MagicMock()
         evaluate = MagicMock()
         monkeypatch.setattr("dockb.services.crud_services.evaluate_chapter_structured_attribution", evaluate)
+        document_repo = MagicMock()
+        document_repo.load_attrs.return_value = {"nightly_attribution": True}
+        self.repo.set_document("c1", "d1")
         svc = ChapterService(
             uow_factory=self.factory,
             chapter_repo=self.repo,
+            document_repo=document_repo,
             mentions_repo=MagicMock(),
             mentions_scheduler=MagicMock(),
             mentions_sentence_repo=MagicMock(),

@@ -23,7 +23,7 @@ A change to a document's setting alters which of its text counts as dialogue, so
 again over the whole document. A quote that is no longer found loses its utterance and its `model`
 speaker, so the dialog asks the writer to confirm. `data-speakers` corrections are kept in the chapter
 files. The change asks the model nothing: a newly found quote has only its deterministic speaker until
-its chapter is next saved or analysed.
+the model next judges its chapter.
 
 ## Finding dialogue
 

@@ -28,9 +28,9 @@ class ChapterAnalysis:  # pylint: disable=too-few-public-methods,too-many-instan
     because a scheduler drops a waiting job when its key is scheduled again and
     the caller would then wait for a job that never runs.
 
-    *schedule_retry* puts the chapter's ordinary model pass on the dirty list.
-    It is called when the analysis does not finish, because by then the
-    chapter's earlier verdicts are gone.
+    *schedule_retry* puts a model pass over what is still unjudged on the dirty
+    list, under *retry_key*. It is called when the analysis does not finish,
+    because by then the chapter's earlier verdicts are gone.
     """
 
     def __init__(  # pylint: disable=too-many-arguments
@@ -45,6 +45,7 @@ class ChapterAnalysis:  # pylint: disable=too-few-public-methods,too-many-instan
         refresh_markup: MarkupRefresh,
         attribution_scheduler: AfterHoursScheduler,
         schedule_retry: Callable[[], None],
+        retry_key: str,
     ) -> None:
         self.key = f"analysis:{uuid.uuid4()}"
         self.outcome: Future[bool] = Future()
@@ -55,6 +56,7 @@ class ChapterAnalysis:  # pylint: disable=too-few-public-methods,too-many-instan
         self._owner = owner
         self._attribution_scheduler = attribution_scheduler
         self._schedule_retry = schedule_retry
+        self._retry_key = retry_key
         shared = {
             "owner": owner,
             "mentions_repo": mentions_repo,
@@ -69,6 +71,7 @@ class ChapterAnalysis:  # pylint: disable=too-few-public-methods,too-many-instan
         """Forget the chapter's verdicts, run the passes that need no model, and queue the one that does."""
         try:
             self._attribution_scheduler.discard(self._chapter_id)
+            self._attribution_scheduler.discard(self._retry_key)
             self._mentions_repo.reset(self._owner, chapter_id=self._chapter_id)
             self._sentence_repo.reset_dialogue(self._chapter_id, owner=self._owner)
             self._make_mentions_job().run()
