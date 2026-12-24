@@ -47,9 +47,9 @@ logger = logging.getLogger(__name__)
 MarkupRefresh = Callable[[str], None]
 
 _JUDGE_MODEL_ENV_VAR = "DOCKB_MENTION_JUDGE_MODEL"
-_DEFAULT_JUDGE_MODEL = "gpt-4.1-mini"
+_DEFAULT_JUDGE_MODEL = "gpt-6-luna"
 _ATTRIBUTION_MODEL_ENV_VAR = "DOCKB_ATTRIBUTION_MODEL"
-_DEFAULT_ATTRIBUTION_MODEL = "gpt-4.1"
+_DEFAULT_ATTRIBUTION_MODEL = "gpt-6-luna"
 _KEY_ENV_VAR = "OPENAI_API_KEY"
 
 # Filled as models refuse the setting, so that a model named in .env works without a list of what each one takes.
@@ -603,6 +603,7 @@ def _openai_complete(  # pylint: disable=too-many-arguments
     model: str,
     instructions: str | None = None,
     cache_key: str | None = None,
+    timeout_seconds: float = 120.0,
 ) -> str:
     """One chat-completion, JSON out, at temperature 0 if *model* takes one; its usage is recorded under *usage_context*.
 
@@ -625,7 +626,7 @@ def _openai_complete(  # pylint: disable=too-many-arguments
                 "https://api.openai.com/v1/chat/completions",
                 headers={"Authorization": f"Bearer {key}"},
                 json=body,
-                timeout=120.0,
+                timeout=timeout_seconds,
             )
 
     response = send()
@@ -677,9 +678,17 @@ def openai_complete(  # pylint: disable=too-many-arguments
     model: str,
     instructions: str | None = None,
     cache_key: str | None = None,
+    timeout_seconds: float = 120.0,
 ) -> str:
     """The shared chat-completion call used by the model-backed passes."""
-    return _openai_complete(prompt, usage_context=usage_context, model=model, instructions=instructions, cache_key=cache_key)
+    return _openai_complete(
+        prompt,
+        usage_context=usage_context,
+        model=model,
+        instructions=instructions,
+        cache_key=cache_key,
+        timeout_seconds=timeout_seconds,
+    )
 
 
 def _stop_requested(cancel: threading.Event | None) -> bool:

@@ -47,8 +47,8 @@ def test_the_call_sends_the_model_its_caller_names(monkeypatch) -> None:
 @pytest.mark.parametrize(
     ("setting", "default"),
     [
-        ("DOCKB_MENTION_JUDGE_MODEL", "gpt-4.1-mini"),
-        ("DOCKB_ATTRIBUTION_MODEL", "gpt-4.1"),
+        ("DOCKB_MENTION_JUDGE_MODEL", "gpt-6-luna"),
+        ("DOCKB_ATTRIBUTION_MODEL", "gpt-6-luna"),
     ],
 )
 def test_each_pass_has_its_own_model_setting_and_default(monkeypatch, setting: str, default: str) -> None:
@@ -69,7 +69,7 @@ def test_one_pass_model_setting_leaves_the_other_alone(monkeypatch) -> None:
     monkeypatch.delenv("DOCKB_ATTRIBUTION_MODEL", raising=False)
     monkeypatch.setenv("DOCKB_MENTION_JUDGE_MODEL", "gpt-test")
 
-    assert mentions.attribution_model() == "gpt-4.1"
+    assert mentions.attribution_model() == "gpt-6-luna"
 
 
 def test_the_retired_mentions_model_setting_is_ignored(monkeypatch) -> None:
@@ -77,8 +77,8 @@ def test_the_retired_mentions_model_setting_is_ignored(monkeypatch) -> None:
     monkeypatch.delenv("DOCKB_ATTRIBUTION_MODEL", raising=False)
     monkeypatch.setenv("DOCKB_MENTIONS_MODEL", "gpt-retired")
 
-    assert mentions.mention_judge_model() == "gpt-4.1-mini"
-    assert mentions.attribution_model() == "gpt-4.1"
+    assert mentions.mention_judge_model() == "gpt-6-luna"
+    assert mentions.attribution_model() == "gpt-6-luna"
 
 
 def test_each_call_logs_its_usage_under_the_callers_purpose(monkeypatch, caplog: pytest.LogCaptureFixture) -> None:
@@ -351,3 +351,12 @@ def test_any_other_refusal_fails_the_call_without_a_second_one(monkeypatch) -> N
         mentions.openai_complete("prompt", usage_context=_JUDGE, model="new-model")
 
     assert len(sent) == 1
+
+
+def test_a_call_waits_two_minutes_unless_its_caller_allows_longer(monkeypatch) -> None:
+    calls = _capture_posts(monkeypatch)
+
+    mentions.openai_complete("prompt", usage_context=_JUDGE, model="gpt-4.1")
+    mentions.openai_complete("prompt", usage_context=_JUDGE, model="gpt-4.1", timeout_seconds=300.0)
+
+    assert [call["timeout"] for call in calls] == [120.0, 300.0]

@@ -16,8 +16,8 @@ flex keeps refusing, DockB pays the standard price for an hour and then tries fl
 |------|---------|---------|
 | Chat | `DOCKB_CHAT_MODEL` | `gpt-5.4` |
 | Point-of-view analysis | `DOCKB_POV_MODEL` | `gpt-5.4` |
-| Speakers, mentions and pronouns | `DOCKB_ATTRIBUTION_MODEL` | `gpt-6.1-terra` |
-| Judge of ambiguous names | `DOCKB_MENTION_JUDGE_MODEL` | `gpt-6.1-terra` |
+| Speakers, mentions and pronouns | `DOCKB_ATTRIBUTION_MODEL` | `gpt-6-luna` |
+| Judge of ambiguous names | `DOCKB_MENTION_JUDGE_MODEL` | `gpt-6-luna` |
 
 `DOCKB_POV_MODEL` does not follow `DOCKB_CHAT_MODEL`, so that changing the chat model cannot change what
 the point-of-view analysis finds.
@@ -48,15 +48,24 @@ shown.
 | `gpt-5.4-mini` | 45 | $0.04 on flex |
 
 - The score leans against `gpt-4.1`, because writers mostly correct what the model in use got wrong.
-- `gpt-6-luna` is the cheaper alternative. Flex refused it six times in eight calls, and it refused no other
-  model.
+- `gpt-6-luna` is the default because it is nearly as accurate as `gpt-6.1-terra` at about a sixth of the cost.
+  `gpt-6.1-terra` is the choice for a writer who wants the most accurate and most consistent answers.
+- Flex refused `gpt-6-luna` six times in eight calls, and it refused no other model.
 - `gpt-4.1` and `gpt-4.1-mini` are not offered on flex.
 
-### To check before the defaults change
+**Mentions**, on one chapter of 61 paragraphs, scored against the writer's corrections.
 
-- `gpt-6.1-terra` gives about 40% more mentions than `gpt-4.1`. One chapter's extra mentions are read by the
-  writer first, because the score covers speakers only.
-- The judge was not part of the comparison. It gets a small test of its own.
+| Model | Wrongly listed | Left out | Cost on standard |
+|-------|----------------|----------|------------------|
+| `gpt-6.1-terra` | 2 in every run | 1 in every run | $0.03 |
+| `gpt-6-luna` | 1, 2 and 5 | 2, 2 and 3 | $0.006 |
+| `gpt-4.1` | 4 | 13 | $0.06 |
+| `gpt-5.4-mini` | 9 and 10 | 24 and 28 | |
+
+The instructions were written with this chapter's corrections in view, so another chapter may score lower.
+
+**Judge of ambiguous names**, on 26 sentences with known answers: `gpt-6-luna` and `gpt-6.1-terra` got
+all 26 right, `gpt-5.4-mini` 25 and 24, and `gpt-4.1-mini` 24.
 
 Changing the attribution model makes every stored attribution stale, so each chapter is judged whole once,
 after its next save.
@@ -135,10 +144,9 @@ lose the chapter. If the chapter was saved again meanwhile, the row belongs to t
 ## 6. Order of work
 
 1. The point-of-view model setting, the additions to the usage log line, and the warning for slow answers.
-2. The two checks in section 1, then the new defaults for attribution and the judge.
-3. Flex for the point-of-view analysis.
-4. Flex for attribution, pronouns and the judge.
-5. Keeping the stored row until its job has finished.
+2. Flex for the point-of-view analysis.
+3. Flex for attribution, pronouns and the judge.
+4. Keeping the stored row until its job has finished.
 
 Tests cover a retry that succeeds, `Retry-After`, the switch to standard and back, a timeout and its
 warning, the switch after repeated timeouts, the count returning to zero after a flex answer, the timeout of

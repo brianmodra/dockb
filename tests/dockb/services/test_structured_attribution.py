@@ -359,6 +359,15 @@ def test_the_prompt_asks_for_no_roles_and_for_every_paragraph() -> None:
     assert "only physically present" in prompt
 
 
+def test_the_prompt_lists_a_listener_only_when_the_words_refer_to_them() -> None:
+    listed, left_out = ATTRIBUTION_PROMPT.split("Being spoken to is not enough.")
+
+    assert "- spoken to;" not in listed
+    assert 'every character included in "we", "us" or "they"' in listed
+    assert "do not refer to the listener, so list the speaker only" in left_out
+    assert "a character whose name is used for something else" in left_out
+
+
 def _fixture():
     mentions_repo = MagicMock()
     chapter_repo = MagicMock()
@@ -756,6 +765,7 @@ def test_the_default_model_calls_usage_belongs_to_the_owner_and_the_chapter(monk
     assert calls[0]["instructions"] == ATTRIBUTION_PROMPT
     assert calls[0]["model"] == "gpt-attribution"
     assert calls[0]["cache_key"] == "dockb-attribution-d1"
+    assert calls[0]["timeout_seconds"] == 300.0
     assert "# Task" not in calls[0]["prompt"]
 
 

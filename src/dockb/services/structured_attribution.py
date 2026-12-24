@@ -32,6 +32,9 @@ logger = logging.getLogger(__name__)
 
 _KEY_ENV_VAR = "OPENAI_API_KEY"
 
+# The answer lists every paragraph of the chapter, so a long chapter takes minutes.
+_ATTRIBUTION_TIMEOUT_SECONDS = 300.0
+
 ATTRIBUTION_PROMPT = """# Task: Character Identification and Attribution
 
 You are an expert literary text analysis system. Your task is to identify characters
@@ -151,13 +154,23 @@ short `reason` as well.
 
 For each paragraph, list every character who is:
 
-- named, by name, nickname, or descriptive reference;
-- identified through a pronoun or indirect reference;
-- the speaker of dialogue in the paragraph;
-- spoken to;
-- referred to, even when not present.
+- named, by name, nickname, or descriptive reference, in the narration or in dialogue;
+- meant by a pronoun or an indirect reference, whether or not they are present. This includes "I", "me", "you" and
+  "your" in dialogue, and every character included in "we", "us" or "they";
+- the speaker of dialogue in the paragraph.
 
-Do not list a character who is only physically present in the scene.
+Being spoken to is not enough. List the listener only when the words refer to them, by name or with a word such as
+"you":
+
+- "You should sleep." refers to the listener, so list both the speaker and the listener.
+- "The train leaves at nine." and "No." do not refer to the listener, so list the speaker only.
+- An instruction, a question or thanks without a word for the listener, such as "Pass me the salt." or "Thanks for
+  coming.", does not refer to them either.
+
+Do not list:
+
+- a character who is only physically present in the scene;
+- a character whose name is used for something else, such as a place, a ship, a book or a game.
 
 ## 5. Confidence
 
@@ -852,6 +865,7 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-return-
             model=attribution_model(),
             instructions=ATTRIBUTION_PROMPT,
             cache_key=f"dockb-attribution-{sent.document_id}",
+            timeout_seconds=_ATTRIBUTION_TIMEOUT_SECONDS,
         )
     if complete_pronouns is None:
         complete_pronouns = partial(
