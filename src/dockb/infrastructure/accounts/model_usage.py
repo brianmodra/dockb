@@ -179,6 +179,7 @@ class ModelUsageStoreMixin:
                 values.extend(chosen)
         connection = self._connect()
         try:
+            # The column names come from _KEY_COLUMNS and every caller's value is bound, so no input reaches the SQL text.
             rows = connection.execute(
                 f"""
                 SELECT {", ".join(columns)},
@@ -186,7 +187,7 @@ class ModelUsageStoreMixin:
                 FROM model_usage
                 WHERE {" AND ".join(conditions)}
                 {"GROUP BY " + ", ".join(grouped) if grouped else ""}
-                """,
+                """,  # nosec B608
                 values,
             ).fetchall()
         finally:

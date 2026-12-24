@@ -10,10 +10,14 @@ vi.mock("electron", () => ({ contextBridge, ipcRenderer, webUtils }));
 
 import "../src/main/preload";
 
+// Read here because Vitest clears the recorded calls before each test, and the preload script runs once, on import.
+const [exposedName, exposedBridge] = contextBridge.exposeInMainWorld.mock.calls[0];
+
 describe("preload bridge", () => {
   it("exposes the dockb bridge with platform, openExternal, and quit", () => {
-    expect(contextBridge.exposeInMainWorld).toHaveBeenCalledWith("dockb", expect.any(Object));
-    const exposed = contextBridge.exposeInMainWorld.mock.calls[0][1] as {
+    expect(exposedName).toBe("dockb");
+    expect(exposedBridge).toEqual(expect.any(Object));
+    const exposed = exposedBridge as {
       platform: string;
       openExternal: (url: string) => Promise<void>;
       quit: () => void;
@@ -24,7 +28,7 @@ describe("preload bridge", () => {
   });
 
   it("openExternal forwards the URL over the open-external channel", async () => {
-    const exposed = contextBridge.exposeInMainWorld.mock.calls[0][1] as {
+    const exposed = exposedBridge as {
       openExternal: (url: string) => Promise<void>;
     };
     await exposed.openExternal("https://example.com/login");
@@ -32,7 +36,7 @@ describe("preload bridge", () => {
   });
 
   it("quit sends over the quit channel", () => {
-    const exposed = contextBridge.exposeInMainWorld.mock.calls[0][1] as {
+    const exposed = exposedBridge as {
       quit: () => void;
     };
     exposed.quit();
@@ -41,14 +45,14 @@ describe("preload bridge", () => {
 });
 describe("preload path bridge", () => {
   it("exposes getPathForFile on the dockb bridge", () => {
-    const exposed = contextBridge.exposeInMainWorld.mock.calls[0][1] as {
+    const exposed = exposedBridge as {
       getPathForFile: (file: File) => string;
     };
     expect(typeof exposed.getPathForFile).toBe("function");
   });
 
   it("getPathForFile asks webUtils for the file's absolute path", () => {
-    const exposed = contextBridge.exposeInMainWorld.mock.calls[0][1] as {
+    const exposed = exposedBridge as {
       getPathForFile: (file: File) => string;
     };
     const file = new File(["x"], "Opening.md");
@@ -57,7 +61,7 @@ describe("preload path bridge", () => {
   });
 
   it("getPathForFile passes through the empty path of a file not on disk", () => {
-    const exposed = contextBridge.exposeInMainWorld.mock.calls[0][1] as {
+    const exposed = exposedBridge as {
       getPathForFile: (file: File) => string;
     };
     webUtils.getPathForFile.mockReturnValueOnce("");
@@ -79,7 +83,7 @@ describe("preload file cache bridge", () => {
   };
 
   function exposed(): CacheBridge {
-    return contextBridge.exposeInMainWorld.mock.calls[0][1] as CacheBridge;
+    return exposedBridge as CacheBridge;
   }
 
   it("announces that it is running inside Electron", () => {

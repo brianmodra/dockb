@@ -31,7 +31,7 @@ def tidy_ellipses(text: str, runs: list[FormatRun]) -> tuple[str, list[FormatRun
     moved_to: list[int | None] = []
     position = 0
     for match in _SPACED_ELLIPSIS.finditer(text):
-        follows_ellipsis = match.start() == position and position > 0
+        follows_ellipsis = 0 < position == match.start()
         before = "" if follows_ellipsis else _space_before(text, match)
         after = _space_after(text, match)
         moved_to.extend(range(len(tidied), len(tidied) + match.start() - position))

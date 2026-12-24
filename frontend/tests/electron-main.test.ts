@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { BrowserWindow, app, ipcMain, Menu, session, dialog, shell } = vi.hoisted(() => {
   const instances: Array<Record<string, unknown>> = [];
-  const BrowserWindow = vi.fn(() => {
+  const BrowserWindow = vi.fn(function () {
     const win: Record<string, unknown> = {
       loadURL: vi.fn(() => Promise.resolve()),
       loadFile: vi.fn(() => Promise.resolve()),

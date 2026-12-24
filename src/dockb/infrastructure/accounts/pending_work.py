@@ -46,6 +46,7 @@ def add_pending_model_work(connection: sqlite3.Connection) -> None:
 
 def allow_pov_work(connection: sqlite3.Connection) -> None:
     """Rebuild the waiting-work table with the kinds it accepts now, because SQLite cannot alter a ``CHECK``."""
+    # PENDING_WORK_SCHEMA_SQL is a constant, so no input reaches the SQL text.
     connection.executescript(f"""
         BEGIN;
         ALTER TABLE pending_model_work RENAME TO pending_model_work_before;
@@ -54,7 +55,7 @@ def allow_pov_work(connection: sqlite3.Connection) -> None:
         SELECT key, kind, owner, document_id, saved_at FROM pending_model_work_before;
         DROP TABLE pending_model_work_before;
         COMMIT;
-        """)
+        """)  # nosec B608
 
 
 class PendingWorkStoreMixin:

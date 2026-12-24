@@ -24,7 +24,7 @@ HTTPS_TEST_SERVER = "https://testserver"
 
 _SECRET = "a-server-secret"
 _PASSWORD = "correct horse battery"
-_TEMP_PASSWORD = "tmp-4f7a1c9e"
+_TEMP_PASSWORD = "tmp-4f7a1c9e"  # gitleaks:allow
 
 
 def _service(tmp_path, *, must_change: bool = False, blocked: bool = False) -> AuthService:

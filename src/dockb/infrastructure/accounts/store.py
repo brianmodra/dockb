@@ -607,12 +607,13 @@ class AccountStore(  # pylint: disable=too-many-public-methods
         updates = "".join(f"{column} = excluded.{column}, " for column in columns)
         connection = self._connect()
         try:
+            # The column names come from APP_STATE_FIELDS and every caller's value is bound, so no input reaches the SQL text.
             connection.execute(
                 f"""
                 INSERT INTO app_state (username{column_list}, updated_at)
                 VALUES (?{placeholders}, CURRENT_TIMESTAMP)
                 ON CONFLICT (username) DO UPDATE SET {updates}updated_at = CURRENT_TIMESTAMP
-                """,
+                """,  # nosec B608
                 (username, *(state[column] for column in columns)),
             )
             connection.commit()

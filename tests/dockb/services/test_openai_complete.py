@@ -117,7 +117,7 @@ def test_instructions_go_in_a_system_message_before_the_prompt(monkeypatch) -> N
 def test_a_cache_key_is_sent_as_the_prompt_cache_key(monkeypatch) -> None:
     calls = _capture_posts(monkeypatch)
 
-    mentions.openai_complete("prompt", usage_context=_JUDGE, model="gpt-4.1", cache_key="dockb-attribution-d1")
+    mentions.openai_complete("prompt", usage_context=_JUDGE, model="gpt-4.1", cache_key="dockb-attribution-d1")  # gitleaks:allow
 
     assert calls[0]["json"]["prompt_cache_key"] == "dockb-attribution-d1"
     assert "prompt_cache_retention" not in calls[0]["json"]
