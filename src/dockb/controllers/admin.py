@@ -67,6 +67,7 @@ def usage_report(  # pylint: disable=too-many-arguments,too-many-positional-argu
                 username=row.username,
                 purpose=row.purpose,
                 model=row.model,
+                service_tier=row.service_tier,
                 **asdict(row.counts),
             )
             for row in report.rows

@@ -476,7 +476,7 @@ export interface UtteranceRecordResponse {
   dispute_reason: string | null;
 }
 
-export type UsageGrouping = "account" | "purpose" | "model" | "hour" | "day" | "month";
+export type UsageGrouping = "account" | "purpose" | "model" | "tier" | "hour" | "day" | "month";
 
 export interface UsageFilters {
   accounts: { id: string; username: string; deleted: boolean }[];
@@ -511,6 +511,7 @@ export interface UsageRow extends UsageCounts {
   username: string | null;
   purpose: string | null;
   model: string | null;
+  service_tier: string | null;
 }
 
 export interface UsageReport {

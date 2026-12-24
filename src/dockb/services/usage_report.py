@@ -1,4 +1,4 @@
-"""Reports what accounts used on OpenAI, by account, purpose, model and local time."""
+"""Reports what accounts used on OpenAI, by account, purpose, model, tier and local time."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ class UsageGrouping(str, Enum):
     ACCOUNT = "account"
     PURPOSE = "purpose"
     MODEL = "model"
+    TIER = "tier"
     HOUR = "hour"
     DAY = "day"
     MONTH = "month"
@@ -41,12 +42,13 @@ class UsageReportRow:
     username: str | None = None
     purpose: str | None = None
     model: str | None = None
+    service_tier: str | None = None
     time: str | None = None
 
 
 @dataclass(frozen=True)
 class UsageReport:
-    """The rows, ordered by time, username, purpose and model, and the total of the whole selection."""
+    """The rows, ordered by time, username, purpose, model and tier, and the total of the whole selection."""
 
     rows: list[UsageReportRow]
     total: UsageCounts
@@ -56,6 +58,7 @@ _KEYS = {
     UsageGrouping.ACCOUNT: UsageKey.ACCOUNT,
     UsageGrouping.PURPOSE: UsageKey.PURPOSE,
     UsageGrouping.MODEL: UsageKey.MODEL,
+    UsageGrouping.TIER: UsageKey.TIER,
     UsageGrouping.HOUR: UsageKey.QUARTER_HOUR,
     UsageGrouping.DAY: UsageKey.QUARTER_HOUR,
     UsageGrouping.MONTH: UsageKey.QUARTER_HOUR,
@@ -107,12 +110,11 @@ class UsageReportService:
         groups: dict[_Group, UsageCounts] = {}
         for one in sums:
             time = None if unit is None or one.quarter_hour is None else _local_time(one.quarter_hour.astimezone(time_zone), unit)
-            group = _Group(time, one.account_id, one.purpose, one.model)
+            group = _Group(time, one.account_id, one.purpose, one.model, one.service_tier)
             groups[group] = groups.get(group, UsageCounts()) + one.counts
         usernames = {account.id: account.username for account in self.accounts()}
         rows = [
-            UsageReportRow(counts, group.account_id, usernames.get(group.account_id or ""), group.purpose, group.model, group.time)
-            for group, counts in groups.items()
+            UsageReportRow(counts, username=usernames.get(group.account_id or ""), **group._asdict()) for group, counts in groups.items()
         ]
         return UsageReport(sorted(rows, key=partial(_row_order, unit=unit)), total)
 
@@ -122,6 +124,7 @@ class _Group(NamedTuple):
     account_id: str | None
     purpose: str | None
     model: str | None
+    service_tier: str | None
 
 
 def _local_time(local: datetime, unit: UsageGrouping) -> str:
@@ -131,11 +134,20 @@ def _local_time(local: datetime, unit: UsageGrouping) -> str:
     return local.strftime("%Y-%m-%d" if unit is UsageGrouping.DAY else "%Y-%m")
 
 
-def _row_order(row: UsageReportRow, unit: UsageGrouping | None) -> tuple[float, str, bool, str, str, str, str]:
-    """By time, username, purpose and model, with the erased accounts after the others.
+def _row_order(row: UsageReportRow, unit: UsageGrouping | None) -> tuple[float, str, bool, str, str, str, str, str]:
+    """By time, username, purpose, model and tier, with the erased accounts after the others.
 
     Hours are ordered by instant, because their names do not sort by time when the clocks go back.
     """
     instant = datetime.fromisoformat(row.time).timestamp() if row.time and unit is UsageGrouping.HOUR else 0.0
     name = "" if unit is UsageGrouping.HOUR else row.time or ""
-    return (instant, name, row.username is None, row.username or "", row.account_id or "", row.purpose or "", row.model or "")
+    return (
+        instant,
+        name,
+        row.username is None,
+        row.username or "",
+        row.account_id or "",
+        row.purpose or "",
+        row.model or "",
+        row.service_tier or "",
+    )

@@ -24,7 +24,7 @@ function session(username: string, is_admin: boolean): Answer {
 }
 
 function reportNaming(username: string): Answer {
-  const row = { ...COUNTS, time: null, account_id: "a1", username, purpose: null, model: null };
+  const row = { ...COUNTS, time: null, account_id: "a1", username, purpose: null, model: null, service_tier: null };
   return { body: { rows: [row], total: COUNTS } };
 }
 
@@ -153,9 +153,10 @@ describe("the admin page", () => {
     find("usage-group-account").click();
     find("usage-group-purpose").click();
     find("usage-group-model").click();
+    find("usage-group-tier").click();
     choose("usage-group-time", "day");
     await settle();
-    expect(lastReport().getAll("group_by")).toEqual(["purpose", "model", "day"]);
+    expect(lastReport().getAll("group_by")).toEqual(["purpose", "model", "tier", "day"]);
   });
 
   it("asks for every kind of period", async () => {

@@ -44,10 +44,11 @@ def _call(  # pylint: disable=too-many-arguments
     at: datetime = _NOON,
     purpose: UsagePurpose = UsagePurpose.CHAT,
     model: str = "gpt-5.4",
+    service_tier: str = "default",
     tokens: TokenCounts | None = _TOKENS,
 ) -> None:
     store.add_model_usage(
-        ModelUsage(occurred_at=at, account_id=account_id, purpose=purpose, model=model, service_tier="default", tokens=tokens)
+        ModelUsage(occurred_at=at, account_id=account_id, purpose=purpose, model=model, service_tier=service_tier, tokens=tokens)
     )
 
 
@@ -142,6 +143,28 @@ def test_rows_name_their_group_and_are_ordered_by_username_purpose_and_model(sto
     ]
 
 
+def test_each_tier_of_a_model_has_a_row_with_only_its_own_tokens(store: AccountStore, service: UsageReportService) -> None:
+    _call(store, model="gpt-6", service_tier="default")
+    _call(store, service_tier="flex", tokens=TokenCounts(7, 5, 3, 1))
+    _call(store, service_tier="default")
+    _call(store, service_tier="default")
+    _call(store, service_tier="auto", tokens=None)
+
+    assert service.report(_YEAR, [_G.TIER, _G.MODEL]).rows == [
+        UsageReportRow(UsageCounts(calls=1, timed_out=1), model="gpt-5.4", service_tier="auto"),
+        UsageReportRow(_calls(2), model="gpt-5.4", service_tier="default"),
+        UsageReportRow(UsageCounts(1, 0, 7, 5, 3, 1), model="gpt-5.4", service_tier="flex"),
+        UsageReportRow(_calls(1), model="gpt-6", service_tier="default"),
+    ]
+
+
+def test_tiers_are_added_together_unless_the_report_is_grouped_by_them(store: AccountStore, service: UsageReportService) -> None:
+    _call(store, service_tier="flex")
+    _call(store, service_tier="default")
+
+    assert service.report(_YEAR, [_G.MODEL]).rows == [UsageReportRow(_calls(2), model="gpt-5.4")]
+
+
 def test_a_soft_deleted_account_keeps_its_name_and_erased_ones_come_last_and_apart(
     store: AccountStore, service: UsageReportService
 ) -> None:
@@ -206,11 +229,11 @@ def test_time_comes_first_in_the_order_of_rows(store: AccountStore, service: Usa
     ]
 
 
-_WHO = [_G.ACCOUNT, _G.PURPOSE, _G.MODEL]
+_WHO = [_G.ACCOUNT, _G.PURPOSE, _G.MODEL, _G.TIER]
 
 
 @pytest.mark.parametrize("time", [[], [_G.HOUR], [_G.DAY], [_G.MONTH]])
-@pytest.mark.parametrize("who", [list(some) for size in range(4) for some in combinations(_WHO, size)])
+@pytest.mark.parametrize("who", [list(some) for size in range(len(_WHO) + 1) for some in combinations(_WHO, size)])
 def test_the_rows_of_every_grouping_add_up_to_the_same_total(
     store: AccountStore, service: UsageReportService, who: list[UsageGrouping], time: list[UsageGrouping]
 ) -> None:
@@ -221,6 +244,7 @@ def test_the_rows_of_every_grouping_add_up_to_the_same_total(
             at=_NOON + timedelta(days=11 * (number % 5), minutes=20 * number),
             purpose=list(UsagePurpose)[number % 5],
             model=f"gpt-{number % 2}",
+            service_tier=("default", "flex", "auto")[number % 4 % 3],
             tokens=None if number % 7 == 0 else TokenCounts(number, 1, 2, 1),
         )
     ungrouped = service.report(_YEAR, []).total
@@ -231,7 +255,7 @@ def test_the_rows_of_every_grouping_add_up_to_the_same_total(
     assert ungrouped.calls == 24
     if who or time:
         assert sum((row.counts for row in report.rows), UsageCounts()) == ungrouped
-        groups = [(row.account_id, row.purpose, row.model, row.time) for row in report.rows]
+        groups = [(row.account_id, row.purpose, row.model, row.service_tier, row.time) for row in report.rows]
         assert len(set(groups)) == len(groups)
 
 

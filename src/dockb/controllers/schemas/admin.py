@@ -39,6 +39,7 @@ class UsageRow(UsageCountsWire):
     username: str | None
     purpose: str | None
     model: str | None
+    service_tier: str | None
 
 
 class UsageReportResponse(BaseModel):

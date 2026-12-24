@@ -59,6 +59,7 @@ class UsageKey(str, Enum):
     ACCOUNT = "account"
     PURPOSE = "purpose"
     MODEL = "model"
+    TIER = "tier"
     QUARTER_HOUR = "quarter_hour"
 
 
@@ -85,6 +86,7 @@ class UsageSum:
     account_id: str | None = None
     purpose: str | None = None
     model: str | None = None
+    service_tier: str | None = None
     quarter_hour: datetime | None = None
 
 
@@ -116,6 +118,7 @@ _KEY_COLUMNS = {
     UsageKey.ACCOUNT: "account_id",
     UsageKey.PURPOSE: "purpose",
     UsageKey.MODEL: "model",
+    UsageKey.TIER: "service_tier",
     UsageKey.QUARTER_HOUR: f"occurred_at / {_QUARTER_HOUR // timedelta(milliseconds=1)}",
 }
 
@@ -198,8 +201,9 @@ class ModelUsageStoreMixin:
                 account_id=account_id,
                 purpose=purpose,
                 model=model,
+                service_tier=service_tier,
                 quarter_hour=None if quarter is None else _EPOCH + quarter * _QUARTER_HOUR,
             )
-            for account_id, purpose, model, quarter, *counts in rows
+            for account_id, purpose, model, service_tier, quarter, *counts in rows
             if counts[0]
         ]

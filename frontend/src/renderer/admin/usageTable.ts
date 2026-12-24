@@ -1,5 +1,6 @@
 import type { UsageCounts, UsageGrouping, UsageReport, UsageRow } from "../api/types";
 import { purposeName } from "./purposes";
+import { tierName } from "./tiers";
 
 export const MOST_ROWS_SHOWN = 1000;
 
@@ -14,6 +15,7 @@ const GROUP_COLUMNS: GroupColumn[] = [
   { title: "User", groupings: ["account"], text: (row) => row.username ?? "Deleted account" },
   { title: "Purpose", groupings: ["purpose"], text: (row) => purposeName(row.purpose ?? "") },
   { title: "Model", groupings: ["model"], text: (row) => row.model ?? "" },
+  { title: "Tier", groupings: ["tier"], text: (row) => tierName(row.service_tier ?? "") },
 ];
 
 const COUNT_COLUMNS: { title: string; field: keyof UsageCounts }[] = [

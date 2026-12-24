@@ -57,7 +57,7 @@ def _call(store: AccountStore, account_id: str, purpose: UsagePurpose = UsagePur
             account_id=account_id,
             purpose=purpose,
             model="gpt-5.4",
-            service_tier="default",
+            service_tier="flex",
             tokens=TokenCounts(100, 40, 10, 3),
         )
     )
@@ -102,7 +102,7 @@ def test_a_row_carries_its_group_and_its_counts(client: TestClient, store: Accou
     _call(store, _account_id(store))
 
     response = client.get(
-        "/api/admin/usage", params={**_JUNE, "group_by": ["account", "purpose", "model", "hour"], "time_zone": "Australia/Brisbane"}
+        "/api/admin/usage", params={**_JUNE, "group_by": ["account", "purpose", "model", "tier", "hour"], "time_zone": "Australia/Brisbane"}
     )
 
     group = {
@@ -111,6 +111,7 @@ def test_a_row_carries_its_group_and_its_counts(client: TestClient, store: Accou
         "username": "abby",
         "purpose": "chat",
         "model": "gpt-5.4",
+        "service_tier": "flex",
     }
     assert response.json() == {"rows": [{**group, **_ONE_CALL}], "total": _ONE_CALL}
 
@@ -120,7 +121,8 @@ def test_a_field_the_report_is_not_grouped_by_is_null(client: TestClient, store:
 
     (row,) = client.get("/api/admin/usage", params={**_JUNE, "group_by": "account"}).json()["rows"]
 
-    assert row == {"time": None, "account_id": "erased", "username": None, "purpose": None, "model": None, **_ONE_CALL}
+    no_group = dict.fromkeys(["time", "username", "purpose", "model", "service_tier"])
+    assert row == {**no_group, "account_id": "erased", **_ONE_CALL}
 
 
 def test_a_period_without_usage_answers_no_rows_and_zeros(client: TestClient) -> None:

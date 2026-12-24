@@ -43,6 +43,7 @@ export function usageReportView(api: ApiClient, filters: UsageFilters, options: 
     { grouping: "account", box: tickBox("User", "usage-group-account", true) },
     { grouping: "purpose", box: tickBox("Purpose", "usage-group-purpose", false) },
     { grouping: "model", box: tickBox("Model", "usage-group-model", false) },
+    { grouping: "tier", box: tickBox("Tier", "usage-group-tier", false) },
   ];
   const unitOfTime = select("usage-group-time", "Time", [
     ["", "None"],

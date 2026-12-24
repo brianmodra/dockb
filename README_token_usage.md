@@ -115,7 +115,7 @@ limited to chosen accounts. The reply has no email addresses.
 | `start`, `end` | Required instants with a UTC offset. The period is `start <= occurred_at < end`. |
 | `account_id` | Repeatable. Left out, it means every account. |
 | `purpose` | Repeatable. Left out, it means every purpose. |
-| `group_by` | Repeatable: `account`, `purpose`, `model`, and at most one of `hour`, `day` or `month`. |
+| `group_by` | Repeatable: `account`, `purpose`, `model`, `tier`, and at most one of `hour`, `day` or `month`. |
 | `time_zone` | An IANA name such as `Africa/Johannesburg`, used to decide where an hour, day or month begins. Required when grouping by one of them, because assuming a zone would put calls on the wrong day. |
 
 Different filters combine with "and", and several values of one filter with "or": two accounts and two
@@ -128,7 +128,8 @@ a report without `group_by` returns only the total. An hour, day or month withou
 
 A row's `time` is `2026-12-24T09:00+10:00` for an hour, `2026-12-24` for a day and `2026-12` for a month. The
 offset tells apart the two hours of the same name when the clocks go back. Rows are ordered by time, username,
-purpose and model. An erased account has an `account_id` and no `username`.
+purpose, model and tier. An erased account has an `account_id` and no `username`. A row's `service_tier` is the stored
+one, so `auto` and `default` are separate groups.
 
 An `end` that is not after `start`, an instant without an offset, or an unknown purpose, grouping or time
 zone answers `422`. An unknown account matches nothing.
@@ -156,7 +157,7 @@ not match.
 Token usage                                                 Signed in: brian
 
 Users [All v]   Purposes [Chat, POV v]   Period [Last 7 days v]
-Group by [x] User  [x] Purpose  [ ] Model   Time [None v]
+Group by [x] User  [x] Purpose  [ ] Model  [ ] Tier   Time [None v]
 
 User     Purpose   Calls  Timed out      Input     Cached     Output   Reasoning
 anna     Chat        140          0    510,000    380,000     61,000      20,000
@@ -167,6 +168,10 @@ Total                299          2  1,141,674    730,300    132,418      43,250
 
 A "Timed out" count above zero is highlighted, with a note that OpenAI may have billed those calls and that
 their tokens are not in the totals.
+
+The tier `default` is shown as "Standard", `flex` as "Flex", and `auto` as "Not known", because OpenAI never said which
+tier it used. Any other tier is shown as OpenAI names it. Costs need the report grouped by model and tier, because flex
+tokens cost half as much.
 
 Users and Purposes each accept any number of choices, and choosing none means all. The filters sit at the
 top and apply to the rows and the total alike.

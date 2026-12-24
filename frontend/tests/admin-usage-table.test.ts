@@ -12,7 +12,7 @@ const COUNTS: UsageCounts = {
 };
 
 function row(fields: Partial<UsageRow>): UsageRow {
-  return { ...COUNTS, time: null, account_id: null, username: null, purpose: null, model: null, ...fields };
+  return { ...COUNTS, time: null, account_id: null, username: null, purpose: null, model: null, service_tier: null, ...fields };
 }
 
 function cells(element: HTMLElement, selector: string): string[][] {
@@ -23,19 +23,28 @@ describe("usageTable", () => {
   it("has a column for each grouping, then the counts, then the total", () => {
     const table = usageTable(
       {
-        rows: [row({ time: "2026-12-24", account_id: "a1", username: "anna", purpose: "pov", model: "gpt-x" })],
+        rows: [
+          row({
+            time: "2026-12-24",
+            account_id: "a1",
+            username: "anna",
+            purpose: "pov",
+            model: "gpt-x",
+            service_tier: "flex",
+          }),
+        ],
         total: { ...COUNTS, calls: 1140 },
       },
-      ["model", "purpose", "account", "day"],
+      ["tier", "model", "purpose", "account", "day"],
     );
     expect(cells(table, "thead tr")).toEqual([
-      ["Time", "User", "Purpose", "Model", "Calls", "Timed out", "Input", "Cached", "Output", "Reasoning"],
+      ["Time", "User", "Purpose", "Model", "Tier", "Calls", "Timed out", "Input", "Cached", "Output", "Reasoning"],
     ]);
     expect(cells(table, "tbody tr")).toEqual([
-      ["2026-12-24", "anna", "POV", "gpt-x", "140", "0", "510,000", "380,000", "61,000", "20,000"],
+      ["2026-12-24", "anna", "POV", "gpt-x", "Flex", "140", "0", "510,000", "380,000", "61,000", "20,000"],
     ]);
     expect(cells(table, "tfoot tr")).toEqual([["Total", "1,140", "0", "510,000", "380,000", "61,000", "20,000"]]);
-    expect(table.querySelector<HTMLTableCellElement>("tfoot th")?.colSpan).toBe(4);
+    expect(table.querySelector<HTMLTableCellElement>("tfoot th")?.colSpan).toBe(5);
   });
 
   it("names an erased account, and tells apart two hours of the same name", () => {
@@ -53,6 +62,12 @@ describe("usageTable", () => {
       ["2026-10-25 02:00 +02:00", "Deleted account"],
       ["2026-10-25 02:00 +01:00", "Deleted account"],
     ]);
+  });
+
+  it("names each tier, and shows one it does not know as OpenAI names it", () => {
+    const rows = ["auto", "default", "flex", "priority"].map((tier) => row({ service_tier: tier }));
+    const table = usageTable({ rows, total: COUNTS }, ["tier"]);
+    expect(cells(table, "tbody tr").map(([tier]) => tier)).toEqual(["Not known", "Standard", "Flex", "priority"]);
   });
 
   it("shows the total alone when nothing is grouped", () => {
