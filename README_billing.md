@@ -7,7 +7,7 @@ keeps nightly AI work off until a writer asks for it. Buying credits, and chargi
 yet, so AI still costs a writer nothing. Writing in DockB is free. Only AI costs credits,
 which are bought in packs as they are needed. There is no subscription, and no payment is ever taken
 automatically. A new account gets 100 credits. A writer who runs out is told so and
-may go slightly over at no charge; after that, AI stops until they buy more.
+may go slightly over at no charge; after that, AI stops until they buy more. Administrators use AI without paying.
 
 DockB is sold worldwide from Australia, first by a sole trader and later by a company. A payment provider
 acts as the legal seller, so that it handles sales tax in each buyer's country and DockB never sees card
