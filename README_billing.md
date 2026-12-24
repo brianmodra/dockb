@@ -178,8 +178,11 @@ repeated webhook cannot add the credits twice.
 ### Services
 
 - `CreditService.require_available(account_id)` raises `CreditsExhaustedError` when the account cannot make
-  another AI call. `CreditService.charge(account_id, job, quantity)` writes the ledger row.
-- One table of prices in the code gives each job its unit and its credits.
+  another AI call. `CreditService.charge(account_id, job, quantity)` writes the ledger row, and
+  `CreditService.add_purchased_credits` adds a pack and its buffer.
+- One table of prices in the code, `PRICES`, gives each job its unit and its credits. A charge is rounded up to a
+  whole credit, so every job costs at least one. Its prices are placeholders until §9 is answered, and nothing is
+  charged by them yet.
 - `openai_reply` and `openai_complete` both call `require_available`, so no AI call can miss the check. The
   service that runs the job makes the charge, because only it knows how many words were checked.
 - After-hours jobs for a blocked account stay in `pending_model_work` and run once it has credits.

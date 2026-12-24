@@ -94,5 +94,9 @@ class ChapterCategoryMismatchError(Exception):
     """Raised when an operation does not suit the chapter's category."""
 
 
+class CreditsExhaustedError(Exception):
+    """The account has used its credits and its buffer, so it cannot make another AI call."""
+
+
 class ChapterAnalysisUnavailableError(Exception):
     """Raised when the server lacks something a chapter analysis needs."""
