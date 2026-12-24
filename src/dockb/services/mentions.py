@@ -636,7 +636,7 @@ def _answer_text(choice: dict[str, Any]) -> str:
     message = choice.get("message") or {}
     content = message.get("content")
     if content is None:
-        raise RuntimeError(f"The model refused: {message.get('refusal') or 'no reason given'}")
+        raise RuntimeError("The model refused to answer")
     if choice.get("finish_reason") == "length":
         raise RuntimeError("The model's answer was cut off at the token limit")
     return str(content)

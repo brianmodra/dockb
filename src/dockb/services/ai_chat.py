@@ -13,11 +13,13 @@ import logging
 import os
 import uuid
 from collections.abc import Callable
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import httpx2
 
 from dockb.infrastructure.accounts.model_usage import UsagePurpose
+from dockb.infrastructure.session.request_limit import Clock, RequestLimit
 from dockb.services.model_settings import model_setting
 from dockb.services.openai_usage import UsageContext, record_usage, timeout_recorded
 
@@ -27,6 +29,8 @@ _MODEL_ENV_VAR = "DOCKB_CHAT_MODEL"
 _DEFAULT_MODEL = "gpt-5.4"
 _KEY_ENV_VAR = "OPENAI_API_KEY"
 _PUBLIC_URL_ENV_VAR = "DOCKB_MCP_PUBLIC_URL"
+_CALLS_PER_DAY_ENV_VAR = "DOCKB_CHAT_CALLS_PER_DAY"
+_DEFAULT_CALLS_PER_DAY = 100
 
 _MCP_SERVER_LABEL = "dockb"
 _INSTRUCTIONS = (
@@ -137,6 +141,25 @@ class MissingApiKeyError(RuntimeError):
     """No OPENAI_API_KEY is set, so no prompt can be sent."""
 
 
+class ChatLimitReachedError(RuntimeError):
+    """The account has made all the chat calls it may make in 24 hours."""
+
+    def __init__(self, retry_after: float) -> None:
+        super().__init__(f"no chat call is left for another {retry_after:.0f} seconds")
+        self.retry_after = retry_after
+
+
+def chat_calls_per_day() -> int:
+    """How many chat calls each account may make in any 24 hours."""
+    text = os.environ.get(_CALLS_PER_DAY_ENV_VAR, "").strip()
+    if not text:
+        return _DEFAULT_CALLS_PER_DAY
+    calls = int(text) if text.isdecimal() else 0
+    if calls < 1:
+        raise ValueError(f"{_CALLS_PER_DAY_ENV_VAR} must be a positive whole number, not {text!r}")
+    return calls
+
+
 class AiChatService:  # pylint: disable=too-few-public-methods
     """Sends one prompt and answers the model's reply."""
 
@@ -144,9 +167,14 @@ class AiChatService:  # pylint: disable=too-few-public-methods
         self,
         complete: Any = None,
         token_issuer: Callable[[], Any] | None = None,
+        clock: Clock | None = None,
     ) -> None:
         self._complete = complete if complete is not None else self._default_complete
         self._token_issuer = token_issuer
+        self._daily_calls = RequestLimit(
+            clock or (lambda: datetime.now(timezone.utc)),
+            [(chat_calls_per_day(), timedelta(days=1).total_seconds())],
+        )
 
     def complete(self, prompt: str, account_id: str, document_id: str | None = None) -> str:
         """Send *prompt* to the model and return its reply text.
@@ -156,7 +184,13 @@ class AiChatService:  # pylint: disable=too-few-public-methods
         MCP URL the prompt is sent without MCP.
         *document_id* names the manuscript the user has open, so the model is
         told which document its tool calls should read.
+
+        Raises ChatLimitReachedError when the account has no call left. A call that
+        fails still counts, because OpenAI may bill it.
         """
+        wait = self._daily_calls.take(account_id)
+        if wait > 0:
+            raise ChatLimitReachedError(wait)
         token: str | None = None
         server_url: str | None = None
         issuer = self._token_issuer() if self._token_issuer is not None else None

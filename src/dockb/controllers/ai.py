@@ -10,6 +10,8 @@ leaves the server.
 
 from __future__ import annotations
 
+import logging
+import math
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -30,11 +32,18 @@ from dockb.controllers.schemas.ai import (
 from dockb.controllers.word_notes import MAX_CHAPTER_CHARS
 from dockb.editor_offsets import to_editor_offset
 from dockb.exceptions import ChapterNotFoundError
-from dockb.services.ai_chat import MissingApiKeyError
+from dockb.services.ai_chat import ChatLimitReachedError, MissingApiKeyError
 from dockb.services.pov_analysis import NoNarrativePerspectiveError, PovProblem
 
 # The editor sends batches of about 8,000 characters, so only a runaway paragraph comes near this.
 MAX_POV_CHARS = 50_000
+MAX_PROMPT_CHARS = 50_000
+
+# The cause stays in the server's log, because it can describe the server's set-up or its OpenAI account.
+_KEY_MISSING = "ai_key_missing: the server has no key for the AI service"
+_UNAVAILABLE = "ai_unavailable: the AI service gave no usable answer; try again later"
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 
@@ -70,12 +79,21 @@ def chat(
 ) -> dict[str, Any]:
     if svc is None:
         raise HTTPException(status_code=503, detail="ai_service_unavailable")
+    if len(body.prompt) > MAX_PROMPT_CHARS:
+        raise HTTPException(status_code=422, detail=f"the prompt is longer than {MAX_PROMPT_CHARS} characters")
     try:
         reply = svc.complete(body.prompt, owner, document_id=body.document_id)
+    except ChatLimitReachedError as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=f"ai_chat_limit: no chat requests are left for now; try again in {_hours_and_minutes(exc.retry_after)}",
+            headers={"Retry-After": str(math.ceil(exc.retry_after))},
+        ) from exc
     except MissingApiKeyError as exc:
-        raise HTTPException(status_code=503, detail=f"ai_key_missing: {exc}") from exc
+        raise HTTPException(status_code=503, detail=_KEY_MISSING) from exc
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"ai_unavailable: {exc}") from exc
+        logger.exception("The AI call failed")
+        raise HTTPException(status_code=502, detail=_UNAVAILABLE) from exc
     return ChatResponse(reply=reply).model_dump()
 
 
@@ -96,9 +114,10 @@ def analyse_pov(
     except NoNarrativePerspectiveError as exc:
         raise HTTPException(status_code=409, detail=f"no_narrative_perspective: {exc}") from exc
     except MissingApiKeyError as exc:
-        raise HTTPException(status_code=503, detail=f"ai_key_missing: {exc}") from exc
+        raise HTTPException(status_code=503, detail=_KEY_MISSING) from exc
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"ai_unavailable: {exc}") from exc
+        logger.exception("The AI call failed")
+        raise HTTPException(status_code=502, detail=_UNAVAILABLE) from exc
     return PovResponse(paragraphs=list(map(_problems_wire, body.paragraphs, results)))
 
 
@@ -154,3 +173,10 @@ def _problems_wire(text: str, problems: list[PovProblem]) -> list[PovProblemWire
         )
         for found in problems
     ]
+
+
+def _hours_and_minutes(seconds: float) -> str:
+    """*seconds* in words, rounded up to a whole minute so that waiting this long is enough."""
+    hours, minutes = divmod(math.ceil(seconds / 60), 60)
+    counted = [(hours, "hour"), (minutes, "minute")]
+    return " ".join(f"{count} {unit}{'' if count == 1 else 's'}" for count, unit in counted if count)

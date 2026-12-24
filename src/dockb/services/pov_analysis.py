@@ -584,8 +584,9 @@ def _without_fixes(problems: list[PovProblem]) -> list[PovProblem]:
 def _parse(answer: str) -> _Answer:
     try:
         return _Answer.model_validate_json(answer)
-    except ValidationError as exc:
-        raise RuntimeError("the model's answer could not be read") from exc
+    except ValidationError:
+        # A ValidationError quotes the answer, which holds manuscript text and must stay out of the log.
+        raise RuntimeError("the model's answer could not be read") from None
 
 
 def _anchored(answer: _Answer, texts: list[str], sentences: list[list[tuple[int, int]]]) -> list[list[PovProblem]]:

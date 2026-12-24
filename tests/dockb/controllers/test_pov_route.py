@@ -113,8 +113,8 @@ def test_the_preceding_paragraph_is_optional(client: TestClient, service: _StubS
     [
         (ChapterNotFoundError("ch-1"), 404, "chapter_not_found"),
         (NoNarrativePerspectiveError("none"), 409, "no_narrative_perspective"),
-        (MissingApiKeyError("no key"), 503, "ai_key_missing"),
-        (RuntimeError("boom"), 502, "ai_unavailable"),
+        (MissingApiKeyError("internal detail"), 503, "ai_key_missing"),
+        (RuntimeError("internal detail"), 502, "ai_unavailable"),
     ],
 )
 def test_each_failure_has_its_own_status(client: TestClient, service: _StubService, error: Exception, status: int, detail: str) -> None:
@@ -124,6 +124,7 @@ def test_each_failure_has_its_own_status(client: TestClient, service: _StubServi
 
     assert response.status_code == status
     assert response.json()["detail"].startswith(detail)
+    assert "internal detail" not in response.text
 
 
 @pytest.mark.parametrize(

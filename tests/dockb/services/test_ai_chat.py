@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import pytest
@@ -12,7 +13,9 @@ from dockb.services.ai_chat import (
     _DEFAULT_MODEL,
     _MODEL_ENV_VAR,
     AiChatService,
+    ChatLimitReachedError,
     MissingApiKeyError,
+    chat_calls_per_day,
 )
 
 _PUBLIC_URL_ENV_VAR = "DOCKB_MCP_PUBLIC_URL"
@@ -521,3 +524,72 @@ def test_a_blank_chat_model_setting_uses_the_default(monkeypatch: pytest.MonkeyP
     AiChatService()._default_complete("hi", None, None, account_id="account-1")
 
     assert calls[0]["json"]["model"] == _DEFAULT_MODEL
+
+
+_CALLS_PER_DAY = "DOCKB_CHAT_CALLS_PER_DAY"
+
+
+class TestDailyLimit:
+    """Each account may make only so many chat calls in any 24 hours."""
+
+    @staticmethod
+    def _service(monkeypatch: pytest.MonkeyPatch, calls_per_day: int, error: Exception | None = None):
+        monkeypatch.setenv(_CALLS_PER_DAY, str(calls_per_day))
+        now = [datetime(2026, 12, 24, 9, 0, tzinfo=timezone.utc)]
+        sent: list[str] = []
+
+        def complete(prompt: str, *_: Any, **__: Any) -> str:
+            sent.append(prompt)
+            if error is not None:
+                raise error
+            return "ok"
+
+        return AiChatService(complete=complete, clock=lambda: now[0]), now, sent
+
+    def test_a_call_over_the_limit_is_refused_without_reaching_the_model(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        service, _now, sent = self._service(monkeypatch, 2)
+        service.complete("one", "account-1")
+        service.complete("two", "account-1")
+        with pytest.raises(ChatLimitReachedError):
+            service.complete("three", "account-1")
+        assert sent == ["one", "two"]
+
+    def test_one_account_does_not_use_up_the_calls_of_another(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        service, _now, sent = self._service(monkeypatch, 1)
+        service.complete("one", "account-1")
+        service.complete("two", "account-2")
+        assert sent == ["one", "two"]
+
+    def test_a_call_counts_for_24_hours_and_the_refusal_says_how_long_is_left(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        service, now, sent = self._service(monkeypatch, 1)
+        service.complete("one", "account-1")
+        now[0] += timedelta(hours=23)
+        with pytest.raises(ChatLimitReachedError) as refused:
+            service.complete("two", "account-1")
+        assert refused.value.retry_after == 3600
+        now[0] += timedelta(hours=1)
+        service.complete("three", "account-1")
+        assert sent == ["one", "three"]
+
+    def test_a_failed_call_counts_too(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        service, _now, _sent = self._service(monkeypatch, 1, error=RuntimeError("boom"))
+        with pytest.raises(RuntimeError, match="boom"):
+            service.complete("one", "account-1")
+        with pytest.raises(ChatLimitReachedError):
+            service.complete("two", "account-1")
+
+    @pytest.mark.parametrize("value", [None, "", "  "])
+    def test_the_limit_is_100_unless_it_is_set(self, monkeypatch: pytest.MonkeyPatch, value: str | None) -> None:
+        if value is None:
+            monkeypatch.delenv(_CALLS_PER_DAY, raising=False)
+        else:
+            monkeypatch.setenv(_CALLS_PER_DAY, value)
+        assert chat_calls_per_day() == 100
+
+    @pytest.mark.parametrize("value", ["0", "-1", "2.5", "many"])
+    def test_a_limit_that_is_not_a_positive_whole_number_stops_the_server_from_starting(
+        self, monkeypatch: pytest.MonkeyPatch, value: str
+    ) -> None:
+        monkeypatch.setenv(_CALLS_PER_DAY, value)
+        with pytest.raises(ValueError, match=_CALLS_PER_DAY):
+            AiChatService()

@@ -1248,9 +1248,15 @@ position first, then lower paragraph position within that chapter — rather tha
 the first tool match, and searches manuscript chapters only. When either the URL or the issuer is missing,
 the prompt is sent without MCP, without the syntax constraint, and without the
 syntax instruction, so the reply may be prose.
-Errors: `422` for an empty prompt, `503` when the service is
+Each account may make `DOCKB_CHAT_CALLS_PER_DAY` chat calls (default 100) in any 24 hours, so that one
+account cannot run up the OpenAI bill. A failed call counts, because OpenAI may bill it. The count is in
+memory and restarts with the server. Point-of-view analysis has no such limit, because one pass over a novel
+makes about 250 calls.
+Errors: `422` for an empty prompt or one over 50,000 characters, `429` (`ai_chat_limit`) with `Retry-After`
+when the account has no call left, `503` when the service is
 unwired or the key is missing, `502` when the model call fails or ends without a
-reply (carrying the provider's error or incomplete reason when present).
+reply. The `502` and `503` never carry the cause, which can describe the server or its OpenAI account; it is in
+the server's log. This holds for point-of-view analysis too.
 
 ### Point-of-view analysis
 

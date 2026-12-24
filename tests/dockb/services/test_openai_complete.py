@@ -147,10 +147,10 @@ def test_every_call_asks_for_json_mode(monkeypatch) -> None:
     assert calls[0]["json"]["response_format"] == {"type": "json_object"}
 
 
-def test_a_refused_answer_fails_the_call_with_the_refusal(monkeypatch) -> None:
+def test_a_refused_answer_fails_the_call_without_quoting_the_refusal(monkeypatch) -> None:
     _answer_with(monkeypatch, {"content": None, "refusal": "I can't help with that."})
 
-    with pytest.raises(RuntimeError, match="The model refused: I can't help with that."):
+    with pytest.raises(RuntimeError, match="^The model refused to answer$"):
         mentions.openai_complete("prompt", usage_context=_JUDGE, model="gpt-4.1")
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import traceback
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -27,6 +28,7 @@ from dockb.services.pov_analysis import (
     NoNarrativePerspectiveError,
     PovAnalysisService,
     PovProblem,
+    _parse,
 )
 
 _HALLWAY = "He did not struggle. The gun counselled him resistance would be unwise.  Dr. Voss waited."
@@ -663,3 +665,11 @@ def test_every_batch_of_a_saved_chapter_is_asked_for_the_owner(nlp: Language, tm
     memory.service.analyse_saved_chapter("ch-1", owner="abby")
 
     assert memory.model.usage_contexts == [UsageContext(account_id="abby", purpose=UsagePurpose.POV, document_id="d1", chapter_id="ch-1")]
+
+
+def test_an_unreadable_answer_is_not_quoted_in_the_error_that_is_logged() -> None:
+    answer = '{"problems": "The harbour was silent."}'
+    with pytest.raises(RuntimeError, match="could not be read") as unreadable:
+        _parse(answer)
+
+    assert "harbour" not in "".join(traceback.format_exception(unreadable.value))
