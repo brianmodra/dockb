@@ -16,6 +16,8 @@ _JUDGE = UsageContext(account_id="acct-1", purpose=UsagePurpose.MENTION_JUDGE)
 
 
 class _Response:
+    status_code = 200
+
     def raise_for_status(self) -> None:
         """Accept the response."""
 
@@ -124,6 +126,8 @@ def test_a_cache_key_is_sent_as_the_prompt_cache_key(monkeypatch) -> None:
 
 
 class _Reply:
+    status_code = 200
+
     def __init__(self, body: dict[str, Any]) -> None:
         self._body = body
 
@@ -278,3 +282,72 @@ def test_a_timeout_that_cannot_be_stored_still_fails_as_a_timeout(monkeypatch, a
 
     with pytest.raises(httpx2.ReadTimeout):
         ask(_JUDGE)
+
+
+class _Refusal:
+    """OpenAI's answer to a request with a setting the model does not take."""
+
+    status_code = 400
+
+    def __init__(self, param: str) -> None:
+        self._param = param
+
+    def raise_for_status(self) -> None:
+        raise RuntimeError(f"400: {self._param}")
+
+    def json(self) -> dict[str, Any]:
+        return {"error": {"message": "Unsupported value", "param": self._param, "code": "unsupported_value"}}
+
+
+def _models_that_refuse(monkeypatch, param: str, *models: str) -> list[dict[str, Any]]:
+    """Answer as OpenAI does when *models* do not take *param*, and return the bodies sent."""
+    sent: list[dict[str, Any]] = []
+
+    def post(_url: str, *, json: dict[str, Any], **_kwargs: Any) -> _Response | _Refusal:
+        sent.append(dict(json))
+        return _Refusal(param) if json["model"] in models and param in json else _Response()
+
+    monkeypatch.setattr(mentions.httpx2, "post", post)
+    monkeypatch.setattr(mentions, "_models_without_temperature", set())
+    return sent
+
+
+def test_a_model_that_takes_a_temperature_is_asked_for_its_least_random_answer(monkeypatch) -> None:
+    sent = _models_that_refuse(monkeypatch, "temperature")
+
+    mentions.openai_complete("prompt", usage_context=_JUDGE, model="old-model")
+
+    assert [body["temperature"] for body in sent] == [0]
+
+
+def test_a_model_that_refuses_a_temperature_is_asked_again_without_one(monkeypatch, recorded_usage: list[ModelUsage]) -> None:
+    sent = _models_that_refuse(monkeypatch, "temperature", "new-model")
+
+    assert mentions.openai_complete("prompt", usage_context=_JUDGE, model="new-model", instructions="the task", cache_key="k") == "{}"
+
+    assert len(sent) == 2
+    assert sent[0] == {**sent[1], "temperature": 0}
+    assert len(recorded_usage) == 1
+
+
+def test_the_refusal_is_remembered_for_that_model_only(monkeypatch) -> None:
+    sent = _models_that_refuse(monkeypatch, "temperature", "new-model")
+
+    for model in ("new-model", "new-model", "old-model"):
+        mentions.openai_complete("prompt", usage_context=_JUDGE, model=model)
+
+    assert [(body["model"], "temperature" in body) for body in sent] == [
+        ("new-model", True),
+        ("new-model", False),
+        ("new-model", False),
+        ("old-model", True),
+    ]
+
+
+def test_any_other_refusal_fails_the_call_without_a_second_one(monkeypatch) -> None:
+    sent = _models_that_refuse(monkeypatch, "response_format", "new-model")
+
+    with pytest.raises(RuntimeError, match="response_format"):
+        mentions.openai_complete("prompt", usage_context=_JUDGE, model="new-model")
+
+    assert len(sent) == 1

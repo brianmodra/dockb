@@ -52,6 +52,9 @@ _ATTRIBUTION_MODEL_ENV_VAR = "DOCKB_ATTRIBUTION_MODEL"
 _DEFAULT_ATTRIBUTION_MODEL = "gpt-4.1"
 _KEY_ENV_VAR = "OPENAI_API_KEY"
 
+# Filled as models refuse the setting, so that a model named in .env works without a list of what each one takes.
+_models_without_temperature: set[str] = set()
+
 
 def name_set(chapter: Chapter) -> list[str]:
     """Every string that can count as naming *chapter*'s character."""
@@ -601,7 +604,7 @@ def _openai_complete(  # pylint: disable=too-many-arguments
     instructions: str | None = None,
     cache_key: str | None = None,
 ) -> str:
-    """One chat-completion, temperature 0, JSON out; its usage is recorded under *usage_context*.
+    """One chat-completion, JSON out, at temperature 0 if *model* takes one; its usage is recorded under *usage_context*.
 
     *instructions* go in a system message ahead of *prompt*, and *cache_key* is
     sent as ``prompt_cache_key`` so calls that share a prefix reach the same cache.
@@ -610,20 +613,35 @@ def _openai_complete(  # pylint: disable=too-many-arguments
     messages = [{"role": "user", "content": prompt}]
     if instructions is not None:
         messages.insert(0, {"role": "system", "content": instructions})
-    body: dict[str, Any] = {"model": model, "messages": messages, "temperature": 0, "response_format": {"type": "json_object"}}
+    body: dict[str, Any] = {"model": model, "messages": messages, "response_format": {"type": "json_object"}}
     if cache_key is not None:
         body["prompt_cache_key"] = cache_key
-    with timeout_recorded(usage_context, model):
-        response = httpx2.post(
-            "https://api.openai.com/v1/chat/completions",
-            headers={"Authorization": f"Bearer {key}"},
-            json=body,
-            timeout=120.0,
-        )
+    if model not in _models_without_temperature:
+        body["temperature"] = 0
+
+    def send() -> httpx2.Response:
+        with timeout_recorded(usage_context, model):
+            return httpx2.post(
+                "https://api.openai.com/v1/chat/completions",
+                headers={"Authorization": f"Bearer {key}"},
+                json=body,
+                timeout=120.0,
+            )
+
+    response = send()
+    if "temperature" in body and _refuses_temperature(response):
+        _models_without_temperature.add(model)
+        del body["temperature"]
+        response = send()
     response.raise_for_status()
     payload = response.json()
     record_usage(usage_context, model, payload)
     return _answer_text(payload["choices"][0])
+
+
+def _refuses_temperature(response: httpx2.Response) -> bool:
+    """Whether OpenAI turned the request down because the model does not take the temperature it was sent."""
+    return response.status_code == 400 and response.json().get("error", {}).get("param") == "temperature"
 
 
 def _answer_text(choice: dict[str, Any]) -> str:
