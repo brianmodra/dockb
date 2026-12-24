@@ -11,11 +11,6 @@ authentication stay as they are.
 
 ## 1. Changes for hundreds of users
 
-### Password hashing
-
-Each Argon2id check uses 46 MiB. A limit on simultaneous checks bounds the memory that a burst of
-sign-ins can take.
-
 ### Throttling
 
 `LoginThrottle` counts failures per username and per IP address.
@@ -115,7 +110,7 @@ delete, this erases the account row, manuscripts, graph data and git history aft
 
 ## 5. Order of work
 
-1. The hashing limit and throttling.
+1. Throttling.
 2. Limits per account.
 3. Registration, including the check on OAuth sign-ins.
 4. Closing an account, and "sign out everywhere".

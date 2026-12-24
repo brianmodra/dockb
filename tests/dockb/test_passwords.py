@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import hashlib
 import inspect
+import threading
+import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock
@@ -293,3 +295,46 @@ def test_passwords_are_compared_as_submitted_and_not_normalised():
     assert composed != decomposed, "these must be different byte sequences"
     assert unicodedata.normalize("NFC", decomposed) == composed, "and the same text"
     assert not verify_password(_PEPPER, composed, hash_password(_PEPPER, decomposed))
+
+
+class TestSimultaneousHashing:
+    def test_only_so_many_operations_hold_memory_at_once(self, monkeypatch) -> None:
+        """Checking and hashing share one limit, since both take the same memory."""
+        lock = threading.Lock()
+        running = 0
+        most = 0
+
+        class _SlowHasher:
+            def _work(self) -> None:
+                nonlocal running, most
+                with lock:
+                    running += 1
+                    most = max(most, running)
+                time.sleep(0.02)
+                with lock:
+                    running -= 1
+
+            def hash(self, _password: bytes) -> str:
+                self._work()
+                return "a-hash"
+
+            def verify(self, _stored: str, _password: bytes) -> bool:
+                self._work()
+                return True
+
+        monkeypatch.setattr(passwords, "_HASHER", _SlowHasher())
+
+        def one(index: int) -> None:
+            if index % 2:
+                passwords.hash_password(b"pepper", "a long enough password")
+            else:
+                passwords.verify_password(b"pepper", "a guess", "a-hash")
+
+        with ThreadPoolExecutor(16) as pool:
+            list(pool.map(one, range(32)))
+
+        assert most == passwords.MAX_SIMULTANEOUS_HASHES == 4
+
+    def test_a_refused_check_gives_its_place_back(self) -> None:
+        for _ in range(passwords.MAX_SIMULTANEOUS_HASHES + 1):
+            assert not passwords.verify_password(b"pepper", "a guess", "not an argon2 hash")

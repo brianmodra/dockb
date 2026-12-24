@@ -309,15 +309,12 @@ supplied is unverified and therefore not an identity.
     this property (`TokenEncryptor.try_decrypt` returns `None` after a rotation), so this is not a
     new class of operational surprise — but it is a new way to lose access to accounts, and the
     two should be rotated separately.
-- The verification runs off the event loop. Argon2id is deliberately slow and memory-hard, and
-  asyncio is cooperative and single-threaded: a blocking call in an `async def` route stalls
-  every concurrent request for its full duration, whether or not it releases the GIL. The login
-  route is therefore `async def` and offloads verification with
-  `fastapi.concurrency.run_in_threadpool`, leaving the rest of `AuthService` synchronous.
-- The offload belongs at that route and nowhere else, because the other caller has no event loop
-  to stall: the CLI generates, hashes and resets passwords in a plain synchronous process. So
-  `passwords.py` is a synchronous module throughout, and `run_in_threadpool` is applied where the
-  asynchronous caller is.
+- At most `MAX_SIMULTANEOUS_HASHES` (4) hashes run at once, which bounds a burst of sign-ins to 184 MiB. The
+  limit is in `passwords.py`, so no caller can go round it.
+- The routes that hash a password run in a small thread pool of their own. Argon2id is deliberately slow, so
+  on the event loop it would stall every request, and in the shared pool a burst of sign-ins waiting for
+  their turn would take the threads that serve manuscripts. The CLI has no event loop, so `passwords.py`
+  itself is synchronous.
 - The not-found path verifies against a precomputed dummy hash, so that a request for a
   non-existent username costs the same as a wrong password. Skipping it is a reliable username
   oracle. The dummy is hashed with **the same Argon2id parameters** as a real one — a cheaper

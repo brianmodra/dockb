@@ -7,17 +7,21 @@ HTML success or error page for the browser tab. See ``README_auth.md`` §6.
 
 ``POST /api/auth/login/password`` signs in with a username and password, and
 ``POST /api/auth/change-password`` replaces one after proving the current one.
-Argon2 runs at ~46 MiB and ~80 ms, so both are handed to the threadpool rather than
-run on the event loop. See ``README_auth.md`` §7.
+Argon2 runs at ~46 MiB and ~80 ms, so both run in threads of their own rather than on
+the event loop. See ``README_auth.md`` §7.
 """
 
 # pylint: disable=invalid-name,missing-function-docstring,global-statement
 
 from __future__ import annotations
 
+import asyncio
 import html
 import logging
-from typing import Any
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
+from typing import Any, TypeVar
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse
@@ -35,7 +39,7 @@ from dockb.controllers.schemas.auth import (
     TwoFactorVerifyRequest,
 )
 from dockb.infrastructure.email.service import EmailDeliveryError, EmailUnavailableError
-from dockb.passwords import PasswordPolicyError
+from dockb.passwords import MAX_SIMULTANEOUS_HASHES, PasswordPolicyError
 from dockb.services.auth_service import (
     InvalidLoginStateError,
     InvalidResetTokenError,
@@ -51,6 +55,12 @@ from dockb.services.auth_service import (
 
 router = APIRouter(tags=["auth"])
 logger = logging.getLogger(__name__)
+
+_Result = TypeVar("_Result")
+
+# More threads than MAX_SIMULTANEOUS_HASHES, because a sign-in that emails a code holds its
+# thread while the mail server answers.
+_password_threads = ThreadPoolExecutor(max_workers=2 * MAX_SIMULTANEOUS_HASHES, thread_name_prefix="password")
 
 _auth_service: Any = None
 
@@ -119,6 +129,15 @@ def _caller_ip(request: Request) -> str:
     proxy and rate limit there instead.
     """
     return request.client.host if request.client is not None else ""
+
+
+async def _run_password_check(check: Callable[..., _Result], *args: Any, **kwargs: Any) -> _Result:
+    """Run *check*, which hashes a password, in the threads kept for that.
+
+    Argon2id is slow on purpose, so it may not run on the event loop. Callers beyond the
+    limit wait without holding a thread, which leaves the shared pool to every other route.
+    """
+    return await asyncio.get_running_loop().run_in_executor(_password_threads, partial(check, *args, **kwargs))
 
 
 def _too_many_attempts(exc: RateLimitedError) -> HTTPException:
@@ -350,16 +369,11 @@ async def auth_login_password(
     response: Response,
     svc: Any = Depends(get_auth_service),
 ) -> dict[str, Any]:
-    """Sign in with a username and password, and set the session cookie.
-
-    The Argon2id verification runs in the threadpool. It is deliberately
-    expensive — that is what makes a stolen hash costly to crack — so calling it on
-    the event loop would stall every other request for the ~80ms it takes.
-    """
+    """Sign in with a username and password, and set the session cookie."""
     if svc is None:
         raise HTTPException(status_code=503, detail="backend_not_ready")
     try:
-        result = await run_in_threadpool(
+        result = await _run_password_check(
             svc.login_with_password,
             body.username,
             body.password,
@@ -401,7 +415,7 @@ async def auth_change_password(
     if svc is None:
         raise HTTPException(status_code=401, detail="not_authenticated")
     try:
-        await run_in_threadpool(svc.change_password, user_id, body.current_password, body.new_password)
+        await _run_password_check(svc.change_password, user_id, body.current_password, body.new_password)
     except LoginFailedError as exc:
         raise HTTPException(status_code=401, detail="invalid_username_or_password") from exc
     except PasswordUnchangedError as exc:
@@ -467,7 +481,7 @@ async def auth_confirm_password_reset(
     if svc is None:
         raise HTTPException(status_code=503, detail="backend_not_ready")
     try:
-        await run_in_threadpool(svc.reset_password, body.token, body.new_password)
+        await _run_password_check(svc.reset_password, body.token, body.new_password)
     except InvalidResetTokenError as exc:
         raise HTTPException(status_code=400, detail="invalid_reset_token") from exc
     except PasswordPolicyError as exc:

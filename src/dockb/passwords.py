@@ -8,8 +8,8 @@ password may be and what a hash of one looks like.
 
 Everything here is synchronous. Argon2id is deliberately slow and memory-hard, so a
 caller on the event loop must not call it directly — it would stall every concurrent
-request for the whole duration. The login route offloads with
-``fastapi.concurrency.run_in_threadpool``; the CLI has no event loop to stall.
+request for the whole duration. The routes that call this run it in threads of their own;
+the CLI has no event loop to stall.
 
 Passwords are keyed with a pepper derived from the server secret, which is not stored
 alongside them. That stops a stolen ``dockb_app.db`` from being cracked on the attacker's
@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import threading
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
@@ -39,6 +40,10 @@ MAXIMUM_LENGTH = 128
 _MEMORY_COST = 47104
 _TIME_COST = 1
 _PARALLELISM = 1
+
+# Bounds the memory a burst of sign-ins can take, to this many times _MEMORY_COST.
+MAX_SIMULTANEOUS_HASHES = 4
+_hashing_slots = threading.BoundedSemaphore(MAX_SIMULTANEOUS_HASHES)
 
 # A hash of a value nobody has, standing in for the password of an account that has none,
 # so that both an unknown username and a `NULL` password_hash cost the same to reject as
@@ -109,7 +114,8 @@ def hash_password(pepper: bytes, password: str, *, generated: bool = False) -> s
     every machine that shares a secret, so changing it invalidates every password at once.
     """
     _check_policy(password, generated=generated)
-    return _HASHER.hash(_keyed(pepper, password))
+    with _hashing_slots:
+        return _HASHER.hash(_keyed(pepper, password))
 
 
 def verify_password(pepper: bytes, password: str, stored: str | None) -> bool:
@@ -123,7 +129,8 @@ def verify_password(pepper: bytes, password: str, stored: str | None) -> bool:
     it matches.
     """
     try:
-        return _HASHER.verify(stored or DUMMY_HASH, _keyed(pepper, password))
+        with _hashing_slots:
+            return _HASHER.verify(stored or DUMMY_HASH, _keyed(pepper, password))
     except (InvalidHashError, VerificationError):
         # A mismatch, or a `password_hash` that did not come out of argon2 — a corrupted
         # column, or a value written by something else. Both are a refusal to sign in,
