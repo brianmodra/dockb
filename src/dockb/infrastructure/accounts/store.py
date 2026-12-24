@@ -467,6 +467,20 @@ class AccountStore(  # pylint: disable=too-many-public-methods
         finally:
             connection.close()
 
+    def set_admin(self, username: str, is_admin: bool) -> None:
+        """Give *username* the admin role, or take it away.
+
+        ``credentials_changed_at`` is not stamped, because the role is read on every request and so changes
+        for a live session without ending it.
+        """
+        connection = self._connect()
+        try:
+            cursor = connection.execute("UPDATE users SET is_admin = ? WHERE username = ?", (int(is_admin), normalize_username(username)))
+            _reject_unknown_user(cursor.rowcount, username)
+            connection.commit()
+        finally:
+            connection.close()
+
     def list_users(self) -> list[dict[str, Any]]:
         """Return every account, oldest first, without password hashes.
 
@@ -478,7 +492,7 @@ class AccountStore(  # pylint: disable=too-many-public-methods
         try:
             rows = connection.execute("""
                 SELECT id, username, email, display_name, avatar_url, must_change_password,
-                       two_factor_method, blocked_at, deleted_at, last_login_at, created_at
+                       two_factor_method, is_admin, blocked_at, deleted_at, last_login_at, created_at
                 FROM users ORDER BY created_at, username
                 """).fetchall()
         finally:
@@ -641,7 +655,7 @@ class AccountStore(  # pylint: disable=too-many-public-methods
             connection.close()
 
 
-_SCHEMA_VERSION = 18
+_SCHEMA_VERSION = 19
 
 # The app-state columns the editor writes through ``set_app_state``.
 APP_STATE_FIELDS = (
@@ -823,6 +837,13 @@ def _add_raw_markdown_enabled(connection: sqlite3.Connection) -> None:
         connection.executescript(_RAW_MARKDOWN_ENABLED_MIGRATION)
 
 
+def _add_admin_role(connection: sqlite3.Connection) -> None:
+    """Add whether each account is an administrator, which none of the existing ones is."""
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(users)")}
+    if "is_admin" not in columns:
+        connection.execute("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0")
+
+
 def _add_password_credentials(connection: sqlite3.Connection) -> None:
     """Add the credential, blocking and deletion columns, and the unique email index.
 
@@ -857,6 +878,7 @@ _MIGRATIONS: tuple[tuple[int, Callable[[sqlite3.Connection], None]], ...] = (
     (16, add_exports),
     (17, share_line_spacing),
     (18, add_model_usage_table),
+    (19, _add_admin_role),
 )
 
 _BASE_SCHEMA = """
@@ -874,6 +896,7 @@ CREATE TABLE IF NOT EXISTS users (
     deleted_at              TEXT,
     two_factor_method       TEXT CHECK (two_factor_method IN ('totp', 'email')),
     totp_secret             BLOB,
+    is_admin                INTEGER NOT NULL DEFAULT 0,
     created_at              TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

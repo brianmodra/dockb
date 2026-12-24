@@ -88,9 +88,13 @@ Usage from before the table existed is not in it, so early periods report too li
 
 - `dockb users grant-admin <username>` and `dockb users revoke-admin <username>` are the only ways to
   change it. No route can, so a stolen admin session cannot create another administrator.
+- `grant-admin` refuses a deleted account. Deleting an administrator keeps the flag, so `undelete` brings the
+  role back; `revoke-admin` removes it for good.
+- Neither command ends a session, because the flag is read on every request.
 - `dockb users list` shows which accounts are administrators.
 - A `get_current_admin` dependency builds on `get_current_user` and reads the flag on every request, so
-  revoking it takes effect at once. A signed-in account without it gets `403 admin_required`.
+  revoking it takes effect at once. A signed-in account without it gets `403 admin_required`. One that must
+  first change a temporary password gets `403 password_change_required`, as on every other route.
 - `GET /api/auth/me` and the sign-in responses include `is_admin`, which only decides whether the editor
   shows the link. The routes make their own check.
 

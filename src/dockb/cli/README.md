@@ -89,12 +89,13 @@ A missing or blank variable is reported as one `error:` line naming it, and the 
 | Command | Effect |
 | --- | --- |
 | `create --username <name> --email <address> [--display-name <name>]` | Generates a temporary password, prints it once, sets `must_change_password`. |
-| `list` | Every account with its state and enrolled second factor, including soft-deleted ones. Never prints a password, hash, or TOTP secret. |
+| `list` | Every account with its state, enrolled second factor and `admin` for an administrator, including soft-deleted ones. Never prints a password, hash, or TOTP secret. |
 | `set-password <username>` | Re-issues a temporary password and re-arms `must_change_password`. |
 | `disable-2fa <username>` | Clears the second factor and all pending 2FA/recovery state, and ends live sessions. |
 | `block <username>` / `unblock <username>` | Refuse logins and end live sessions, or reverse it. |
 | `delete <username> --yes` | Soft delete: refuses logins, ends sessions, keeps the row. |
 | `undelete <username>` | Clears the soft delete, leaving the credentials alone. |
+| `grant-admin <username>` / `revoke-admin <username>` | Let an account see every account's token usage, or stop it. No HTTP route can. Sessions stay open, and the change applies to their next request. |
 | `assign <document-id> <username>` | Gives one document to an account, moving its markdown tree with it. |
 | `assign --all-to <username> --yes` | Gives every document that belongs to no account to one account. |
 

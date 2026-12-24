@@ -11,11 +11,14 @@ documents, or one whose account was deleted, is in nobody's library and cannot b
 reached over HTTP at all. There is no transfer control in the editor, so this
 command is the whole of the ownership-transfer surface. It is also the only
 subcommand that reaches the knowledge graph, and so the only one that needs the
-Neo4j settings — the other eight need only ``DOCKB_SECRET_KEY``.
+Neo4j settings — the others need only ``DOCKB_SECRET_KEY``.
 
 Every command that generates a password prints it **once**, on stdout, and never
 logs it. No command accepts one as an argument, because an argument is recorded in
 the shell history and the process table.
+
+``grant-admin`` and ``revoke-admin`` are the only way to change who is an administrator, so that nobody can
+give the role away over HTTP with a stolen session.
 
 None of these commands reach into a running server. ``block``, ``delete``,
 ``set-password`` and ``disable-2fa`` end a live session by stamping
@@ -175,7 +178,8 @@ def _cmd_list(admin: _Admin, _args: argparse.Namespace) -> int:
         if user.get("must_change_password"):
             states.append("must change password")
         method = user.get("two_factor_method") or "-"
-        print(f"{user['id']}\t{user['username']}\t{user['email'] or '-'}\t{', '.join(states) or 'active'}\t{method}")
+        role = "admin" if user["is_admin"] else "-"
+        print(f"{user['id']}\t{user['username']}\t{user['email'] or '-'}\t{', '.join(states) or 'active'}\t{method}\t{role}")
     return _EXIT_OK
 
 
@@ -222,6 +226,23 @@ def _cmd_undelete(admin: _Admin, args: argparse.Namespace) -> int:
     username = normalize_username(args.username)
     admin.store.restore_user(username)
     print(f"restored {username}")
+    return _EXIT_OK
+
+
+def _cmd_grant_admin(admin: _Admin, args: argparse.Namespace) -> int:
+    username = normalize_username(args.username)
+    row = admin.store.get_user(username)
+    if row is not None and row["deleted_at"]:
+        return _fail(f"user {username!r} is deleted; run 'dockb users undelete {username}' before making it an administrator")
+    admin.store.set_admin(username, True)
+    print(f"{username} is now an administrator")
+    return _EXIT_OK
+
+
+def _cmd_revoke_admin(admin: _Admin, args: argparse.Namespace) -> int:
+    username = normalize_username(args.username)
+    admin.store.set_admin(username, False)
+    print(f"{username} is no longer an administrator")
     return _EXIT_OK
 
 
@@ -337,6 +358,8 @@ _HANDLERS = {
     "unblock": _cmd_unblock,
     "delete": _cmd_delete,
     "undelete": _cmd_undelete,
+    "grant-admin": _cmd_grant_admin,
+    "revoke-admin": _cmd_revoke_admin,
     "assign": _cmd_assign,
 }
 
@@ -367,6 +390,8 @@ def _build_parser() -> argparse.ArgumentParser:
         ("undelete", "clear a soft delete, leaving credentials alone"),
         ("set-password", "re-issue a temporary password and require a change"),
         ("disable-2fa", "clear the account's second factor and end live sessions"),
+        ("grant-admin", "let the account see every account's token usage"),
+        ("revoke-admin", "take the administrator role away"),
     ):
         sub = commands.add_parser(name, help=help_text)
         sub.add_argument("username", help="the account; matched case-insensitively")

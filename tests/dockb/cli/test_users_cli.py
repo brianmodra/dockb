@@ -248,7 +248,7 @@ class TestList:
 
         assert _run(["list"]) == 0
         row = next(line for line in capsys.readouterr().out.splitlines() if store_id in line)
-        assert row.split("\t")[-1] == "-"
+        assert row.split("\t")[4] == "-"
 
     def test_it_shows_the_enrolled_second_factor(self, store, capsys):
         _run(["create", "--username", "abby", "--email", "abby@example.com"])
@@ -258,7 +258,7 @@ class TestList:
 
         assert _run(["list"]) == 0
         row = next(line for line in capsys.readouterr().out.splitlines() if store_id in line)
-        assert row.split("\t")[-1] == "email"
+        assert row.split("\t")[4] == "email"
 
     def test_it_never_prints_the_totp_secret(self, store, capsys):
         _run(["create", "--username", "abby", "--email", "abby@example.com"])
@@ -348,6 +348,67 @@ class TestBlock:
         _run(["block", "abby"])
         _run(["unblock", "abby"])
         assert store.get_credentials("abby")["credentials_changed_at"] != before
+
+
+class TestAdminRole:
+    @staticmethod
+    def _create(username: str) -> None:
+        _run(["create", "--username", username, "--email", f"{username}@example.com"])
+
+    @staticmethod
+    def _admin_column(capsys) -> dict[str, str]:
+        capsys.readouterr()
+        assert _run(["list"]) == 0
+        rows = [line.split("\t") for line in capsys.readouterr().out.splitlines()]
+        return {row[1]: row[5] for row in rows}
+
+    def test_a_created_account_is_not_an_administrator(self, capsys):
+        self._create("abby")
+        assert self._admin_column(capsys) == {"abby": "-"}
+
+    def test_grant_makes_only_the_named_account_an_administrator(self, capsys):
+        self._create("abby")
+        self._create("brian")
+        capsys.readouterr()
+        assert _run(["grant-admin", "Abby"]) == 0
+        assert capsys.readouterr().out == "abby is now an administrator\n"
+        assert self._admin_column(capsys) == {"abby": "admin", "brian": "-"}
+
+    def test_revoke_takes_it_away(self, capsys):
+        self._create("abby")
+        _run(["grant-admin", "abby"])
+        capsys.readouterr()
+        assert _run(["revoke-admin", "ABBY"]) == 0
+        assert capsys.readouterr().out == "abby is no longer an administrator\n"
+        assert self._admin_column(capsys) == {"abby": "-"}
+
+    def test_either_command_can_be_repeated(self, capsys):
+        self._create("abby")
+        assert [_run(["grant-admin", "abby"]), _run(["grant-admin", "abby"])] == [0, 0]
+        assert self._admin_column(capsys) == {"abby": "admin"}
+        assert [_run(["revoke-admin", "abby"]), _run(["revoke-admin", "abby"])] == [0, 0]
+        assert self._admin_column(capsys) == {"abby": "-"}
+
+    @pytest.mark.parametrize("command", ["grant-admin", "revoke-admin"])
+    def test_an_unknown_username_is_an_error(self, capsys, command):
+        assert _run([command, "nobody"]) == 1
+        assert "nobody" in capsys.readouterr().err
+
+    def test_grant_refuses_a_deleted_account_and_says_how_to_restore_it(self, store, capsys):
+        self._create("abby")
+        _run(["delete", "abby", "--yes"])
+        capsys.readouterr()
+        assert _run(["grant-admin", "abby"]) == 1
+        assert "undelete abby" in capsys.readouterr().err
+        assert not store.get_user("abby")["is_admin"]
+
+    def test_revoke_works_on_a_deleted_account_so_that_undelete_does_not_bring_the_role_back(self, store):
+        self._create("abby")
+        _run(["grant-admin", "abby"])
+        _run(["delete", "abby", "--yes"])
+        assert _run(["revoke-admin", "abby"]) == 0
+        _run(["undelete", "abby"])
+        assert not store.get_user("abby")["is_admin"]
 
 
 class TestDelete:

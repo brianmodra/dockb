@@ -72,6 +72,7 @@ The tables are declared in `_SCHEMA` and created on every connection, then broug
 | `deleted_at` | TEXT | Set by a soft delete. |
 | `two_factor_method` | TEXT | `totp` or `email` when 2FA is enrolled. |
 | `totp_secret` | BLOB | Encrypted TOTP secret; `NULL` for email 2FA or no 2FA. |
+| `is_admin` | INTEGER | Whether the account may read every account's token usage. Only the CLI changes it. |
 | `created_at` | TEXT | `CURRENT_TIMESTAMP` default. |
 
 Identity is the `username`, not the `id`: sessions, cookies, and app state all carry it.
@@ -154,7 +155,8 @@ the same check. Version 12 added `pov_analyses`, and version 13
 the `PRAGMA table_info` check. Version 16 added `export_templates`, `contact_details` and
 `last_export_templates`, with `IF NOT EXISTS`.
 Version 17 gave each stored export template one line spacing, its body text's.
-Version 18 added `model_usage` and its indexes, with `IF NOT EXISTS`.
+Version 18 added `model_usage` and its indexes, with `IF NOT EXISTS`, and version 19
+`users.is_admin`, with the `PRAGMA table_info` check.
 
 ### `app_state`
 
@@ -308,6 +310,8 @@ specifies; the other half — hashing, verification, sessions — is in `AuthSer
   `soft_delete_user` — each writes its own complete `UPDATE` and raises
   `UnknownUserError` when no row matched, so a mistyped username in the CLI is reported
   rather than silently doing nothing.
+- `set_admin(username, is_admin)` — gives or takes the admin role. It does not stamp `credentials_changed_at`,
+  because the role is read on every request.
 - `list_users()` — every account without hashes or ids.
 - `set_two_factor` / `get_two_factor_state` — write and read the single enrolled method,
   encrypting or decrypting a TOTP secret around the database row.
