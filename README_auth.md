@@ -583,6 +583,9 @@ None. The two this document held — the store layout for per-user ownership, an
 document belonging to a soft-deleted account should mean — were settled by the ownership work and
 are recorded in §10.
 
+Proposed changes for hundreds of users, self-registration, and sessions that survive a restart are in
+`README_auth_scaling.md`.
+
 ## 10. Resolved questions
 
 Settled while the design was implemented, or decided since:
