@@ -1,17 +1,16 @@
-# Authentication for Hundreds of Users
+# Self-registration and Accounts for Hundreds of Users
 
 ## Executive Summary
 
-This document proposes how DockB serves hundreds of accounts, and lets people register themselves. `README_auth.md` describes the behaviour in force.
+This document proposes how people register for DockB by themselves, and what has to be in place before a public
+server lets them. A visitor confirms an email address and then chooses a username and password. Because anyone
+can then hold an account, each account also gets limits on paid model use and storage, and can be closed by the
+person who owns it.
 
-People register by confirming an email address
-and then choosing a username and password. Because anyone can then hold an account, each account also
-gets limits on paid model use and storage. Argon2id passwords, the signed cookie and two-factor
-authentication stay as they are.
+Registration is not built, and only an administrator can create accounts. [`README_auth.md`](README_auth.md)
+describes how signing in works now.
 
-## 1. Changes for hundreds of users
-
-### Administration
+## 1. Administration
 
 - "Sign out everywhere" deletes all of an account's sessions.
 - An admin role, granted only from the CLI, opens a page that reports token usage. The design is in

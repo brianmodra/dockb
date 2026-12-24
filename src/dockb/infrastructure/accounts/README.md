@@ -2,21 +2,15 @@
 
 ## Executive Summary
 
-This note describes the backend's server-owned account data, kept in one SQLite file: users,
-linked OAuth accounts, sign-ins, editor state including the chosen proofreading language, what the
-chapter list shows, which quotes the dialogue of new documents uses and when the writer's AI work may run, each document's accepted words, what the
-model said about each paragraph's point of view, the sentences the writer told it to ignore,
-the writer's export templates and contact details, what each account's OpenAI calls used, and the AI work waiting for after hours, so a restart does not lose a day's saves. Editor state is saved one field at a
-time, so saving one setting never erases another. Accounts are not part of the document graph, so they live in a
-relational store rather than in Neo4j. Glossary rows are keyed by username and document id, so one
-writer's words cannot leak into another's manuscript.
+This note describes the one SQLite file that holds everything DockB keeps about its accounts: the people and their
+sign-ins, second factors and password resets, each writer's editor settings, accepted words, export
+templates and contact details, what each account's AI calls used, and the AI work waiting for after hours. It is separate
+from the graph database, which holds the manuscripts.
 
-It also records the schema, migrations, and accessors for password resets, two-factor challenges,
-email codes, and TOTP secrets. Recovery values are stored as hashes, TOTP secrets use a separate
-domain-derived encryption key, and clearing 2FA removes stored recovery state and (unless the
-account holder removed it with a valid code) stamps `credentials_changed_at`; a password reset keeps 2FA, clearing only pending challenges and codes, and abandons in-memory
-enrollments in the auth service.
-For the decisions behind the store, see `README_auth.md` at the repository root.
+It is for anyone changing what is stored about an account. It lists every table, how an existing database is
+brought up to date, and how secrets are kept: passwords, sign-ins, reset links and codes only as hashes, and
+provider tokens and authenticator secrets encrypted. For the decisions behind it, see `README_auth.md` at the
+repository root.
 
 ## Package Structure
 

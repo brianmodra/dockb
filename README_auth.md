@@ -2,20 +2,18 @@
 
 ## Executive Summary
 
-This document explains who may use DockB and where each account lives. An administrator creates
+This document explains who may use DockB and how they sign in. An administrator creates
 accounts from the command line with a temporary password; the editor signs in with that password,
-lets a writer replace it, and offers a 24-hour email reset link if it is forgotten. A writer may
-add one second factor, either TOTP or a five-minute email code. The backend owns the session cookie,
-and the account store keeps users, encrypted provider tokens, recovery state, and each writer's
-editor state in one SQLite database. The backend also has OAuth routes, but the editor's sign-in
-gate is password-only.
+makes the writer replace it, and offers a 24-hour email reset link if it is forgotten. A writer may
+add one second factor, either an authenticator app or a five-minute email code. A sign-in survives a restart of the
+server, ends an hour after it stops being used, and never lasts more than 30 days. Repeated wrong passwords
+are slowed down, and never lock an account.
 
-The document records both the decisions and the rules the code implements: no local mode, enforced
-first-use password change, per-account manuscript ownership, soft delete, blocking, recovery and
-2FA, and both ways to end a session. It points to the schema note in
-`src/dockb/infrastructure/accounts/README.md`, the session note in
-`src/dockb/infrastructure/session/README.md`, and the HTTP contract in
-`src/dockb/controllers/README_API.md` for the mechanics.
+It records the decisions and the rules the code follows: there is no way to use DockB without signing in, each
+manuscript belongs to one account, and blocking, deleting or changing a password ends every
+sign-in at once. The mechanics are in `src/dockb/infrastructure/accounts/README.md` (the database),
+`src/dockb/infrastructure/session/README.md` (the cookie) and
+`src/dockb/controllers/README_API.md` (the HTTP contract).
 
 ## 1. Context and constraints
 
@@ -568,8 +566,7 @@ None. The two this document held — the store layout for per-user ownership, an
 document belonging to a soft-deleted account should mean — were settled by the ownership work and
 are recorded in §10.
 
-Proposed changes for hundreds of users and self-registration are in
-`README_auth_scaling.md`.
+The proposal for self-registration is in `README_auth_scaling.md`.
 
 ## 10. Resolved questions
 

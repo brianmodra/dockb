@@ -125,7 +125,7 @@ command that ran and refused. Every refusal is one `error:` line on stderr, neve
 
 None of these commands reach into a running server. `block`, `delete`, `set-password`, `disable-2fa`
 and `undelete` end a live session by stamping `credentials_changed_at`, which the server compares on
-its next request — this process cannot evict an in-memory session it does not own. See
+its next request. See
 `../../../README_auth.md` §7 for the reasoning.
 
 ## Give a document to an account
