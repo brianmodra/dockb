@@ -4,8 +4,10 @@ Call ``create_app()`` to get a FastAPI app with all routers and middleware
 registered.  Service wiring is handled separately by ``composition.wire()``.
 """
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse
+from neo4j.exceptions import ConnectionAcquisitionTimeoutError
 
 from dockb.controllers.ai import router as ai_router
 from dockb.controllers.app_state import router as app_state_router
@@ -36,11 +38,17 @@ from dockb.timing import TimingMiddleware
 _authenticated = (Depends(get_current_user),)
 
 
+def _database_busy(_request: Request, _error: Exception) -> JSONResponse:
+    """Answer a request that waited too long for a database connection."""
+    return JSONResponse({"detail": "database_busy"}, status_code=503, headers={"Retry-After": "5"})
+
+
 def create_app() -> FastAPI:
     """Create and return a FastAPI application with all routers and middleware."""
     application = FastAPI(title="DockB")
     application.add_middleware(GZipMiddleware, minimum_size=500)
     application.add_middleware(TimingMiddleware)
+    application.add_exception_handler(ConnectionAcquisitionTimeoutError, _database_busy)
     application.include_router(documents_router, dependencies=_authenticated)
     application.include_router(auth_router)
     application.include_router(app_state_router)

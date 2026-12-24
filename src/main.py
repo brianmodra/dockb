@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 
 from dockb.app_factory import create_app
 from dockb.composition import resolve_document_base_dir, unwire, wire
-from dockb.infrastructure.neo4j.session_factory import SessionFactory
+from dockb.infrastructure.neo4j.session_factory import Neo4jLimits, SessionFactory
 from dockb.mcp_server import serve
 
 # Load environment from repo root .env regardless of cwd
@@ -41,6 +41,7 @@ async def startup() -> None:
         uri=os.environ["NEO4J_URL"],
         user=os.environ["NEO4J_USER"],
         password=os.environ["NEO4J_PASSWORD"],
+        limits=Neo4jLimits.from_env(os.environ),
     )
     document_base_dir = resolve_document_base_dir()
     wire(

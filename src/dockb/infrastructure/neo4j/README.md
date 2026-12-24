@@ -34,6 +34,16 @@ account's lock.
 `SessionLike` is what repository annotations accept. A command-line tool, which has one thread, can
 therefore hand its repositories a bare neo4j session.
 
+## Limits and retries
+
+`Neo4jLimits` holds the pool size, the wait for a connection, and the time one transaction may take; the
+server reads them from the `NEO4J_*` variables in `.env.example`. A request that gets no connection in
+time is answered `503 database_busy`, so that an overloaded server fails quickly instead of queueing.
+
+`retry_transient_errors` repeats a transaction that Neo4j ended for a temporary reason, usually a deadlock
+between two writes. It takes the whole transaction, because Neo4j has rolled back all of it. A save, a
+renumbering and `PooledSession.run()` all go through it.
+
 ## Load test
 
 `scripts/load_test.py` starts the server on temporary directories, has many writers open and save chapters

@@ -6,6 +6,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from neo4j.exceptions import TransientError
 
 from dockb.models.base import DataState
 from dockb.models.formatting import Decoration, Family, Style
@@ -997,6 +998,14 @@ class TestRetitle:
         assert "c.title_key = toLower(entry.title)" in final_cypher
         assert final_params["document_id"] == "d-1"
         assert final_params["entries"] == entries
+
+    def test_a_deadlocked_retitle_runs_both_statements_again(self, chapter_repo, neo4j_session):
+        tx = neo4j_session.begin_transaction.return_value.__enter__.return_value
+        neo4j_session.begin_transaction.return_value.__exit__.return_value = False
+        tx.run.side_effect = [None, TransientError("deadlock"), None, None]
+        chapter_repo.retitle("d-1", owner=_OWNER, entries=[{"id": "ch-1", "title": "Opening 1"}])
+        assert neo4j_session.begin_transaction.call_count == 2
+        assert tx.run.call_args_list[2].args == tx.run.call_args_list[0].args
 
     def test_clearing_and_finals_share_one_transaction(self, chapter_repo, neo4j_session):
         chapter_repo.retitle("d-1", owner=_OWNER, entries=[{"id": "ch-1", "title": "Opening 1"}])

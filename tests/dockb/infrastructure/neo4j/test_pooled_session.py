@@ -9,8 +9,11 @@ from contextlib import contextmanager
 from typing import Any
 
 import pytest
+from neo4j import Query
+from neo4j.exceptions import TransientError
 
 from dockb.infrastructure.neo4j.pooled_session import RESULTS_DECODED_AT_ONCE, PooledSession
+from dockb.infrastructure.neo4j.session_factory import Neo4jLimits
 from dockb.services.document_locks import DocumentLocks
 
 
@@ -54,11 +57,13 @@ class _Session:
         self.on_run = on_run
         self.on_decode = on_decode
         self.events: list[str] = []
+        self.timeouts: list[float | None] = []
         self.arguments: list[tuple[Any, dict[str, Any]]] = []
 
-    def run(self, query: str, parameters: Any = None, **kwargs: Any) -> _Result:
+    def run(self, query: Query, parameters: Any = None, **kwargs: Any) -> _Result:
         self.arguments.append((parameters, kwargs))
-        return _Result(self, query)
+        self.timeouts.append(query.timeout)
+        return _Result(self, query.text)
 
     def begin_transaction(self, **kwargs: Any) -> _Transaction:
         self.arguments.append((None, kwargs))
@@ -69,6 +74,7 @@ class _SessionFactory:  # pylint: disable=too-few-public-methods
     def __init__(self, on_run: Callable[[str], None] = lambda _query: None, on_decode: Callable[[], None] = lambda: None) -> None:
         self._on_run = on_run
         self._on_decode = on_decode
+        self.limits = Neo4jLimits(transaction_seconds=42)
         self.sessions: list[_Session] = []
 
     @contextmanager
@@ -102,9 +108,25 @@ def _run_together(*actions: Callable[[], None]) -> list[BaseException]:
 class TestRun:
     def test_returns_every_row_and_closes_the_session(self) -> None:
         factory = _SessionFactory()
-        assert PooledSession(factory, DocumentLocks()).run("q", {"id": "d1"}, timeout=3) == ["a", "b"]  # type: ignore[arg-type]
+        assert PooledSession(factory, DocumentLocks()).run("q", {"id": "d1"}, extra=3) == ["a", "b"]  # type: ignore[arg-type]
         assert factory.sessions[0].events == ["closed"]
-        assert factory.sessions[0].arguments == [({"id": "d1"}, {"timeout": 3})]
+        assert factory.sessions[0].arguments == [({"id": "d1"}, {"extra": 3})]
+
+    def test_limits_how_long_the_query_may_take(self) -> None:
+        factory = _SessionFactory()
+        PooledSession(factory, DocumentLocks()).run("q")  # type: ignore[arg-type]
+        assert factory.sessions[0].timeouts == [42]
+
+    def test_runs_the_query_again_after_a_deadlock(self) -> None:
+        outcomes: Iterator[Exception | None] = iter([TransientError("deadlock"), None])
+
+        def deadlock_once(_query: str) -> None:
+            if (error := next(outcomes)) is not None:
+                raise error
+
+        factory = _SessionFactory(deadlock_once)
+        assert PooledSession(factory, DocumentLocks()).run("q") == ["a", "b"]  # type: ignore[arg-type]
+        assert [session.events for session in factory.sessions] == [["closed"], ["closed"]]
 
     def test_opens_a_session_for_each_query(self) -> None:
         factory = _SessionFactory()
@@ -161,12 +183,12 @@ class TestBeginTransaction:
     def test_commits_and_then_closes_the_session(self) -> None:
         factory = _SessionFactory()
         session = PooledSession(factory, DocumentLocks())  # type: ignore[arg-type]
-        with session.begin_transaction(metadata={"owner": "acct-1"}, timeout=7) as tx:
+        with session.begin_transaction(metadata={"owner": "acct-1"}) as tx:
             tx.run("one")
             tx.run("two")
         assert len(factory.sessions) == 1
         assert factory.sessions[0].events == ["begin", "one", "two", "commit", "closed"]
-        assert factory.sessions[0].arguments == [(None, {"metadata": {"owner": "acct-1"}, "timeout": 7})]
+        assert factory.sessions[0].arguments == [(None, {"metadata": {"owner": "acct-1"}, "timeout": 42})]
 
     def test_a_failed_transaction_rolls_back_and_closes_the_session(self) -> None:
         factory = _SessionFactory()

@@ -84,6 +84,25 @@ class TestCreateApp:
         assert "access-control-allow-origin" not in response.headers
         assert response.headers.get("access-control-allow-credentials") is None
 
+    def test_a_request_that_gets_no_database_connection_is_told_to_try_again(self) -> None:
+        from fastapi.testclient import TestClient
+        from neo4j.exceptions import ConnectionAcquisitionTimeoutError
+
+        from dockb.app_factory import create_app
+        from dockb.controllers.auth import get_current_user, get_owner
+        from dockb.controllers.chapters import get_ch_service
+
+        service = MagicMock()
+        service.list_by_document.side_effect = ConnectionAcquisitionTimeoutError("pool full at bolt://db:7687")
+        app = create_app()
+        app.dependency_overrides[get_current_user] = lambda: "writer"
+        app.dependency_overrides[get_owner] = lambda: "acct-1"
+        app.dependency_overrides[get_ch_service] = lambda: service
+        response = TestClient(app).get("/api/chapters", params={"document": "d1"})
+        assert response.status_code == 503
+        assert response.json() == {"detail": "database_busy"}
+        assert int(response.headers["retry-after"]) > 0
+
     def test_all_crud_routers_registered(self) -> None:
         from dockb.app_factory import create_app
 

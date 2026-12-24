@@ -6,6 +6,7 @@ from typing import Any
 
 from dockb.dialogue_quotes import DialogueQuotes, stored_dialogue_quotes
 from dockb.infrastructure.neo4j.base import BaseRepository
+from dockb.infrastructure.neo4j.retry import retry_transient_errors
 from dockb.infrastructure.neo4j.session_like import SessionLike
 from dockb.models.base import DataState
 from dockb.models.chapter import Chapter, folded_name_words
@@ -628,9 +629,13 @@ class ChapterRepository(BaseRepository[Chapter]):
         it was.
         """
         params = {"document_id": document_id, "owner": owner, "entries": entries}
-        with self._session.begin_transaction(metadata={"owner": owner}) as tx:
-            tx.run(_CLEAR_TITLE_KEYS_CYPHER, params)
-            tx.run(_RETITLE_CYPHER, params)
+
+        def clear_then_retitle() -> None:
+            with self._session.begin_transaction(metadata={"owner": owner}) as tx:
+                tx.run(_CLEAR_TITLE_KEYS_CYPHER, params)
+                tx.run(_RETITLE_CYPHER, params)
+
+        retry_transient_errors(clear_then_retitle)
 
     def load(self, chapter_id: str, owner: str) -> Chapter | None:  # pylint: disable=too-many-locals
         """Load a Chapter and its full child hierarchy from Neo4j.

@@ -3,6 +3,7 @@
 from unittest.mock import MagicMock
 
 import pytest
+from neo4j.exceptions import TransientError
 
 from dockb.infrastructure.neo4j.unit_of_work import UnitOfWork
 from dockb.models.base import DataState
@@ -344,6 +345,24 @@ class TestUnitOfWorkTransaction:
         assert len(session.transactions) == 1
         assert session.transactions[0].rolled_back and not session.transactions[0].committed
         assert uow._new
+
+    def test_a_deadlocked_commit_is_written_again_as_a_whole(self):
+        session = FakeSession()
+        document = Document(owner="acct-1", state=DataState.NEW)
+        chapter = Chapter(state=DataState.NEW)
+        doc_repo, ch_repo = MagicMock(), MagicMock()
+        ch_repo.save_many.side_effect = [TransientError("deadlock"), None]
+        uow = UnitOfWork(repos={Document: doc_repo, Chapter: ch_repo}, session=session)
+        uow.register(document)
+        uow.register(chapter, document_id="d1", owner="acct-1")
+        uow.commit()
+
+        assert len(session.transactions) == 2
+        failed, written = session.transactions[0], session.transactions[1]
+        assert failed.rolled_back and written.committed
+        assert [call.kwargs["session"] for call in doc_repo.save_many.call_args_list] == [failed, written]
+        assert doc_repo.save_many.call_args.args == ([(document, {})],)
+        assert not uow._new
 
     def test_the_transaction_names_the_account_that_owns_the_models(self):
         document = Document(owner="acct-1", state=DataState.NEW)

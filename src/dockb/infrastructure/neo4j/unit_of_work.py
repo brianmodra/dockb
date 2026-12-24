@@ -1,8 +1,10 @@
 """Unit of Work — tracks models to persist and dispatches them to repositories."""
 
+from functools import partial
 from typing import Any
 
 from dockb.infrastructure.neo4j.base import BaseRepository
+from dockb.infrastructure.neo4j.retry import retry_transient_errors
 from dockb.infrastructure.neo4j.session_like import SessionLike
 from dockb.models.base import DataState, DockbModel
 
@@ -99,9 +101,12 @@ class UnitOfWork:
         if session is None:
             self._write(repos, session=None, lenient=lenient)
         else:
-            with session.begin_transaction(metadata={"owner": self._owner()}) as tx:
-                self._write(repos, session=tx, lenient=lenient)
+            retry_transient_errors(partial(self._write_in_transaction, repos, session, lenient=lenient))
         self._clear()
+
+    def _write_in_transaction(self, repos: dict[type[DockbModel], BaseRepository[Any]], session: SessionLike, *, lenient: bool) -> None:
+        with session.begin_transaction(metadata={"owner": self._owner()}) as tx:
+            self._write(repos, session=tx, lenient=lenient)
 
     def _owner(self) -> str:
         """The account that owns every registered model."""
