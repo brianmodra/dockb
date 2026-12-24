@@ -20,6 +20,8 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
+from starlette.responses import Response
+from starlette.types import Scope
 
 EDITOR_MOUNT_PATH = "/editor"
 
@@ -29,6 +31,32 @@ _ENV_VAR = "DOCKB_FRONTEND_DIST"
 # main.py chdirs into run/ on startup, and by then this is the only anchor left.
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _DEFAULT_DIST_DIR = _REPO_ROOT / "frontend" / "dist"
+
+
+# What the editor's pages may load. `docx-preview` turns a Word file's pictures and fonts into data: and blob:
+# URLs, and it and the editor set styles from script, which is why those are allowed.
+_CONTENT_SECURITY_POLICY = "; ".join(
+    (
+        "default-src 'none'",
+        "script-src 'self'",
+        "connect-src 'self'",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' data: blob: https://fonts.gstatic.com",
+        "img-src 'self' data: blob:",
+        "form-action 'self'",
+        "base-uri 'none'",
+        "frame-ancestors 'none'",
+    )
+)
+
+
+class _EditorFiles(StaticFiles):
+    """The built renderer's files, each sent with the Content-Security-Policy."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        response.headers["Content-Security-Policy"] = _CONTENT_SECURITY_POLICY
+        return response
 
 
 def resolve_editor_dist_dir() -> Path:
@@ -57,6 +85,6 @@ def mount_editor_shell(application: FastAPI) -> None:
         return
     application.mount(
         EDITOR_MOUNT_PATH,
-        StaticFiles(directory=dist_dir, html=True),
+        _EditorFiles(directory=dist_dir, html=True),
         name="editor",
     )

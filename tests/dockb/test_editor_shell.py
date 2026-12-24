@@ -6,6 +6,7 @@ same-origin with the API and the ``SameSite=Strict`` session cookie is sent.
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from dockb.app_factory import create_app
@@ -130,6 +131,44 @@ class TestMountEditorShell:
         client = TestClient(app)
         assert client.get("/api/auth/config").json() != {"login_required": False}
         assert client.get("/editor/api/auth/config").text == '{"login_required": false}'
+
+
+class TestContentSecurityPolicy:
+    """The policy decides what the browser lets the editor's pages load and run."""
+
+    @staticmethod
+    def _directives(tmp_path, monkeypatch, path: str) -> dict[str, list[str]]:
+        dist = tmp_path / "dist"
+        _write_dist(dist)
+        monkeypatch.setenv("DOCKB_FRONTEND_DIST", str(dist))
+        policy = TestClient(create_app()).get(path).headers["Content-Security-Policy"]
+        return {name: sources for name, *sources in (directive.split() for directive in policy.split(";"))}
+
+    @pytest.mark.parametrize("path", ["/editor/", "/editor/index.html", "/editor/assets/index-abc123.js"])
+    def test_every_file_of_the_shell_carries_the_policy(self, tmp_path, monkeypatch, path):
+        assert self._directives(tmp_path, monkeypatch, path)
+
+    def test_only_scripts_served_by_dockb_run(self, tmp_path, monkeypatch):
+        directives = self._directives(tmp_path, monkeypatch, "/editor/")
+        assert directives["script-src"] == ["'self'"]
+
+    def test_the_editor_talks_to_dockb_only(self, tmp_path, monkeypatch):
+        directives = self._directives(tmp_path, monkeypatch, "/editor/")
+        assert directives["connect-src"] == ["'self'"]
+        assert directives["form-action"] == ["'self'"]
+
+    def test_what_the_policy_does_not_name_is_refused(self, tmp_path, monkeypatch):
+        directives = self._directives(tmp_path, monkeypatch, "/editor/")
+        assert directives["default-src"] == ["'none'"]
+        # These two do not fall back to default-src, so each has to be refused by name.
+        assert directives["base-uri"] == ["'none'"]
+        assert directives["frame-ancestors"] == ["'none'"]
+
+    def test_the_fonts_and_inline_styles_the_editor_uses_are_allowed(self, tmp_path, monkeypatch):
+        directives = self._directives(tmp_path, monkeypatch, "/editor/")
+        assert directives["style-src"] == ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"]
+        assert directives["font-src"] == ["'self'", "data:", "blob:", "https://fonts.gstatic.com"]
+        assert directives["img-src"] == ["'self'", "data:", "blob:"]
 
 
 class TestMountPath:  # pylint: disable=too-few-public-methods

@@ -542,7 +542,9 @@ enabled for the session from the user settings, which also disables the mode tog
 ## Layout
 
 - `src/main/main.ts` — sandboxed `BrowserWindow`; removes the default Electron
-  menu (`Menu.setApplicationMenu(null)`); Vite URL or `dist/index.html`.
+  menu (`Menu.setApplicationMenu(null)`); loads the Vite URL or the backend's `/editor/`. The window never
+  leaves that URL's origin and opens no second window, because any page in it gets the preload's access to
+  the file cache. Links to other sites go through `openExternal`.
 - `src/main/preload.ts` — `window.dockb` (`platform`, `openExternal`, `quit`, cache bridge).
 - `src/renderer/` — `index.ts` wires the `ApiClient` and mounts the shell;
   `main.ts` builds it; `api/` is the backend client.

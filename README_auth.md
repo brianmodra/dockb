@@ -169,9 +169,9 @@ The consequences, all deliberate:
   presents a sign-in that no one can pass until an administrator runs `dockb users create`
   on the host. This is the accepted cost of not having a bypass.
 - The built Electron shell loads the renderer from the **backend**, at `/editor/`, so the
-  editor is same-origin with `/api`. That is what lets the `SameSite=lax` session cookie
+  editor is same-origin with `/api`. That is what lets the `SameSite=Strict` session cookie
   reach the gated routes: a `file://` renderer talking to `http://localhost:8000` is a
-  cross-site request, and browsers withhold a `lax` cookie on those. It also means the
+  cross-site request, and browsers withhold a `Strict` cookie on those. It also means the
   app needs **no CORS middleware**, which is the stronger half of the win — a grant for
   the `null` origin a `file://` page sends, with credentials, let any local file read the
   API as the signed-in user. The Vite dev server needs none either, because its `/api`

@@ -1395,6 +1395,11 @@ The mount is skipped when the build output is absent (`DOCKB_FRONTEND_DIST`, def
 `/editor`. It is **not authenticated** — a client cannot present a session before it has loaded
 the shell that would read it — and serves only build output, never user data.
 
+Every file is sent with a `Content-Security-Policy`, so that a script that gets into a page through a manuscript
+or an AI reply does not run. Scripts come from DockB only, the page talks to DockB only, and no other site can
+put it in a frame. Inline styles and Google Fonts are allowed because the editor uses them. A renderer built with
+`VITE_API_BASE` on another origin needs that origin added to `connect-src`.
+
 ## Error Responses
 
 An error response is indicated by the status.code not being "ok".
