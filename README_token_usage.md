@@ -37,7 +37,7 @@ times out:
 | `id` | Integer primary key. |
 | `occurred_at` | When the reply arrived or the call timed out, in UTC milliseconds since the epoch. |
 | `account_id` | The account's internal `users.id`, which does not change when a username does. |
-| `purpose` | What the call was for, from the list below. |
+| `purpose` | What the call was for, from `UsagePurpose`. |
 | `model` | The model that was asked for. |
 | `service_tier` | The tier OpenAI says it used, such as `default` or `flex`, or the tier asked for if the call timed out, which is `auto` when none was. Flex costs half as much. |
 | `document_id`, `chapter_id` | What the call was about, where that is known. Otherwise empty. |
@@ -59,16 +59,8 @@ report shows such rows as "Deleted account". An account that is only soft-delete
 
 ### Purposes
 
-| `purpose` | The call |
-|-----------|----------|
-| `chat` | A prompt the writer sent. |
-| `pov` | Point-of-view analysis. |
-| `attribution` | Deciding who speaks each line of a chapter. |
-| `pronouns` | Deciding whom a chapter's pronouns refer to. |
-| `mention-judge` | Deciding whether an ambiguous name is a character. |
-
-One list in the code defines these, and the calls, the report's validation and the page's filter all use
-it. The chapter goes in `chapter_id` and never in the purpose, or every chapter would be a purpose of its
+`UsagePurpose` in `infrastructure/accounts/model_usage.py` is the one list of them, and the report's validation
+and the page's filter use it too. The chapter goes in `chapter_id` and never in the purpose, or every chapter would be a purpose of its
 own. The table has no `CHECK` on `purpose`, because SQLite cannot alter one when a purpose is added.
 
 ### Where a row is written
@@ -88,7 +80,7 @@ includes the background work that runs after hours and `dockb mentions sweep`, w
 - A call that fails in any other way without reporting usage leaves no row.
 - The existing log line stays.
 
-Usage from before this is built is not in the table.
+Usage from before the table existed is not in it, so early periods report too little.
 
 ## 3. The admin role
 
@@ -177,11 +169,9 @@ The page opens on the last 7 days, for all users and purposes, grouped by user. 
 
 ## 6. Order of work
 
-1. **Record usage:** the table, the purposes, and the required account on every call. This comes first
-   because usage cannot be recorded after the fact.
-2. **Admin role:** the column, the CLI commands, `get_current_admin`, and `is_admin` in the session.
-3. **Report API.**
-4. **Admin page** and the editor's link to it.
+1. **Admin role:** the column, the CLI commands, `get_current_admin`, and `is_admin` in the session.
+2. **Report API.**
+3. **Admin page** and the editor's link to it.
 
 ## 7. Alternatives
 

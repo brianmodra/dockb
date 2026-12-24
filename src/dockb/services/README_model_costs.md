@@ -2,8 +2,9 @@
 
 ## Executive Summary
 
-This document is the design for making DockB's overnight AI work cheaper. Only the warning for a call that times out is implemented;
-[`README.md`](README.md) and [`README_mentions.md`](README_mentions.md) describe the behaviour in force.
+This document is the design for making DockB's overnight AI work cheaper. Only the warning for a call that
+times out is implemented; [`README.md`](README.md) and [`README_mentions.md`](README_mentions.md) describe the
+behaviour in force.
 
 Work that runs after hours has nobody waiting for it, so it can use OpenAI's flex processing, which costs
 half as much but is slower and sometimes refused. Each kind of work also gets the model that suits it. When
