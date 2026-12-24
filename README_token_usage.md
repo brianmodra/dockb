@@ -3,8 +3,8 @@
 ## Executive Summary
 
 This document describes how DockB records what each account uses on OpenAI, and how an administrator reports on
-it. The report shows which people and which kinds of AI work use the most, which is needed to set prices and to
-notice waste.
+it. The report shows which people, which kinds of AI work and which models use the most, and how much of it ran at half
+price. That is needed to set prices and to notice waste.
 
 Every OpenAI call adds one timestamped row to the account store. An administrator, a role granted only from the
 command line, opens the token usage page from the editor's menu and totals those rows for any people, purposes and period.
