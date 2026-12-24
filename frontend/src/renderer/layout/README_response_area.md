@@ -10,7 +10,7 @@ registered:
   sentences;
 - the corrections offered for a proofreading squiggle;
 - the point-of-view problems of a sentence or paragraph, with buttons to ignore those of a sentence or stop ignoring
-  them, and to read examples of a fix;
+  them;
 - the unsaved-changes notice;
 - a note naming who speaks the quote at the caret, with a button that opens the speaker dialog;
 - what the marks on the text under the pointer or at the caret say;

@@ -1274,12 +1274,12 @@ be left out. `scene_starts` lists the positions in `paragraphs` of those that co
 break, 0 when a break stands between `preceding` and the first; it may be left out. The reply holds each paragraph's problems in the same order:
 
 ```json
-{ "paragraphs": [[{ "start": 0, "end": 7, "problem": "Head hop", "explanation": "...", "ignored": false, "suggestion": "", "examples": [] }]] }
+{ "paragraphs": [[{ "start": 0, "end": 7, "problem": "Head hop", "explanation": "...", "ignored": false, "suggestion": "" }]] }
 ```
 
 Offsets are paragraph-relative (see **Text offsets**) and cover whole sentences. An empty list means no problem was found.
 `suggestion` says how to fix the problem when the document's `pov_suggestions` is on and the model had something
-to add, and is empty otherwise. `examples` holds up to five replacements for the words at fault, under the same conditions.
+to add, and is empty otherwise.
 Errors: `404` for a chapter the account does not own, `409` (`no_narrative_perspective`) when the
 document has no perspective set, `422` when there are no paragraphs or the text exceeds 50,000
 characters, `503` when no language model is loaded or the key is missing, and `502` when the model call

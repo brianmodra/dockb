@@ -6,7 +6,6 @@ import type { ResponseObject } from "./responseArea";
 import type { MarkedPovSentence } from "./wysiwyg";
 
 export const SET_POV_IGNORED_FUNCTION = "set-pov-ignored";
-export const SHOW_POV_EXAMPLES_FUNCTION = "show-pov-examples";
 
 /** A paragraph whose problems the response area lists. */
 interface ListedParagraph {
@@ -22,12 +21,6 @@ export interface PovIgnoreChoice {
   listed?: ListedParagraph;
 }
 
-/** A right-clicked sentence, which the Examples button carries to have its menu drawn again. */
-export interface PovMenuSubject {
-  chapterId: string;
-  marked: MarkedPovSentence;
-}
-
 export interface SetPovIgnoredDeps {
   api: Pick<ApiClient, "setPovSentenceIgnored">;
   onChanged: () => void;
@@ -35,17 +28,11 @@ export interface SetPovIgnoredDeps {
   onMessage: (text: string) => void;
 }
 
-/** The menu for a right-clicked sentence: what is said of it, with the examples once asked for, and the button to ignore it. */
-export function povProblemMenu(subject: PovMenuSubject, withExamples = false): ResponseObject[] {
-  const { chapterId, marked } = subject;
-  const ignore: PovIgnoreChoice = { chapterId, sentence: marked.sentence, ignored: true };
-  const offersExamples = !withExamples && marked.problems.some(({ examples }) => examples.length > 0);
+/** The menu for a right-clicked sentence: what is said of it, and the button to ignore it. */
+export function povProblemMenu(chapterId: string, { sentence, messages }: MarkedPovSentence): ResponseObject[] {
+  const ignore: PovIgnoreChoice = { chapterId, sentence, ignored: true };
   return [
-    ...marked.problems.flatMap(({ message, examples }) => [
-      ...message.split("\n").map((text) => ({ text })),
-      ...(withExamples ? examples.map((example) => ({ text: `Example: ${example}` })) : []),
-    ]),
-    ...(offersExamples ? [{ button: { label: "Examples", function: SHOW_POV_EXAMPLES_FUNCTION, args: subject } }] : []),
+    ...messages.flatMap((message) => message.split("\n").map((text) => ({ text }))),
     { button: { label: "Ignore in this sentence", function: SET_POV_IGNORED_FUNCTION, args: ignore } },
   ];
 }

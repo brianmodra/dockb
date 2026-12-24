@@ -228,7 +228,7 @@ describe("right-clicking a point-of-view problem", () => {
     document.body.append(panel.element);
     await panel.load("ch-1");
     const wysiwyg = (panel as unknown as { wysiwyg: WysiwygView }).wysiwyg;
-    panel.setPovProblems(() => [headHop, { ...headHop, problem: "Filter word", explanation: "It reports.", examples: ["She glared."] }]);
+    panel.setPovProblems(() => [headHop, { ...headHop, problem: "Filter word", explanation: "It reports." }]);
     return { panel, wysiwyg, onPovProblem, onDiagnostic };
   }
   const rightClick = (element: Element): boolean =>
@@ -240,10 +240,7 @@ describe("right-clicking a point-of-view problem", () => {
     rightClick(panel.element.querySelector(".pov-problem")!);
 
     expect(onPovProblem.mock.calls).toEqual([
-      [{ sentence: "She hated him.", problems: [
-        { message: "Head hop: He cannot know.", examples: [] },
-        { message: "Filter word: It reports.", examples: ["She glared."] },
-      ] }],
+      [{ sentence: "She hated him.", messages: ["Head hop: He cannot know.", "Filter word: It reports."] }],
     ]);
   });
 

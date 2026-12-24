@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import traceback
 from datetime import datetime, timedelta, timezone
@@ -278,7 +279,7 @@ def test_the_model_tries_a_problem_in_first_person_and_a_fix_before_it_judges_it
     _analyse(nlp, model, "He ran.", chapters=chapters)
 
     fields = model.calls[0][2]["properties"]["problems"]["items"]["properties"]
-    assert list(fields)[-6:] == ["explanation", "first_person", "replacement", "verdict", "suggestion", "examples"]
+    assert list(fields)[-5:] == ["explanation", "first_person", "replacement", "verdict", "suggestion"]
 
 
 def test_suggestions_are_asked_for_only_when_the_document_allows_them(nlp: Language) -> None:
@@ -293,8 +294,7 @@ def test_suggestions_are_asked_for_only_when_the_document_allows_them(nlp: Langu
     assert "`suggestion`" not in plain
     assert "`suggestion`" in suggesting
     fields = [schema["properties"]["problems"]["items"] for schema in (plain_schema, suggesting_schema)]
-    assert not {"suggestion", "examples"} & set(fields[0]["properties"])
-    assert fields[1]["properties"]["examples"] == {"type": "array", "items": {"type": "string"}}
+    assert set(fields[1]["properties"]) - set(fields[0]["properties"]) == {"suggestion"}
     assert fields[1]["properties"]["suggestion"] == {"type": "string"}
     for field in fields:
         assert set(field["required"]) == set(field["properties"])
@@ -308,12 +308,17 @@ def test_a_suggestion_comes_with_its_problem_on_one_line(nlp: Language) -> None:
     assert problems[0].suggestion == 'something like "it was no use"'
 
 
-def test_at_most_five_different_examples_come_with_a_problem(nlp: Language) -> None:
-    reported = {**_problem(1, 2), "examples": ["one", " ", "one ", "two\nwords", "three", "four", "five", "six"]}
+def test_a_suggestion_is_the_only_fix_the_model_is_asked_for(nlp: Language) -> None:
+    chapters = _Chapters()
+    chapters.context["pov_suggestions"] = True
+    model = _Model()
 
-    (problems,) = _analyse(nlp, _Model(reported), _HALLWAY)
+    _analyse(nlp, model, "He ran.", chapters=chapters)
 
-    assert problems[0].examples == ("one", "two words", "three", "four", "five")
+    instructions, _, _ = model.calls[0]
+    asked_for = instructions[instructions.index("- `verdict`:") :]
+    assert re.findall(r"^- `(\w+)`", asked_for, flags=re.MULTILINE) == ["verdict", "suggestion"]
+    assert "`examples`" not in instructions
 
 
 def test_every_perspective_is_defined() -> None:
@@ -496,17 +501,17 @@ class TestRemembered:
         memory.chapters.context["pov_character_id"] = None
         assert memory.remembered("He ran.") == [(True, ["He ran."])]
 
-    def test_suggestions_and_examples_are_shown_only_while_the_document_allows_them(self, memory: _Memory) -> None:
-        def fixes() -> list[tuple[str, tuple[str, ...]]]:
+    def test_suggestions_are_shown_only_while_the_document_allows_them(self, memory: _Memory) -> None:
+        def suggestions() -> list[str]:
             (known,) = memory.service.remembered("ch-1", ["He ran."], owner="abby")
-            return [(problem.suggestion, problem.examples) for problem in known.problems]
+            return [problem.suggestion for problem in known.problems]
 
         memory.chapters.context["pov_suggestions"] = True
-        memory.analyse("He ran.", {**_problem(1, 1), "suggestion": "shorter", "examples": ["He fled."]})
-        assert fixes() == [("shorter", ("He fled.",))]
+        memory.analyse("He ran.", {**_problem(1, 1), "suggestion": "shorter"})
+        assert suggestions() == ["shorter"]
 
         memory.chapters.context["pov_suggestions"] = False
-        assert fixes() == [("", ())]
+        assert suggestions() == [""]
 
     def test_without_a_perspective_nothing_is_known(self, memory: _Memory) -> None:
         memory.chapters.context["narrative_perspective"] = ""

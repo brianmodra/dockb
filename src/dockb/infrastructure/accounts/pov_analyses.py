@@ -33,8 +33,7 @@ CREATE TABLE IF NOT EXISTS ignored_pov_sentences (
 class PovProblem:
     """One break of the perspective, anchored to paragraph-relative character offsets.
 
-    *suggestion* says how to fix it, and *examples* holds words that could replace those at fault, when the document
-    asks for them and the model had something to add.
+    *suggestion* says how to fix it, when the document asks for suggestions and the model had something to add.
     *ignored* says that the writer chose to leave its sentence as it is. It is not part of a kept
     analysis, because the choice outlives the analysis.
     """
@@ -45,7 +44,6 @@ class PovProblem:
     explanation: str
     ignored: bool = False
     suggestion: str = ""
-    examples: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -66,7 +64,7 @@ def add_ignored_pov_sentences(connection: sqlite3.Connection) -> None:
     connection.executescript(IGNORED_POV_SENTENCES_SCHEMA_SQL)
 
 
-_KEPT_FIELDS = ("start", "end", "problem", "explanation", "suggestion", "examples")
+_KEPT_FIELDS = ("start", "end", "problem", "explanation", "suggestion")
 
 
 def _problems_json(problems: tuple[PovProblem, ...]) -> str:
@@ -75,10 +73,7 @@ def _problems_json(problems: tuple[PovProblem, ...]) -> str:
 
 def _problems_from_json(stored: str) -> tuple[PovProblem, ...]:
     """The problems in *stored*, where a row may lack a field of ``_KEPT_FIELDS`` or hold one that is no longer used."""
-    return tuple(
-        PovProblem(**{**{field: found[field] for field in _KEPT_FIELDS if field in found}, "examples": tuple(found.get("examples", ()))})
-        for found in json.loads(stored)
-    )
+    return tuple(PovProblem(**{field: found[field] for field in _KEPT_FIELDS if field in found}) for found in json.loads(stored))
 
 
 class PovAnalysisStoreMixin:

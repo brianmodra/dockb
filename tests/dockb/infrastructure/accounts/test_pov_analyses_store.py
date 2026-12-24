@@ -131,9 +131,7 @@ def test_migration_from_v11_adds_the_table_and_keeps_the_accounts(tmp_path) -> N
 
 
 def test_suggestions_are_kept(tmp_path) -> None:
-    suggesting = PovAnalysis(
-        "He ran.", (PovProblem(0, 7, "Head hop", "No.", suggestion="say what he sees", examples=("He fled.", "Off he went.")),)
-    )
+    suggesting = PovAnalysis("He ran.", (PovProblem(0, 7, "Head hop", "No.", suggestion="say what he sees"),))
 
     _store(tmp_path).put_pov_analyses("c1", "deep", [suggesting], _NOW)
 
@@ -149,3 +147,18 @@ def test_an_analysis_kept_without_advice_reads_back_without_a_suggestion(tmp_pat
         connection.execute("UPDATE pov_analyses SET problems = ?", (stored,))
 
     assert store.list_pov_analyses("c1", "deep") == [_FLAGGED]
+
+
+def test_an_analysis_kept_with_examples_reads_back_with_its_suggestion_alone(tmp_path) -> None:
+    store = _store(tmp_path)
+    store.put_pov_analyses("c1", "deep", [_FLAGGED], _NOW)
+    stored = (
+        '[{"start": 0, "end": 7, "problem": "Head hop", "explanation": "No.", '
+        '"suggestion": "say what he sees", "examples": ["He fled.", "Off he went."]}]'
+    )
+    with sqlite3.connect(tmp_path / "dockb_app.db") as connection:
+        connection.execute("UPDATE pov_analyses SET problems = ?", (stored,))
+
+    (kept,) = store.list_pov_analyses("c1", "deep")
+
+    assert kept.problems == (PovProblem(0, 7, "Head hop", "No.", suggestion="say what he sees"),)

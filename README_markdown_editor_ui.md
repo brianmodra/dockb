@@ -386,9 +386,8 @@ because it is the one that corrects the text. There are two kinds, and neither e
   the chapter is opened, except on sentences edited since.
   When the document asks for suggestions, a line under each explanation says how to fix it.
   Right-clicking a marked sentence shows the same with an **Ignore in this sentence** button, which
-  takes the squiggle away for as long as the sentence's words stay the same. An **Examples**
-  button beside it, there when the model gave any, lists up to five replacements for the words at fault, as text to read
-  and not as buttons. `/analyse-pov` lists a paragraph's problems with the same button to ignore them. Ignored
+  takes the squiggle away for as long as the sentence's words stay the same.
+  `/analyse-pov` lists a paragraph's problems with the same button to ignore them. Ignored
   problems stay in that list, with a **Stop ignoring** button.
   `src/dockb/services/README.md` (Point-of-view analysis) says how they are found.
 

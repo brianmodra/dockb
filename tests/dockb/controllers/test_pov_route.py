@@ -26,7 +26,6 @@ _HEAD_HOP = {
     "explanation": "He cannot know.",
     "ignored": False,
     "suggestion": "say what he sees",
-    "examples": ["He left."],
 }
 
 
@@ -44,14 +43,14 @@ class _StubService:  # pylint: disable=too-few-public-methods
         self.scene_starts.append(scene_starts)
         if self.error is not None:
             raise self.error
-        return [[PovProblem(0, 7, "Head hop", "He cannot know.", suggestion="say what he sees", examples=("He left.",))], []]
+        return [[PovProblem(0, 7, "Head hop", "He cannot know.", suggestion="say what he sees")], []]
 
     def remembered(self, chapter_id: str, paragraphs: list[str], *, owner: str) -> list[RememberedPov]:
         self.calls.append((chapter_id, paragraphs, "", owner))
         if self.error is not None:
             raise self.error
         return [
-            RememberedPov(False, [PovProblem(0, 7, "Head hop", "He cannot know.", suggestion="say what he sees", examples=("He left.",))]),
+            RememberedPov(False, [PovProblem(0, 7, "Head hop", "He cannot know.", suggestion="say what he sees")]),
             RememberedPov(True, []),
         ]
 

@@ -206,24 +206,13 @@ it("says how to fix the sentence under its explanation, at the caret and under t
   expect(lines()).toEqual(explained);
 });
 
-it("shows the examples only when they are asked for in the right-click menu, and changes no text", async () => {
-  const { wysiwyg, moveCaret } = await openChapter([{ ...HEAD_HOP, examples: ["She left.", "Out she went."] }]);
-  const before = wysiwyg.paragraphTexts();
-  const explained = ["Head hop: He cannot know."];
-  moveCaret(AFTER_QUOTE);
-  expect(lines()).toEqual(explained);
-  const press = (label: string): void =>
-    Array.from(document.querySelectorAll<HTMLButtonElement>(".response-area button"))
-      .find((button) => button.textContent === label)!
-      .click();
+it("shows the explanation and the suggestion in the right-click menu, also after the text is set again", async () => {
+  const { wysiwyg } = await openChapter([{ ...HEAD_HOP, suggestion: "say what he sees of it" }]);
 
   wysiwyg.setContent(wysiwyg.content());
   document.querySelector(".pov-problem")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
-  expect(lines()).toEqual([...explained, "Examples", "Ignore in this sentence"]);
-  press("Examples");
 
-  expect(lines()).toEqual([...explained, "Example: She left.", "Example: Out she went.", "Ignore in this sentence"]);
-  expect(wysiwyg.paragraphTexts()).toEqual(before);
+  expect(lines()).toEqual(["Head hop: He cannot know.", "Suggestion: say what he sees of it", "Ignore in this sentence"]);
 });
 
 it("says nothing of the marks in the raw view", async () => {

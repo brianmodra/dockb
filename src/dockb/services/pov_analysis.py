@@ -45,8 +45,6 @@ _EDITED_LIKENESS = 0.4
 # The model reports far fewer problems for each paragraph when it is sent many at once.
 _BATCH_CHARS = 2_000
 
-_MOST_EXAMPLES = 5
-
 # One character for one, so that offsets into the plain text hold for the original.
 _PLAIN_QUOTES = str.maketrans("\u201c\u201d\u2018\u2019", "\"\"''")
 
@@ -214,13 +212,6 @@ _SUGGESTION_INSTRUCTIONS = """- `suggestion`: empty unless `verdict` is "report"
   settle a pronoun unless they do.
   Never repeat what `explanation` already says, and never give general advice such as "avoid figurative language". Leave
   it empty when you have nothing to add.
-- `examples`: up to five different replacements for the words at fault, the best one first; an empty list unless `verdict` is
-  "report". Each is a short sentence or a part of the sentence, ready to use, and unmistakably in the tone and voice
-  of the text around it. What was said above about names and facts holds here too.
-  Test each one before you give it: put it in the sentence, put the viewpoint character in the first person, and ask
-  whether a person would say that. "For a beat, his chest seemed to stop" becomes "For a beat, my chest seemed to stop",
-  which nobody would say, so it must not be given. Leave out any that fails, and any that reads worse than the author's own
-  words. One good example, or none, is better than five awkward ones. Give the replacement alone, with no comment.
 """
 
 
@@ -235,7 +226,6 @@ class _ReportedProblem(BaseModel):
     explanation: str
     verdict: Literal["report", "mistaken", "natural"]
     suggestion: str = ""
-    examples: list[str] = []
 
 
 class _Answer(BaseModel):
@@ -284,9 +274,8 @@ _ANSWER_SCHEMA: dict[str, Any] = {
 def _schema_with_suggestions() -> dict[str, Any]:
     schema = deepcopy(_ANSWER_SCHEMA)
     problem = schema["properties"]["problems"]["items"]
-    problem["required"] += ["suggestion", "examples"]
+    problem["required"].append("suggestion")
     problem["properties"]["suggestion"] = {"type": "string"}
-    problem["properties"]["examples"] = {"type": "array", "items": {"type": "string"}}
     return schema
 
 
@@ -426,11 +415,11 @@ class PovAnalysisService:
 
         *paragraphs* is the whole chapter. A paragraph edited since it was judged counts as not analysed,
         and keeps the problems of the sentences the edit left alone. A blank one needs no analysis.
-        Suggestions and examples are left out while the document does not ask for them.
+        Suggestions are left out while the document does not ask for them.
         """
         context = self._narrative_context(chapter_id, owner)
         known = self._known(chapter_id, paragraphs, _judged_by(context))
-        return known if context["pov_suggestions"] else [replace(one, problems=_without_fixes(one.problems)) for one in known]
+        return known if context["pov_suggestions"] else [replace(one, problems=_without_suggestions(one.problems)) for one in known]
 
     def _known(self, chapter_id: str, paragraphs: list[str], judged_by: str) -> list[RememberedPov]:
         """As ``remembered``, for analyses made under *judged_by*, with every suggestion that was kept."""
@@ -610,8 +599,8 @@ def _problems_still_in(text: str, analysis: PovAnalysis | None) -> list[PovProbl
     return moved
 
 
-def _without_fixes(problems: list[PovProblem]) -> list[PovProblem]:
-    return [replace(problem, suggestion="", examples=()) for problem in problems]
+def _without_suggestions(problems: list[PovProblem]) -> list[PovProblem]:
+    return [replace(problem, suggestion="") for problem in problems]
 
 
 def _parse(answer: str) -> _Answer:
@@ -639,8 +628,7 @@ def _anchored(answer: _Answer, texts: list[str], sentences: list[list[tuple[int,
             continue
         paragraph, start, end = _place_of(reported, texts, sentences)
         suggestion = " ".join(reported.suggestion.split())
-        examples = tuple(dict.fromkeys(" ".join(example.split()) for example in reported.examples if example.strip()))[:_MOST_EXAMPLES]
-        anchored[paragraph].append(PovProblem(start, end, reported.problem, reported.explanation, suggestion=suggestion, examples=examples))
+        anchored[paragraph].append(PovProblem(start, end, reported.problem, reported.explanation, suggestion=suggestion))
     return [sorted(problems, key=lambda problem: problem.start) for problems in anchored]
 
 

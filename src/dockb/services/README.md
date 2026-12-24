@@ -174,12 +174,12 @@ is asked to test every sentence and report small breaks too, and then to check e
 wrong. It is told which complaints are false alarms rather than to hold back, because it finds almost nothing when it is
 told to doubt itself. A complaint about phrasing alone has two tests to pass, and the model writes both down before its
 verdict: the sentence must sound unnatural with the viewpoint character put in the first person, and a replacement must
-read better than the original. Examples of a fix must sound natural in the first person too. For the same reason a chapter is sent in batches of about 2,000 characters: in a long batch it passes
+read better than the original. For the same reason a chapter is sent in batches of about 2,000 characters: in a long batch it passes
 over most problems. The model is told to report problems without suggesting
 fixes, unless the document asks for suggestions (`pov_suggestions`, off by default): then `suggestion` holds a
-short note on which words to change and what could replace them. `examples` holds up
-to five replacements for the words at fault, each short and in the voice of the text. Neither brings
-in a name the paragraphs sent do not use, because the reader may not have been told it yet. Both are kept with the
+short note on which words to change and what could replace them. A suggestion is the only fix offered, because a
+list of replacements costs output tokens for every problem and writers seldom read it. The note does not bring
+in a name the paragraphs sent do not use, because the reader may not have been told it yet. It is kept with the
 analysis, and shown only while the setting is on. Turning the
 setting on or off makes no analysis stale, because the judgement is the same and asking again costs money; a
 paragraph gets its suggestions when it is next analysed.

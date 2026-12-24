@@ -361,8 +361,6 @@ export interface PovProblem {
   ignored: boolean;
   /** How to fix it; empty unless the document asks for suggestions. */
   suggestion?: string;
-  /** Up to five replacements for the words at fault; none unless the document asks for suggestions. */
-  examples?: string[];
 }
 
 /** POST /api/ai/analyse-pov response — each requested paragraph's problems, in order. */
