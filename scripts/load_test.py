@@ -102,8 +102,8 @@ def server_environment(source: Path) -> dict[str, str]:
         # An empty value, because the server loads any variable that is absent from `.env`.
         "OPENAI_API_KEY": "",
         "DOCKB_SECRET_KEY": secrets.token_hex(32),
-        "NEO4J_USER": os.environ.get("LOAD_TEST_NEO4J_USER", "neo4j"),
-        "NEO4J_PASSWORD": os.environ.get("LOAD_TEST_NEO4J_PASSWORD", "none"),
+        "NEO4J_USER": (os.environ.get("LOAD_TEST_NEO4J_USER") or "neo4j"),
+        "NEO4J_PASSWORD": (os.environ.get("LOAD_TEST_NEO4J_PASSWORD") or "none"),
         "GIT_AUTHOR_NAME": "Load test",
         "GIT_AUTHOR_EMAIL": "load-test@example.com",
         "GIT_COMMITTER_NAME": "Load test",
@@ -118,7 +118,7 @@ def refuse_a_database_in_use(neo4j_url: str) -> None:
     """Exit when the database holds any document, because it may be somebody's manuscript."""
     from neo4j import GraphDatabase  # pylint: disable=import-outside-toplevel
 
-    auth = (os.environ.get("LOAD_TEST_NEO4J_USER", "neo4j"), os.environ.get("LOAD_TEST_NEO4J_PASSWORD", "none"))
+    auth = ((os.environ.get("LOAD_TEST_NEO4J_USER") or "neo4j"), (os.environ.get("LOAD_TEST_NEO4J_PASSWORD") or "none"))
     with GraphDatabase.driver(neo4j_url, auth=auth) as driver, driver.session() as session:
         if session.run("MATCH (d:Document) RETURN count(d) AS documents").single(strict=True)["documents"]:
             sys.exit(f"{neo4j_url} already holds documents. Use an empty, throwaway database.")

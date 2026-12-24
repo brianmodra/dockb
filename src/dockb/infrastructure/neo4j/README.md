@@ -2,9 +2,9 @@
 
 ## Executive Summary
 
-This note explains how DockB talks to its Neo4j graph database — for someone changing the storage layer. Every repository runs through one `PooledSession`, which takes a connection from the driver's pool for each query or transaction, so requests and background work do not wait for each other. A UnitOfWork collects the models one save changed and commits them together as a single transaction — grouping like-typed models so the paragraph and sentence writes go out as a few batched queries, and rolling everything back together if any write fails.
+This document explains how DockB reads and saves manuscripts in its Neo4j graph database while many people use it at once. It is for someone changing the storage code. Each query or save takes its own connection from a pool, so one person's slow request does not hold up everybody else. Each save collects its own changes and writes them all or not at all, so overlapping saves cannot mix. One account's reads wait while its own save is written, so nobody sees half of a save.
 
-A base repository class carries the shared save dispatch — which query runs for a new, changed, or deleted model — leaving each repository to supply only its own Cypher and how it serializes its children. The note walks through the session, the factory, and the unit of work, including how the strict commit path differs from the lenient flush that recovers after a cancelled reconstruction.
+It also describes the limits that make an overloaded server answer quickly, the automatic second attempt when two saves clash, and the load test that measures what one server can carry. The rest covers the classes that repositories build on, and how a save treats text that is edited again while it is being saved.
 
 This package has a SessionFactory, a UnitOfWork class, a PooledSession, and a Repository
 base class/mixin for repository classes in @src/dockb/repositories
@@ -24,7 +24,7 @@ a transaction, which names its account in `metadata["owner"]`, holds it alone. D
 wait for each other. The locks live in process memory, so they rely on there being one server process.
 
 `RESULTS_DECODED_AT_ONCE` limits how many results are decoded at the same time, since decoding competes
-for the one thread that Python runs. A query waits for Neo4j outside this limit, so a slow query does
+for the one thread that Python runs at a time. A query waits for Neo4j outside this limit, so a slow query does
 not hold up the others. `scripts/load_test.py` measures the effect.
 
 Every query inside a transaction goes through that transaction. One through the repository's own session
@@ -54,17 +54,19 @@ throwaway Neo4j with the migrations applied, whose login it takes from `LOAD_TES
 Python's work on a chapter, not Neo4j, is what limits how many people one server process serves. More
 request threads or more connections therefore do not raise the number.
 
+Two ways to serve more people do not work as the code stands:
+
+- **Several server processes.** The account locks, document locks, chapter save locks, MCP prompt tokens and
+  schedulers live in process memory. A second process would not see them, so saves could interleave and
+  valid tokens would be refused.
+- **A Neo4j cluster.** It adds read capacity and failover, but the limit is in the application. A session
+  would also need bookmarks to read what an earlier one wrote.
+
 ## SessionFactory
 
-This owns the neo4j.Driver and produces Session instances, hiding connection details.
-It will be created once at app startup with graphite:// URI, auth, and pool config.
-It provides a create_session() method returning a context manager so callers get automatic return-to-pool:
-The factory creates real sessions. The repository layer never touches the driver.
-
-The SessionFactory will be constructed soon after startup of the app, and it will be closed when
-the app shuts down.
-The SessionFactory will be passed to the ...Service class which services incoming requests from the
-FE via ...Controller, so that when the AsyncReconstructor is run, the UnitOfWork can gets a Session. 
+This owns the `neo4j.Driver`, whose connection pool every session draws on. The server creates one at
+startup and closes it at shutdown. `session()` returns a context manager, so that a session always gives
+its connection back.
 
 ## ...Controller and ...Service
 
