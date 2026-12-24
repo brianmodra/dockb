@@ -254,7 +254,7 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
             self._throttle.record_failure(key, client_ip)
             raise LoginFailedError(_LOGIN_REFUSED)
 
-        self._throttle.record_success(key, client_ip)
+        self._throttle.record_success(key)
         state = self._accounts.get_two_factor_state(key)
         method = state["method"] if state else None
         if method is None:
@@ -413,7 +413,7 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         except InvalidTwoFactorError:
             self._code_throttle.record_failure(key, client_ip)
             raise
-        self._code_throttle.record_success(key, client_ip)
+        self._code_throttle.record_success(key)
         with self._enrollment_lock:
             self._pending_enrollments.pop(key, None)
         self._accounts.clear_two_factor(key, end_sessions=False)

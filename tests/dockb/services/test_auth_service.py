@@ -385,6 +385,17 @@ class TestLoginBackoff:
                 service.login_with_password("abby", "wrong", client_ip="10.0.0.1")
         assert service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1").username == "abby"
 
+    def test_a_valid_account_does_not_buy_more_guesses_at_the_others(self, tmp_path) -> None:
+        service, _, _ = _with_password(tmp_path)
+        for index in range(20):
+            with pytest.raises(LoginFailedError):
+                service.login_with_password(f"victim{index}", "wrong", client_ip="10.0.0.1")
+            if index == 10:
+                _sign_in(service)
+
+        with pytest.raises(RateLimitedError):
+            service.login_with_password("another-victim", "wrong", client_ip="10.0.0.1")
+
     def test_throttling_one_username_leaves_another_alone(self, tmp_path) -> None:
         service, store, _ = _with_password(tmp_path)
         store.create_user(

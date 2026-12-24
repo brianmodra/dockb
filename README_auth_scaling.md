@@ -11,17 +11,6 @@ authentication stay as they are.
 
 ## 1. Changes for hundreds of users
 
-### Throttling
-
-`LoginThrottle` counts failures per username and per IP address.
-
-- People behind one office address share its counter, so the address limit is looser than the
-  username limit.
-- A successful login clears the username's counter but not the address's. Otherwise anyone holding
-  one valid account could keep resetting the limit while guessing other passwords.
-- A deployment behind a proxy names the proxies it trusts explicitly. Without the correct client
-  address, every user appears to share the proxy's.
-
 ### Administration
 
 - "Sign out everywhere" deletes all of an account's sessions.
@@ -110,12 +99,11 @@ delete, this erases the account row, manuscripts, graph data and git history aft
 
 ## 5. Order of work
 
-1. Throttling.
-2. Limits per account.
-3. Registration, including the check on OAuth sign-ins.
-4. Closing an account, and "sign out everywhere".
+1. Limits per account.
+2. Registration, including the check on OAuth sign-ins.
+3. Closing an account, and "sign out everywhere".
 
-Registration stays `closed` on a public server until all four are done. `README_auth.md` §7 describes
+Registration stays `closed` on a public server until all three are done. `README_auth.md` §7 describes
 accounts as created only by an administrator, and changes when registration is built.
 
 DockB is free to write in, and AI is paid for with credits. A new account's welcome credits, and what happens

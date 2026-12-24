@@ -122,11 +122,10 @@ def _set_session_cookie(response: Response, cookie: SessionCookie) -> None:
 def _caller_ip(request: Request) -> str:
     """The address used to throttle a sign-in, and nothing else.
 
-    The transport's peer address, not a forwarded header: ``X-Forwarded-For`` is
-    caller-controlled, so trusting it would let anyone mint a fresh throttle
-    allowance per attempt by inventing a value. DockB is a local server and is not
-    expected to sit behind a proxy; a deployment that does should terminate the
-    proxy and rate limit there instead.
+    The connection's own peer, unless ``DOCKB_TRUSTED_PROXIES`` names that peer, in which
+    case uvicorn has already replaced it with the address the proxy forwarded. This never
+    reads ``X-Forwarded-For`` itself, because a caller can write anything there and would
+    get a fresh throttle allowance for each invented address.
     """
     return request.client.host if request.client is not None else ""
 

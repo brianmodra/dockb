@@ -332,16 +332,19 @@ supplied is unverified and therefore not an identity.
   the password is proved, never instead of it.
 - Passwords are compared as submitted, with **no Unicode normalization**, per NIST SP 800-63B:
   normalizing would make a password the person did not choose verify against one they did.
-- Login is rate limited per username and per IP, by **exponential backoff** rather than lockout
-  (decided). The federated flow never needed this — Google and GitHub did the throttling — and a
-  password endpoint has to do it. Backoff, not a lockout, because DockB's user set is small and
-  known: a hard lockout is a weapon anyone can point at the one legitimate user, and for a
+- Login is rate limited per username and per IP address, by **exponential backoff** rather than lockout
+  (decided). A hard lockout is a weapon anyone can point at a known user, and for a
   single-user install that user is the owner. Backoff slows the same attacker without ever
-  closing the door to the person who owns it. Each consecutive failure lengthens the delay, and it
-  decays back to zero after a quiet period. Both counters are in-memory and reset on restart;
+  closing the door to the person who owns it. The counters are in memory and reset on restart;
   the limit is therefore per server process, not per deployment.
-- **A successful login clears both the username and the IP counter.** Someone who fumbles twice
-  and then signs in correctly should not be left throttled for the rest of the window.
+  - A **username** is delayed from its fifth consecutive failure. A successful login clears its count, so
+    someone who fumbles twice is not left waiting, and so do 15 minutes without a failure.
+  - An **address** is delayed from its twentieth failure in 15 minutes, because the people of one office can
+    share it. A successful login does not clear its count, or anyone holding one valid account could keep
+    guessing other passwords.
+- The address is the connection's own, and `X-Forwarded-For` is ignored, because a caller can write anything
+  there. A deployment behind a proxy lists the proxy in `DOCKB_TRUSTED_PROXIES`; without it, every user
+  shares the proxy's count. `python main.py` applies the setting; `uvicorn main:app` follows uvicorn's own.
 - The policy is a minimum of 12 characters and a maximum of 128, with no composition rules. NIST
   SP 800-63B prefers length and a blocklist over character classes, and rules about capitals,
   digits and symbols push people toward predictable substitutions. The maximum bounds the Argon2

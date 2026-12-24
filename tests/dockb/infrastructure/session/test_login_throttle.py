@@ -88,7 +88,7 @@ class TestTwoDimensions:
 
     def test_ip_failures_throttle_the_address_not_the_user(self) -> None:
         """One address spraying many usernames must be slowed, not one account."""
-        throttle, _ = _throttle(max_attempts=2)
+        throttle, _ = _throttle(address_max_attempts=2)
         for index in range(2):
             throttle.record_failure(f"user{index}", "10.0.0.1")
         assert throttle.delay_for("someone-else", "10.0.0.1") > 0.0
@@ -96,7 +96,7 @@ class TestTwoDimensions:
 
     def test_a_username_cannot_collide_with_an_ip(self) -> None:
         """A username spelled like an address must not touch that address's counter."""
-        throttle, _ = _throttle(max_attempts=2)
+        throttle, _ = _throttle(address_max_attempts=2)
         for _ in range(3):
             throttle.record_failure("abby", "10.0.0.1")
         # The address is throttled...
@@ -106,10 +106,19 @@ class TestTwoDimensions:
         assert throttle.delay_for("10.0.0.1", "192.168.0.1") == 0.0
 
     def test_either_dimension_alone_is_enough_to_throttle(self) -> None:
-        throttle, _ = _throttle(max_attempts=2)
+        throttle, _ = _throttle(address_max_attempts=2)
         throttle.record_failure("abby", "10.0.0.1")
         throttle.record_failure("robin", "10.0.0.1")
         assert throttle.delay_for("robin", "10.0.0.1") > 0.0
+
+    def test_an_address_is_allowed_more_failures_than_a_username(self) -> None:
+        """An office shares one address, so its people's slips add up."""
+        throttle, _ = _throttle()
+        for index in range(19):
+            throttle.record_failure(f"user{index}", "10.0.0.1")
+        assert throttle.delay_for("abby", "10.0.0.1") == 0.0
+        throttle.record_failure("user19", "10.0.0.1")
+        assert throttle.delay_for("abby", "10.0.0.1") > 0.0
 
 
 class TestDecay:
@@ -150,27 +159,47 @@ class TestDecay:
         assert throttle.attempts("abby", "10.0.0.1") == 1
 
 
+class TestSharedAddress:
+    def test_occasional_slips_from_a_busy_address_never_add_up(self) -> None:
+        """A failure every five minutes all day is an office, not an attack."""
+        throttle, clock = _throttle()
+        for index in range(100):
+            throttle.record_failure(f"user{index}", "10.0.0.1")
+            assert throttle.delay_for("abby", "10.0.0.1") == 0.0
+            clock.advance(300)
+
+    def test_a_username_guessed_at_steadily_stays_throttled(self) -> None:
+        """The window is for addresses only: one account's failures are one person's or an attacker's."""
+        throttle, clock = _throttle()
+        for _ in range(12):
+            throttle.record_failure("abby", "10.0.0.1")
+            clock.advance(300)
+        throttle.record_failure("abby", "10.0.0.1")
+        assert throttle.delay_for("abby", "10.0.0.1") == 256.0
+
+
 class TestSuccessClears:
     def test_success_clears_the_username(self) -> None:
         """Someone who fumbled twice and then got it right is not left waiting."""
         throttle, _ = _throttle(max_attempts=2)
         for _ in range(2):
             throttle.record_failure("abby", "10.0.0.1")
-        throttle.record_success("abby", "10.0.0.1")
+        throttle.record_success("abby")
         assert throttle.delay_for("abby", "10.0.0.1") == 0.0
 
-    def test_success_clears_the_address_too(self) -> None:
-        throttle, _ = _throttle(max_attempts=2)
+    def test_success_does_not_clear_the_address(self) -> None:
+        """Otherwise one valid account buys unlimited guesses at everybody else's."""
+        throttle, _ = _throttle(address_max_attempts=2)
         for index in range(2):
             throttle.record_failure(f"user{index}", "10.0.0.1")
-        throttle.record_success("user0", "10.0.0.1")
-        assert throttle.delay_for("user1", "10.0.0.1") == 0.0
+        throttle.record_success("user0")
+        assert throttle.delay_for("user1", "10.0.0.1") > 0.0
 
     def test_success_leaves_other_keys_alone(self) -> None:
         throttle, _ = _throttle(max_attempts=2)
         for _ in range(2):
             throttle.record_failure("robin", "10.0.0.2")
-        throttle.record_success("abby", "10.0.0.1")
+        throttle.record_success("abby")
         assert throttle.delay_for("robin", "10.0.0.2") > 0.0
 
 
@@ -187,3 +216,15 @@ class TestIntrospection:
         throttle.record_failure("abby", "10.0.0.1")
         throttle.record_failure("robin", "10.0.0.1")
         assert throttle.attempts("robin", "10.0.0.1") == 2
+
+
+def test_failures_long_past_are_forgotten() -> None:
+    """An attacker inventing usernames must not grow the counters for ever."""
+    throttle, clock = _throttle(decay=60.0)
+    for index in range(500):
+        throttle.record_failure(f"user{index}", f"10.0.{index // 250}.{index % 250}")
+    clock.advance(61)
+
+    throttle.record_failure("abby", "10.9.9.9")
+
+    assert throttle.tracked_keys == 2

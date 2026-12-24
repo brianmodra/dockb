@@ -13,6 +13,7 @@ Neo4j pool afterwards. ``main.py`` calls it from ``__main__``.
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import os
 from pathlib import Path
 from urllib.parse import urlparse
@@ -41,6 +42,7 @@ _MCP_PORT_ENV_VAR = "DOCKB_MCP_PORT"
 _DEFAULT_MCP_PORT = 8001
 _MCP_ALLOWED_HOSTS_ENV_VAR = "DOCKB_MCP_ALLOWED_HOSTS"
 _PUBLIC_URL_ENV_VAR = "DOCKB_MCP_PUBLIC_URL"
+_TRUSTED_PROXIES_ENV_VAR = "DOCKB_TRUSTED_PROXIES"
 
 
 def mcp_port() -> int:
@@ -53,6 +55,24 @@ def mcp_port() -> int:
     if not 0 < port <= 65535:
         raise ValueError(f"{_MCP_PORT_ENV_VAR} must be a port between 1 and 65535, got {port}")
     return port
+
+
+def trusted_proxies() -> list[str]:
+    """Return the addresses and networks whose ``X-Forwarded-For`` the manuscript API believes.
+
+    None unless ``DOCKB_TRUSTED_PROXIES`` lists them. The login throttle counts by the
+    caller's address, so believing everyone would let a caller choose a new address for
+    each guess; a network that covers every address is refused for that reason.
+    """
+    proxies = [entry.strip() for entry in os.environ.get(_TRUSTED_PROXIES_ENV_VAR, "").split(",") if entry.strip()]
+    for proxy in proxies:
+        try:
+            network = ipaddress.ip_network(proxy, strict=False)
+        except ValueError:
+            raise ValueError(f"{_TRUSTED_PROXIES_ENV_VAR} must list IP addresses or networks, got {proxy!r}") from None
+        if network.prefixlen == 0:
+            raise ValueError(f"{_TRUSTED_PROXIES_ENV_VAR} may not trust every address, got {proxy!r}")
+    return proxies
 
 
 def mcp_allowed_hosts() -> list[str]:
@@ -101,8 +121,16 @@ def servers(
     """Return the two uvicorn servers that make up the running process."""
     if public_port is None:
         public_port = mcp_port()
+    proxies = trusted_proxies()
+    loopback_config = uvicorn.Config(
+        loopback_app,
+        host=LOOPBACK_HOST,
+        port=loopback_port,
+        proxy_headers=bool(proxies),
+        forwarded_allow_ips=proxies,
+    )
     return (
-        uvicorn.Server(uvicorn.Config(loopback_app, host=LOOPBACK_HOST, port=loopback_port)),
+        uvicorn.Server(loopback_config),
         uvicorn.Server(uvicorn.Config(mcp_app, host=PUBLIC_HOST, port=public_port)),
     )
 
