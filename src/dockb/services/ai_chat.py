@@ -233,7 +233,7 @@ def openai_reply(payload: dict[str, Any], prompt: str, *, usage_context: UsageCo
         detail = _incomplete_detail(body)
         logger.warning("OpenAI responses call produced no reply: %s", detail)
         raise RuntimeError(detail)
-    logger.info("AI reply: %s", reply)
+    logger.info("AI reply from %s (%d characters)", payload["model"], len(reply))
     return reply
 
 

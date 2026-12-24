@@ -205,12 +205,16 @@ class TestResponsesCall:  # pylint: disable=too-many-public-methods
             AiChatService().complete("hi", "account-7")
         assert [row.account_id for row in recorded_usage] == ["account-7"]
 
-    def test_the_reply_is_logged_to_the_backend_console(self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    def test_the_length_of_the_reply_is_logged_and_not_its_text(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         self._post_capture(monkeypatch)
-        with caplog.at_level("INFO", logger="dockb.services.ai_chat"):
-            AiChatService()._default_complete("hi", None, None, account_id="account-1")
-        assert "reply text" in caplog.text
+        with caplog.at_level("DEBUG"):
+            AiChatService()._default_complete("the writer's words", None, None, account_id="account-1")
+        assert f"({len('reply text')} characters)" in caplog.text
+        assert "reply text" not in caplog.text
+        assert "the writer's words" not in caplog.text
 
     def test_the_mcp_server_is_attached_with_the_token_in_authorization(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")

@@ -25,8 +25,6 @@ from dockb.services.mcp_queries import find_paragraphs_payload, get_chapter_payl
 
 logger = logging.getLogger(__name__)
 
-_RESPONSE_LOG_LIMIT = 2000
-
 
 class WordCriterion(BaseModel):
     """A leaf that matches when the paragraph contains the word as a whole word, case-insensitively."""
@@ -71,14 +69,6 @@ CriteriaTree = Annotated[
 CriteriaGroup.model_rebuild()
 
 
-def _logged(value: Any) -> str:
-    """Compact JSON for the log line, with oversized answers truncated."""
-    text = json.dumps(value, default=str)
-    if len(text) <= _RESPONSE_LOG_LIMIT:
-        return text
-    return f"{text[:_RESPONSE_LOG_LIMIT]} … ({len(text)} bytes, truncated)"
-
-
 def mount_tools(
     mcp: MCPServer,
     *,
@@ -113,7 +103,7 @@ def mount_tools(
         account = _account()
         logger.info(
             "MCP get_chapter <- %s",
-            _logged(
+            json.dumps(
                 {
                     "chapter_id": chapter_id,
                     "document_id": document_id,
@@ -123,7 +113,7 @@ def mount_tools(
                 }
             ),
         )
-        payload = get_chapter_payload(
+        payload: dict[str, Any] | None = get_chapter_payload(
             chapter_id=chapter_id,
             document_id=document_id,
             title=title,
@@ -134,7 +124,7 @@ def mount_tools(
         )
         if payload is None:
             raise ToolError("no such chapter for this account")
-        logger.info("MCP get_chapter -> %s", _logged(payload))
+        logger.info("MCP get_chapter -> %d paragraph(s)", len(payload["paragraphs"]))
         return payload
 
     def find_paragraphs(
@@ -164,7 +154,7 @@ def mount_tools(
         tree = criteria.model_dump()
         logger.info(
             "MCP find_paragraphs <- %s",
-            _logged({"document_id": document_id, "criteria": tree, "include_characters": include_characters}),
+            json.dumps({"document_id": document_id, "include_characters": include_characters}),
         )
         found = find_paragraphs_payload(
             document_id,
@@ -176,12 +166,11 @@ def mount_tools(
         )
         if found is None:
             raise ToolError("no such document for this account")
+        logger.info("MCP find_paragraphs -> %d paragraph(s)", len(found))
         # A bare top-level array is not a valid structured output root (the JSON
         # schema the protocol requires wants an object), so the paragraphs ride
         # in a one-key object.
-        answer = {"paragraphs": found}
-        logger.info("MCP find_paragraphs -> %s", _logged(answer))
-        return answer
+        return {"paragraphs": found}
 
     def get_character_name(document_id: str, character: str) -> dict[str, Any]:
         """The names one character of one document is known by.
@@ -194,10 +183,7 @@ def mount_tools(
         character of it, is an error.
         """
         account = _account()
-        logger.info(
-            "MCP get_character_name <- %s",
-            _logged({"document_id": document_id, "character": character}),
-        )
+        logger.info("MCP get_character_name <- %s", json.dumps({"document_id": document_id}))
         payload = get_character_name_payload(
             document_id,
             character,
@@ -207,7 +193,7 @@ def mount_tools(
         )
         if payload is None:
             raise ToolError("no such document or character for this account")
-        logger.info("MCP get_character_name -> %s", _logged(payload))
+        logger.info("MCP get_character_name -> %s", payload["id"])
         return payload
 
     mcp.add_tool(

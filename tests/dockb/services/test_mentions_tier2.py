@@ -77,7 +77,7 @@ def test_an_unparseable_answer_is_benign() -> None:
     assert verdicts == {"p1:k1": None}
 
 
-def test_an_unparseable_answer_logs_the_raw_answer(caplog: pytest.LogCaptureFixture) -> None:
+def test_an_unparseable_answer_is_reported_without_its_text(caplog: pytest.LogCaptureFixture) -> None:
     raw_answer = "I cannot help with that."
 
     with caplog.at_level(logging.WARNING, logger="dockb.services.mentions"):
@@ -88,7 +88,7 @@ def test_an_unparseable_answer_logs_the_raw_answer(caplog: pytest.LogCaptureFixt
 
     assert verdicts == {"p1:k1": None}
     assert "The mention judge's answer was not a JSON verdict object" in caplog.text
-    assert raw_answer in caplog.text
+    assert raw_answer not in caplog.text
 
 
 def test_no_candidates_makes_no_call() -> None:

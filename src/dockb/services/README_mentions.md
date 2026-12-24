@@ -170,8 +170,8 @@ discards the answer for each paragraph, and its quotes, whose hash is no longer 
 the old text's name matches back and mark the paragraph checked, and no later
 pass removes a name match from a checked paragraph. The save that changed the
 paragraph has put the chapter back on the dirty list, so it is judged again. Whenever a paragraph is skipped, or the whole answer is
-rejected, the warning names the skipped ids and logs the raw answer. Every raw answer is also
-logged at debug level, so an accepted but wrong answer can be traced. The speaker
+rejected, the warning names the chapter and any skipped ids. The answer itself is never logged, because
+the log is outside the access checks that protect a manuscript. The speaker
 of each quote comes from the answer's separate `utterances` object, one per
 quote, as README_utterances.md specifies. A character the answer gives below
 `0.5` is omitted. An accepted paragraph keeps its `name` verdicts
@@ -223,7 +223,7 @@ and each verdict is written as `method: "model"`. The key is
 `OPENAI_API_KEY` from the environment; a missing key, a network failure, or an
 unparseable answer is **benign**: the paragraph
 simply stays un-evaluated and is retried by the next trigger. A rejected answer
-is logged verbatim at warning level. An answer is discarded for a paragraph that
+is reported in a warning that leaves out its text. An answer is discarded for a paragraph that
 was edited or settled while the model was answering, and for every paragraph
 when a character's names or gender changed.
 

@@ -392,10 +392,7 @@ def judge_ambiguous(candidates: list[dict[str, Any]], *, complete: Any) -> dict[
         if not isinstance(verdicts, dict):
             raise ValueError("not a JSON object")
     except (ValueError, TypeError):
-        logger.warning(
-            "The mention judge's answer was not a JSON verdict object; raw answer: %s",
-            answer,
-        )
+        logger.warning("The mention judge's answer was not a JSON verdict object; the candidates stay un-evaluated")
         return {candidate["key"]: None for candidate in candidates}
     out: dict[str, bool | None] = {}
     for number, candidate in enumerate(candidates, start=1):

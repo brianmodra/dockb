@@ -743,11 +743,10 @@ def _ask_pronouns(sent: _ChapterInput, judged: Sequence[str], complete: Callable
         return {}
     characters, aliases = sent.payload["characters"], prompt_aliases(sent.payload)
     answer = complete(pronoun_question(sent.chapter, pronouns, characters, aliases, judged))
-    logger.debug("The pronoun answer for chapter '%s': %s", sent.chapter.title, answer)
     genders = {character.id: character.gender for character in sent.characters if character.id in characters}
     referents = read_referents(answer, asked, genders, aliases)
     if referents is None:
-        logger.warning("The pronoun answer for chapter '%s' had no pronouns object; raw answer: %s", sent.chapter.title, answer)
+        logger.warning("The pronoun answer for chapter '%s' had no pronouns object", sent.chapter.title)
     return referents
 
 
@@ -882,22 +881,20 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-return-
     except Exception:  # pylint: disable=broad-except; a failed model call leaves the chapter untouched
         logger.warning("The structured attribution model call failed", exc_info=True)
         return False
-    logger.debug("The structured attribution model answer for chapter '%s': %s", chapter.title, answer)
     parsed = parse_response(answer, payload, judged)
     if parsed is None:
         logger.warning(
-            "The structured attribution model answer was not valid JSON in the required shape; raw answer: %s",
-            answer,
+            "The structured attribution model answer was not valid JSON in the required shape for chapter '%s'",
+            chapter.title,
         )
         return False
     if parsed.rejected or parsed.missing:
         logger.warning(
             "The structured attribution answer for chapter '%s' skipped some paragraphs; "
-            "rejected paragraphs: %s; missing paragraphs: %s; raw answer: %s",
+            "rejected paragraphs: %s; missing paragraphs: %s",
             chapter.title,
             ", ".join(parsed.rejected) or "none",
             ", ".join(parsed.missing) or "none",
-            answer,
         )
     current = read_input()
     current_hashes = {} if current is None else paragraph_hashes(current.payload, attribution_model())

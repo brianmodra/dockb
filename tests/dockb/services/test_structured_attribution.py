@@ -4,6 +4,7 @@
 
 import json
 import logging
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -481,7 +482,7 @@ def test_a_partly_invalid_answer_writes_only_the_accepted_paragraphs() -> None:
     refresh.assert_called_once_with("c1")
 
 
-def test_a_partly_invalid_answer_logs_the_skipped_paragraphs_and_the_raw_answer(caplog: pytest.LogCaptureFixture) -> None:
+def test_a_partly_invalid_answer_logs_the_skipped_paragraphs_without_the_raw_answer(caplog: pytest.LogCaptureFixture) -> None:
     mentions_repo, chapter_repo, sentence_repo = _fixture()
     raw_answer = _as_answer({"paragraphs": {"p1": {"nobody": 1.0}}})
 
@@ -497,11 +498,11 @@ def test_a_partly_invalid_answer_logs_the_skipped_paragraphs_and_the_raw_answer(
 
     assert "rejected paragraphs: p1" in caplog.text
     assert "missing paragraphs: p2" in caplog.text
-    assert raw_answer in caplog.text
+    assert raw_answer not in caplog.text
     mentions_repo.stamp_many.assert_not_called()
 
 
-def test_invalid_model_output_logs_the_raw_answer(caplog: pytest.LogCaptureFixture) -> None:
+def test_invalid_model_output_is_reported_without_its_text(caplog: pytest.LogCaptureFixture) -> None:
     mentions_repo, chapter_repo, sentence_repo = _fixture()
     raw_answer = '{"paragraphs": ["p1"]}'
 
@@ -516,7 +517,8 @@ def test_invalid_model_output_logs_the_raw_answer(caplog: pytest.LogCaptureFixtu
         )
 
     assert "The structured attribution model answer was not valid JSON in the required shape" in caplog.text
-    assert raw_answer in caplog.text
+    assert "chapter 'Opening'" in caplog.text
+    assert raw_answer not in caplog.text
 
 
 def test_a_model_verdict_the_new_answer_omits_is_dropped_while_a_name_match_is_kept() -> None:
@@ -1355,12 +1357,24 @@ def test_a_refused_speaker_keeps_a_mention_the_paragraph_already_had() -> None:
     assert _stamped_mentions(mentions_repo)["p1"] == {"c2"}
 
 
-def test_the_raw_model_answer_is_logged_at_debug_level(caplog) -> None:
+def test_the_raw_model_answer_is_not_logged_even_at_debug_level(caplog) -> None:
     mentions_repo, chapter_repo, sentence_repo = _fixture()
     answer = _complete_answer("")
 
-    with caplog.at_level(logging.DEBUG, logger="dockb.services.structured_attribution"):
+    with caplog.at_level(logging.DEBUG):
         _run(mentions_repo, chapter_repo, sentence_repo)
 
-    debug_lines = [record.getMessage() for record in caplog.records if record.levelno == logging.DEBUG]
-    assert any(answer in line for line in debug_lines)
+    assert answer not in caplog.text
+
+
+def test_a_rejected_pronoun_answer_is_reported_without_its_text(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    module = "dockb.services.structured_attribution"
+    monkeypatch.setattr(f"{module}.list_pronouns", lambda _chapter: [SimpleNamespace(paragraph_id="p2")])
+    monkeypatch.setattr(f"{module}.pronoun_question", lambda *_: "a question")
+    mentions_repo, chapter_repo, sentence_repo = _fixture()
+
+    with caplog.at_level(logging.DEBUG):
+        _run(mentions_repo, chapter_repo, sentence_repo, complete_pronouns=lambda _prompt: "John left the harbour.")
+
+    assert "The pronoun answer for chapter 'Opening' had no pronouns object" in caplog.text
+    assert "harbour" not in caplog.text

@@ -74,6 +74,8 @@ The back end also keeps a version history of each chapter. Every time a chapter 
 
 Every HTTP request also logs one INFO line (`src/dockb/timing.py`) with the total time and a per-stage breakdown, so a slow save or open shows exactly where the time went. Both `GET` and `PUT /api/chapters/{id}/document` measure the same graph loads (`repo.chapter.load`, `repo.chapter.find_document_id`, `repo.document.load`); the chapter is loaded once and handed through to the import (`preloaded=`), so `repo.chapter.load` appears a single time. A save adds the pipeline stages (`stage.write_chapter`, `stage.apply_chapter_file` with its inner `stage.parse_file`, `stage.spacy`, `stage.persist`, `stage.render`, then `stage.git_commit`, `stage.trigger_mentions`, `stage.read_chapter`), and an open reconciles through `stage.apply_chapter_file` (or `stage.materialize` for a missing file) before `stage.git_commit` and `stage.read_chapter`. The stage names come from `measure()` calls in the service code; outside an HTTP request they are no-ops, so the backend behaves identically in unit tests and from the CLI.
 
+Logs carry ids, chapter titles and counts, but never manuscript text, search words, prompts or AI answers, at any log level. The log is outside the account checks that protect a manuscript.
+
 ## Further reading
 
 - [`README_markdown_redesign.md`](README_markdown_redesign.md) — the markdown-based redesign decision and plan.

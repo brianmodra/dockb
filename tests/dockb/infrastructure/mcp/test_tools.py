@@ -235,22 +235,32 @@ async def test_find_paragraphs_refuses_an_unknown_document(repos) -> None:
 
 
 @pytest.mark.asyncio
-async def test_each_tool_call_and_its_answer_are_logged(repos, caplog) -> None:
+async def test_tool_calls_are_logged_by_ids_and_counts_without_words_names_or_text(repos, caplog) -> None:
     _chapter, search_repo = repos
     chapter_repo = repos[0]
     chapter_repo.load.return_value = _chapter_document().chapters[0]
     search_repo.rows = [_murder_row()]
+    search_repo.directory = [
+        {"id": "k1", "title": "Karakas", "first_name": "Kiral", "middle_names": [], "surname": "Karakas", "nicknames": []}
+    ]
     mcp = _mount(repos, search_repo)
     token = _account_id.set("acct-1")
 
     with caplog.at_level("INFO", logger="dockb.infrastructure.mcp.tools"):
         await mcp.call_tool("get_chapter", {"chapter_id": "c1"})
         await mcp.call_tool("find_paragraphs", {"document_id": "d1", "criteria": {"type": "word", "word": "murder"}})
+        await mcp.call_tool("get_character_name", {"document_id": "d1", "character": "Karakas"})
 
     messages = [record.getMessage() for record in caplog.records]
-    assert any("get_chapter" in message and "c1" in message for message in messages)
-    assert any("find_paragraphs" in message and "murder" in message for message in messages)
-    assert any("->" in message for message in messages), "the answer must be logged too"
+    assert any("get_chapter <-" in message and "c1" in message for message in messages)
+    assert any("get_chapter -> 1 paragraph(s)" in message for message in messages)
+    assert any("find_paragraphs <-" in message and "d1" in message for message in messages)
+    assert any("find_paragraphs -> 1 paragraph(s)" in message for message in messages)
+    assert any("get_character_name <-" in message and "d1" in message for message in messages)
+    assert "murder" not in caplog.text
+    assert any("get_character_name -> k1" in message for message in messages)
+    assert "Karakas" not in caplog.text
+    assert "Kiral" not in caplog.text
     _account_id.reset(token)
 
 
