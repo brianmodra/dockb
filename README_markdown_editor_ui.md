@@ -8,7 +8,8 @@ behaves as it does, including chapter open/save, rename/move/renumber/POV, what 
 shows after each title and how it is filtered by a character's POV, mentions or speech, WYSIWYG and raw
 Markdown modes, proofreading corrections, the purple marks under gerunds and point-of-view problems, AI chat, sign-in/recovery/two-factor flows, and the
 settings for the AI work done overnight on saved chapters: which of it each document wants, none by default, and
-when it may start, 22:00 in the writer's time zone by default.
+when it may start, 22:00 in the writer's time zone by default. An administrator's menu also leads to the token usage
+page, which is a page of its own.
 
 The browser is a thin API client; Electron adds a confined local Markdown cache for writing when the
 backend is unreachable. The backend remains the writer of record and of git, so the save icon still

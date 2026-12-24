@@ -2,12 +2,12 @@
 
 ## Executive Summary
 
-This document describes how DockB records what each account spends on OpenAI, and is the design for letting
-an administrator report on it. Everything except the admin page (section 5) is
-implemented.
+This document describes how DockB records what each account uses on OpenAI, and how an administrator reports on
+it. The report shows which people and which kinds of AI work use the most, which is needed to set prices and to
+notice waste.
 
-Every OpenAI call adds one timestamped row to the account store. The admin role, granted only from the
-command line, will open a separate admin page that totals those rows for any accounts, purposes and period.
+Every OpenAI call adds one timestamped row to the account store. An administrator, a role granted only from the
+command line, opens the token usage page from the editor's menu and totals those rows for any people, purposes and period.
 It is separate from the credits that writers are charged, which are in [`README_billing.md`](README_billing.md).
 
 ## 1. Scope
@@ -139,8 +139,8 @@ because every time zone's offset is a multiple of 15 minutes.
 
 ## 5. The admin page
 
-The page is a second entry in the frontend build, `admin.html`, served at `/editor/admin.html` by the
-existing mount. It uses the editor's API client and sign-in form but does not load the editor. The
+The page is a second entry in the frontend build, `admin.html`, served at `/editor/admin.html` beside the
+editor. It uses the editor's API client and sign-in form but does not load the editor. The
 editor's menu shows an "Admin" link to administrators only.
 
 The page's files are public, like the editor's. They hold no data, and the API refuses everyone else. A
@@ -192,11 +192,7 @@ period would freeze the browser. The total always covers every row.
 The link and the page use one window, because the desktop app opens no others. The editor asks about unsaved work
 before it leaves, and the page links back to the editor.
 
-## 6. Order of work
-
-Only the admin page and the editor's link to it remain.
-
-## 7. Alternatives
+## 6. Alternatives
 
 - **Usage in Neo4j.** Usage belongs to an account, and accounts are in the account store. The graph holds
   manuscripts.
