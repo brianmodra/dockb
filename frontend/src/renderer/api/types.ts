@@ -26,6 +26,8 @@ export interface Session {
   passwordChangeRequired: boolean;
   twoFactorEnabled: boolean;
   twoFactorMethod: TwoFactorMethod | null;
+  /** Whether to offer the admin page. The server makes its own check on every request. */
+  isAdmin: boolean;
   /** Seconds before the session cookie expires, when the server said. */
   sessionExpiresIn?: number;
 }
@@ -472,4 +474,46 @@ export interface UtteranceRecordResponse {
   other_verdicts: UtteranceVerdict[];
   disputed: boolean;
   dispute_reason: string | null;
+}
+
+export type UsageGrouping = "account" | "purpose" | "model" | "hour" | "day" | "month";
+
+export interface UsageFilters {
+  accounts: { id: string; username: string; deleted: boolean }[];
+  purposes: string[];
+}
+
+export interface UsageQuery {
+  start: Date;
+  end: Date;
+  /** Empty means every account. */
+  accountIds: string[];
+  /** Empty means every purpose. */
+  purposes: string[];
+  groupBy: UsageGrouping[];
+  timeZone: string;
+}
+
+/** The counts of a group of calls; `calls` includes the timed-out ones, which add no tokens. */
+export interface UsageCounts {
+  calls: number;
+  timed_out: number;
+  input_tokens: number;
+  cached_tokens: number;
+  output_tokens: number;
+  reasoning_tokens: number;
+}
+
+/** One group's counts. A field the report is not grouped by is null, and so is an erased account's `username`. */
+export interface UsageRow extends UsageCounts {
+  time: string | null;
+  account_id: string | null;
+  username: string | null;
+  purpose: string | null;
+  model: string | null;
+}
+
+export interface UsageReport {
+  rows: UsageRow[];
+  total: UsageCounts;
 }

@@ -173,8 +173,19 @@ top and apply to the rows and the total alike.
 | Last month | The same time one calendar month ago until now, or that month's last day if it is shorter. |
 | Custom | The chosen start and end, each a date and time. |
 
+N is a whole number from 1 to 9,999. A period that is unfinished, or whose end is not after its start, shows what is
+wrong with it and asks the server for nothing.
+
 The page opens on the last 7 days, for all users and purposes, grouped by user. It turns every period into
 `start` and `end` in the browser's time zone, and names that zone beside the period.
+
+The report is asked for again whenever a filter, the period or the grouping changes, and by a Refresh button, which
+also moves a period that ends now. Only the reply to the latest request is shown, because replies can arrive out of
+order. The table shows the first 1,000 rows and says how many more there are, because an hourly report over a long
+period would freeze the browser. The total always covers every row.
+
+The link and the page use one window, because the desktop app opens no others. The editor asks about unsaved work
+before it leaves, and the page links back to the editor.
 
 ## 6. Order of work
 

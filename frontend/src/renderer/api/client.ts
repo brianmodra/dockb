@@ -39,6 +39,9 @@ import type {
   SignInResult,
   TwoFactorEnrollment,
   TwoFactorMethod,
+  UsageFilters,
+  UsageQuery,
+  UsageReport,
   UserProfile,
   UtteranceRecordResponse,
   WordFrequencyResponse,
@@ -477,6 +480,7 @@ export class ApiClient {
       password_change_required: boolean;
       two_factor_enabled: boolean;
       two_factor_method: TwoFactorMethod | null;
+      is_admin: boolean;
       session_expires_in?: number;
     }>(this.url("/auth/me"));
     return {
@@ -484,8 +488,25 @@ export class ApiClient {
       passwordChangeRequired: response.password_change_required,
       twoFactorEnabled: response.two_factor_enabled,
       twoFactorMethod: response.two_factor_method,
+      isAdmin: response.is_admin,
       sessionExpiresIn: response.session_expires_in,
     };
+  }
+
+  async getUsageFilters(): Promise<UsageFilters> {
+    return request<UsageFilters>(this.url("/admin/usage/filters"));
+  }
+
+  async getUsageReport(query: UsageQuery): Promise<UsageReport> {
+    const parameters = new URLSearchParams({
+      start: query.start.toISOString(),
+      end: query.end.toISOString(),
+      time_zone: query.timeZone,
+    });
+    query.accountIds.forEach((id) => parameters.append("account_id", id));
+    query.purposes.forEach((purpose) => parameters.append("purpose", purpose));
+    query.groupBy.forEach((grouping) => parameters.append("group_by", grouping));
+    return request<UsageReport>(this.url(`/admin/usage?${parameters}`));
   }
 
   /** Swap the session cookie for a fresh one, and answer its lifetime in seconds. */
@@ -502,6 +523,7 @@ export class ApiClient {
       password_change_required?: boolean;
       two_factor_enabled?: boolean;
       two_factor_method?: TwoFactorMethod | null;
+      is_admin?: boolean;
       two_factor_required?: boolean;
       challenge?: string;
       method?: TwoFactorMethod;
@@ -523,6 +545,7 @@ export class ApiClient {
       passwordChangeRequired: response.password_change_required ?? false,
       twoFactorEnabled: response.two_factor_enabled ?? false,
       twoFactorMethod: response.two_factor_method ?? null,
+      isAdmin: response.is_admin ?? false,
     };
   }
 
@@ -532,6 +555,7 @@ export class ApiClient {
       password_change_required: boolean;
       two_factor_enabled: boolean;
       two_factor_method: TwoFactorMethod | null;
+      is_admin: boolean;
     }>(this.url("/auth/2fa/verify"), {
       method: "POST",
       body: JSON.stringify({ challenge, code }),
@@ -541,6 +565,7 @@ export class ApiClient {
       passwordChangeRequired: response.password_change_required,
       twoFactorEnabled: response.two_factor_enabled,
       twoFactorMethod: response.two_factor_method,
+      isAdmin: response.is_admin,
     };
   }
 
