@@ -352,10 +352,10 @@ DOM as HTML.
   (see below). `layout.ts` puts the save button before the cog and the username after it: the
   save button appears only while the buffer is dirty, carries the tooltip "Save the chapter", and
   calls `onSave`; the username is a menu label (a `user-round` icon and the name) whose click opens
-  a dropdown with **Sign out** and **Settings**, exactly like the File and Settings menus.
+  a dropdown with **Sign out**, **Settings** and, for an administrator, **Admin**, exactly like the File and Settings menus.
   Dropdowns and nested submenus dismiss on
-  outside click or Esc. **Sign out** routes through `state/quit.ts`'s `confirmUnsaved`, so it
-  shares one unsaved-buffer question.
+  outside click or Esc. **Sign out** and **Admin** route through `state/quit.ts`'s `confirmUnsaved`, so they
+  share one unsaved-buffer question.
 - `leftPanel.ts` — chapter list, context menu, rename/delete/move/renumber/POV.
   Manuscript chapters group under act headers; `Character` chapters sit in a
   Characters section after the acts. Move only offers drop slots inside the
@@ -548,5 +548,10 @@ enabled for the session from the user settings, which also disables the mode tog
 - `src/main/preload.ts` — `window.dockb` (`platform`, `openExternal`, `quit`, cache bridge).
 - `src/renderer/` — `index.ts` wires the `ApiClient` and mounts the shell;
   `main.ts` builds it; `api/` is the backend client.
-- `vite.config.mts` — Vite/Vitest, :3000, `/api` proxy.
+- `src/renderer/admin/` — the administrator's token usage page, `admin.html`, a second entry of the build.
+  `adminPage.ts` signs in and decides what the visitor may see, `usageReportView.ts` joins the filters to the
+  report, and `period.ts` turns a chosen period into instants. It shares `api/`, the sign-in dialogs and `styles.css`
+  with the editor, and must not import the editor itself, so that the page stays small. What it shows is in
+  `../README_token_usage.md` §5.
+- `vite.config.mts` — Vite/Vitest, :3000, `/api` proxy, and the two pages to build.
 - `tests/` — Vitest (jsdom).

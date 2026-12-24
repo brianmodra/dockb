@@ -18,6 +18,7 @@ def _write_dist(directory) -> None:
     """Create a built-frontend directory with an index and a hashed asset."""
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "index.html").write_text(_INDEX_HTML, encoding="utf-8")
+    (directory / "admin.html").write_text(_INDEX_HTML, encoding="utf-8")
     assets = directory / "assets"
     assets.mkdir(exist_ok=True)
     (assets / "index-abc123.js").write_text("export const x = 1;\n", encoding="utf-8")
@@ -144,7 +145,7 @@ class TestContentSecurityPolicy:
         policy = TestClient(create_app()).get(path).headers["Content-Security-Policy"]
         return {name: sources for name, *sources in (directive.split() for directive in policy.split(";"))}
 
-    @pytest.mark.parametrize("path", ["/editor/", "/editor/index.html", "/editor/assets/index-abc123.js"])
+    @pytest.mark.parametrize("path", ["/editor/", "/editor/index.html", "/editor/admin.html", "/editor/assets/index-abc123.js"])
     def test_every_file_of_the_shell_carries_the_policy(self, tmp_path, monkeypatch, path):
         assert self._directives(tmp_path, monkeypatch, path)
 

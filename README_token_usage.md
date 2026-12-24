@@ -144,8 +144,13 @@ existing mount. It uses the editor's API client and sign-in form but does not lo
 editor's menu shows an "Admin" link to administrators only.
 
 The page's files are public, like the editor's. They hold no data, and the API refuses everyone else. A
-visitor who is not signed in sees the sign-in form, and one who is not an administrator sees a message
-saying so.
+visitor who is not signed in sees the sign-in form, and one who is not an administrator, or stops being one while the
+page is open, sees a message saying so in place of the report. Cancelling the sign-in form leaves a button that opens
+it again. When a session expires the form comes back over the page: the same administrator keeps their filters, and
+anyone else starts afresh.
+
+A failed request, or a period that is not usable, removes the table, so that no numbers stand beside filters they do
+not match.
 
 ```
 Token usage                                                 Signed in: brian

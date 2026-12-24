@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { apiBase, bootRenderer } from "../src/renderer/index";
+import { apiBase } from "../src/renderer/api/base";
+import { bootRenderer } from "../src/renderer/index";
 
 afterEach(() => {
   document.body.replaceChildren();
