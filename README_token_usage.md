@@ -96,8 +96,9 @@ the API answers is in [`README_API.md`](src/dockb/controllers/README_API.md) und
 - `is_admin` in the session responses only decides whether the editor shows the link. The routes make their own
   check.
 
-An administrator sees usernames and usage totals. The role gives no access to another account's
-manuscripts, because manuscript routes are still scoped by `get_owner`.
+An administrator sees usernames and usage totals, and does not pay for AI
+([`README_billing.md`](README_billing.md) §2). The role gives no access to another account's manuscripts, because
+manuscript routes are still scoped by `get_owner`.
 
 ## 4. The report API
 

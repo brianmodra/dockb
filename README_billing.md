@@ -52,6 +52,12 @@ A charge takes what it can from the balance, and the rest from the buffer. Its r
 separately, so the balance is the sum of the credits alone and a later purchase never pays for buffer that was
 used. A charge never takes the balance below zero; only a refund can.
 
+### Administrators
+
+An administrator never pays. Their AI work is not blocked, even with no credits or a negative balance, and a charge
+for it writes no ledger row and uses no buffer. `model_usage` still records the tokens. The role is read at every
+check and every charge, so giving it or taking it away applies from the next one.
+
 ### The buffer
 
 The buffer is a small number of credits that a writer may use after their own run out. It is free: nothing
@@ -186,13 +192,14 @@ repeated webhook cannot add the credits twice.
 
 - `CreditService.require_available(account_id)` raises `CreditsExhaustedError` when the account cannot make
   another AI call. `CreditService.charge(account_id, job, quantity)` writes the ledger row, and
-  `CreditService.add_purchased_credits` adds a pack and its buffer.
+  `CreditService.add_purchased_credits` adds a pack and its buffer. The first two let an administrator work free.
 - `WelcomeCreditService.grant(account_id, email)` gives the welcome credits, or says why it did not.
 - One table of prices in the code, `PRICES`, gives each job its unit and its credits. A charge is rounded up to a
   whole credit, so every job costs at least one. Its prices are placeholders until §9 is answered, and nothing is
   charged by them yet.
-- `openai_reply` and `openai_complete` both call `require_available`, so no AI call can miss the check. The
-  service that runs the job makes the charge, because only it knows how many words were checked.
+- Nothing calls `require_available` or `charge` yet, so no account is blocked or charged. `openai_reply` and
+  `openai_complete` will both call `require_available`, so that no AI call can miss the check. The service that runs
+  the job will make the charge, because only it knows how many words were checked.
 - After-hours jobs for a blocked account stay in `pending_model_work` and run once it has credits.
 
 ### Routes
@@ -210,8 +217,9 @@ An AI route answers `402 credits_exhausted` when the buffer is used up, and the 
 
 They cover a charge that crosses from the balance into the buffer, the last call within the buffer and the
 first beyond it, a purchase that resets the buffer, a failed call that costs nothing, a new account with no
-buffer, nightly work that does not run until it is turned on, a webhook delivered twice, one with a bad
-signature, a refund of used credits, and a purchase that lets AI resume.
+buffer, an administrator who is neither blocked nor charged, nightly work that does not run until it is turned
+on, a webhook delivered twice, one with a bad signature, a refund of used credits, and a purchase that lets AI
+resume.
 
 ## 7. The business
 

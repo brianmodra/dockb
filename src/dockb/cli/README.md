@@ -95,7 +95,7 @@ A missing or blank variable is reported as one `error:` line naming it, and the 
 | `block <username>` / `unblock <username>` | Refuse logins and end live sessions, or reverse it. |
 | `delete <username> --yes` | Soft delete: refuses logins, ends sessions, keeps the row. |
 | `undelete <username>` | Clears the soft delete, leaving the credentials alone. |
-| `grant-admin <username>` / `revoke-admin <username>` | Let an account see every account's token usage, or stop it. No HTTP route can. Sessions stay open, and the change applies to their next request. |
+| `grant-admin <username>` / `revoke-admin <username>` | Let an account see every account's token usage and use AI without paying, or stop it. No HTTP route can. Sessions stay open, and the change applies to their next request. |
 | `grant-welcome-credits <username>` | Gives the account its 100 welcome credits, once per account and email address and within the server's monthly limit. Only for an address known to be the writer's, because nothing has confirmed it. |
 | `assign <document-id> <username>` | Gives one document to an account, moving its markdown tree with it. |
 | `assign --all-to <username> --yes` | Gives every document that belongs to no account to one account. |

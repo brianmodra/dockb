@@ -111,3 +111,13 @@ def test_migration_from_v18_makes_nobody_an_administrator(tmp_path, store: Accou
     assert _admins(migrated) == ["abby"]
     with closing(sqlite3.connect(tmp_path / "dockb_app.db")) as connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == _SCHEMA_VERSION
+
+
+def test_the_role_is_found_by_account_id_and_not_by_username(store: AccountStore) -> None:
+    store.set_admin("abby", True)
+    ids = {user["username"]: user["id"] for user in store.list_users()}
+
+    assert store.is_admin_account(ids["abby"]) is True
+    assert store.is_admin_account(ids["brian"]) is False
+    assert store.is_admin_account("abby") is False
+    assert store.is_admin_account("no-such-id") is False

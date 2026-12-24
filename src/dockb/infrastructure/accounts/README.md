@@ -72,7 +72,7 @@ The tables are declared in `_SCHEMA`, then brought up to `_SCHEMA_VERSION` by th
 | `two_factor_method` | TEXT | `totp` or `email` when 2FA is enrolled. |
 | `totp_secret` | BLOB | Encrypted TOTP secret; `NULL` for email 2FA or no 2FA. |
 | `last_totp_step` | INTEGER | The newest TOTP time step the account used; that step and older ones are refused. |
-| `is_admin` | INTEGER | Whether the account may read every account's token usage. Only the CLI changes it. |
+| `is_admin` | INTEGER | Whether the account may read every account's token usage, and has its AI work free. Only the CLI changes it. |
 | `created_at` | TEXT | `CURRENT_TIMESTAMP` default. |
 
 Identity is the `username`, not the `id`: app state and the signed-in user carry it.
@@ -365,6 +365,8 @@ specifies; the other half — hashing, verification, sessions — is in `AuthSer
   rather than silently doing nothing.
 - `set_admin(username, is_admin)` — gives or takes the admin role. It does not stamp `credentials_changed_at`,
   because the role is read on every request.
+- `is_admin_account(account_id)` — whether an account holds the role, by `users.id`, which is how the credit tables
+  name accounts.
 - `list_users()` — every account without hashes or ids.
 - `set_two_factor` / `get_two_factor_state` — write and read the single enrolled method,
   encrypting or decrypting a TOTP secret around the database row.

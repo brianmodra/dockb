@@ -130,6 +130,15 @@ class CreditStoreMixin:
         finally:
             connection.close()
 
+    def is_admin_account(self, account_id: str) -> bool:
+        """Whether the account with the id *account_id* holds the admin role now."""
+        connection = self._connect()
+        try:
+            row = connection.execute("SELECT is_admin FROM users WHERE id = ?", (account_id,)).fetchone()
+        finally:
+            connection.close()
+        return bool(row and row[0])
+
     def add_credit_purchase(self, account_id: str, *, credits_bought: int, buffer_size: int, at: datetime) -> None:
         """Add bought credits, and replace the account's buffer with an unused one of *buffer_size*."""
         connection = self._connect()
