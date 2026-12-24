@@ -29,7 +29,8 @@ DETACH DELETE d, ch, p, s, t
 # The sentence reads: “Hello O’Donnell, don’t Jael’s 42 —
 _SETUP_CYPHER = """
 CREATE (d:Document {id: $document_id, owner: $owner})
-CREATE (k:Chapter {id: $character_id, title: 'Jael', category: 'Character'})-[:PART_OF {index: 1}]->(d)
+CREATE (k:Chapter {id: $character_id, title: 'Jael', category: 'Character', first_name: 'Jael', surname: 'Adams', nicknames: ['Jay']})
+       -[:PART_OF {index: 1}]->(d)
 CREATE (ch:Chapter {id: $chapter_id, title: 'Opening 1', act: 'Act I', category: 'Chapter', pov: $character_id})
        -[:PART_OF {index: 0}]->(d)
 CREATE (ch)-[:MENTIONS {method: 'rollup', confidence: 1.0}]->(k)
@@ -69,7 +70,7 @@ def repo(neo4j_session):
     neo4j_session.run(_CLEANUP_CYPHER, _PARAMS)
 
 
-def test_rows_carry_word_count_pov_and_mentions(repo):
+def test_rows_carry_word_count_pov_mentions_and_character_names(repo):
     rows = repo.list_for_display(DOCUMENT_ID, OWNER)
 
     assert rows == [
@@ -84,6 +85,9 @@ def test_rows_carry_word_count_pov_and_mentions(repo):
             # Hello, O’Donnell, do, Jael, 42: contraction pieces and punctuation are not words.
             "word_count": 5,
             "mentions": [CHARACTER_ID],
+            "first_name": "",
+            "surname": "",
+            "nicknames": [],
         },
         {
             "id": CHARACTER_ID,
@@ -95,6 +99,9 @@ def test_rows_carry_word_count_pov_and_mentions(repo):
             "pov_id": "",
             "word_count": 1,
             "mentions": [],
+            "first_name": "Jael",
+            "surname": "Adams",
+            "nicknames": ["Jay"],
         },
     ]
 
