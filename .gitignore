@@ -11,3 +11,4 @@ frontend/dist
 frontend/dist-electron
 .codegraph
 dockb_chapters_dir/
+.last_clean_security_scan
