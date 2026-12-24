@@ -1388,3 +1388,67 @@ def test_a_rejected_pronoun_answer_is_reported_without_its_text(monkeypatch: pyt
 
     assert "The pronoun answer for chapter 'Opening' had no pronouns object" in caplog.text
     assert "harbour" not in caplog.text
+
+
+_NAMED = [{"character_id": "c1", "method": "name", "confidence": 1.0}]
+
+
+def _judge_named_paragraph(answer: dict, **options):
+    """Run a pass over a first paragraph whose stored name match is c1, and return its stamp and the repositories."""
+    repos = _fixture_with_hashes(options.pop("stored", {}))
+    repos[0].paragraph_verdicts.return_value = {"p1": options.pop("verdicts", _NAMED), "p2": []}
+    _run(*repos, complete=lambda _prompt: json.dumps(answer), **options)
+    stamps = repos[0].stamp_many.call_args.args[0] if repos[0].stamp_many.called else []
+    return next((stamp for stamp in stamps if stamp["paragraph_id"] == "p1"), None), repos
+
+
+def test_a_name_the_model_says_means_something_else_is_no_mention_and_no_link() -> None:
+    stamp, _repos_used = _judge_named_paragraph({"paragraphs": {"P1": {"C1": 0}, "P2": {}}})
+
+    assert stamp["verdicts"] == []
+    assert stamp["names"] == []
+
+
+@pytest.mark.parametrize("answer", [{}, {"C1": 0.01}, {"C1": 0.3}])
+def test_a_name_match_stays_unless_the_model_says_outright_that_it_means_something_else(answer: dict) -> None:
+    stamp, _repos_used = _judge_named_paragraph({"paragraphs": {"P1": answer, "P2": {}}})
+
+    assert stamp["verdicts"] == _NAMED
+
+
+def test_a_name_match_stays_when_the_same_answer_has_the_character_speak_there() -> None:
+    answer = {"paragraphs": {"P1": {"C1": 0}, "P2": {}}, "utterances": {"U1": {"speaker_id": "C1", "confidence": 0.9}}}
+
+    stamp, _repos_used = _judge_named_paragraph(answer)
+
+    assert stamp["verdicts"] == _NAMED
+
+
+def test_a_dropped_name_match_is_judged_again_only_if_the_name_rules_find_it_again() -> None:
+    answer = {"paragraphs": {"P1": {"C1": 0}, "P2": {}}}
+    _stamp, repos = _judge_named_paragraph(answer)
+    stored = _stored_hashes(repos[0])
+
+    settled, _repos_used = _judge_named_paragraph(answer, stored=stored, verdicts=[])
+    found_again, _repos_used = _judge_named_paragraph(answer, stored=stored)
+
+    assert settled is None
+    assert found_again is not None and found_again["verdicts"] == []
+
+
+def test_a_dropped_name_match_does_not_make_the_character_a_possible_speaker() -> None:
+    answer = {
+        "paragraphs": {"P1": {"C1": 0}, "P2": {}},
+        "utterances": {"U2": {"speaker_id": "C1", "confidence": 0.9}},
+    }
+    mentions_repo, chapter_repo, sentence_repo = _fixture_with_hashes({})
+    mentions_repo.paragraph_verdicts.return_value = {"p1": _NAMED, "p2": []}
+    sentence_repo.list_utterances.return_value = [_utterance("u-1", "p1", 1), _utterance("u-2", "p2", 2)]
+
+    _run(mentions_repo, chapter_repo, sentence_repo, complete=lambda _prompt: json.dumps(answer))
+
+    sentence_repo.clear_model_speakers.assert_called_once_with(["u-2"], owner=_OWNER)
+
+
+def test_the_prompt_asks_for_zero_when_a_hinted_name_means_something_else() -> None:
+    assert "give that character exactly 0" in ATTRIBUTION_PROMPT

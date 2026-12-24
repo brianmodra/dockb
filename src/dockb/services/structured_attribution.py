@@ -170,7 +170,9 @@ Being spoken to is not enough. List the listener only when the words refer to th
 Do not list:
 
 - a character who is only physically present in the scene;
-- a character whose name is used for something else, such as a place, a ship, a book or a game.
+- a character whose name is used for something else, such as a place, a ship, a book or a game. If that character is in
+  the paragraph's `hints.mentions`, give that character exactly 0 instead of leaving them out: in "They flew to Paris.",
+  a character called Paris gets 0. Never give 0 for any other reason.
 
 ## 5. Confidence
 
@@ -190,7 +192,8 @@ paragraph, not merely certainty that a name or pronoun was detected.
 Do not assign high confidence simply because a character was mentioned in the immediately preceding paragraph.
 
 If the same character was in the paragraph's `hints.mentions`, and the assigned confidence
-score is below 0.5, make it 0.5. If it was below 0.75, make it 0.75.
+score is below 0.5, make it 0.5. If it was below 0.75, make it 0.75. This does not apply to a character who gets 0
+because the name means something else.
 
 ## 6. Output requirements
 
@@ -671,7 +674,7 @@ def apply_response(
 ) -> list[dict[str, Any]]:
     """Fold the model's characters into MENTIONS stamps beside the paragraph's name verdicts.
 
-    A name verdict is never replaced by the model's, because a later
+    A name verdict given here is never replaced by the model's, because a later
     pass drops every model verdict its answer omits, and the name rules do not
     re-check a paragraph until its text changes.
     """
@@ -791,6 +794,51 @@ def _with_pronoun_mentions(
         }
         for paragraph_id, characters in accepted.items()
     }
+
+
+def _names_meaning_something_else(parsed: ParsedAttribution, payload: dict[str, Any]) -> dict[str, set[str]]:
+    """The characters by paragraph whose matched name the model says is not theirs there, by giving them exactly 0.
+
+    A character the same answer has speaking in the paragraph is left out, because the answer contradicts itself.
+    """
+    dropped: dict[str, set[str]] = {}
+    for paragraph in payload["paragraphs"]:
+        paragraph_id = str(paragraph["id"])
+        answer = parsed.accepted.get(paragraph_id, {})
+        speaking = {
+            parsed.utterances[str(utterance["id"])]["speaker_id"]
+            for utterance in paragraph["utterances"]
+            if str(utterance["id"]) in parsed.utterances
+        }
+        dropped[paragraph_id] = {
+            character_id for character_id in paragraph["mentions"] if answer.get(character_id) == 0.0 and character_id not in speaking
+        }
+    return dropped
+
+
+def _without_name_matches(sent: _ChapterInput, dropped: Mapping[str, set[str]]) -> _ChapterInput:
+    """*sent* as if the name rules had not matched the *dropped* characters."""
+    return replace(
+        sent,
+        existing_verdicts={
+            paragraph_id: [verdict for verdict in verdicts if verdict["character_id"] not in dropped.get(paragraph_id, set())]
+            for paragraph_id, verdicts in sent.existing_verdicts.items()
+        },
+        payload={
+            **sent.payload,
+            "paragraphs": [
+                {
+                    **paragraph,
+                    "mentions": [
+                        character_id
+                        for character_id in paragraph["mentions"]
+                        if character_id not in dropped.get(str(paragraph["id"]), set())
+                    ],
+                }
+                for paragraph in sent.payload["paragraphs"]
+            ],
+        },
+    )
 
 
 def _add_word_links(stamps: list[dict[str, Any]], sent: _ChapterInput, references: Mapping[str, list[dict[str, str]]]) -> None:
@@ -917,6 +965,10 @@ def evaluate_chapter_structured_attribution(  # pylint: disable=too-many-return-
         return False
     references = _references_by_paragraph(chapter, referents)
     parsed = replace(parsed, accepted=_with_pronoun_mentions(parsed.accepted, references))
+    sent = _without_name_matches(sent, _names_meaning_something_else(parsed, payload))
+    payload = sent.payload
+    # Hashing without the dropped matches has a paragraph judged again if the name rules find one of them again.
+    hashes = paragraph_hashes(payload, attribution_model())
 
     speakers, refused = split_unnamed_speakers(
         parsed.utterances, payload, pov=chapter.pov, model_mentions=_model_mentions(sent.model_mentions, parsed.accepted)

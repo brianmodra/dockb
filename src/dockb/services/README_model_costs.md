@@ -58,7 +58,7 @@ shown.
 | Model | Wrongly listed | Left out | Cost on standard |
 |-------|----------------|----------|------------------|
 | `gpt-6.1-terra` | 2 in every run | 1 in every run | $0.03 |
-| `gpt-6-luna` | 1, 2 and 5 | 2, 2 and 3 | $0.006 |
+| `gpt-6-luna` | 0, 0 and 3 | 2, 4 and 6 | $0.006 |
 | `gpt-4.1` | 4 | 13 | $0.06 |
 | `gpt-5.4-mini` | 9 and 10 | 24 and 28 | |
 

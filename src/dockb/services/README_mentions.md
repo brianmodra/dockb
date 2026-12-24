@@ -161,9 +161,13 @@ lists the characters a paragraph names, refers to through a pronoun or
 description, refers to in passing, or gives a quote to. A listener is listed only
 when the words refer to them, by name ("Pleased to meet you Mr Mordecai") or with
 a word such as "you" or "we", because otherwise every line of a conversation
-would mention everyone in it. It leaves out a character who is only present, and one
-whose name means something else there, such as a card game; a mention the name
-rules found stays all the same. It gives no roles, because only
+would mention everyone in it. It leaves out a character who is only present. When a
+name the name rules matched means something else there, such as a card game, the
+answer gives that character exactly 0, and the match and its NAMES links are
+dropped. Leaving the character out, or any other confidence, keeps the match, so
+that a slip by the model cannot lose a real name. The paragraph's stored hash is
+the one without the dropped match, so the paragraph is judged again if the name
+rules find the match again, and not otherwise. It gives no roles, because only
 whether a character is mentioned is written. Only an answer that is not such an object is rejected whole; otherwise
 each paragraph is validated on its own (`parse_response`), so one malformed
 entry costs that paragraph and not the chapter. Rejected and missing paragraphs
