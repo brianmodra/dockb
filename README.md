@@ -82,7 +82,7 @@ Every HTTP request also logs one INFO line (`src/dockb/timing.py`) with the tota
 - Frontend: [`frontend/README.md`](frontend/README.md).
 - Billing: [`README_billing.md`](README_billing.md) (the plan for free use, credits and credit packs), [`README_paddle_mock.md`](README_paddle_mock.md) (the Paddle connection and its mock).
 - Scaling: [`README_auth_scaling.md`](README_auth_scaling.md) (the plan for persistent sessions, self-registration and hundreds of users), [`src/dockb/infrastructure/neo4j/README.md`](src/dockb/infrastructure/neo4j/README.md) (Neo4j access by many concurrent users, and the load test).
-- Token usage: [`README_token_usage.md`](README_token_usage.md) (how OpenAI tokens are recorded per account, the admin role, and the plan for the report and the admin page).
+- Token usage: [`README_token_usage.md`](README_token_usage.md) (how OpenAI tokens are recorded per account, the admin role and its usage report, and the plan for the admin page).
 - Export: [`README_export.md`](README_export.md) (sending a manuscript to a publisher as a Word file).
 - Deferred work: [`README_todo.md`](README_todo.md) — the log of known-but-not-yet-done tasks,
   with pointers to the design docs for each.
