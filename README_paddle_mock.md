@@ -116,13 +116,12 @@ repository. The full contents of `adjustment.updated` are taken from there.
 
 ## 6. Order of work
 
-1. The credit ledger, the buffer and the welcome credits, with placeholder prices.
-2. The mock: transactions, the checkout page and signed webhooks.
-3. The Paddle client, the purchase route and the webhook route, tested against the mock.
-4. Refunds, chargebacks and the daily check for missed payments.
-5. Buying credits in the editor: the balance, the packs, the checkout page and the message shown when credits
+1. The mock: transactions, the checkout page and signed webhooks.
+2. The Paddle client, the purchase route and the webhook route, tested against the mock.
+3. Refunds, chargebacks and the daily check for missed payments.
+4. Buying credits in the editor: the balance, the packs, the checkout page and the message shown when credits
    run out.
-6. The sandbox checks in §5.
+5. The sandbox checks in §5.
 
 AI is not charged for in any of these steps. That waits for recorded usage and final prices, so AI keeps working
 as it does now while this is built.

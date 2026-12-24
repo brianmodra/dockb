@@ -158,7 +158,8 @@ Version 18 added `model_usage` and its indexes, with `IF NOT EXISTS`, and versio
 `users.is_admin`, with the `PRAGMA table_info` check. Version 20 added `sessions`, with `IF NOT EXISTS`, and
 version 21 `users.last_totp_step`, with the `PRAGMA table_info` check. Version 22 rebuilt
 `pending_model_work` again, to accept `chapter_retry`. Version 23 added `credit_ledger` and
-`credit_buffers`, with `IF NOT EXISTS`.
+`credit_buffers`, and version 24 `welcome_credit_addresses` and the indexes for welcome credits, all with
+`IF NOT EXISTS`.
 
 ### `app_state`
 
@@ -288,6 +289,13 @@ transaction, so two charges made at once cannot both spend the same credits.
 
 An account that has bought nothing has no row, and no buffer. [`README_billing.md`](../../../../README_billing.md) §2
 says what the buffer is for.
+
+### `welcome_credit_addresses`
+
+`address_hash`, the primary key, is an HMAC-SHA256 hex digest of an email address that has had welcome credits.
+The table holds nothing else and names no account, so a row can outlive the account without saying whose it was.
+`add_welcome_credits` checks the address, the account and the month's total, and writes both rows, inside one
+`BEGIN IMMEDIATE` transaction.
 
 ### `sessions`
 

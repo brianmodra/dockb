@@ -833,3 +833,58 @@ class TestAssignAll:
 
         assert "unknown user" in capsys.readouterr().err
         assert service.assigned == []
+
+
+class TestGrantWelcomeCredits:
+    """``grant-welcome-credits``, for an address the administrator knows to be the writer's."""
+
+    @pytest.fixture(autouse=True)
+    def _account(self, monkeypatch, capsys):
+        monkeypatch.setenv("DOCKB_WELCOME_CREDITS_PER_MONTH", "100")
+        _run(["create", "--username", "abby", "--email", "abby@example.com"])
+        capsys.readouterr()
+
+    @staticmethod
+    def _balance(store, username="abby") -> int:
+        return store.get_credit_standing(store_id_for(store, username)).balance
+
+    def test_it_gives_them_once(self, store, capsys):
+        assert _run(["grant-welcome-credits", "Abby"]) == 0
+        assert capsys.readouterr().out == "gave abby 100 welcome credits\n"
+        assert self._balance(store) == 100
+
+        assert _run(["grant-welcome-credits", "abby"]) == 1
+        assert "already" in capsys.readouterr().err
+        assert self._balance(store) == 100
+
+    def test_it_says_when_the_month_is_used_up(self, store, capsys):
+        _run(["create", "--username", "ben", "--email", "ben@example.com"])
+        _run(["grant-welcome-credits", "abby"])
+        capsys.readouterr()
+
+        assert _run(["grant-welcome-credits", "ben"]) == 1
+
+        assert "DOCKB_WELCOME_CREDITS_PER_MONTH" in capsys.readouterr().err
+        assert self._balance(store, "ben") == 0
+
+    def test_an_unknown_account_is_refused(self, capsys):
+        assert _run(["grant-welcome-credits", "nobody"]) == 1
+        assert "unknown user" in capsys.readouterr().err
+
+    def test_a_deleted_account_is_refused(self, store, capsys):
+        _run(["delete", "abby", "--yes"])
+        assert _run(["grant-welcome-credits", "abby"]) == 1
+        assert "undelete" in capsys.readouterr().err
+        assert self._balance(store) == 0
+
+    def test_an_account_without_an_address_is_refused(self, store, capsys):
+        store.create_user("carl", email=None, display_name="Carl")
+        assert _run(["grant-welcome-credits", "carl"]) == 1
+        assert "email" in capsys.readouterr().err
+        assert self._balance(store, "carl") == 0
+
+    def test_a_bad_limit_is_reported_and_gives_nothing(self, store, capsys, monkeypatch):
+        monkeypatch.setenv("DOCKB_WELCOME_CREDITS_PER_MONTH", "lots")
+        assert _run(["grant-welcome-credits", "abby"]) == 1
+        assert capsys.readouterr().err.startswith("error: DOCKB_WELCOME_CREDITS_PER_MONTH")
+        assert self._balance(store) == 0

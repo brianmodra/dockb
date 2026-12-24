@@ -5,7 +5,7 @@
 These are DockB's shell commands, all run through the one `dockb` command, for work done without the
 editor. `import-document` reads a folder of Markdown chapter files into the knowledge graph, and
 `reconstruct-chapter` writes one chapter back out as Markdown. `users` creates and administers
-accounts, issues temporary passwords, removes a lost second factor, and, with `assign`, gives a
+accounts, issues temporary passwords, removes a lost second factor, gives a new account its welcome credits, and, with `assign`, gives a
 manuscript to an account so that it can be seen again. `mentions sweep` works out which characters
 each paragraph mentions and who speaks each quote, and rewrites the chapter files to match.
 `migrate-layout` moves the legacy `quote_type` paragraph property into the structured layout.
@@ -96,6 +96,7 @@ A missing or blank variable is reported as one `error:` line naming it, and the 
 | `delete <username> --yes` | Soft delete: refuses logins, ends sessions, keeps the row. |
 | `undelete <username>` | Clears the soft delete, leaving the credentials alone. |
 | `grant-admin <username>` / `revoke-admin <username>` | Let an account see every account's token usage, or stop it. No HTTP route can. Sessions stay open, and the change applies to their next request. |
+| `grant-welcome-credits <username>` | Gives the account its 100 welcome credits, once per account and email address and within the server's monthly limit. Only for an address known to be the writer's, because nothing has confirmed it. |
 | `assign <document-id> <username>` | Gives one document to an account, moving its markdown tree with it. |
 | `assign --all-to <username> --yes` | Gives every document that belongs to no account to one account. |
 

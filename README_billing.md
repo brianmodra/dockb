@@ -2,8 +2,9 @@
 
 ## Executive Summary
 
-This document proposes how writers pay for DockB. Credits and payments are not implemented yet; the settings
-that keep nightly AI work off until a writer asks for it are. Writing in DockB is free. Only AI costs credits,
+This document proposes how writers pay for DockB. DockB can count credits, the buffer and welcome credits, and
+keeps nightly AI work off until a writer asks for it. Buying credits, and charging for AI, are not implemented
+yet, so AI still costs a writer nothing. Writing in DockB is free. Only AI costs credits,
 which are bought in packs as they are needed. There is no subscription, and no payment is ever taken
 automatically. A new account gets 100 credits. A writer who runs out is told so and
 may go slightly over at no charge; after that, AI stops until they buy more.
@@ -81,9 +82,14 @@ money.
 ## 3. Welcome credits
 
 - A new account gets 100 credits once its email address is confirmed, and needs no card.
-- Each verified address gets them once, including after its account is erased. A keyed hash of the address
-  is kept to enforce this.
-- The server has a monthly limit on welcome credits, because one person can hold several addresses.
+- Each account and each address gets them once, including after the account is erased. Only a keyed hash of the
+  address is kept to enforce this. The key comes from `DOCKB_SECRET_KEY`, so changing that lets an address of an
+  erased account be used again.
+- The server gives at most `DOCKB_WELCOME_CREDITS_PER_MONTH` in a calendar month (UTC), 10,000 by default, because
+  one person can hold several addresses. A grant that would pass the limit is refused whole, and can be made
+  the next month. `0` turns welcome credits off.
+- Registration will grant them when an address is confirmed. Until it exists, an administrator who knows that the
+  address is the writer's runs `dockb users grant-welcome-credits <username>`.
 
 ## 4. Free accounts
 
@@ -168,6 +174,7 @@ All are in `dockb_app.db`, and name the account by `users.id`.
 | `credit_ledger` | One row per welcome grant, purchase, charge or correction: the time, kind, job, unit (`word` or `call`), quantity, credits and, for a charge, the part that the balance did not cover (`buffer_credits`). The balance is the sum of the credits. |
 | `credit_purchases` | One row per pack: the credits, the amount and currency, the provider's reference, and whether it is pending, paid or refunded. |
 | `credit_buffers` | The size of each account's buffer and how much of it is used. |
+| `welcome_credit_addresses` | A keyed hash of each email address that has had welcome credits. |
 | `provider_events` | The id of each webhook already handled. |
 
 Purchases outlive an erased account where tax law requires records to be kept.
@@ -180,6 +187,7 @@ repeated webhook cannot add the credits twice.
 - `CreditService.require_available(account_id)` raises `CreditsExhaustedError` when the account cannot make
   another AI call. `CreditService.charge(account_id, job, quantity)` writes the ledger row, and
   `CreditService.add_purchased_credits` adds a pack and its buffer.
+- `WelcomeCreditService.grant(account_id, email)` gives the welcome credits, or says why it did not.
 - One table of prices in the code, `PRICES`, gives each job its unit and its credits. A charge is rounded up to a
   whole credit, so every job costs at least one. Its prices are placeholders until §9 is answered, and nothing is
   charged by them yet.
@@ -220,7 +228,7 @@ These need an accountant or lawyer's answer before the first sale:
 ## 8. Order of work
 
 1. Written answers from the provider (§5). Only live sales wait for them.
-2. The credit ledger and credit packs, built against a mock, in the order given in
+2. Buying credit packs, built against a mock, in the order given in
    [`README_paddle_mock.md`](README_paddle_mock.md) §6. This does not depend on step 1.
 3. Charging for AI jobs, once prices are set from recorded usage.
 4. Registration, from [`README_auth_scaling.md`](README_auth_scaling.md) §2.

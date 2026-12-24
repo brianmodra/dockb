@@ -40,6 +40,7 @@ from dotenv import load_dotenv
 from dockb.cli.startup import MissingConfigurationError, neo4j_settings
 from dockb.composition import resolve_document_base_dir
 from dockb.exceptions import DocumentFormatError, DocumentNotFoundError, DuplicateTitleError, SnapshotError
+from dockb.infrastructure.accounts.credits import WelcomeOutcome
 from dockb.infrastructure.accounts.store import (
     AccountStore,
     EmailTakenError,
@@ -52,6 +53,7 @@ from dockb.infrastructure.neo4j.session_factory import SessionFactory
 from dockb.passwords import hash_password, pepper_from
 from dockb.repositories.document_repository import DocumentRepository
 from dockb.services.assignment_service import Assignment, DocumentAssignmentService
+from dockb.services.welcome_credits import WELCOME_CREDITS, WelcomeCreditService
 
 # Enough entropy to be unguessable, and short enough to read aloud. The policy
 # minimum is deliberately not applied here: this value's strength comes from
@@ -71,7 +73,7 @@ _EXIT_USAGE = 2
 
 @dataclass(frozen=True)
 class _Admin:
-    """The store and the pepper derived from the same secret that built it.
+    """The store, and what is derived from the same secret that built it.
 
     Holding the pepper rather than re-deriving it per command keeps the hash written
     by this process verifiable by the server: both come from ``DOCKB_SECRET_KEY``, and
@@ -80,6 +82,7 @@ class _Admin:
 
     store: AccountStore
     pepper: bytes
+    welcome_credits: WelcomeCreditService
 
 
 def _fail(message: str) -> int:
@@ -125,9 +128,11 @@ def _resolve() -> _Admin:
     # be a weak key for every credential it touches.
     if not secret.strip():
         raise MissingConfigurationError("DOCKB_SECRET_KEY must be set in the environment or a .env file")
+    store = AccountStore(base_dir=resolve_document_base_dir(), secret=secret)
     return _Admin(
-        store=AccountStore(base_dir=resolve_document_base_dir(), secret=secret),
+        store=store,
         pepper=pepper_from(secret),
+        welcome_credits=WelcomeCreditService(store, secret=secret),
     )
 
 
@@ -246,6 +251,31 @@ def _cmd_revoke_admin(admin: _Admin, args: argparse.Namespace) -> int:
     return _EXIT_OK
 
 
+_WELCOME_REFUSALS = {
+    WelcomeOutcome.ALREADY_GIVEN: "this account or its email address has already had welcome credits",
+    WelcomeOutcome.MONTH_USED_UP: "this month's welcome credits are used up; DOCKB_WELCOME_CREDITS_PER_MONTH sets the limit",
+}
+
+
+def _cmd_grant_welcome_credits(admin: _Admin, args: argparse.Namespace) -> int:
+    username = normalize_username(args.username)
+    row = admin.store.get_user(username)
+    if row is None:
+        return _fail(f"unknown user {username!r}")
+    if row["deleted_at"]:
+        return _fail(f"user {username!r} is deleted; run 'dockb users undelete {username}' before giving it credits")
+    if not row["email"]:
+        return _fail(f"user {username!r} has no email address, and welcome credits are given once for each address")
+    try:
+        outcome = admin.welcome_credits.grant(str(row["id"]), row["email"])
+    except ValueError as exc:
+        return _fail(str(exc))
+    if outcome is not WelcomeOutcome.GRANTED:
+        return _fail(_WELCOME_REFUSALS[outcome])
+    print(f"gave {username} {WELCOME_CREDITS} welcome credits")
+    return _EXIT_OK
+
+
 def _cmd_assign(admin: _Admin, args: argparse.Namespace) -> int:
     # Not a refusal but a malformed command line, so it exits like argparse's own usage
     # errors rather than like a command that ran and declined.
@@ -360,6 +390,7 @@ _HANDLERS = {
     "undelete": _cmd_undelete,
     "grant-admin": _cmd_grant_admin,
     "revoke-admin": _cmd_revoke_admin,
+    "grant-welcome-credits": _cmd_grant_welcome_credits,
     "assign": _cmd_assign,
 }
 
@@ -392,6 +423,7 @@ def _build_parser() -> argparse.ArgumentParser:
         ("disable-2fa", "clear the account's second factor and end live sessions"),
         ("grant-admin", "let the account see every account's token usage"),
         ("revoke-admin", "take the administrator role away"),
+        ("grant-welcome-credits", "give a new account its free credits, once, for an address known to be the writer's"),
     ):
         sub = commands.add_parser(name, help=help_text)
         sub.add_argument("username", help="the account; matched case-insensitively")

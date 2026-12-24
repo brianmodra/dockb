@@ -38,7 +38,13 @@ from .common import (
 from .common import (
     reject_unknown_user as _reject_unknown_user,
 )
-from .credits import CREDITS_SCHEMA_SQL, CreditStoreMixin, add_credit_tables
+from .credits import (
+    CREDITS_SCHEMA_SQL,
+    WELCOME_CREDITS_SCHEMA_SQL,
+    CreditStoreMixin,
+    add_credit_tables,
+    add_welcome_credit_addresses,
+)
 from .exports import EXPORTS_SCHEMA_SQL, ExportStoreMixin, add_exports, share_line_spacing
 from .model_usage import MODEL_USAGE_SCHEMA_SQL, ModelUsageStoreMixin, add_model_usage_table
 from .pending_work import PENDING_WORK_SCHEMA_SQL, PendingWorkStoreMixin, accept_every_kind_of_work, add_pending_model_work
@@ -689,7 +695,7 @@ class AccountStore(  # pylint: disable=too-many-public-methods
             connection.close()
 
 
-_SCHEMA_VERSION = 23
+_SCHEMA_VERSION = 24
 
 # The app-state columns the editor writes through ``set_app_state``.
 APP_STATE_FIELDS = (
@@ -917,6 +923,7 @@ _MIGRATIONS: tuple[tuple[int, Callable[[sqlite3.Connection], None]], ...] = (
     (21, add_last_totp_step),
     (22, accept_every_kind_of_work),
     (23, add_credit_tables),
+    (24, add_welcome_credit_addresses),
 )
 
 _BASE_SCHEMA = """
@@ -984,5 +991,6 @@ _SCHEMA = (
     + EXPORTS_SCHEMA_SQL
     + MODEL_USAGE_SCHEMA_SQL
     + CREDITS_SCHEMA_SQL
+    + WELCOME_CREDITS_SCHEMA_SQL
     + SESSIONS_SCHEMA_SQL
 )

@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from dockb.infrastructure.accounts.credits import ChargeUnit, CreditCharge, CreditStanding
+from dockb.infrastructure.accounts.credits import ChargeUnit, CreditCharge, CreditStanding, WelcomeGrant, WelcomeOutcome
 from dockb.infrastructure.accounts.store import _SCHEMA_VERSION, AccountStore
 
 _NOW = datetime(2026, 12, 24, 9, 0, 0, 250000, tzinfo=timezone.utc)
@@ -145,4 +145,23 @@ def test_migration_from_v22_adds_the_tables_and_keeps_the_accounts(store: Accoun
 
     assert migrated.get_credit_standing(_ACCOUNT) == CreditStanding(balance=5, buffer_left=1)
     assert migrated.get_user("abby") is not None
+    assert _query(tmp_path, "PRAGMA user_version") == [{"user_version": _SCHEMA_VERSION}]
+
+
+def test_migration_from_v23_adds_the_welcome_addresses_and_keeps_the_ledger(store: AccountStore, tmp_path: Path) -> None:
+    store.create_user("abby", email="abby@example.com", display_name="Abby")
+    _buy(store, 5, 1)
+    for statement in (
+        "DROP TABLE welcome_credit_addresses",
+        "DROP INDEX credit_ledger_one_welcome_per_account",
+        "DROP INDEX credit_ledger_welcome_by_time",
+        "PRAGMA user_version = 23",
+    ):
+        _query(tmp_path, statement)
+
+    migrated = AccountStore(base_dir=tmp_path, secret="test-secret-key")
+    grant = WelcomeGrant(account_id=_ACCOUNT, address_hash="hash-1", credits=100)
+
+    assert migrated.add_welcome_credits(grant, limit=100, since=_NOW, at=_NOW) is WelcomeOutcome.GRANTED
+    assert migrated.get_credit_standing(_ACCOUNT) == CreditStanding(balance=105, buffer_left=1)
     assert _query(tmp_path, "PRAGMA user_version") == [{"user_version": _SCHEMA_VERSION}]
