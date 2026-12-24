@@ -103,6 +103,7 @@ def test_document_summary():
         "title": "Faith",
         "author": "Paul",
         "narrative_perspective": "",
+        "nightly_attribution": False,
         "nightly_pov_analysis": False,
         "pov_suggestions": False,
         "dialogue_quotes": "double",

@@ -29,6 +29,7 @@ class DocumentAttrs(BaseModel):
     title: str = Field(min_length=1)
     author: str
     narrative_perspective: str = ""
+    nightly_attribution: bool = False
     nightly_pov_analysis: bool = False
     pov_suggestions: bool = False
     dialogue_quotes: DialogueQuotes | None = None
@@ -64,6 +65,7 @@ class DocumentSummary(BaseModel):
     title: str
     author: str
     narrative_perspective: str = ""
+    nightly_attribution: bool = False
     nightly_pov_analysis: bool = False
     pov_suggestions: bool = False
     dialogue_quotes: DialogueQuotes = DEFAULT_DIALOGUE_QUOTES

@@ -298,6 +298,7 @@ class DocumentService:
         author: str,
         owner: str,
         narrative_perspective: str = "",
+        nightly_attribution: bool = False,
         nightly_pov_analysis: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: DialogueQuotes | None = None,
@@ -326,6 +327,7 @@ class DocumentService:
             author=author,
             owner=owner,
             narrative_perspective=narrative_perspective,
+            nightly_attribution=nightly_attribution,
             nightly_pov_analysis=nightly_pov_analysis,
             pov_suggestions=pov_suggestions,
             dialogue_quotes=dialogue_quotes or self._new_document_quotes(owner),
@@ -347,6 +349,7 @@ class DocumentService:
         author: str,
         owner: str,
         narrative_perspective: str = "",
+        nightly_attribution: bool = False,
         nightly_pov_analysis: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: DialogueQuotes | None = None,
@@ -373,6 +376,7 @@ class DocumentService:
                 author,
                 owner,
                 narrative_perspective,
+                nightly_attribution,
                 nightly_pov_analysis,
                 pov_suggestions,
                 dialogue_quotes,
@@ -389,6 +393,7 @@ class DocumentService:
         author: str,
         owner: str,
         narrative_perspective: str = "",
+        nightly_attribution: bool = False,
         nightly_pov_analysis: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: DialogueQuotes | None = None,
@@ -405,6 +410,7 @@ class DocumentService:
         doc.title = title
         doc.author = author
         doc.narrative_perspective = narrative_perspective
+        doc.nightly_attribution = nightly_attribution
         doc.nightly_pov_analysis = nightly_pov_analysis
         doc.pov_suggestions = pov_suggestions
         doc.dialogue_quotes = dialogue_quotes or doc.dialogue_quotes
@@ -499,6 +505,7 @@ class DocumentService:
                 author=shell.author,
                 owner=record.account_id,
                 narrative_perspective=shell.narrative_perspective,
+                nightly_attribution=shell.nightly_attribution,
                 nightly_pov_analysis=shell.nightly_pov_analysis,
                 pov_suggestions=shell.pov_suggestions,
                 dialogue_quotes=shell.dialogue_quotes,

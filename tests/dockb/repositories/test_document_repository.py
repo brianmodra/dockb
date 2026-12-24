@@ -236,6 +236,7 @@ class TestListAllDocuments:
                 "title": "T1",
                 "author": "A1",
                 "narrative_perspective": "first_person",
+                "nightly_attribution": False,
                 "nightly_pov_analysis": False,
                 "pov_suggestions": False,
                 "dialogue_quotes": "double",
@@ -246,6 +247,7 @@ class TestListAllDocuments:
                 "title": "T2",
                 "author": "A2",
                 "narrative_perspective": "",
+                "nightly_attribution": False,
                 "nightly_pov_analysis": False,
                 "pov_suggestions": False,
                 "dialogue_quotes": "double",
@@ -552,6 +554,7 @@ class TestLoadDocumentAttrs:
             "title": "Faith",
             "author": "Paul",
             "narrative_perspective": "first_person",
+            "nightly_attribution": False,
             "nightly_pov_analysis": False,
             "pov_suggestions": False,
             "dialogue_quotes": "double",
@@ -695,9 +698,9 @@ class TestLoadShellDocuments:
         assert [ch.id for ch in doc.chapters] == ["c-1"]
 
 
-@pytest.mark.parametrize("setting", ["nightly_pov_analysis", "pov_suggestions"])
-class TestPovSettings:
-    """The document's choices about its point-of-view analysis."""
+@pytest.mark.parametrize("setting", ["nightly_attribution", "nightly_pov_analysis", "pov_suggestions"])
+class TestAiSettings:
+    """The document's choices about the work a model does on it."""
 
     def test_is_written(self, document_repo, neo4j_session, document, setting):
         document.state = DataState.NEW

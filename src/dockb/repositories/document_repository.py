@@ -24,7 +24,8 @@ logger = logging.getLogger(__name__)
 _NEW_CYPHER = """
 MERGE (d:Document {id: $document_id})
 SET d.title = $title, d.author = $author, d.owner = $owner, d.title_key = toLower($title),
-    d.narrative_perspective = $narrative_perspective, d.nightly_pov_analysis = $nightly_pov_analysis,
+    d.narrative_perspective = $narrative_perspective, d.nightly_attribution = $nightly_attribution,
+    d.nightly_pov_analysis = $nightly_pov_analysis,
     d.pov_suggestions = $pov_suggestions, d.dialogue_quotes = $dialogue_quotes,
     d.header_name = $header_name
 WITH d
@@ -67,6 +68,7 @@ OPTIONAL MATCH (t:Token)-[rt:PART_OF]->(s)
 RETURN
   d.id AS document_id, d.title AS document_title, d.author AS document_author,
   d.narrative_perspective AS document_narrative_perspective,
+  d.nightly_attribution AS document_nightly_attribution,
   d.nightly_pov_analysis AS document_nightly_pov_analysis,
   d.pov_suggestions AS document_pov_suggestions,
   d.dialogue_quotes AS document_dialogue_quotes,
@@ -104,6 +106,7 @@ _LIST_ALL_CYPHER = """
 MATCH (d:Document {owner: $owner})
 RETURN d.id AS id, d.title AS title, d.author AS author,
        d.narrative_perspective AS narrative_perspective,
+       d.nightly_attribution AS nightly_attribution,
        d.nightly_pov_analysis AS nightly_pov_analysis,
        d.pov_suggestions AS pov_suggestions,
        d.dialogue_quotes AS dialogue_quotes,
@@ -118,6 +121,7 @@ WITH d, c, r ORDER BY r.index
 RETURN
   d.id AS document_id, d.title AS document_title, d.author AS document_author,
   d.narrative_perspective AS document_narrative_perspective,
+  d.nightly_attribution AS document_nightly_attribution,
   d.nightly_pov_analysis AS document_nightly_pov_analysis,
   d.pov_suggestions AS document_pov_suggestions,
   d.dialogue_quotes AS document_dialogue_quotes,
@@ -129,6 +133,7 @@ _LOAD_ATTRS_CYPHER = """
 MATCH (d:Document {id: $document_id, owner: $owner})
 RETURN d.id AS id, d.title AS title, d.author AS author,
        d.narrative_perspective AS narrative_perspective,
+       d.nightly_attribution AS nightly_attribution,
        d.nightly_pov_analysis AS nightly_pov_analysis,
        d.pov_suggestions AS pov_suggestions,
        d.dialogue_quotes AS dialogue_quotes,
@@ -191,6 +196,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
             "author": model.author,
             "owner": model.owner,
             "narrative_perspective": model.narrative_perspective,
+            "nightly_attribution": model.nightly_attribution,
             "nightly_pov_analysis": model.nightly_pov_analysis,
             "pov_suggestions": model.pov_suggestions,
             "dialogue_quotes": model.dialogue_quotes,
@@ -212,6 +218,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
                 "title": r["title"],
                 "author": r["author"],
                 "narrative_perspective": r.get("narrative_perspective") or "",
+                "nightly_attribution": bool(r.get("nightly_attribution")),
                 "nightly_pov_analysis": bool(r.get("nightly_pov_analysis")),
                 "pov_suggestions": bool(r.get("pov_suggestions")),
                 "dialogue_quotes": stored_dialogue_quotes(r.get("dialogue_quotes")),
@@ -303,6 +310,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
             "title": str(rec["title"]),
             "author": str(rec["author"]),
             "narrative_perspective": str(rec.get("narrative_perspective") or ""),
+            "nightly_attribution": bool(rec.get("nightly_attribution")),
             "nightly_pov_analysis": bool(rec.get("nightly_pov_analysis")),
             "pov_suggestions": bool(rec.get("pov_suggestions")),
             "dialogue_quotes": stored_dialogue_quotes(rec.get("dialogue_quotes")),
@@ -331,6 +339,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
             author=str(first.get("document_author") or ""),
             owner=owner,
             narrative_perspective=str(first.get("document_narrative_perspective") or ""),
+            nightly_attribution=bool(first.get("document_nightly_attribution")),
             nightly_pov_analysis=bool(first.get("document_nightly_pov_analysis")),
             pov_suggestions=bool(first.get("document_pov_suggestions")),
             dialogue_quotes=stored_dialogue_quotes(first.get("document_dialogue_quotes")),
@@ -381,6 +390,7 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
             author=str(first.get("document_author") or ""),
             owner=owner,
             narrative_perspective=str(first.get("document_narrative_perspective") or ""),
+            nightly_attribution=bool(first.get("document_nightly_attribution")),
             nightly_pov_analysis=bool(first.get("document_nightly_pov_analysis")),
             pov_suggestions=bool(first.get("document_pov_suggestions")),
             dialogue_quotes=stored_dialogue_quotes(first.get("document_dialogue_quotes")),

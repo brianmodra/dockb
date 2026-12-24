@@ -257,6 +257,7 @@ def test_serialize_document_empty():
             "title": "Book",
             "author": "Author",
             "narrative_perspective": "",
+            "nightly_attribution": False,
             "nightly_pov_analysis": False,
             "pov_suggestions": False,
             "dialogue_quotes": "double",

@@ -106,6 +106,7 @@ class StubDocumentRepo(StubRepo):
             title=model.title,
             author=model.author,
             owner=model.owner,
+            nightly_attribution=model.nightly_attribution,
             nightly_pov_analysis=model.nightly_pov_analysis,
             pov_suggestions=model.pov_suggestions,
             dialogue_quotes=model.dialogue_quotes,
@@ -458,15 +459,17 @@ class TestDocumentService:  # pylint: disable=too-many-public-methods
         doc = self.svc.create("d1", title="T", author="A", owner=self._OWNER)
         assert doc.narrative_perspective == ""
 
-    @pytest.mark.parametrize("setting", ["nightly_pov_analysis", "pov_suggestions"])
-    def test_a_pov_setting_is_off_until_it_is_chosen(self, setting: str) -> None:
+    @pytest.mark.parametrize("setting", ["nightly_attribution", "nightly_pov_analysis", "pov_suggestions"])
+    def test_an_ai_setting_is_off_until_it_is_chosen(self, setting: str) -> None:
         doc = self.svc.create("d1", title="T", author="A", owner=self._OWNER)
         assert getattr(doc, setting) is False
         self.repo._store["d1"] = doc
 
         updated = self.svc.update("d1", title="T", author="A", owner=self._OWNER, **{setting: True})
 
-        assert updated is not None and getattr(updated, setting) is True
+        assert updated is not None
+        settings = ("nightly_attribution", "nightly_pov_analysis", "pov_suggestions")
+        assert [name for name in settings if getattr(updated, name)] == [setting]
 
     def test_create_rejects_an_unknown_narrative_perspective(self) -> None:
         with pytest.raises(ValueError, match="(?i)narrative perspective"):
@@ -1085,13 +1088,14 @@ class TestDocumentRenameJournal:  # pylint: disable=too-many-public-methods
         store, doc = self._seed(tmp_path)
         doc.dialogue_quotes = "single"
         doc.header_name = "van der Berg"
-        doc.nightly_pov_analysis = doc.pov_suggestions = True
+        doc.nightly_attribution = doc.nightly_pov_analysis = doc.pov_suggestions = True
         self._journal_record(store)
 
         self._service(tmp_path).recover()
 
         recovered = self.uow.registered[-1][0]
-        assert (recovered.dialogue_quotes, recovered.nightly_pov_analysis, recovered.pov_suggestions) == ("single", True, True)
+        assert recovered.dialogue_quotes == "single"
+        assert (recovered.nightly_attribution, recovered.nightly_pov_analysis, recovered.pov_suggestions) == (True, True, True)
         assert recovered.header_name == "van der Berg"
         assert store.read_metadata("Wheels").dialogue_quotes == "single"
         assert store.read_metadata("Wheels").header_name == "van der Berg"

@@ -23,6 +23,7 @@ class Document(DockbModel):
     author: str = ""
     owner: str = ""
     narrative_perspective: str = ""
+    nightly_attribution: bool = False
     nightly_pov_analysis: bool = False
     pov_suggestions: bool = False
     dialogue_quotes: DialogueQuotes = DEFAULT_DIALOGUE_QUOTES

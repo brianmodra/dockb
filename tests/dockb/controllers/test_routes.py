@@ -70,6 +70,7 @@ class MockDocumentService:
                 "title": d.title,
                 "author": d.author,
                 "narrative_perspective": d.narrative_perspective,
+                "nightly_attribution": d.nightly_attribution,
                 "nightly_pov_analysis": d.nightly_pov_analysis,
                 "pov_suggestions": d.pov_suggestions,
                 "dialogue_quotes": d.dialogue_quotes,
@@ -90,6 +91,7 @@ class MockDocumentService:
             "title": doc.title,
             "author": doc.author,
             "narrative_perspective": doc.narrative_perspective,
+            "nightly_attribution": doc.nightly_attribution,
             "nightly_pov_analysis": doc.nightly_pov_analysis,
             "pov_suggestions": doc.pov_suggestions,
             "dialogue_quotes": doc.dialogue_quotes,
@@ -111,6 +113,7 @@ class MockDocumentService:
         author: str,
         owner: str = "",
         narrative_perspective: str = "",
+        nightly_attribution: bool = False,
         nightly_pov_analysis: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: str | None = None,
@@ -119,6 +122,7 @@ class MockDocumentService:
         if any(d.title == title for d in self._docs.values()):
             raise DuplicateTitleError(title)
         doc = _make_doc(document_id, title, author, narrative_perspective)
+        doc.nightly_attribution = nightly_attribution
         doc.nightly_pov_analysis = nightly_pov_analysis
         doc.pov_suggestions = pov_suggestions
         if dialogue_quotes is not None:
@@ -135,6 +139,7 @@ class MockDocumentService:
         author: str,
         owner: str = "",
         narrative_perspective: str = "",
+        nightly_attribution: bool = False,
         nightly_pov_analysis: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: str | None = None,
@@ -149,6 +154,7 @@ class MockDocumentService:
         doc.title = title
         doc.author = author
         doc.narrative_perspective = narrative_perspective
+        doc.nightly_attribution = nightly_attribution
         doc.nightly_pov_analysis = nightly_pov_analysis
         doc.pov_suggestions = pov_suggestions
         if dialogue_quotes is not None:
@@ -450,6 +456,7 @@ class TestDocumentRoutes:  # pylint: disable=too-many-public-methods
             "title": "Faith",
             "author": "Paul",
             "narrative_perspective": "first_person",
+            "nightly_attribution": False,
             "nightly_pov_analysis": False,
             "pov_suggestions": False,
             "dialogue_quotes": "double",
@@ -587,17 +594,24 @@ class TestDocumentRoutes:  # pylint: disable=too-many-public-methods
         attrs = {"id": "d1", "title": "Faith", "author": "Paul", "dialogue_quotes": "triple"}
         assert self.client.post("/api/documents", json={"attrs": attrs}).status_code == 422
 
-    @pytest.mark.parametrize("setting", ["nightly_pov_analysis", "pov_suggestions"])
-    def test_a_pov_setting_travels_with_the_document(self, setting: str) -> None:
+    @pytest.mark.parametrize("setting", ["nightly_attribution", "nightly_pov_analysis", "pov_suggestions"])
+    def test_an_ai_setting_travels_with_the_document(self, setting: str) -> None:
         attrs = {"id": "d1", "title": "Faith", "author": "Paul", setting: True}
         self.client.post("/api/documents", json={"attrs": attrs})
         assert self.client.get("/api/documents/d1/attrs").json()[setting] is True
         assert self.client.get("/api/documents/d1").json()["attrs"][setting] is True
         assert self.client.get("/api/documents").json()[0]["attrs"][setting] is True
+        assert self._ai_settings_that_are_on() == [setting]
 
-        self.client.put("/api/documents/d1", json={"attrs": {**attrs, setting: False}})
+        self.client.put("/api/documents/d1", json={"attrs": {"title": "Faith", "author": "Paul"}})
+        assert self._ai_settings_that_are_on() == []
 
-        assert self.client.get("/api/documents/d1/attrs").json()[setting] is False
+        self.client.put("/api/documents/d1", json={"attrs": attrs})
+        assert self._ai_settings_that_are_on() == [setting]
+
+    def _ai_settings_that_are_on(self) -> list[str]:
+        attrs = self.client.get("/api/documents/d1/attrs").json()
+        return [name for name in ("nightly_attribution", "nightly_pov_analysis", "pov_suggestions") if attrs[name]]
 
     def test_update_document_rejects_an_unknown_narrative_perspective(self) -> None:
         self.svc.create("d1", "Old", "Old")
