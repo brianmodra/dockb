@@ -4,8 +4,8 @@ The MCP tools read one account's books, and the bearer token they accept is
 minted by the live in-memory issuer inside this very process — so the operator
 needs a way to ask this process for one. The route is that ask: it is gated by
 the server's own secret (``DOCKB_SECRET_KEY``) rather than by a session,
-because accounts carry no admin flag and the mint is an operator power, like
-the accounts CLI. The route lives on the loopback listener only.
+because the mint is an operator power, like the accounts CLI, and the admin
+role gives no access to another account's manuscripts. The route lives on the loopback listener only.
 """
 
 # pylint: disable=invalid-name,missing-function-docstring,global-statement

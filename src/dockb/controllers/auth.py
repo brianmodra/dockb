@@ -227,6 +227,19 @@ def get_current_user(
     return user_id
 
 
+def get_current_admin(
+    user_id: str = Depends(get_current_user),
+    svc: Any = Depends(get_auth_service),
+) -> str:
+    """Resolve the caller, refusing one who is not an administrator.
+
+    The role is read from the account on every request, so revoking it stops a live session at once.
+    """
+    if not svc.is_admin(user_id):
+        raise HTTPException(status_code=403, detail="admin_required")
+    return user_id
+
+
 def get_owner(
     user: str = Depends(get_current_user),
     svc: Any = Depends(get_auth_service),
@@ -288,6 +301,7 @@ def auth_me(
         "password_change_required": svc.requires_password_change(user_id),
         "two_factor_enabled": method is not None,
         "two_factor_method": method,
+        "is_admin": svc.is_admin(user_id),
         "session_expires_in": svc.session_expires_in(request.cookies.get(_SESSION_COOKIE, "")),
     }
 
@@ -314,6 +328,7 @@ def _sign_in_response(user_id: str, svc: Any) -> dict[str, Any]:
         "password_change_required": svc.requires_password_change(user_id),
         "two_factor_enabled": method is not None,
         "two_factor_method": method,
+        "is_admin": svc.is_admin(user_id),
         "session_expires_in": svc.session_ttl_seconds,
     }
 

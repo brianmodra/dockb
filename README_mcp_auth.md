@@ -341,9 +341,9 @@ The mint is a route, not a CLI, because the live-token map lives in the server
 process's memory: a token minted anywhere else would verify against nothing.
 `POST /api/mcp/mint` on the **loopback** listener asks this process to mint;
 it is gated by the server's own `DOCKB_SECRET_KEY` in the `X-MCP-Mint-Secret`
-header (constant-time compared) rather than by a session, because accounts
-carry no admin flag and the mint is an operator power, like the accounts CLI —
-and it lives on the loopback listener, which is not the public one.
+header (constant-time compared) rather than by a session, because the
+mint is an operator power, like the accounts CLI, and the admin role gives no
+access to another account's manuscripts — and it lives on the loopback listener, which is not the public one.
 
 ```bash
 curl -s -X POST http://127.0.0.1:8000/api/mcp/mint \

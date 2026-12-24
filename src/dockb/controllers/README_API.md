@@ -237,7 +237,7 @@ session and sets the cookie, or — for an account with a second factor — retu
 `{"two_factor_required": true, "challenge": "...", "method": "totp" | "email",
 "two_factor_enabled": true, "two_factor_method": "..."}` without setting a session cookie. The
 challenge is valid for five minutes. A direct session response and `GET /api/auth/me` carry the
-profile, `password_change_required`, `two_factor_enabled`, and `two_factor_method`.
+profile, `password_change_required`, `two_factor_enabled`, `two_factor_method`, and `is_admin`.
 
 `POST /api/auth/2fa/verify` takes `{ "challenge": "...", "code": "..." }`. A valid code sets the
 same session cookie and returns the same session payload; a wrong, expired, or reused challenge or
@@ -269,6 +269,12 @@ always offers a username and password form.
 a temporary password cannot reach the manuscript. `/api/auth/me`,
 `/api/auth/change-password` and `/api/auth/logout` stay open so the user can get out
 of it.
+
+**Administrators.** A route registered with `get_current_admin` answers `403` with
+`{"detail": "admin_required"}` to a signed-in account without the admin role. The role is read on every
+request, and only `dockb users grant-admin` and `revoke-admin` change it. `is_admin` in the session responses
+is for the editor's display. The role gives no access to another account's manuscripts, because those routes
+are scoped by `get_owner`.
 
 **Password recovery.** `POST /api/auth/password-reset/request` takes `{ "email": "..." }` and
 answers `202` with `{"status": "accepted"}` when email delivery is configured. The link is sent

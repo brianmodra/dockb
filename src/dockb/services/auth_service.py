@@ -564,6 +564,11 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         credentials = self._accounts.get_credentials(user_id)
         return bool(credentials and credentials["must_change_password"])
 
+    def is_admin(self, user_id: str) -> bool:
+        """Whether *user_id* holds the admin role now."""
+        account = self._accounts.get_user(user_id)
+        return bool(account and account["is_admin"])
+
     def begin_login(self, provider: str) -> str:
         """Return the *provider*'s consent URL, remembering state + verifier."""
         oauth_provider = self._providers.get(provider)
