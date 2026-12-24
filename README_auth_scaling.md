@@ -3,7 +3,7 @@
 ## Executive Summary
 
 This document proposes how DockB keeps people signed in across a server restart, serves hundreds of
-accounts, and lets people register themselves. None of it is implemented yet; `README_auth.md` describes the behaviour in force.
+accounts, and lets people register themselves. `README_auth.md` describes the behaviour in force.
 
 Sessions move from memory to the SQLite account store. People register by confirming an email address
 and then choosing a username and password. Because anyone can then hold an account, each account also
@@ -37,13 +37,6 @@ The newest TOTP time step each account has used is also stored in the database. 
 it is forgotten on a restart, and a code could then be used a second time while it is still valid.
 
 ## 2. Changes for hundreds of users
-
-### Account store
-
-`AccountStore._connect` runs the schema script and the migration check each time it opens a
-connection, and a gated manuscript request opens several. The schema and migrations run once at
-startup instead. Write-ahead logging lets reads continue during a write, and a busy timeout makes
-competing writers wait rather than fail.
 
 ### Password hashing
 
@@ -150,7 +143,7 @@ delete, this erases the account row, manuscripts, graph data and git history aft
 ## 6. Order of work
 
 1. Persistent sessions and the stored TOTP step.
-2. Account store connections, the hashing limit and throttling.
+2. The hashing limit and throttling.
 3. One unit of work per operation, from section 1 of the Neo4j plan, because simultaneous saves can
    otherwise lose changes.
 4. Usage recording, from `README_token_usage.md` §2, and then limits per account.

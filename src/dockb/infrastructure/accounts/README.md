@@ -39,8 +39,8 @@ by `resolve_document_base_dir` in `composition.py` and created (and git-initiali
 missing — so all server-owned on-disk state sits in one place.
 
 It is the stdlib `sqlite3` module, with no ORM, and every value is bound as a query
-parameter. Each accessor opens a connection, ensures the schema, and closes it in a
-`finally`. `PRAGMA foreign_keys = ON` is set per connection, so hard-deleting a user
+parameter. Each accessor opens a connection and closes it in a
+`finally`. The first connection a store opens creates or migrates the database, and later ones only open it. `PRAGMA foreign_keys = ON` is set per connection, so hard-deleting a user
 cascades to its OAuth links and app state; accounts are in practice soft-deleted, which
 deliberately does not cascade.
 
@@ -50,10 +50,14 @@ against a temporary directory without patching the process. The server passes th
 `DOCKB_CHAPTERS_DIR` and `DOCKB_SECRET_KEY`; the admin CLI resolves the same two values the
 same way before constructing one.
 
+The database uses write-ahead logging, so a read never waits for a write, or a write for a read. Two writes still
+take turns, and one waits up to `_BUSY_TIMEOUT_SECONDS` for the other. Recent writes can be in `dockb_app.db-wal`
+rather than in `dockb_app.db`, so a backup of a running server copies the database with SQLite's `.backup` command
+and not as a file.
+
 ## Schema
 
-The tables are declared in `_SCHEMA` and created on every connection, then brought up to
-`_SCHEMA_VERSION` by the migrations below.
+The tables are declared in `_SCHEMA`, then brought up to `_SCHEMA_VERSION` by the migrations below.
 
 ### `users`
 

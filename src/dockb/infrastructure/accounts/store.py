@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+import threading
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -64,6 +65,8 @@ __all__ = [
 ]
 
 _DB_FILENAME = "dockb_app.db"
+# How long a connection waits for another writer before it fails with "database is locked".
+_BUSY_TIMEOUT_SECONDS = 5.0
 
 logger = logging.getLogger(__name__)
 
@@ -80,41 +83,63 @@ class AccountStore(  # pylint: disable=too-many-public-methods
 
     def __init__(self, base_dir: Path, secret: str) -> None:
         self._db_path = Path(base_dir) / _DB_FILENAME
+        self._preparation_lock = threading.Lock()
+        self._database_prepared = False
         self._encryptor = TokenEncryptor(secret)
         self._totp_encryptor = TokenEncryptor(f"{TWO_FACTOR_KEY_CONTEXT}:{secret}")
 
     # ------------------------------------------------------------------ wiring
 
     def _connect(self) -> sqlite3.Connection:
-        """Open a connection, bringing the schema up to the current version.
+        """Open a connection, having first brought the database up to the current version."""
+        self._prepare_database_once()
+        return self._open()
+
+    def _open(self) -> sqlite3.Connection:
+        """Open a connection to the database as it stands."""
+        connection = sqlite3.connect(self._db_path, timeout=_BUSY_TIMEOUT_SECONDS)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = ON")
+        return connection
+
+    def _prepare_database_once(self) -> None:
+        """Create or migrate the database on this store's first connection.
+
+        The flag is set only after every step succeeds, so a preparation that fails is
+        tried again by the next connection rather than leaving an old schema in use.
+        """
+        with self._preparation_lock:
+            if self._database_prepared:
+                return
+            self._db_path.parent.mkdir(parents=True, exist_ok=True)
+            connection = self._open()
+            try:
+                connection.execute("PRAGMA journal_mode = WAL")
+                self._bring_schema_up_to_date(connection)
+            finally:
+                connection.close()
+            self._database_prepared = True
+
+    def _bring_schema_up_to_date(self, connection: sqlite3.Connection) -> None:
+        """Create a new database in its current shape, or migrate an existing one.
 
         A database created here already has the full current shape, so it is stamped
         at the current version rather than migrated. An existing database is stepped
         through the migrations below, because ``_SCHEMA`` alone is made entirely of
         ``CREATE TABLE IF NOT EXISTS`` and would silently leave new columns absent.
         """
-        self._db_path.parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(self._db_path)
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA foreign_keys = ON")
         pre_existing = self._table_exists(connection, "users")
         connection.executescript(_SCHEMA)
-        try:
-            if pre_existing:
-                self._apply_migrations(connection)
-            else:
-                # Nothing to reconcile on a database that did not exist, so the unique
-                # email index can be created straight away. An existing one goes through
-                # the migration below, which has to resolve duplicates before the index
-                # can hold.
-                connection.executescript(_EMAIL_UNIQUE_INDEX)
-                connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
-            connection.commit()
-        except sqlite3.Error:
-            # _connect has not returned yet, so no caller can close this for us.
-            connection.close()
-            raise
-        return connection
+        if pre_existing:
+            self._apply_migrations(connection)
+        else:
+            # Nothing to reconcile on a database that did not exist, so the unique
+            # email index can be created straight away. An existing one goes through
+            # the migration below, which has to resolve duplicates before the index
+            # can hold.
+            connection.executescript(_EMAIL_UNIQUE_INDEX)
+            connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
+        connection.commit()
 
     @staticmethod
     def _table_exists(connection: sqlite3.Connection, name: str) -> bool:

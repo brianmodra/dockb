@@ -17,9 +17,13 @@ _MINE = StoredTemplate("t1", "Penguin", '{"body": {}}')
 _CONTACT = ContactDetails("Ann Berg", "1 Road\nTown", "ann@example.com", "555")
 
 
+def _open_store(tmp_path) -> AccountStore:
+    return AccountStore(base_dir=tmp_path, secret="test-secret-key")
+
+
 @pytest.fixture(name="store")
 def fixture_store(tmp_path) -> AccountStore:
-    store = AccountStore(base_dir=tmp_path, secret="test-secret-key")
+    store = _open_store(tmp_path)
     store.create_user("abby", email=None, display_name=None)
     store.create_user("bob", email=None, display_name=None)
     return store
@@ -125,7 +129,7 @@ def test_everything_goes_with_the_account(store, abby, tmp_path) -> None:
         connection.close()
 
 
-def test_a_database_from_before_exports_gains_the_tables_and_keeps_its_accounts(store, abby, tmp_path) -> None:
+def test_a_database_from_before_exports_gains_the_tables_and_keeps_its_accounts(abby, tmp_path) -> None:
     connection = sqlite3.connect(tmp_path / "dockb_app.db")
     try:
         for table in ("last_export_templates", "contact_details", "export_templates"):
@@ -135,9 +139,10 @@ def test_a_database_from_before_exports_gains_the_tables_and_keeps_its_accounts(
     finally:
         connection.close()
 
-    store.add_export_template(abby, _MINE)
+    migrated = _open_store(tmp_path)
+    migrated.add_export_template(abby, _MINE)
 
-    assert store.list_export_templates(abby) == [_MINE]
+    assert migrated.list_export_templates(abby) == [_MINE]
     connection = sqlite3.connect(tmp_path / "dockb_app.db")
     try:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == _SCHEMA_VERSION
@@ -157,7 +162,7 @@ def test_a_template_with_a_spacing_for_each_kind_of_paragraph_keeps_the_bodys(st
     finally:
         connection.close()
 
-    novel, plain = (json.loads(template.settings) for template in store.list_export_templates(abby))
+    novel, plain = (json.loads(template.settings) for template in _open_store(tmp_path).list_export_templates(abby))
 
     assert novel == {"body": {"size_pt": 11}, "first_paragraph": {}, "line_spacing": exact}
     assert plain == {"line_spacing": {"kind": "multiple", "value": 2}}
