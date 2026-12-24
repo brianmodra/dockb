@@ -39,7 +39,7 @@ times out:
 | `account_id` | The account's internal `users.id`, which does not change when a username does. |
 | `purpose` | What the call was for, from the list below. |
 | `model` | The model that was asked for. |
-| `service_tier` | The tier OpenAI says it used, such as `default` or `flex`, or the tier asked for if the call timed out. Flex costs half as much. |
+| `service_tier` | The tier OpenAI says it used, such as `default` or `flex`, or the tier asked for if the call timed out, which is `auto` when none was. Flex costs half as much. |
 | `document_id`, `chapter_id` | What the call was about, where that is known. Otherwise empty. |
 | `timed_out` | Whether DockB stopped waiting before the answer came. The token columns are then empty. |
 | `input_tokens` | All input tokens, including the cached ones. |
@@ -80,8 +80,8 @@ includes the background work that runs after hours and `dockb mentions sweep`, w
 
 - The row is written before the reply is checked, because a refused or cut-off answer is billed too.
 - A failed write is logged and the reply is still returned, because the call has already been paid for.
-- A call that times out leaves a row without token counts, because OpenAI may bill it although its usage
-  never arrives. OpenAI's own bill can therefore be higher than the report, and the number of timeouts
+- A call that times out waiting for its answer leaves a row without token counts, because OpenAI may bill it
+  although its usage never arrives. It also logs a warning. A call that never reached OpenAI leaves no row. OpenAI's own bill can therefore be higher than the report, and the number of timeouts
   shows where to look.
 - A call that fails in any other way without reporting usage leaves no row.
 - The existing log line stays.

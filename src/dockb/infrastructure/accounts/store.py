@@ -38,6 +38,7 @@ from .common import (
     reject_unknown_user as _reject_unknown_user,
 )
 from .exports import EXPORTS_SCHEMA_SQL, ExportStoreMixin, add_exports, share_line_spacing
+from .model_usage import MODEL_USAGE_SCHEMA_SQL, ModelUsageStoreMixin, add_model_usage_table
 from .pending_work import PENDING_WORK_SCHEMA_SQL, PendingWorkStoreMixin, add_pending_model_work, allow_pov_work
 from .pov_analyses import (
     IGNORED_POV_SENTENCES_SCHEMA_SQL,
@@ -68,7 +69,7 @@ logger = logging.getLogger(__name__)
 
 
 class AccountStore(  # pylint: disable=too-many-public-methods
-    TwoFactorStoreMixin, PendingWorkStoreMixin, PovAnalysisStoreMixin, ExportStoreMixin
+    TwoFactorStoreMixin, PendingWorkStoreMixin, PovAnalysisStoreMixin, ExportStoreMixin, ModelUsageStoreMixin
 ):
     """SQLite store for users, oauth accounts, and per-user app state.
 
@@ -640,7 +641,7 @@ class AccountStore(  # pylint: disable=too-many-public-methods
             connection.close()
 
 
-_SCHEMA_VERSION = 17
+_SCHEMA_VERSION = 18
 
 # The app-state columns the editor writes through ``set_app_state``.
 APP_STATE_FIELDS = (
@@ -855,6 +856,7 @@ _MIGRATIONS: tuple[tuple[int, Callable[[sqlite3.Connection], None]], ...] = (
     (15, _add_dialogue_quotes),
     (16, add_exports),
     (17, share_line_spacing),
+    (18, add_model_usage_table),
 )
 
 _BASE_SCHEMA = """
@@ -918,4 +920,5 @@ _SCHEMA = (
     + POV_ANALYSES_SCHEMA_SQL
     + IGNORED_POV_SENTENCES_SCHEMA_SQL
     + EXPORTS_SCHEMA_SQL
+    + MODEL_USAGE_SCHEMA_SQL
 )

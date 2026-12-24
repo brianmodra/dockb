@@ -6,7 +6,7 @@ This note describes the backend's server-owned account data, kept in one SQLite 
 linked OAuth accounts, editor state including the chosen proofreading language, what the
 chapter list shows, which quotes the dialogue of new documents uses and when the writer's AI work may run, each document's accepted words, what the
 model said about each paragraph's point of view, the sentences the writer told it to ignore,
-the writer's export templates and contact details, and the AI work waiting for after hours, so a restart does not lose a day's saves. Editor state is saved one field at a
+the writer's export templates and contact details, what each account's OpenAI calls used, and the AI work waiting for after hours, so a restart does not lose a day's saves. Editor state is saved one field at a
 time, so saving one setting never erases another. Accounts are not part of the document graph, so they live in a
 relational store rather than in Neo4j. Glossary rows are keyed by username and document id, so one
 writer's words cannot leak into another's manuscript.
@@ -26,6 +26,7 @@ infrastructure/accounts/
 ├── __init__.py
 ├── common.py               # usernames, timestamps, errors, TokenEncryptor
 ├── store.py                # AccountStore and the schema
+├── model_usage.py          # what each OpenAI call used, and the list of purposes
 ├── pov_analyses.py         # kept point-of-view analyses and ignored sentences
 └── two_factor.py           # recovery tokens, challenges, email OTP, TOTP secret accessors
 ```
@@ -51,7 +52,7 @@ same way before constructing one.
 
 ## Schema
 
-Seven tables, declared in `_SCHEMA` and created on every connection, then brought up to
+The tables are declared in `_SCHEMA` and created on every connection, then brought up to
 `_SCHEMA_VERSION` by the migrations below.
 
 ### `users`
@@ -153,6 +154,7 @@ the same check. Version 12 added `pov_analyses`, and version 13
 the `PRAGMA table_info` check. Version 16 added `export_templates`, `contact_details` and
 `last_export_templates`, with `IF NOT EXISTS`.
 Version 17 gave each stored export template one line spacing, its body text's.
+Version 18 added `model_usage` and its indexes, with `IF NOT EXISTS`.
 
 ### `app_state`
 
@@ -246,6 +248,13 @@ reads it checks who owns the chapter, so a row names no account. `src/dockb/serv
 
 The sentences whose point-of-view problems the writer does not want to see. Unlike `pov_analyses`,
 this is not a cache: a row goes only when the writer takes it back or the chapter is deleted.
+
+### `model_usage`
+
+One row per OpenAI call, whose columns and purposes are in
+[`README_token_usage.md`](../../../../README_token_usage.md) §2. `account_id` is `users.id` without a foreign key,
+so that erasing an account does not change past totals. `purpose` has no `CHECK`, because SQLite cannot alter one
+when a purpose is added; `UsagePurpose` is the list.
 
 ### `password_reset_tokens`
 
