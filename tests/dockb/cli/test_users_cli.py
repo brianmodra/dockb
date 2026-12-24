@@ -141,14 +141,12 @@ class TestCreate:
         temporary = capsys.readouterr().out.strip().splitlines()[-1].strip()
         from dockb.infrastructure.oauth.pending_login import PendingLoginStore
         from dockb.infrastructure.session.session_cookie import SessionSigner
-        from dockb.infrastructure.session.session_manager import SessionManager
         from dockb.services.auth_service import AuthService
 
         service = AuthService(
             {},
             PendingLoginStore(),
             store,
-            SessionManager(),
             SessionSigner(_SECRET, ttl_hours=2),
             pepper=pepper_from(_SECRET),
         )

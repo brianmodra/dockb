@@ -35,7 +35,7 @@ class LoginThrottle:
     failure after that up to ``max_delay``. Failures decay back to zero after ``decay``
     seconds of quiet, so an unrelated attempt tomorrow is not still paying for today.
 
-    Counters live in memory and reset on restart, matching ``SessionManager``: the limit
+    Counters live in memory and reset on restart: the limit
     is therefore per server process, not per deployment. That is accepted, since the
     process is the thing an attacker is throttled against and restarting it is not
     something they can do.

@@ -2,36 +2,14 @@
 
 ## Executive Summary
 
-This document proposes how DockB keeps people signed in across a server restart, serves hundreds of
-accounts, and lets people register themselves. `README_auth.md` describes the behaviour in force.
+This document proposes how DockB serves hundreds of accounts, and lets people register themselves. `README_auth.md` describes the behaviour in force.
 
-Sessions move from memory to the SQLite account store. People register by confirming an email address
+People register by confirming an email address
 and then choosing a username and password. Because anyone can then hold an account, each account also
 gets limits on paid model use and storage. Argon2id passwords, the signed cookie and two-factor
 authentication stay as they are.
 
-## 1. Sessions that survive a restart
-
-The session cookie is signed with a key derived from `DOCKB_SECRET_KEY`, so its signature stays
-valid across a restart. The restart ends the login because the live session ids are held in memory
-by `SessionManager`.
-
-A `sessions` table in `dockb_app.db` holds one row per sign-in:
-
-| Column | Purpose |
-|--------|---------|
-| `id_hash` | Primary key. A hash of the session id, so a stolen database yields no usable session. |
-| `user_id` | The account's internal `users.id`, which does not change when a username does. |
-| `created_at` | Compared with `users.credentials_changed_at` to end sessions older than a credential change. |
-| `last_seen_at` | When the session was last refreshed. |
-| `expires_at` | The absolute limit, after which a refresh is refused. |
-
-- `resolve_cookie` accepts a cookie only when its session has a live row.
-- Signing out deletes that row and leaves the account's other devices signed in.
-- Blocking, deletion and password resets keep working through `credentials_changed_at`.
-- `last_seen_at` is written on refresh rather than on every request, so reads do not become writes.
-- Expired rows are deleted at startup and when an account signs in.
-- `DOCKB_SESSION_TTL_MINUTES` remains the idle limit. The proposed absolute limit is 30 days.
+## 1. Two-factor codes across a restart
 
 The newest TOTP time step each account has used is also stored in the database. Held only in memory,
 it is forgotten on a restart, and a code could then be used a second time while it is still valid.
@@ -142,7 +120,7 @@ delete, this erases the account row, manuscripts, graph data and git history aft
 
 ## 6. Order of work
 
-1. Persistent sessions and the stored TOTP step.
+1. The stored TOTP step.
 2. The hashing limit and throttling.
 3. One unit of work per operation, from section 1 of the Neo4j plan, because simultaneous saves can
    otherwise lose changes.

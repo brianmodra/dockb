@@ -11,7 +11,6 @@ from dockb.infrastructure.accounts.store import AccountStore
 from dockb.infrastructure.oauth.fake import FakeOAuthProvider
 from dockb.infrastructure.oauth.pending_login import PendingLoginStore
 from dockb.infrastructure.session.session_cookie import SessionSigner
-from dockb.infrastructure.session.session_manager import SessionManager
 from dockb.passwords import pepper_from
 from dockb.services.auth_service import AuthService
 
@@ -33,10 +32,9 @@ def _make_app() -> FastAPI:
 def _build_service(tmp_path) -> AuthService:
     store = AccountStore(base_dir=tmp_path, secret=_SECRET)
     pending = PendingLoginStore()
-    sessions = SessionManager()
     signer = SessionSigner(_SECRET, ttl_hours=2)
     fake = FakeOAuthProvider(email="abby@example.com", display_name="Abby")
-    return AuthService({"fake": fake}, pending, store, sessions, signer, pepper=pepper_from(_SECRET))
+    return AuthService({"fake": fake}, pending, store, signer, pepper=pepper_from(_SECRET))
 
 
 class TestAppState:  # pylint: disable=too-many-public-methods
@@ -177,10 +175,9 @@ class TestAppState:  # pylint: disable=too-many-public-methods
         self.client.put("/api/app/state", json={"last_document_id": "doc-1"})
         store = AccountStore(base_dir=tmp_path, secret=_SECRET)
         pending = PendingLoginStore()
-        sessions = SessionManager()
         signer = SessionSigner(_SECRET, ttl_hours=2)
         fake = FakeOAuthProvider(provider_account_id="fake-bob", username="bob", email="bob@example.com", display_name="Bob")
-        set_auth_service(AuthService({"fake": fake}, pending, store, sessions, signer, pepper=pepper_from(_SECRET)))
+        set_auth_service(AuthService({"fake": fake}, pending, store, signer, pepper=pepper_from(_SECRET)))
         login = self.client.get("/api/auth/login", params={"provider": "fake"})
         state = login.json()["authorization_url"].split("state=")[1].split("&")[0]
         callback = self.client.get("/callback", params={"code": "the-code", "state": state})

@@ -16,7 +16,6 @@ from dockb.infrastructure.accounts.model_usage import ModelUsage, TokenCounts, U
 from dockb.infrastructure.accounts.store import AccountStore
 from dockb.infrastructure.oauth.pending_login import PendingLoginStore
 from dockb.infrastructure.session.session_cookie import SessionSigner
-from dockb.infrastructure.session.session_manager import SessionManager
 from dockb.passwords import hash_password, pepper_from
 from dockb.services.auth_service import AuthService
 from dockb.services.usage_report import UsageReportService
@@ -67,7 +66,7 @@ def _call(store: AccountStore, account_id: str, purpose: UsagePurpose = UsagePur
 @pytest.mark.parametrize("path", ["/api/admin/usage", "/api/admin/usage/filters"])
 def test_only_a_signed_in_administrator_reaches_a_route(store: AccountStore, path: str) -> None:
     signer = SessionSigner(_SECRET, ttl_hours=2)
-    set_auth_service(AuthService({}, PendingLoginStore(), store, SessionManager(), signer, pepper=pepper_from(_SECRET)))
+    set_auth_service(AuthService({}, PendingLoginStore(), store, signer, pepper=pepper_from(_SECRET)))
     set_usage_report_service(UsageReportService(store))
     try:
         # The session cookie is Secure, and httpx sends a Secure cookie only over https.

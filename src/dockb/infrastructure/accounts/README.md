@@ -3,7 +3,7 @@
 ## Executive Summary
 
 This note describes the backend's server-owned account data, kept in one SQLite file: users,
-linked OAuth accounts, editor state including the chosen proofreading language, what the
+linked OAuth accounts, sign-ins, editor state including the chosen proofreading language, what the
 chapter list shows, which quotes the dialogue of new documents uses and when the writer's AI work may run, each document's accepted words, what the
 model said about each paragraph's point of view, the sentences the writer told it to ignore,
 the writer's export templates and contact details, what each account's OpenAI calls used, and the AI work waiting for after hours, so a restart does not lose a day's saves. Editor state is saved one field at a
@@ -27,6 +27,7 @@ infrastructure/accounts/
 ├── common.py               # usernames, timestamps, errors, TokenEncryptor
 ├── store.py                # AccountStore and the schema
 ├── model_usage.py          # what each OpenAI call used, and the list of purposes
+├── sessions.py             # one row per sign-in
 ├── pov_analyses.py         # kept point-of-view analyses and ignored sentences
 └── two_factor.py           # recovery tokens, challenges, email OTP, TOTP secret accessors
 ```
@@ -79,14 +80,13 @@ The tables are declared in `_SCHEMA`, then brought up to `_SCHEMA_VERSION` by th
 | `is_admin` | INTEGER | Whether the account may read every account's token usage. Only the CLI changes it. |
 | `created_at` | TEXT | `CURRENT_TIMESTAMP` default. |
 
-Identity is the `username`, not the `id`: sessions, cookies, and app state all carry it.
+Identity is the `username`, not the `id`: app state and the signed-in user carry it.
 Every accessor normalizes it with `strip().lower()`, so `Brian`, `brian` and ` Brian ` are
 one account.
 
 `must_change_password` is what gates the UI after a first sign-in with a CLI-generated
-password. `credentials_changed_at` is what invalidates sessions that the CLI cannot reach,
-because it runs in another process from the server's in-memory session manager; it is
-compared as text against a session's creation time, so `_now()` is a fixed-width
+password. `credentials_changed_at` is what ends sessions; it is
+compared against a session's creation time, so `_now()` is a fixed-width
 `isoformat(timespec="microseconds")` — a variable width would sort wrongly against
 `CURRENT_TIMESTAMP`, which resolves only to the second.
 
@@ -160,7 +160,7 @@ the `PRAGMA table_info` check. Version 16 added `export_templates`, `contact_det
 `last_export_templates`, with `IF NOT EXISTS`.
 Version 17 gave each stored export template one line spacing, its body text's.
 Version 18 added `model_usage` and its indexes, with `IF NOT EXISTS`, and version 19
-`users.is_admin`, with the `PRAGMA table_info` check.
+`users.is_admin`, with the `PRAGMA table_info` check. Version 20 added `sessions`, with `IF NOT EXISTS`.
 
 ### `app_state`
 
@@ -263,6 +263,20 @@ so that erasing an account does not change past totals. `purpose` has no `CHECK`
 when a purpose is added; `UsagePurpose` is the list.
 `sum_model_usage` adds the rows up for the reports, by quarter-hour at the finest, so that a report does not load
 every call.
+
+### `sessions`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id_hash` | TEXT | Primary key; SHA-256 hex of the session id, never the id itself. |
+| `user_id` | TEXT | FK to `users.id`, `ON DELETE CASCADE`. The id does not change when a username does. |
+| `created_at` | TEXT | Compared with `users.credentials_changed_at` to end sessions older than a credential change. |
+| `last_seen_at` | TEXT | When the cookie was last issued or refreshed. |
+| `expires_at` | TEXT | The absolute limit, 30 days after `created_at`. |
+
+`last_seen_at` is written on refresh rather than on every request, so that reads do not become writes. A
+row whose `last_seen_at` is a whole cookie lifetime ago has no working cookie left, so it is deleted with
+the expired ones, at startup and at each sign-in.
 
 ### `password_reset_tokens`
 

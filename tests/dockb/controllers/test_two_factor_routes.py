@@ -16,7 +16,6 @@ from dockb.infrastructure.accounts.store import AccountStore
 from dockb.infrastructure.email.service import EmailDeliveryError
 from dockb.infrastructure.oauth.pending_login import PendingLoginStore
 from dockb.infrastructure.session.session_cookie import SessionSigner
-from dockb.infrastructure.session.session_manager import SessionManager
 from dockb.passwords import hash_password, pepper_from
 from dockb.services.auth_service import AuthService
 
@@ -69,7 +68,6 @@ def _service(tmp_path, *, email: _Email | None = None, clock: _Clock | None = No
             {},
             PendingLoginStore(),
             store,
-            SessionManager(),
             SessionSigner(_SECRET, ttl_hours=2),
             pepper=pepper_from(_SECRET),
             email_service=email if email is not None else _Email(),

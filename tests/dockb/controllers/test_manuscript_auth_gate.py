@@ -11,13 +11,14 @@ from fastapi.testclient import TestClient
 
 from dockb.app_factory import create_app
 from dockb.controllers.auth import set_auth_service
+from dockb.export.contact import ContactDetails
 from dockb.infrastructure.accounts.store import AccountStore
 from dockb.infrastructure.oauth.fake import FakeOAuthProvider
 from dockb.infrastructure.oauth.pending_login import PendingLoginStore
 from dockb.infrastructure.session.session_cookie import SessionSigner
-from dockb.infrastructure.session.session_manager import SessionManager
 from dockb.passwords import pepper_from
 from dockb.services.auth_service import AuthService
+from dockb.services.export_templates import ExportTemplate
 from dockb.services.session_context import SessionContext
 
 # The session cookie is Secure, and httpx sends a Secure cookie only over https.
@@ -86,12 +87,12 @@ PENDING_CHANGE_OPEN_ROUTES = [
 
 def _login_service(tmp_path) -> AuthService:
     store = AccountStore(base_dir=tmp_path, secret=_SECRET)
+    store.create_user("abby", email=None, display_name="Abby")
     signer = SessionSigner(_SECRET, ttl_hours=2)
     return AuthService(
         {"fake": FakeOAuthProvider(email="abby@example.com", display_name="Abby")},
         PendingLoginStore(),
         store,
-        SessionManager(),
         signer,
         pepper=pepper_from(_SECRET),
     )
@@ -104,10 +105,18 @@ def _password_only_service(tmp_path) -> AuthService:
         {},
         PendingLoginStore(),
         store,
-        SessionManager(),
         SessionSigner(_SECRET, ttl_hours=2),
         pepper=pepper_from(_SECRET),
     )
+
+
+@pytest.fixture(autouse=True)
+def _unwire_export_stubs():
+    from dockb.controllers.exports import set_export_service, set_export_template_service
+
+    yield
+    set_export_service(None)
+    set_export_template_service(None)
 
 
 @pytest.fixture()
@@ -128,6 +137,7 @@ def _wire_stub_services() -> None:
     """
     from dockb.controllers.chapters import set_ch_service
     from dockb.controllers.documents import set_doc_service
+    from dockb.controllers.exports import set_export_service, set_export_template_service
     from dockb.controllers.history import set_history_service
     from dockb.controllers.notifications import set_session_context
     from dockb.controllers.paragraphs import set_para_service
@@ -141,13 +151,13 @@ def _wire_stub_services() -> None:
             return _call
 
     class _History:
-        def list_snapshots(self, chapter_id: str, limit: int = 20, offset: int = 0) -> list[dict[str, str]]:
+        def list_snapshots(self, chapter_id: str, *, owner: str, limit: int = 20, offset: int = 0) -> list[dict[str, str]]:
             return []
 
     class _Documents:
         """Lists are empty, but fetching one document finds nothing."""
 
-        def list_all(self) -> list[dict[str, str]]:
+        def list_all(self, *, owner: str) -> list[dict[str, str]]:
             return []
 
         def __getattr__(self, _name: str):
@@ -156,6 +166,15 @@ def _wire_stub_services() -> None:
 
             return _call
 
+    class _Templates(_None):
+        def list_templates(self, *, owner: str) -> list[ExportTemplate]:
+            return []
+
+        def get_contact(self, *, owner: str) -> ContactDetails:
+            return ContactDetails("", "", "", "")
+
+    set_export_template_service(_Templates())
+    set_export_service(_None())
     set_doc_service(_Documents())
     set_ch_service(_None())
     set_para_service(_None())
@@ -202,8 +221,11 @@ class TestManuscriptRoutesRequireASession:
         would mean the route ran with nothing wired behind it.
         """
         client = TestClient(wired_login_app, base_url=HTTPS_TEST_SERVER)
-        client.cookies.set("dockb_session", _auth_service().session_cookie("abby"))
-        assert client.request(method, path).status_code < 500, f"{method} {path} 5xx'd behind the gate"
+        session = _auth_service()._start_session("abby")  # pylint: disable=protected-access
+        client.cookies.set("dockb_session", session.token)
+        status = client.request(method, path).status_code
+        assert status != 401, f"{method} {path} was turned away at the gate"
+        assert status < 500, f"{method} {path} 5xx'd behind the gate"
 
 
 class TestPublicRoutesStayOpen:
@@ -231,17 +253,16 @@ class TestPublicRoutesStayOpen:
             {},
             PendingLoginStore(),
             store,
-            SessionManager(),
             SessionSigner(_SECRET, ttl_hours=2),
             pepper=pepper_from(_SECRET),
         )
         # A live session for an account whose password must change.
-        service._sessions.create("abby")  # pylint: disable=protected-access
+        session = service._start_session("abby")  # pylint: disable=protected-access
         set_auth_service(service)
         _wire_stub_services()
         try:
             client = TestClient(create_app(), base_url=HTTPS_TEST_SERVER)
-            client.cookies.set("dockb_session", service.session_cookie("abby"))
+            client.cookies.set("dockb_session", session.token)
             # The control: a manuscript route must be refused for this same session.
             assert client.get("/api/documents").status_code == 403
             assert client.request(method, path).status_code != 403, f"{method} {path} is closed to a pending change"

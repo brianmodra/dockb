@@ -27,9 +27,8 @@ first-use password change, per-account manuscript ownership, soft delete, blocki
 - Mobile (iOS/Android) is a real future requirement, so an account model must exist now rather than
   being bolted on later; the flow below does not presume a browser shell and works for any client.
 - OAuth login is implemented. The backend's own session is a **signed HttpOnly cookie**
-  (`dockb_session`, issued by `SessionSigner`); the in-memory `SessionManager`
-  (`src/dockb/infrastructure/session/session_manager.py`) keeps a live `SessionContext` per
-  account while the process runs, so a backend restart invalidates login — the user signs in again.
+  (`dockb_session`, issued by `SessionSigner`), which names a row of the `sessions` table in
+  the account store, so a backend restart signs nobody out.
   The earlier `TokenValidator` scaffolding is superseded by the signed cookie.
 
 ## 2. Decision: backend is the confidential OAuth client (decided)
@@ -41,7 +40,7 @@ The OAuth flow is **Authorization Code + PKCE** (RFC 8252, "OAuth 2.0 for Native
 3. The backend exchanges the code for tokens using the provider client secret, saves the refresh
    token (encrypted), resolves the account, and mints **its own session** (HttpOnly cookie) that the
    editor presents on every subsequent API call.
-4. On each request the controllers receive the session context for that account and serve that
+4. On each request the controllers resolve the cookie to its account and serve that
    user; they do not re-contact the provider.
 
 The alternative — the editor holding a public-client token — loses: refresh tokens would sit in
@@ -52,8 +51,7 @@ Consequences:
 
 - The provider's access/refresh tokens exist only inside the backend.
 - FastAPI needs the loopback callback path; the editor only needs to open a URL.
-- `SessionManager` keeps per-account `SessionContext`s in memory, so token validation happens at
-  login, not per request.
+- The provider's tokens are validated at login, not per request.
 
 ## 3. Decision: accounts and state live in SQLite (decided)
 
@@ -218,8 +216,7 @@ is the accepted cost of one uniform sign-in screen: the person set is small and 
 the tool that administers it.
 
 None of these reach into a running server. `block`, `delete` and `set-password` end a live session by
-stamping `credentials_changed_at`, which the server compares on its next request — the CLI cannot evict
-an in-memory session it does not own, and the table does not claim it does. A blocked or deleted
+stamping `credentials_changed_at`, which the server compares on its next request. A blocked or deleted
 account still refuses a login *after* its password is verified, so the CLI's answer and the login
 route's answer cannot be used to learn whether an account exists.
 
@@ -344,9 +341,8 @@ supplied is unverified and therefore not an identity.
   known: a hard lockout is a weapon anyone can point at the one legitimate user, and for a
   single-user install that user is the owner. Backoff slows the same attacker without ever
   closing the door to the person who owns it. Each consecutive failure lengthens the delay, and it
-  decays back to zero after a quiet period. Both counters are in-memory and reset on restart,
-  matching the existing in-memory `SessionManager`; the limit is therefore per server process,
-  not per deployment.
+  decays back to zero after a quiet period. Both counters are in-memory and reset on restart;
+  the limit is therefore per server process, not per deployment.
 - **A successful login clears both the username and the IP counter.** Someone who fumbles twice
   and then signs in correctly should not be left throttled for the rest of the window.
 - The policy is a minimum of 12 characters and a maximum of 128, with no composition rules. NIST
@@ -415,7 +411,7 @@ remember. The three exceptions are the auth router's own routes, which authentic
 
 ### Changing the password ends the session that asked
 
-Setting a password stamps `credentials_changed_at`, and `resolve_session` refuses any session older
+Setting a password stamps `credentials_changed_at`, and `resolve_cookie` refuses any session older
 than that stamp. This is the CLI's block-and-reset rule (§ *Blocking, deletion, and invalidating a
 live session*) applying to the user's own change, and it is left to apply rather than carved out:
 one rule, "a credential change ends every session that predates it", is easier to reason about than
@@ -482,10 +478,6 @@ true when the editor is booting.
 by re-reading the account row. Login reports the same generic failure for a wrong password, an
 unknown username, and a blocked account, so the form is not an account-status oracle.
 
-Blocking does **not** work by evicting the session at the moment of the block, because there is no
-in-process block to evict from: the only thing that blocks is `dockb users block`, and the CLI is a
-separate process from the server that cannot reach the server's in-memory `SessionManager`.
-
 `users.credentials_changed_at` is what actually enforces it, and it covers blocking, deletion and
 password resets with a single comparison. The column is stamped whenever a credential is set, reset,
 blocked or deleted, and the server compares it against the session's creation time on every request,
@@ -493,14 +485,8 @@ refusing an older session. The value lives in the database, so the check works a
 it costs nothing extra because the request already reads the account row to learn whether the
 account is blocked.
 
-A refused session is also **dropped**, not just left not resolving. Refusal here is permanent rather
-than temporary — a stamp only moves forward, and a block or delete is not undone — so a
-`SessionContext` kept in that state could never serve a request again while holding its job queue
-and doc cache. The block, delete and reset paths depend on this too, since the CLI that causes them
-cannot reach the server's sessions to evict them.
-
-Recording a session's creation time is therefore part of the design rather than an implementation
-detail: `SessionManager.create()` has to keep it, or the comparison has nothing to make.
+A refused session's row is also deleted. Refusal is permanent, because a stamp only moves forward and a
+session that a block or delete ended is not restored with the account.
 
 ### The session cookie
 
@@ -508,12 +494,11 @@ The session cookie is tightened to `SameSite=Strict` for the password path, wher
 `state` or PKCE to protect it. It is scoped to `/api` (§4) and the editor is served same-origin from
 `/editor/` (§6), so a cross-site form post to a gated route carries no cookie.
 
-The cookie signs the username and a random **session id**. Each sign-in adds an id to the user's one
-`SessionContext`, and a request is accepted only when its cookie's id is still held there. Signing
-out removes that device's id, and the context goes once no id is left; a context the credentials
-changed after is replaced on the next sign-in rather than reused. So a cookie copied before a
-sign-out or a password change stays dead even after the owner signs in again, while signing in or
-out on one device leaves the user's other devices signed in.
+The cookie signs a random **session id** and nothing else. Each sign-in has its own id and its own row in
+`sessions`, and the account comes from that row, so a username that changes hands never carries a
+session with it. The row holds a hash of the id, so a stolen database yields no usable session. Signing
+out deletes the row, so a cookie copied before a sign-out or a password change stays dead even after the
+owner signs in again, while signing in or out on one device leaves the user's other devices signed in.
 
 ### Password recovery and two-factor authentication (decided)
 
@@ -572,7 +557,7 @@ The column-by-column schema and the store's accessors are in
    after carries its cookie. `GET /api/app/state` and `PUT /api/app/state` are then per-user as the
    UI record requires; `GET /api/auth/me` returns the signed-in user's profile, whether a password
    change is owed, and the configured 2FA method, and doubles as a session check from the editor.
-3. The editor ends the session with `POST /api/auth/logout`, which drops the server-side context and
+3. The editor ends the session with `POST /api/auth/logout`, which deletes the session's row and
    deletes the cookie, then clears the manuscript state it was holding and returns to step 1. This is
    `File → Sign out`; a logout that fails leaves the session in place, because the server still has it
    and the editor would otherwise show a gate that the very next request walks back through.
@@ -583,7 +568,7 @@ None. The two this document held — the store layout for per-user ownership, an
 document belonging to a soft-deleted account should mean — were settled by the ownership work and
 are recorded in §10.
 
-Proposed changes for hundreds of users, self-registration, and sessions that survive a restart are in
+Proposed changes for hundreds of users and self-registration are in
 `README_auth_scaling.md`.
 
 ## 10. Resolved questions
@@ -595,10 +580,10 @@ Settled while the design was implemented, or decided since:
 - **Session lifetime** — the session cookie lives for `DOCKB_SESSION_TTL_MINUTES` (default 60)
   minutes. In its last five minutes, the writer's first key press, click or scroll makes the editor
   call `POST /api/auth/refresh`, which issues a fresh cookie for the same sign-in, so a session
-  stays open while it is used and ends an hour after it stops being used. A request refused with a
-  401 brings the sign-in gate back over the open editor, so unsaved work survives. Sessions do not
-  survive a backend restart (the in-memory `SessionManager` does not), and
-  a re-login on restart is accepted for the desktop app.
+  stays open while it is used and ends an hour after it stops being used. It ends 30 days after it
+  began in any case, so that a stolen cookie cannot be kept alive for ever. A request refused with a
+  401 brings the sign-in gate back over the open editor, so unsaved work survives. A session
+  survives a backend restart.
 - **SQL storage** — the SQLite store uses the stdlib `sqlite3` module with sync handlers, not
   SQLAlchemy; the store is small, local, and single-process, and an ORM adds nothing there. A
   future Postgres migration re-implements `AccountStore` behind the same interface.

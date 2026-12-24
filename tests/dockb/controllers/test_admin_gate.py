@@ -18,7 +18,6 @@ from dockb.controllers.auth import get_current_admin, get_owner, set_auth_servic
 from dockb.infrastructure.accounts.store import AccountStore
 from dockb.infrastructure.oauth.pending_login import PendingLoginStore
 from dockb.infrastructure.session.session_cookie import SessionSigner
-from dockb.infrastructure.session.session_manager import SessionManager
 from dockb.passwords import hash_password, pepper_from
 from dockb.services.auth_service import AuthService
 
@@ -42,7 +41,7 @@ def _store(tmp_path) -> AccountStore:
 @pytest.fixture(name="client")
 def _client(store: AccountStore) -> Iterator[TestClient]:
     signer = SessionSigner(_SECRET, ttl_hours=2)
-    set_auth_service(AuthService({}, PendingLoginStore(), store, SessionManager(), signer, pepper=pepper_from(_SECRET)))
+    set_auth_service(AuthService({}, PendingLoginStore(), store, signer, pepper=pepper_from(_SECRET)))
     app = create_app()
 
     @app.get("/api/test/admin-only")

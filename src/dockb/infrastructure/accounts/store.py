@@ -48,6 +48,7 @@ from .pov_analyses import (
     add_ignored_pov_sentences,
     add_pov_analyses,
 )
+from .sessions import SESSIONS_SCHEMA_SQL, SessionStoreMixin, add_sessions
 from .two_factor import (
     TWO_FACTOR_KEY_CONTEXT,
     TWO_FACTOR_SCHEMA_SQL,
@@ -72,7 +73,7 @@ logger = logging.getLogger(__name__)
 
 
 class AccountStore(  # pylint: disable=too-many-public-methods
-    TwoFactorStoreMixin, PendingWorkStoreMixin, PovAnalysisStoreMixin, ExportStoreMixin, ModelUsageStoreMixin
+    SessionStoreMixin, TwoFactorStoreMixin, PendingWorkStoreMixin, PovAnalysisStoreMixin, ExportStoreMixin, ModelUsageStoreMixin
 ):
     """SQLite store for users, oauth accounts, and per-user app state.
 
@@ -387,8 +388,7 @@ class AccountStore(  # pylint: disable=too-many-public-methods
     ) -> None:
         """Store *password_hash* on *username* and stamp ``credentials_changed_at``.
 
-        The stamp is what invalidates sessions the CLI cannot reach, since it runs in
-        another process from the server's in-memory SessionManager.
+        The stamp ends every session that began before it.
         """
         stamp = _now()
         connection = self._connect()
@@ -681,7 +681,7 @@ class AccountStore(  # pylint: disable=too-many-public-methods
             connection.close()
 
 
-_SCHEMA_VERSION = 19
+_SCHEMA_VERSION = 20
 
 # The app-state columns the editor writes through ``set_app_state``.
 APP_STATE_FIELDS = (
@@ -905,6 +905,7 @@ _MIGRATIONS: tuple[tuple[int, Callable[[sqlite3.Connection], None]], ...] = (
     (17, share_line_spacing),
     (18, add_model_usage_table),
     (19, _add_admin_role),
+    (20, add_sessions),
 )
 
 _BASE_SCHEMA = """
@@ -970,4 +971,5 @@ _SCHEMA = (
     + IGNORED_POV_SENTENCES_SCHEMA_SQL
     + EXPORTS_SCHEMA_SQL
     + MODEL_USAGE_SCHEMA_SQL
+    + SESSIONS_SCHEMA_SQL
 )

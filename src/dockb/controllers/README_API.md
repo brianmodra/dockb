@@ -253,7 +253,7 @@ again rather than signing in with a password it would have to hold in memory. `P
 ends the sign-in the caller's cookie carries; the user's other devices stay signed in.
 
 Every session response — a sign-in, `POST /api/auth/2fa/verify` and `GET /api/auth/me` — carries
-`session_expires_in`, the seconds before the cookie expires. `POST /api/auth/refresh` swaps the
+`session_expires_in`, the seconds before the cookie expires, or before the sign-in's 30-day limit if that is sooner. `POST /api/auth/refresh` swaps the
 cookie for a fresh one for the same sign-in and answers `{"session_expires_in": ...}`; the editor
 calls it when the writer is active in the cookie's last five minutes.
 

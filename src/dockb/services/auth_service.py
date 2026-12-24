@@ -32,7 +32,6 @@ from dockb.infrastructure.oauth.provider import OAuthProvider, OAuthProviderErro
 from dockb.infrastructure.session.login_throttle import LoginThrottle
 from dockb.infrastructure.session.request_limit import RequestLimit
 from dockb.infrastructure.session.session_cookie import SessionSigner
-from dockb.infrastructure.session.session_manager import SessionManager
 from dockb.passwords import DUMMY_HASH, hash_password, verify_password
 
 # One message for every refusal. What actually went wrong stays in the server's log; the
@@ -43,8 +42,8 @@ _CHALLENGE_TTL_SECONDS = 300
 _EMAIL_OTP_TTL_SECONDS = 300
 _RESET_TTL_SECONDS = 86400
 _ENROLLMENT_TTL_SECONDS = 300
-# A username never contains a newline, so it separates the two fields a cookie signs.
-_COOKIE_SEPARATOR = "\n"
+# A sign-in ends this long after it began, however much it is used.
+_SESSION_LIFETIME = timedelta(days=30)
 # A six-digit code has only a million values, so each challenge allows this many wrong
 # codes before it stops working and the caller must sign in with the password again.
 MAX_WRONG_CHALLENGE_CODES = 5
@@ -74,10 +73,30 @@ class InvalidResetTokenError(Exception):
 
 
 @dataclass(frozen=True)
-class PasswordLoginResult:
-    """The immediate result of a password check, before any required second factor."""
+class SessionCookie:
+    """A signed cookie value, and the seconds before it stops working."""
+
+    token: str
+    expires_in: int
+
+
+@dataclass(frozen=True)
+class SignIn:
+    """A completed sign-in: whose it is, and the cookie that carries it."""
 
     username: str
+    cookie: SessionCookie
+
+
+@dataclass(frozen=True)
+class PasswordLoginResult:
+    """The immediate result of a password check, before any required second factor.
+
+    ``cookie`` is None exactly when a second factor is still required.
+    """
+
+    username: str
+    cookie: SessionCookie | None = None
     challenge: str | None = None
     method: str | None = None
 
@@ -152,6 +171,11 @@ def _may_sign_in(credentials: dict[str, Any]) -> bool:
     return not credentials["blocked_at"] and not credentials["deleted_at"]
 
 
+def _timestamp(moment: datetime) -> str:
+    """Return *moment* in the fixed width that lets the store compare times as text."""
+    return moment.isoformat(timespec="microseconds")
+
+
 def _credentials_changed_since(stamp: str | None, session_started: datetime) -> bool:
     """Whether the credentials were stamped at or after *session_started*.
 
@@ -170,12 +194,11 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
     """Orchestrates sign-in and hands out backend session cookies."""
 
     def __init__(  # pylint: disable=too-many-arguments,too-many-positional-arguments
-        # five collaborating singletons, injected explicitly for composition
+        # four collaborating singletons, injected explicitly for composition
         self,
         providers: dict[str, OAuthProvider],
         pending_store: PendingLoginStore,
         account_store: AccountStore,
-        session_manager: SessionManager,
         signer: SessionSigner,
         *,
         pepper: bytes,
@@ -185,7 +208,6 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         self._providers = providers
         self._pending = pending_store
         self._accounts = account_store
-        self._sessions = session_manager
         self._signer = signer
         self._email = email_service
         self._pepper = pepper
@@ -239,8 +261,7 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         method = state["method"] if state else None
         if method is None:
             self._accounts.record_login(key)
-            self._start_session(key)
-            return PasswordLoginResult(key)
+            return PasswordLoginResult(key, cookie=self._start_session(key))
         if method == "totp":
             return PasswordLoginResult(key, challenge=self._issue_login_challenge(key, method), method=method)
         if method == "email":
@@ -248,7 +269,7 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
             return PasswordLoginResult(key, challenge=self._issue_login_challenge(key, method), method=method)
         raise InvalidTwoFactorError("unsupported two-factor method")
 
-    def complete_two_factor_login(self, challenge: str, code: str, *, client_ip: str = "") -> str:
+    def complete_two_factor_login(self, challenge: str, code: str, *, client_ip: str = "") -> SignIn:
         """Verify *code* for *challenge*, then start the pending session.
 
         The challenge stops working after ``MAX_WRONG_CHALLENGE_CODES`` wrong codes, and
@@ -278,8 +299,7 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         if self._accounts.consume_login_challenge(token_hash, now=now) != username:
             raise InvalidTwoFactorError("invalid two-factor challenge")
         self._accounts.record_login(username)
-        self._start_session(username)
-        return username
+        return SignIn(username, self._start_session(username))
 
     def limit_email_request(self, address: str, *, client_ip: str = "") -> None:
         """Count a request to email *address*, raising RateLimitedError over the limit.
@@ -533,32 +553,6 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         new_hash = hash_password(self._pepper, new_password)
         self._accounts.set_password_hash(key, new_hash, must_change_password=False)
 
-    def resolve_session(self, user_id: str) -> str | None:
-        """Return *user_id* when its live session and stored credentials still agree.
-
-        None when the session is gone, the account is blocked or deleted, or the
-        credentials were changed after the session began. The last of those is what makes
-        an admin CLI's block or reset take effect on a session it cannot reach.
-
-        A session refused here is also dropped, rather than merely not resolving. Refusing
-        is a permanent state, not a temporary one — a stamp only moves forward, and a block
-        or delete is not undone — so a context left behind could never serve a request
-        again and would sit holding its job queue and doc cache for the life of the process.
-        The block, delete and reset paths all depend on this, since the CLI cannot reach
-        the server's sessions to evict them itself.
-        """
-        session = self._sessions.get(user_id)
-        if session is None:
-            return None
-        credentials = self._accounts.get_credentials(user_id)
-        if credentials is None or not _may_sign_in(credentials):
-            self._sessions.remove(user_id)
-            return None
-        if _credentials_changed_since(credentials["credentials_changed_at"], session.created_at):
-            self._sessions.remove(user_id)
-            return None
-        return user_id
-
     def requires_password_change(self, user_id: str) -> bool:
         """Whether *user_id* signed in on a temporary password and must replace it."""
         credentials = self._accounts.get_credentials(user_id)
@@ -577,8 +571,8 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
         state, verifier = self._pending.issue(provider)
         return oauth_provider.authorization_url(state, verifier)
 
-    def complete_login(self, state: str, code: str) -> str:
-        """Complete the callback: verify state, exchange, upsert, start session. Returns the username."""
+    def complete_login(self, state: str, code: str) -> SignIn:
+        """Complete the callback: verify state, exchange, upsert, start session."""
         pending = self._pending.consume(state)
         if pending is None:
             raise InvalidLoginStateError("unknown or expired login state")
@@ -590,7 +584,7 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
             profile = oauth_provider.fetch_profile(tokens.access_token)
         except OAuthProviderError as exc:
             raise InvalidLoginStateError(str(exc)) from exc
-        user_id = self._accounts.upsert_provider_user(
+        username = self._accounts.upsert_provider_user(
             provider=profile.provider,
             provider_account_id=profile.provider_account_id,
             username=profile.username,
@@ -600,84 +594,94 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
             token=tokens.refresh_token,
             expires_at=tokens.expires_at.isoformat() if tokens.expires_at is not None else None,
         )
-        credentials = self._accounts.get_credentials(user_id)
+        credentials = self._accounts.get_credentials(username)
         if credentials and not _may_sign_in(credentials):
             raise LoginFailedError(_LOGIN_REFUSED)
-        self._start_session(user_id)
-        return user_id
+        return SignIn(username, self._start_session(username))
 
-    def _start_session(self, username: str) -> None:
-        """Add a sign-in to *username*'s session context, starting a fresh context if needed.
+    def _start_session(self, username: str) -> SessionCookie:
+        """Record a new sign-in to *username*'s account and return its cookie."""
+        self.forget_ended_sessions()
+        session_id = secrets.token_urlsafe(32)
+        started = self._clock()
+        expires = started + _SESSION_LIFETIME
+        self._accounts.add_session(
+            username,
+            id_hash=self._hash("session", session_id),
+            created_at=_timestamp(started),
+            expires_at=_timestamp(expires),
+        )
+        return self._sign_cookie(session_id, session_expires=expires)
 
-        A context the credentials have changed since is replaced rather than reused, so
-        a sign-in after a password change never revives the ids issued before it.
-        """
-        context = self._sessions.get(username)
-        if context is None or self.resolve_session(username) is None:
-            context = self._sessions.create(username)
-        context.add_session_id(secrets.token_urlsafe(32))
+    def _sign_cookie(self, session_id: str, *, session_expires: datetime) -> SessionCookie:
+        """Sign a cookie for *session_id* that does not claim to outlast its sign-in."""
+        session_seconds = int((session_expires - self._clock()).total_seconds())
+        return SessionCookie(self._signer.sign(session_id), expires_in=min(self._signer.ttl_seconds, session_seconds))
 
-    def session_cookie(self, user_id: str) -> str:
-        """Return a signed session cookie for *user_id*'s newest sign-in.
-
-        A user with no live context gets a cookie naming no session, which never
-        resolves.
-        """
-        context = self._sessions.get(user_id)
-        session_id = ""
-        if context is not None:
-            if context.newest_session_id is None:
-                context.add_session_id(secrets.token_urlsafe(32))
-            session_id = context.newest_session_id or ""
-        return self._signer.sign(f"{user_id}{_COOKIE_SEPARATOR}{session_id}")
-
-    def _read_cookie(self, token: str) -> tuple[str, str] | None:
-        """Return the user id and session id a cookie carries, or None if it is not ours."""
-        payload = self._signer.verify(token)
-        if payload is None or _COOKIE_SEPARATOR not in payload:
+    def _live_session(self, token: str) -> dict[str, Any] | None:
+        """Return the stored sign-in a cookie carries, deleting it instead when it has ended."""
+        session_id = self._signer.verify(token)
+        if session_id is None:
             return None
-        user_id, session_id = payload.rsplit(_COOKIE_SEPARATOR, 1)
-        return user_id, session_id
+        session = self._accounts.get_session(self._hash("session", session_id))
+        if session is None:
+            return None
+        ended = (
+            datetime.fromisoformat(session["expires_at"]) <= self._clock()
+            or not _may_sign_in(session)
+            or _credentials_changed_since(session["credentials_changed_at"], datetime.fromisoformat(session["created_at"]))
+        )
+        if ended:
+            self._accounts.delete_session(session["id_hash"])
+            return None
+        return session
+
+    def forget_ended_sessions(self) -> None:
+        """Delete the sign-ins that no cookie can use any more.
+
+        One whose last refresh is a whole cookie lifetime ago has no cookie left that
+        works, although it has not reached its absolute limit.
+        """
+        now = self._clock()
+        last_seen_by = now - timedelta(seconds=self._signer.ttl_seconds)
+        self._accounts.delete_ended_sessions(now=_timestamp(now), last_seen_by=_timestamp(last_seen_by))
 
     def session_expires_in(self, token: str) -> int:
         """Return the seconds left before *token* stops working."""
-        return self._signer.expires_in(token)
+        session = self._live_session(token)
+        if session is None:
+            return 0
+        session_seconds = int((datetime.fromisoformat(session["expires_at"]) - self._clock()).total_seconds())
+        return min(self._signer.expires_in(token), session_seconds)
 
-    def refresh_cookie(self, token: str) -> str | None:
+    def refresh_cookie(self, token: str) -> SessionCookie | None:
         """Return a fresh cookie for the same sign-in as *token*, or None if it is not live.
 
         The new cookie carries the same session id, so signing out still ends it.
         """
-        if self.resolve_cookie(token) is None:
+        session = self._live_session(token)
+        session_id = self._signer.verify(token)
+        if session is None or session_id is None:
             return None
-        payload = self._signer.verify(token)
-        return self._signer.sign(payload) if payload is not None else None
-
-    def authenticate_cookie(self, token: str) -> str | None:
-        """Return the user id a session cookie was signed for, or None."""
-        read = self._read_cookie(token)
-        return read[0] if read is not None else None
+        self._accounts.record_session_seen(session["id_hash"], seen_at=_timestamp(self._clock()))
+        return self._sign_cookie(session_id, session_expires=datetime.fromisoformat(session["expires_at"]))
 
     def resolve_cookie(self, token: str) -> str | None:
-        """Return the user a cookie signs in, or None when its sign-in is no longer live."""
-        read = self._read_cookie(token)
-        if read is None:
-            return None
-        user_id, session_id = read
-        context = self._sessions.get(user_id)
-        if context is None or not session_id or not context.has_session_id(session_id):
-            return None
-        return self.resolve_session(user_id)
+        """Return the username a cookie signs in, or None when its sign-in is no longer live.
+
+        A sign-in ends when its account is blocked or deleted, when the credentials change
+        after it began, and at its absolute limit. The credential stamp is how the admin
+        CLI's block or reset takes effect here. None of these is ever undone for an
+        existing sign-in, so a refused one is also deleted.
+        """
+        session = self._live_session(token)
+        return str(session["username"]) if session is not None else None
 
     def sign_out(self, token: str) -> None:
-        """End the sign-in a cookie carries, and the whole context once none is left."""
-        read = self._read_cookie(token)
-        if read is None:
-            return
-        user_id, session_id = read
-        context = self._sessions.get(user_id)
-        if context is not None and not context.discard_session_id(session_id):
-            self._sessions.remove(user_id)
+        """End the sign-in a cookie carries, leaving the account's other devices signed in."""
+        session_id = self._signer.verify(token)
+        if session_id is not None:
+            self._accounts.delete_session(self._hash("session", session_id))
 
     def get_user(self, user_id: str) -> dict[str, object] | None:
         """Return the stored profile for *user_id*, or None."""
@@ -686,10 +690,6 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
     def get_user_by_id(self, user_id: str) -> dict[str, object] | None:
         """Return the stored profile for the internal id *user_id*, or None."""
         return self._accounts.get_user_by_id(user_id)
-
-    def session_for(self, user_id: str) -> object | None:
-        """Return the live SessionContext for *user_id*, possibly None (e.g. after restart)."""
-        return self._sessions.get(user_id)
 
     def get_app_state(self, user_id: str) -> dict[str, object] | None:
         """Return the user's stored app-state row, or None."""
@@ -706,8 +706,3 @@ class AuthService:  # pylint: disable=too-many-instance-attributes,too-many-publ
     def set_proofreading_language(self, user_id: str, language: str) -> None:
         """Store the user's chosen proofreading language."""
         self._accounts.set_proofreading_language(user_id, language)
-
-    @property
-    def session_ttl_seconds(self) -> int:
-        """How long a session cookie stays valid."""
-        return self._signer.ttl_seconds

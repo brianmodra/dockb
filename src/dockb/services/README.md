@@ -253,7 +253,6 @@ the MENTIONS cache and its four paragraph states) is designed in
 
 ## Context
 
-JobQueue and DocCache objects are specific to a user's OAuth logged in session.
 The JobQueue and DocCache, and other things, will be stored in a session context object.
 
 ### Session context
@@ -261,17 +260,6 @@ The JobQueue and DocCache, and other things, will be stored in a session context
 The session context (in a class SessionContext) will store the JobQueue, the DocCache,
 and a queue of pending notifications for the FE (see **Async Notifications** in
 controllers/README_API.md).
-
-### Session manager
-
-This will be in a class SessionManager, and it will persist the SessionContext, and provide methods
-to put/get/remove a SessionContext.
-
-The SessionManager maintains the SessionContext object associated with the user's account ID.
-When the user's logged in session is either logged out, or times out due to inactivity,
-then the SessionManager will clean up that user's SessionContext.
-The SessionManager will have a method for getting a user's SessionContext object, given
-user's account ID.
 
 ## ...Controller and ...Service
 

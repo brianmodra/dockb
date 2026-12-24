@@ -46,13 +46,11 @@ def _service(tmp_path, *, must_change: bool = False, blocked: bool = False) -> A
         store.block_user("abby")
     from dockb.infrastructure.oauth.pending_login import PendingLoginStore
     from dockb.infrastructure.session.session_cookie import SessionSigner
-    from dockb.infrastructure.session.session_manager import SessionManager
 
     return AuthService(
         {},
         PendingLoginStore(),
         store,
-        SessionManager(),
         SessionSigner(_SECRET, ttl_hours=2),
         pepper=pepper_from(_SECRET),
     )

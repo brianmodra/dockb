@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sqlite3
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
 import pyotp
@@ -11,7 +13,6 @@ from dockb.infrastructure.accounts.store import AccountStore
 from dockb.infrastructure.email.service import EmailUnavailableError
 from dockb.infrastructure.oauth.pending_login import PendingLoginStore
 from dockb.infrastructure.session.session_cookie import SessionSigner
-from dockb.infrastructure.session.session_manager import SessionManager
 from dockb.passwords import PasswordPolicyError, hash_password, pepper_from
 from dockb.services.auth_service import (
     AuthService,
@@ -53,13 +54,11 @@ class _Email:  # pylint: disable=too-few-public-methods
 def _build(tmp_path, *, with_email: bool = True, account_email: str | None = "abby@example.com"):
     clock = _Clock()
     store = AccountStore(base_dir=tmp_path, secret=_SECRET)
-    sessions = SessionManager(clock)
     email = _Email() if with_email else None
     service = AuthService(
         {},
         PendingLoginStore(),
         store,
-        sessions,
         SessionSigner(_SECRET, ttl_hours=2),
         pepper=_PEPPER,
         email_service=email,
@@ -71,7 +70,7 @@ def _build(tmp_path, *, with_email: bool = True, account_email: str | None = "ab
         display_name="Abby",
         password_hash=hash_password(_PEPPER, _PASSWORD),
     )
-    return service, store, sessions, clock, email
+    return service, store, clock, email
 
 
 def _enroll_totp(service) -> str:
@@ -80,6 +79,12 @@ def _enroll_totp(service) -> str:
     assert enrollment.provisioning_uri is not None
     service.confirm_two_factor_enrollment("abby", "totp", pyotp.TOTP(enrollment.secret).now())
     return enrollment.secret
+
+
+def _stored_sessions(tmp_path) -> list[str]:
+    """The hashes of every sign-in the database holds."""
+    with closing(sqlite3.connect(tmp_path / "dockb_app.db")) as connection:
+        return [row[0] for row in connection.execute("SELECT id_hash FROM sessions")]
 
 
 def _enroll_email(service, email) -> None:
@@ -91,7 +96,7 @@ def _enroll_email(service, email) -> None:
 
 class TestTotpLogin:
     def test_password_check_returns_a_challenge_without_a_session(self, tmp_path) -> None:
-        service, store, sessions, _, _ = _build(tmp_path)
+        service, store, _, _ = _build(tmp_path)
         secret = _enroll_totp(service)
 
         result = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1")
@@ -100,27 +105,30 @@ class TestTotpLogin:
         assert result.requires_two_factor
         assert result.method == "totp"
         assert result.challenge
-        assert sessions.get("abby") is None
+        assert result.cookie is None
+        assert not _stored_sessions(tmp_path)
         assert store.get_user("abby")["last_login_at"] is None
 
-        assert service.complete_two_factor_login(result.challenge, pyotp.TOTP(secret).now()) == "abby"
-        assert sessions.get("abby") is not None
+        sign_in = service.complete_two_factor_login(result.challenge, pyotp.TOTP(secret).now())
+        assert sign_in.username == "abby"
+        assert service.resolve_cookie(sign_in.cookie.token) == "abby"
         assert store.get_user("abby")["last_login_at"] is not None
 
     def test_wrong_code_keeps_the_challenge_usable(self, tmp_path) -> None:
-        service, _, sessions, _, _ = _build(tmp_path)
+        service, _, _, _ = _build(tmp_path)
         secret = _enroll_totp(service)
         result = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1")
 
         with pytest.raises(InvalidTwoFactorError):
             service.complete_two_factor_login(result.challenge, "not-a-code")
-        assert sessions.get("abby") is None
+        assert not _stored_sessions(tmp_path)
 
-        assert service.complete_two_factor_login(result.challenge, pyotp.TOTP(secret).now()) == "abby"
-        assert sessions.get("abby") is not None
+        sign_in = service.complete_two_factor_login(result.challenge, pyotp.TOTP(secret).now())
+        assert sign_in.username == "abby"
+        assert service.resolve_cookie(sign_in.cookie.token) == "abby"
 
     def test_a_completed_challenge_cannot_be_reused(self, tmp_path) -> None:
-        service, _, _, _, _ = _build(tmp_path)
+        service, _, _, _ = _build(tmp_path)
         secret = _enroll_totp(service)
         result = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1")
         code = pyotp.TOTP(secret).now()
@@ -130,7 +138,7 @@ class TestTotpLogin:
             service.complete_two_factor_login(result.challenge, code)
 
     def test_an_expired_challenge_is_refused(self, tmp_path) -> None:
-        service, _, _, clock, _ = _build(tmp_path)
+        service, _, clock, _ = _build(tmp_path)
         secret = _enroll_totp(service)
         result = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1")
         clock.advance(301)
@@ -141,7 +149,7 @@ class TestTotpLogin:
 
 class TestEmailOtpLogin:
     def test_login_sends_a_code_and_waits_for_it(self, tmp_path) -> None:
-        service, _, sessions, _, email = _build(tmp_path)
+        service, _, _, email = _build(tmp_path)
         _enroll_email(service, email)
         email.otps.clear()
 
@@ -152,23 +160,25 @@ class TestEmailOtpLogin:
         assert result.challenge
         assert len(email.otps) == 1
         assert email.otps[-1][0] == "abby@example.com"
-        assert sessions.get("abby") is None
+        assert result.cookie is None
+        assert not _stored_sessions(tmp_path)
 
-        assert service.complete_two_factor_login(result.challenge, email.otps[-1][1]) == "abby"
-        assert sessions.get("abby") is not None
+        sign_in = service.complete_two_factor_login(result.challenge, email.otps[-1][1])
+        assert sign_in.username == "abby"
+        assert service.resolve_cookie(sign_in.cookie.token) == "abby"
 
     def test_wrong_code_can_be_retried_until_the_limit(self, tmp_path) -> None:
-        service, _, _, _, email = _build(tmp_path)
+        service, _, _, email = _build(tmp_path)
         _enroll_email(service, email)
         result = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1")
         code = email.otps[-1][1]
 
         with pytest.raises(InvalidTwoFactorError):
             service.complete_two_factor_login(result.challenge, "wrong")
-        assert service.complete_two_factor_login(result.challenge, code) == "abby"
+        assert service.complete_two_factor_login(result.challenge, code).username == "abby"
 
     def test_too_many_wrong_codes_refuse_the_right_one(self, tmp_path) -> None:
-        service, _, _, _, email = _build(tmp_path)
+        service, _, _, email = _build(tmp_path)
         _enroll_email(service, email)
         result = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1")
         code = email.otps[-1][1]
@@ -180,7 +190,7 @@ class TestEmailOtpLogin:
             service.complete_two_factor_login(result.challenge, code)
 
     def test_an_expired_code_is_refused(self, tmp_path) -> None:
-        service, _, _, clock, email = _build(tmp_path)
+        service, _, clock, email = _build(tmp_path)
         _enroll_email(service, email)
         result = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1")
         code = email.otps[-1][1]
@@ -192,7 +202,7 @@ class TestEmailOtpLogin:
 
 class TestTwoFactorEnrollment:
     def test_totp_enrollment_needs_a_current_code(self, tmp_path) -> None:
-        service, store, _, _, _ = _build(tmp_path)
+        service, store, _, _ = _build(tmp_path)
         enrollment = service.begin_two_factor_enrollment("abby", "totp")
         assert enrollment.secret
 
@@ -205,7 +215,7 @@ class TestTwoFactorEnrollment:
         assert store.get_two_factor_state("abby")["totp_secret"] == enrollment.secret
 
     def test_email_enrollment_uses_the_mailed_code(self, tmp_path) -> None:
-        service, _, _, _, email = _build(tmp_path)
+        service, _, _, email = _build(tmp_path)
         service.begin_two_factor_enrollment("abby", "email")
         assert email.otps[-1][0] == "abby@example.com"
 
@@ -213,12 +223,12 @@ class TestTwoFactorEnrollment:
         assert service.two_factor_method("abby") == "email"
 
     def test_an_unknown_method_is_refused(self, tmp_path) -> None:
-        service, _, _, _, _ = _build(tmp_path)
+        service, _, _, _ = _build(tmp_path)
         with pytest.raises(ValueError):
             service.begin_two_factor_enrollment("abby", "sms")
 
     def test_a_stale_enrollment_is_refused(self, tmp_path) -> None:
-        service, _, _, clock, _ = _build(tmp_path)
+        service, _, clock, _ = _build(tmp_path)
         enrollment = service.begin_two_factor_enrollment("abby", "totp")
         assert enrollment.secret
         clock.advance(301)
@@ -228,7 +238,7 @@ class TestTwoFactorEnrollment:
         assert service.two_factor_method("abby") is None
 
     def test_enrolling_again_while_two_factor_is_on_is_refused(self, tmp_path) -> None:
-        service, store, _, _, _ = _build(tmp_path)
+        service, store, _, _ = _build(tmp_path)
         secret = _enroll_totp(service)
 
         with pytest.raises(TwoFactorAlreadyEnabledError):
@@ -236,7 +246,7 @@ class TestTwoFactorEnrollment:
         assert store.get_two_factor_state("abby")["totp_secret"] == secret
 
     def test_a_pending_enrollment_cannot_be_confirmed_once_two_factor_is_on(self, tmp_path) -> None:
-        service, store, _, _, email = _build(tmp_path)
+        service, store, _, email = _build(tmp_path)
         enrollment = service.begin_two_factor_enrollment("abby", "totp")
         service.begin_two_factor_enrollment("abby", "email")
         service.confirm_two_factor_enrollment("abby", "email", email.otps[-1][1])
@@ -247,7 +257,7 @@ class TestTwoFactorEnrollment:
         assert store.get_two_factor_state("abby")["method"] == "email"
 
     def test_disabling_with_the_current_code_removes_all_two_factor_state(self, tmp_path) -> None:
-        service, store, _, _, _ = _build(tmp_path)
+        service, store, _, _ = _build(tmp_path)
         secret = _enroll_totp(service)
         service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1")
 
@@ -259,17 +269,18 @@ class TestTwoFactorEnrollment:
         assert not result.requires_two_factor
 
     def test_disabling_keeps_the_session_signed_in(self, tmp_path) -> None:
-        service, _, sessions, clock, _ = _build(tmp_path)
+        service, _, clock, _ = _build(tmp_path)
+        cookie = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1").cookie
+        assert cookie is not None
         secret = _enroll_totp(service)
-        sessions.create("abby")
         clock.advance(1)
 
         service.disable_two_factor("abby", pyotp.TOTP(secret).now())
 
-        assert service.resolve_session("abby") == "abby"
+        assert service.resolve_cookie(cookie.token) == "abby"
 
     def test_disabling_with_a_wrong_code_is_refused(self, tmp_path) -> None:
-        service, _, _, _, _ = _build(tmp_path)
+        service, _, _, _ = _build(tmp_path)
         _enroll_totp(service)
 
         with pytest.raises(InvalidTwoFactorError):
@@ -277,7 +288,7 @@ class TestTwoFactorEnrollment:
         assert service.two_factor_method("abby") == "totp"
 
     def test_disabling_email_two_factor_uses_a_mailed_code(self, tmp_path) -> None:
-        service, _, _, clock, email = _build(tmp_path)
+        service, _, clock, email = _build(tmp_path)
         service.begin_two_factor_enrollment("abby", "email")
         service.confirm_two_factor_enrollment("abby", "email", email.otps[-1][1])
         clock.advance(60)
@@ -288,18 +299,18 @@ class TestTwoFactorEnrollment:
         assert service.two_factor_method("abby") is None
 
     def test_disabling_without_two_factor_is_refused(self, tmp_path) -> None:
-        service, _, _, _, _ = _build(tmp_path)
+        service, _, _, _ = _build(tmp_path)
         with pytest.raises(InvalidTwoFactorError):
             service.disable_two_factor("abby", "123456")
 
     def test_unknown_account_has_no_method(self, tmp_path) -> None:
-        service, _, _, _, _ = _build(tmp_path)
+        service, _, _, _ = _build(tmp_path)
         assert service.two_factor_method("nobody") is None
 
 
 class TestPasswordReset:
     def test_request_mails_a_token_but_says_nothing_for_an_unknown_email(self, tmp_path) -> None:
-        service, _, _, _, email = _build(tmp_path)
+        service, _, _, email = _build(tmp_path)
 
         service.request_password_reset("  ABBY@EXAMPLE.COM  ")
         service.request_password_reset("nobody@example.com")
@@ -308,7 +319,7 @@ class TestPasswordReset:
         assert email.password_resets[0][0] == "abby@example.com"
 
     def test_a_valid_token_replaces_the_password_once(self, tmp_path) -> None:
-        service, _, _, _, email = _build(tmp_path)
+        service, _, _, email = _build(tmp_path)
         service.request_password_reset("abby@example.com")
         token = email.password_resets[0][1]
 
@@ -319,7 +330,7 @@ class TestPasswordReset:
             service.reset_password(token, "another brand new password")
 
     def test_an_expired_token_is_refused(self, tmp_path) -> None:
-        service, _, _, clock, email = _build(tmp_path)
+        service, _, clock, email = _build(tmp_path)
         service.request_password_reset("abby@example.com")
         token = email.password_resets[0][1]
         clock.advance(86401)
@@ -328,7 +339,7 @@ class TestPasswordReset:
             service.reset_password(token, "a brand new password")
 
     def test_a_bad_new_password_does_not_burn_the_token(self, tmp_path) -> None:
-        service, _, _, _, email = _build(tmp_path)
+        service, _, _, email = _build(tmp_path)
         service.request_password_reset("abby@example.com")
         token = email.password_resets[0][1]
 
@@ -337,7 +348,7 @@ class TestPasswordReset:
         service.reset_password(token, "a brand new password")
 
     def test_resetting_keeps_two_factor_so_the_new_password_still_needs_it(self, tmp_path) -> None:
-        service, _, _, _, email = _build(tmp_path)
+        service, _, _, email = _build(tmp_path)
         _enroll_totp(service)
         service.request_password_reset("abby@example.com")
 
@@ -348,20 +359,20 @@ class TestPasswordReset:
         assert result.requires_two_factor
 
     def test_resetting_ends_live_sessions(self, tmp_path) -> None:
-        service, _, _, clock, email = _build(tmp_path)
+        service, _, clock, email = _build(tmp_path)
         secret = _enroll_totp(service)
         challenge = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1").challenge
         assert challenge is not None
-        service.complete_two_factor_login(challenge, pyotp.TOTP(secret).at(clock.now))
+        cookie = service.complete_two_factor_login(challenge, pyotp.TOTP(secret).at(clock.now)).cookie
         service.request_password_reset("abby@example.com")
         clock.advance(1)
 
         service.reset_password(email.password_resets[0][1], "a brand new password")
 
-        assert service.resolve_session("abby") is None
+        assert service.resolve_cookie(cookie.token) is None
 
     def test_resetting_ends_a_sign_in_challenge_issued_before_it(self, tmp_path) -> None:
-        service, _, _, clock, email = _build(tmp_path)
+        service, _, clock, email = _build(tmp_path)
         secret = _enroll_totp(service)
         challenge = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1").challenge
         assert challenge is not None
@@ -373,7 +384,7 @@ class TestPasswordReset:
             service.complete_two_factor_login(challenge, pyotp.TOTP(secret).at(clock.now))
 
     def test_resetting_cancels_a_pending_enrollment(self, tmp_path) -> None:
-        service, _, _, _, email = _build(tmp_path)
+        service, _, _, email = _build(tmp_path)
         enrollment = service.begin_two_factor_enrollment("abby", "totp")
         assert enrollment.secret is not None
         service.request_password_reset("abby@example.com")
@@ -387,31 +398,31 @@ class TestPasswordReset:
 
 class TestEmailUnavailable:
     def test_reset_needs_email_delivery(self, tmp_path) -> None:
-        service, _, _, _, _ = _build(tmp_path, with_email=False)
+        service, _, _, _ = _build(tmp_path, with_email=False)
         with pytest.raises(EmailUnavailableError):
             service.request_password_reset("abby@example.com")
 
     def test_email_enrollment_needs_email_delivery(self, tmp_path) -> None:
-        service, _, _, _, _ = _build(tmp_path, with_email=False)
+        service, _, _, _ = _build(tmp_path, with_email=False)
         with pytest.raises(EmailUnavailableError):
             service.begin_two_factor_enrollment("abby", "email")
 
     def test_email_factor_login_needs_email_delivery(self, tmp_path) -> None:
-        service, store, _, _, _ = _build(tmp_path, with_email=False)
+        service, store, _, _ = _build(tmp_path, with_email=False)
         store.set_two_factor("abby", method="email")
 
         with pytest.raises(EmailUnavailableError):
             service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1")
 
     def test_email_factor_login_needs_an_account_email(self, tmp_path) -> None:
-        service, store, _, _, _ = _build(tmp_path, account_email=None)
+        service, store, _, _ = _build(tmp_path, account_email=None)
         store.set_two_factor("abby", method="email")
 
         with pytest.raises(EmailUnavailableError):
             service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1")
 
     def test_email_enrollment_needs_an_account_email(self, tmp_path) -> None:
-        service, _, _, _, _ = _build(tmp_path, account_email=None)
+        service, _, _, _ = _build(tmp_path, account_email=None)
 
         with pytest.raises(EmailUnavailableError):
             service.begin_two_factor_enrollment("abby", "email")
@@ -419,7 +430,7 @@ class TestEmailUnavailable:
 
 class TestEnrollmentMethodBinding:  # pylint: disable=too-few-public-methods
     def test_confirming_a_different_method_is_refused(self, tmp_path) -> None:
-        service, _, _, _, email = _build(tmp_path)
+        service, _, _, email = _build(tmp_path)
         service.begin_two_factor_enrollment("abby", "email")
 
         with pytest.raises(InvalidTwoFactorError):
@@ -429,7 +440,7 @@ class TestEnrollmentMethodBinding:  # pylint: disable=too-few-public-methods
 
 class TestWrongCodes:
     def test_a_login_challenge_stops_working_after_five_wrong_codes(self, tmp_path) -> None:
-        service, _, _, _, _ = _build(tmp_path)
+        service, _, _, _ = _build(tmp_path)
         secret = _enroll_totp(service)
         challenge = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1").challenge
         assert challenge is not None
@@ -444,7 +455,7 @@ class TestWrongCodes:
             service.complete_two_factor_login(challenge, pyotp.TOTP(secret).now())
 
     def test_a_right_code_after_some_wrong_ones_still_signs_in(self, tmp_path) -> None:
-        service, _, _, _, _ = _build(tmp_path)
+        service, _, _, _ = _build(tmp_path)
         secret = _enroll_totp(service)
         challenge = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1").challenge
         assert challenge is not None
@@ -452,10 +463,10 @@ class TestWrongCodes:
             with pytest.raises(InvalidTwoFactorError):
                 service.complete_two_factor_login(challenge, "000000x")
 
-        assert service.complete_two_factor_login(challenge, pyotp.TOTP(secret).now()) == "abby"
+        assert service.complete_two_factor_login(challenge, pyotp.TOTP(secret).now()).username == "abby"
 
     def test_wrong_codes_against_disable_back_off(self, tmp_path) -> None:
-        service, _, _, _, _ = _build(tmp_path)
+        service, _, _, _ = _build(tmp_path)
         secret = _enroll_totp(service)
         for _ in range(5):
             with pytest.raises(InvalidTwoFactorError):
@@ -466,7 +477,7 @@ class TestWrongCodes:
         assert service.two_factor_method("abby") == "totp"
 
     def test_one_address_may_check_at_most_sixty_codes_a_minute(self, tmp_path) -> None:
-        service, _, _, clock, _ = _build(tmp_path)
+        service, _, clock, _ = _build(tmp_path)
         _enroll_totp(service)
         for _ in range(60):
             with pytest.raises(InvalidTwoFactorError):
@@ -481,7 +492,7 @@ class TestWrongCodes:
 
 class TestTotpReplay:
     def test_a_totp_code_signs_in_only_once(self, tmp_path) -> None:
-        service, _, _, clock, _ = _build(tmp_path)
+        service, _, clock, _ = _build(tmp_path)
         secret = _enroll_totp(service)
         clock.advance(30)
         code = pyotp.TOTP(secret).at(clock.now)
@@ -495,7 +506,7 @@ class TestTotpReplay:
             service.complete_two_factor_login(second, code)
 
     def test_an_older_code_is_refused_once_a_newer_one_was_used(self, tmp_path) -> None:
-        service, _, _, clock, _ = _build(tmp_path)
+        service, _, clock, _ = _build(tmp_path)
         secret = _enroll_totp(service)
         clock.advance(60)
         older = pyotp.TOTP(secret).at(clock.now - timedelta(seconds=30))
@@ -510,7 +521,7 @@ class TestTotpReplay:
             service.complete_two_factor_login(second, older)
 
     def test_the_next_code_still_works(self, tmp_path) -> None:
-        service, _, _, clock, _ = _build(tmp_path)
+        service, _, clock, _ = _build(tmp_path)
         secret = _enroll_totp(service)
         clock.advance(30)
         first = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1").challenge
@@ -520,12 +531,12 @@ class TestTotpReplay:
         second = service.login_with_password("abby", _PASSWORD, client_ip="10.0.0.1").challenge
 
         assert second is not None
-        assert service.complete_two_factor_login(second, pyotp.TOTP(secret).at(clock.now)) == "abby"
+        assert service.complete_two_factor_login(second, pyotp.TOTP(secret).at(clock.now)).username == "abby"
 
 
 class TestEmailLimits:
     def test_an_address_is_sent_a_code_at_most_once_a_minute(self, tmp_path) -> None:
-        service, _, _, clock, email = _build(tmp_path)
+        service, _, clock, email = _build(tmp_path)
         service.begin_two_factor_enrollment("abby", "email")
 
         with pytest.raises(RateLimitedError):
@@ -536,7 +547,7 @@ class TestEmailLimits:
         assert len(email.otps) == 2
 
     def test_an_address_is_sent_at_most_five_codes_an_hour(self, tmp_path) -> None:
-        service, _, _, clock, email = _build(tmp_path)
+        service, _, clock, email = _build(tmp_path)
         service.begin_two_factor_enrollment("abby", "email")
         for _ in range(4):
             clock.advance(60)
@@ -548,7 +559,7 @@ class TestEmailLimits:
         assert len(email.otps) == 5
 
     def test_reset_requests_for_one_address_are_limited_whether_or_not_it_has_an_account(self, tmp_path) -> None:
-        service, _, _, _, _ = _build(tmp_path)
+        service, _, _, _ = _build(tmp_path)
         service.limit_email_request("abby@example.com", client_ip="10.0.0.1")
         service.limit_email_request("nobody@example.com", client_ip="10.0.0.1")
 
@@ -558,7 +569,7 @@ class TestEmailLimits:
             service.limit_email_request("nobody@example.com", client_ip="10.0.0.2")
 
     def test_one_address_may_ask_for_at_most_twenty_emails_an_hour(self, tmp_path) -> None:
-        service, _, _, _, _ = _build(tmp_path)
+        service, _, _, _ = _build(tmp_path)
         for index in range(20):
             service.limit_email_request(f"person{index}@example.com", client_ip="10.0.0.1")
 

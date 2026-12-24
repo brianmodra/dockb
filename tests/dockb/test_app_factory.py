@@ -197,7 +197,7 @@ class TestWireFunction:
         assert callable(unwire)
 
 
-class TestWireServices:
+class TestWireServices:  # pylint: disable=too-many-public-methods
     """wire() creates and injects real service instances into route modules."""
 
     def setup_method(self) -> None:
@@ -249,6 +249,23 @@ class TestWireServices:
         record_usage(context, "gpt-5.4", body, attempt=CallAttempt(timeout_seconds=120.0))
 
         assert usage_rows() == [("acct-1",)]
+
+    def test_wire_deletes_the_sign_ins_that_ended_while_the_server_was_down(self, tmp_path: Path) -> None:
+        from dockb.composition import unwire, wire
+        from dockb.infrastructure.accounts.store import AccountStore
+
+        store = AccountStore(base_dir=tmp_path, secret="any")
+        store.create_user("abby", email=None, display_name="Abby")
+        long_ago, far_ahead = "2020-01-01T00:00:00.000000+00:00", "2999-01-01T00:00:00.000000+00:00"
+        store.add_session("abby", id_hash="ended", created_at=long_ago, expires_at=long_ago)
+        store.add_session("abby", id_hash="live", created_at=far_ahead, expires_at=far_ahead)
+
+        wire(MagicMock(), document_base_dir=tmp_path, accounts_base_dir=tmp_path)
+        try:
+            assert store.get_session("ended") is None
+            assert store.get_session("live") is not None
+        finally:
+            unwire()
 
     def test_wire_reports_usage_from_the_account_store_until_unwired(self, tmp_path: Path) -> None:
         from dockb.composition import unwire, wire

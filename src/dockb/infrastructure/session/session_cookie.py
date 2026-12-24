@@ -1,7 +1,7 @@
-"""Session cookie signing — a Fernet token (signed + time-limited) over the user id.
+"""Session cookie signing — a Fernet token (signed + time-limited) over the session id.
 
 The token embeds its own timestamp and an HMAC, so the backend can verify both the
-issuer (``DOCKB_SECRET_KEY``) and the expiry without server-side session storage.
+issuer (``DOCKB_SECRET_KEY``) and the expiry before the stored session is read.
 The cookie is ``HttpOnly``; see ``README_auth.md`` §4.
 """
 
@@ -33,12 +33,12 @@ class SessionSigner:
         """Cookie max-age / validity in seconds."""
         return self._ttl_seconds
 
-    def sign(self, user_id: str) -> str:
-        """Return a signed, expiring token carrying *user_id*."""
-        return self._fernet.encrypt(user_id.encode("utf-8")).decode("ascii")
+    def sign(self, session_id: str) -> str:
+        """Return a signed, expiring token carrying *session_id*."""
+        return self._fernet.encrypt(session_id.encode("utf-8")).decode("ascii")
 
     def verify(self, token: str) -> str | None:
-        """Return the user id if *token* is ours and unexpired, else None."""
+        """Return the session id if *token* is ours and unexpired, else None."""
         if self._ttl_seconds <= 0:
             return None
         try:

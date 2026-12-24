@@ -44,7 +44,6 @@ from dockb.infrastructure.neo4j.unit_of_work_factory import UnitOfWorkFactory
 from dockb.infrastructure.oauth.factory import providers_from_env
 from dockb.infrastructure.oauth.pending_login import PendingLoginStore
 from dockb.infrastructure.session.session_cookie import SessionSigner
-from dockb.infrastructure.session.session_manager import SessionManager
 from dockb.models.chapter import Chapter
 from dockb.models.document import Document
 from dockb.models.paragraph import Paragraph
@@ -182,7 +181,6 @@ def _build_auth_service(
         providers=providers_from_env(),
         pending_store=PendingLoginStore(),
         account_store=account_store,
-        session_manager=SessionManager(),
         signer=SessionSigner(
             secret,
             ttl_hours=int(os.environ.get("DOCKB_SESSION_TTL_MINUTES", "60")) / 60,
@@ -330,7 +328,9 @@ def wire(  # pylint: disable=too-many-locals
         set_history_service(history_svc)
 
     if account_store is not None:
-        set_auth_service(_build_auth_service(account_store, secret))
+        auth_service = _build_auth_service(account_store, secret)
+        auth_service.forget_ended_sessions()
+        set_auth_service(auth_service)
         set_usage_report_service(UsageReportService(account_store))
         set_glossary_service(GlossaryService(account_store, repos[Document], repos[Chapter]))
         export_templates = ExportTemplateService(account_store, repos[Document])

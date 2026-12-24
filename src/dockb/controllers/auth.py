@@ -43,6 +43,7 @@ from dockb.services.auth_service import (
     LoginFailedError,
     PasswordUnchangedError,
     RateLimitedError,
+    SessionCookie,
     TooManyWrongCodesError,
     TwoFactorAlreadyEnabledError,
     UnknownProviderError,
@@ -84,7 +85,7 @@ def set_auth_service(service: Any) -> None:
     _auth_service = service
 
 
-def _set_session_cookie(response: Response, token: str, max_age: int) -> None:
+def _set_session_cookie(response: Response, cookie: SessionCookie) -> None:
     """Attach the session cookie, shared by both ways in.
 
     ``HttpOnly`` keeps it away from the editor's JavaScript, and it is scoped to
@@ -103,7 +104,9 @@ def _set_session_cookie(response: Response, token: str, max_age: int) -> None:
     still send it there, so the local editor works; a deployment reached over a network
     must serve https.
     """
-    response.set_cookie(_SESSION_COOKIE, token, max_age=max_age, httponly=True, secure=True, samesite="strict", path="/api")
+    response.set_cookie(
+        _SESSION_COOKIE, cookie.token, max_age=cookie.expires_in, httponly=True, secure=True, samesite="strict", path="/api"
+    )
 
 
 def _caller_ip(request: Request) -> str:
@@ -181,12 +184,11 @@ def auth_callback(
     if error:
         return HTMLResponse(_error_page(f"The provider reported a problem: {error}"))
     try:
-        user_id = svc.complete_login(state=state, code=code)
+        sign_in = svc.complete_login(state=state, code=code)
     except InvalidLoginStateError as exc:
         return HTMLResponse(_error_page(f"Sign-in could not be completed ({exc}). Please try again."))
-    token = svc.session_cookie(user_id)
     response = HTMLResponse(_SUCCESS_PAGE)
-    _set_session_cookie(response, token, svc.session_ttl_seconds)
+    _set_session_cookie(response, sign_in.cookie)
     return response
 
 
@@ -259,17 +261,6 @@ def get_owner(
     return str(account["id"])
 
 
-def get_current_session_context(
-    user_id: str = Depends(get_current_user),
-    svc: Any = Depends(get_auth_service),
-) -> Any:
-    """Resolve the user's live SessionContext (401 when the server session is gone)."""
-    ctx = svc.session_for(user_id)
-    if ctx is None:
-        raise HTTPException(status_code=401, detail="session_expired_relogin")
-    return ctx
-
-
 @router.get("/api/auth/me")
 def auth_me(
     request: Request,
@@ -320,7 +311,7 @@ def _profile_for(user_id: str, svc: Any) -> dict[str, Any]:
     }
 
 
-def _sign_in_response(user_id: str, svc: Any) -> dict[str, Any]:
+def _sign_in_response(user_id: str, cookie: SessionCookie, svc: Any) -> dict[str, Any]:
     """The common body returned once an account has a live session."""
     method = svc.two_factor_method(user_id)
     return {
@@ -329,7 +320,7 @@ def _sign_in_response(user_id: str, svc: Any) -> dict[str, Any]:
         "two_factor_enabled": method is not None,
         "two_factor_method": method,
         "is_admin": svc.is_admin(user_id),
-        "session_expires_in": svc.session_ttl_seconds,
+        "session_expires_in": cookie.expires_in,
     }
 
 
@@ -345,11 +336,11 @@ def auth_refresh(
     The editor calls this while the writer is active near the end of the cookie's life,
     so a session stays open while it is used and ends an hour after it stops being used.
     """
-    token = svc.refresh_cookie(request.cookies.get(_SESSION_COOKIE, ""))
-    if token is None:
+    cookie = svc.refresh_cookie(request.cookies.get(_SESSION_COOKIE, ""))
+    if cookie is None:
         raise HTTPException(status_code=401, detail="not_authenticated")
-    _set_session_cookie(response, token, svc.session_ttl_seconds)
-    return {"session_expires_in": svc.session_ttl_seconds}
+    _set_session_cookie(response, cookie)
+    return {"session_expires_in": cookie.expires_in}
 
 
 @router.post("/api/auth/login/password")
@@ -386,10 +377,8 @@ async def auth_login_password(
             "two_factor_enabled": True,
             "two_factor_method": result.method,
         }
-    user_id = result.username
-    token = svc.session_cookie(user_id)
-    _set_session_cookie(response, token, svc.session_ttl_seconds)
-    return _sign_in_response(user_id, svc)
+    _set_session_cookie(response, result.cookie)
+    return _sign_in_response(result.username, result.cookie, svc)
 
 
 @router.post("/api/auth/change-password")
@@ -405,7 +394,7 @@ async def auth_change_password(
     to serve — the session proves nothing the account holder chose.
 
     A successful change ends the session it arrived on. Setting the password stamps
-    ``credentials_changed_at``, and ``resolve_session`` refuses any session older
+    ``credentials_changed_at``, and ``resolve_cookie`` refuses any session older
     than that stamp, so the cookie this request carried stops working. The response
     says so, and the editor presents the sign-in gate again.
     """
@@ -586,13 +575,12 @@ async def auth_verify_two_factor(
     if svc is None:
         raise HTTPException(status_code=503, detail="backend_not_ready")
     try:
-        user_id = await run_in_threadpool(svc.complete_two_factor_login, body.challenge, body.code, client_ip=_caller_ip(request))
+        sign_in = await run_in_threadpool(svc.complete_two_factor_login, body.challenge, body.code, client_ip=_caller_ip(request))
     except RateLimitedError as exc:
         raise _too_many_attempts(exc) from exc
     except TooManyWrongCodesError as exc:
         raise HTTPException(status_code=400, detail="too_many_wrong_codes") from exc
     except InvalidTwoFactorError as exc:
         raise HTTPException(status_code=400, detail="invalid_two_factor_code") from exc
-    token = svc.session_cookie(user_id)
-    _set_session_cookie(response, token, svc.session_ttl_seconds)
-    return _sign_in_response(user_id, svc)
+    _set_session_cookie(response, sign_in.cookie)
+    return _sign_in_response(sign_in.username, sign_in.cookie, svc)

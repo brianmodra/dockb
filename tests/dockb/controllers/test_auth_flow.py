@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import Depends, FastAPI
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from dockb.controllers.auth import (
@@ -10,14 +10,12 @@ from dockb.controllers.auth import (
     auth_config,
     auth_login,
     auth_me,
-    get_current_session_context,
     set_auth_service,
 )
 from dockb.infrastructure.accounts.store import AccountStore
 from dockb.infrastructure.oauth.fake import FakeOAuthProvider
 from dockb.infrastructure.oauth.pending_login import PendingLoginStore
 from dockb.infrastructure.session.session_cookie import SessionSigner
-from dockb.infrastructure.session.session_manager import SessionManager
 from dockb.passwords import pepper_from
 from dockb.services.auth_service import AuthService
 
@@ -27,33 +25,27 @@ _SECRET = "a-server-secret"
 def _make_app() -> FastAPI:
     app = FastAPI()
 
-    def context_check(user_id: str = Depends(get_current_session_context)) -> dict[str, str]:  # pylint: disable=unused-argument
-        return {"ok": "yes"}
-
     app.add_api_route("/api/auth/login", auth_login, methods=["GET"])
     app.add_api_route("/api/auth/config", auth_config, methods=["GET"])
     app.add_api_route("/callback", auth_callback, methods=["GET"])
     app.add_api_route("/api/auth/me", auth_me, methods=["GET"])
-    app.add_api_route("/api/auth/context-check", context_check, methods=["GET"])
     return app
 
 
 def _build_service(tmp_path) -> AuthService:
     store = AccountStore(base_dir=tmp_path, secret=_SECRET)
     pending = PendingLoginStore()
-    sessions = SessionManager()
     signer = SessionSigner(_SECRET, ttl_hours=2)
     fake = FakeOAuthProvider(email="abby@example.com", display_name="Abby")
-    return AuthService({"fake": fake}, pending, store, sessions, signer, pepper=pepper_from(_SECRET))
+    return AuthService({"fake": fake}, pending, store, signer, pepper=pepper_from(_SECRET))
 
 
 def _build_password_only_service(tmp_path) -> AuthService:
     """No OAuth provider configured: password is the only way in."""
     store = AccountStore(base_dir=tmp_path, secret=_SECRET)
     pending = PendingLoginStore()
-    sessions = SessionManager()
     signer = SessionSigner(_SECRET, ttl_hours=2)
-    return AuthService({}, pending, store, sessions, signer, pepper=pepper_from(_SECRET))
+    return AuthService({}, pending, store, signer, pepper=pepper_from(_SECRET))
 
 
 class TestLoginEndpoint:
@@ -170,16 +162,23 @@ class TestMeEndpoint:
         assert resp.status_code == 200
         assert resp.json()["user"]["username"] == "fake-user"
 
+    def test_a_restart_keeps_the_user_signed_in(self, tmp_path) -> None:
+        cookie = self._authenticated_cookie(tmp_path)
+        set_auth_service(_build_service(tmp_path))
+        self.client.cookies.set("dockb_session", cookie)
+        resp = self.client.get("/api/auth/me")
+        assert resp.status_code == 200
+        assert resp.json()["user"]["username"] == "fake-user"
+
     def test_me_with_tampered_cookie_returns_401(self, tmp_path) -> None:
         self._authenticated_cookie(tmp_path)
         self.client.cookies.set("dockb_session", "forged-session")
         resp = self.client.get("/api/auth/me")
         assert resp.status_code == 401
 
-    def test_me_with_valid_signature_unknown_user_returns_401(self, tmp_path) -> None:
-        service = _build_service(tmp_path)
-        set_auth_service(service)
-        self.client.cookies.set("dockb_session", service.session_cookie("no-such-user"))
+    def test_me_with_a_valid_signature_but_no_stored_session_returns_401(self, tmp_path) -> None:
+        set_auth_service(_build_service(tmp_path))
+        self.client.cookies.set("dockb_session", SessionSigner(_SECRET, ttl_hours=2).sign("never-issued"))
         resp = self.client.get("/api/auth/me")
         assert resp.status_code == 401
 
@@ -237,23 +236,3 @@ class TestPasswordOnlyDeployment:
         set_auth_service(_build_password_only_service(tmp_path))
         resp = self.client.get("/api/auth/login", params={"provider": "google"})
         assert resp.status_code == 400
-
-    def test_context_check_with_live_session_ok(self, tmp_path) -> None:
-        set_auth_service(_build_service(tmp_path))
-        login = self.client.get("/api/auth/login", params={"provider": "fake"})
-        state = login.json()["authorization_url"].split("state=")[1].split("&")[0]
-        callback = self.client.get("/callback", params={"code": "the-code", "state": state})
-        self.client.cookies.set("dockb_session", callback.cookies.get("dockb_session"))
-        resp = self.client.get("/api/auth/context-check")
-        assert resp.status_code == 200
-
-    def test_context_check_after_restart_returns_401(self, tmp_path) -> None:
-        set_auth_service(_build_service(tmp_path))
-        login = self.client.get("/api/auth/login", params={"provider": "fake"})
-        state = login.json()["authorization_url"].split("state=")[1].split("&")[0]
-        callback = self.client.get("/callback", params={"code": "the-code", "state": state})
-        cookie = callback.cookies.get("dockb_session")
-        set_auth_service(_build_service(tmp_path))
-        self.client.cookies.set("dockb_session", cookie)
-        resp = self.client.get("/api/auth/context-check")
-        assert resp.status_code == 401
