@@ -19,7 +19,7 @@ import httpx2
 
 from dockb.infrastructure.accounts.model_usage import UsagePurpose
 from dockb.services.model_settings import model_setting
-from dockb.services.openai_usage import UsageContext, record_usage
+from dockb.services.openai_usage import UsageContext, record_usage, timeout_recorded
 
 logger = logging.getLogger(__name__)
 
@@ -218,12 +218,13 @@ def openai_reply(payload: dict[str, Any], prompt: str, *, usage_context: UsageCo
     key = os.environ.get(_KEY_ENV_VAR)
     if not key or not key.strip():
         raise MissingApiKeyError("OPENAI_API_KEY is not set")
-    response = httpx2.post(
-        "https://api.openai.com/v1/responses",
-        headers={"Authorization": f"Bearer {key}"},
-        json={**payload, "input": [{"role": "user", "content": [{"type": "input_text", "text": prompt}]}]},
-        timeout=120.0,
-    )
+    with timeout_recorded(usage_context, payload["model"]):
+        response = httpx2.post(
+            "https://api.openai.com/v1/responses",
+            headers={"Authorization": f"Bearer {key}"},
+            json={**payload, "input": [{"role": "user", "content": [{"type": "input_text", "text": prompt}]}]},
+            timeout=120.0,
+        )
     _raise_for_status(response)
     body = response.json()
     record_usage(usage_context, payload["model"], body)

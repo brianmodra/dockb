@@ -39,7 +39,7 @@ from dockb.services.dialogue_pipeline import evaluate_chapter_dialogue
 from dockb.services.mention_rechecks import kept_model_verdicts
 from dockb.services.model_settings import model_setting
 from dockb.services.name_matching import NAME_HYPHENS, matching_words
-from dockb.services.openai_usage import UsageContext, record_usage
+from dockb.services.openai_usage import UsageContext, record_usage, timeout_recorded
 from dockb.services.titles import title_gender_before
 
 logger = logging.getLogger(__name__)
@@ -616,12 +616,13 @@ def _openai_complete(  # pylint: disable=too-many-arguments
     body: dict[str, Any] = {"model": model, "messages": messages, "temperature": 0, "response_format": {"type": "json_object"}}
     if cache_key is not None:
         body["prompt_cache_key"] = cache_key
-    response = httpx2.post(
-        "https://api.openai.com/v1/chat/completions",
-        headers={"Authorization": f"Bearer {key}"},
-        json=body,
-        timeout=120.0,
-    )
+    with timeout_recorded(usage_context, model):
+        response = httpx2.post(
+            "https://api.openai.com/v1/chat/completions",
+            headers={"Authorization": f"Bearer {key}"},
+            json=body,
+            timeout=120.0,
+        )
     response.raise_for_status()
     payload = response.json()
     record_usage(usage_context, model, payload)

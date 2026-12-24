@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-This document is the design for making DockB's overnight AI work cheaper. None of it is implemented yet;
+This document is the design for making DockB's overnight AI work cheaper. Only the warning for a call that times out is implemented;
 [`README.md`](README.md) and [`README_mentions.md`](README_mentions.md) describe the behaviour in force.
 
 Work that runs after hours has nobody waiting for it, so it can use OpenAI's flex processing, which costs
@@ -133,8 +133,7 @@ lose the chapter. If the chapter was saved again meanwhile, the row belongs to t
 
 ## 6. Order of work
 
-1. The point-of-view model setting, the additions to the usage log line, and the warnings for timeouts and slow
-   answers.
+1. The point-of-view model setting, the additions to the usage log line, and the warning for slow answers.
 2. The two checks in section 1, then the new defaults for attribution and the judge.
 3. Flex for the point-of-view analysis.
 4. Flex for attribution, pronouns and the judge.

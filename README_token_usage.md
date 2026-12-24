@@ -3,8 +3,8 @@
 ## Executive Summary
 
 This document describes how DockB records what each account spends on OpenAI, and is the design for letting
-an administrator report on it. The recording (section 2) is implemented, except for calls that time out. The
-admin role, the report and the page are not.
+an administrator report on it. The recording (section 2) is implemented. The admin role, the report and the
+page are not.
 
 Every OpenAI call adds one timestamped row to the account store. A new admin role, granted only from the
 command line, opens a separate admin page that totals those rows for any accounts, purposes and period.

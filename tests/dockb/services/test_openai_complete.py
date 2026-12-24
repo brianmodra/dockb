@@ -1,13 +1,16 @@
 """Tests for the chat-completion call shared by the model-backed mention passes."""
 
 import logging
+import sqlite3
+from collections.abc import Callable
 from typing import Any
 
+import httpx2
 import pytest
 
 from dockb.infrastructure.accounts.model_usage import ModelUsage, UsagePurpose
 from dockb.services import ai_chat, mentions
-from dockb.services.openai_usage import UsageContext
+from dockb.services.openai_usage import UsageContext, set_usage_store
 
 _JUDGE = UsageContext(account_id="acct-1", purpose=UsagePurpose.MENTION_JUDGE)
 
@@ -192,3 +195,86 @@ def test_a_call_that_does_not_say_whose_it_is_is_refused(monkeypatch) -> None:
         ai_chat.openai_reply({"model": "gpt-5.4"}, "prompt")  # type: ignore[call-arg]  # pylint: disable=missing-kwoa
 
     assert not calls
+
+
+def _reply_to(usage_context: UsageContext) -> str:
+    return ai_chat.openai_reply({"model": "gpt-test"}, "prompt", usage_context=usage_context)
+
+
+def _complete(usage_context: UsageContext) -> str:
+    return mentions.openai_complete("prompt", usage_context=usage_context, model="gpt-test")
+
+
+_BOTH_CALLS = pytest.mark.parametrize("ask", [_reply_to, _complete])
+
+
+def _failing_posts(monkeypatch, error: Exception) -> None:
+    def post(_url: str, **_kwargs: Any) -> None:
+        raise error
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setattr(mentions.httpx2, "post", post)
+
+
+@_BOTH_CALLS
+def test_a_call_that_times_out_leaves_a_row_without_tokens_and_still_fails(
+    monkeypatch, recorded_usage: list[ModelUsage], ask: Callable[[UsageContext], str]
+) -> None:
+    _failing_posts(monkeypatch, httpx2.ReadTimeout("too slow"))
+    context = UsageContext(account_id="acct-1", purpose=UsagePurpose.POV, document_id="d1", chapter_id="c9")
+
+    with pytest.raises(httpx2.ReadTimeout):
+        ask(context)
+
+    (row,) = recorded_usage
+    assert row == ModelUsage(
+        occurred_at=row.occurred_at,
+        account_id="acct-1",
+        purpose=UsagePurpose.POV,
+        model="gpt-test",
+        service_tier="auto",
+        tokens=None,
+        document_id="d1",
+        chapter_id="c9",
+    )
+
+
+@_BOTH_CALLS
+def test_a_timeout_is_a_warning_that_names_the_call_and_that_it_may_be_billed(
+    monkeypatch, caplog: pytest.LogCaptureFixture, ask: Callable[[UsageContext], str]
+) -> None:
+    _failing_posts(monkeypatch, httpx2.ReadTimeout("too slow"))
+
+    with pytest.raises(httpx2.ReadTimeout):
+        ask(UsageContext(account_id="acct-1", purpose=UsagePurpose.POV, chapter_id="c9"))
+
+    (warning,) = [record for record in caplog.records if record.name == "dockb.services.openai_usage"]
+    assert warning.levelno == logging.WARNING
+    for part in ("purpose=pov", "model=gpt-test", "service_tier=auto", "seconds=0", "chapter=c9", "may have been billed"):
+        assert part in warning.getMessage()
+
+
+@_BOTH_CALLS
+@pytest.mark.parametrize("error", [httpx2.ConnectTimeout, httpx2.PoolTimeout, httpx2.WriteTimeout, httpx2.ConnectError])
+def test_a_call_openai_never_received_whole_leaves_no_row(
+    monkeypatch, recorded_usage: list[ModelUsage], ask: Callable[[UsageContext], str], error: type[Exception]
+) -> None:
+    _failing_posts(monkeypatch, error("no connection"))
+
+    with pytest.raises(error):
+        ask(_JUDGE)
+
+    assert not recorded_usage
+
+
+@_BOTH_CALLS
+def test_a_timeout_that_cannot_be_stored_still_fails_as_a_timeout(monkeypatch, ask: Callable[[UsageContext], str]) -> None:
+    class _BrokenStore:  # pylint: disable=too-few-public-methods
+        def add_model_usage(self, usage: ModelUsage) -> None:
+            raise sqlite3.OperationalError("database is locked")
+
+    set_usage_store(_BrokenStore())
+    _failing_posts(monkeypatch, httpx2.ReadTimeout("too slow"))
+
+    with pytest.raises(httpx2.ReadTimeout):
+        ask(_JUDGE)

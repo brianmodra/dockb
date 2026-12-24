@@ -4,9 +4,14 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Protocol
+
+import httpx2
 
 from dockb.infrastructure.accounts.model_usage import ModelUsage, TokenCounts, UsagePurpose
 
@@ -57,9 +62,36 @@ def record_usage(context: UsageContext, model: str, body: Any) -> None:
         tokens.input_tokens,
         tokens.cached_tokens,
         tokens.output_tokens,
-        f" chapter={context.chapter_id}" if context.chapter_id else "",
+        _chapter_field(context),
     )
     _store(context, model, body.get("service_tier") or _DEFAULT_TIER, tokens)
+
+
+@contextmanager
+def timeout_recorded(context: UsageContext, model: str) -> Iterator[None]:
+    """Record a timeout of the one OpenAI call made in the block, and let it through.
+
+    Only a timeout while waiting for the answer counts, because OpenAI bills nothing for a request it never
+    received whole.
+    """
+    started = time.monotonic()
+    try:
+        yield
+    except httpx2.ReadTimeout:
+        logger.warning(
+            "OpenAI call timed out and may have been billed: purpose=%s model=%s service_tier=%s seconds=%.0f%s",
+            context.purpose.value,
+            model,
+            _DEFAULT_TIER,
+            time.monotonic() - started,
+            _chapter_field(context),
+        )
+        _store(context, model, _DEFAULT_TIER, None)
+        raise
+
+
+def _chapter_field(context: UsageContext) -> str:
+    return f" chapter={context.chapter_id}" if context.chapter_id else ""
 
 
 def _token_counts(body: Any) -> TokenCounts | None:
