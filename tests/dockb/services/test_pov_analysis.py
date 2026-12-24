@@ -416,7 +416,14 @@ class _Memory:
         self.chapters = _Chapters()
         self.model = _Model()
         self.now = _START
-        self.service = PovAnalysisService(nlp, self.chapters, complete=self.model, store=self.store, clock=lambda: self.now)
+        self.service = PovAnalysisService(
+            nlp,
+            self.chapters,
+            complete=self.model,
+            complete_after_hours=self.model,
+            store=self.store,
+            clock=lambda: self.now,
+        )
 
     def analyse(self, text: str, *problems: dict[str, Any]) -> None:
         self.model.reply = json.dumps({"problems": list(problems)})
@@ -683,3 +690,33 @@ def test_an_unreadable_answer_is_not_quoted_in_the_error_that_is_logged() -> Non
         _parse(answer)
 
     assert "harbour" not in "".join(traceback.format_exception(unreadable.value))
+
+
+def test_only_the_after_hours_analysis_uses_the_call_nobody_waits_for(nlp: Language, tmp_path: Path) -> None:
+    memory = _Memory(nlp, tmp_path)
+    memory.chapters.chapter = _saved_chapter("He ran.")
+    waited_for, after_hours = _Model(), _Model()
+    service = PovAnalysisService(nlp, memory.chapters, complete=waited_for, complete_after_hours=after_hours, store=memory.store)
+
+    service.analyse("ch-1", ["She hid."], "", owner="abby")
+    assert (len(waited_for.calls), len(after_hours.calls)) == (1, 0)
+    service.analyse_saved_chapter("ch-1", owner="abby")
+    assert (len(waited_for.calls), len(after_hours.calls)) == (1, 1)
+
+
+def test_the_after_hours_call_asks_for_flex(nlp: Language, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[tuple[str, float]] = []
+
+    def reply(_payload: dict[str, Any], _prompt: str, *, service_tier: str, timeout_seconds: float, **_options: Any) -> str:
+        asked.append((service_tier, timeout_seconds))
+        return json.dumps({"problems": []})
+
+    monkeypatch.setattr("dockb.services.pov_analysis.openai_reply", reply)
+    monkeypatch.delenv("DOCKB_FLEX", raising=False)
+    monkeypatch.delenv("DOCKB_AFTER_HOURS_TIMEOUT_SECONDS", raising=False)
+    memory = _Memory(nlp, tmp_path)
+    memory.chapters.chapter = _saved_chapter("He ran.")
+
+    PovAnalysisService(nlp, memory.chapters, store=memory.store).analyse_saved_chapter("ch-1", owner="abby")
+
+    assert asked == [("flex", 900.0)]

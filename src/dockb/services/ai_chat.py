@@ -20,6 +20,7 @@ import httpx2
 
 from dockb.infrastructure.accounts.model_usage import UsagePurpose
 from dockb.infrastructure.session.request_limit import Clock, RequestLimit
+from dockb.services.flex_calls import STANDARD, ModelBusyError, OutOfQuotaError, TierNotOfferedError
 from dockb.services.model_settings import model_setting
 from dockb.services.openai_usage import CallAttempt, UsageContext, record_usage, timed_call
 
@@ -245,7 +246,14 @@ def chat_model() -> str:
     return model_setting(_MODEL_ENV_VAR, _DEFAULT_MODEL)
 
 
-def openai_reply(payload: dict[str, Any], prompt: str, *, usage_context: UsageContext) -> str:
+def openai_reply(
+    payload: dict[str, Any],
+    prompt: str,
+    *,
+    usage_context: UsageContext,
+    service_tier: str = STANDARD,
+    timeout_seconds: float = _TIMEOUT_SECONDS,
+) -> str:
     """Send *prompt* as the one user message of a Responses-API call and return the reply text.
 
     *payload* holds the rest of the call, its ``model`` included. The usage is recorded under *usage_context*.
@@ -253,12 +261,16 @@ def openai_reply(payload: dict[str, Any], prompt: str, *, usage_context: UsageCo
     key = os.environ.get(_KEY_ENV_VAR)
     if not key or not key.strip():
         raise MissingApiKeyError("OPENAI_API_KEY is not set")
-    attempt = CallAttempt(timeout_seconds=_TIMEOUT_SECONDS)
+    attempt = CallAttempt(timeout_seconds=timeout_seconds, service_tier=service_tier)
     with timed_call(usage_context, payload["model"], attempt):
         response = httpx2.post(
             "https://api.openai.com/v1/responses",
             headers={"Authorization": f"Bearer {key}"},
-            json={**payload, "input": [{"role": "user", "content": [{"type": "input_text", "text": prompt}]}]},
+            json={
+                **payload,
+                **({} if service_tier == STANDARD else {"service_tier": service_tier}),
+                "input": [{"role": "user", "content": [{"type": "input_text", "text": prompt}]}],
+            },
             timeout=attempt.timeout_seconds,
         )
     _raise_for_status(response)
@@ -292,15 +304,34 @@ def _incomplete_detail(payload: Any) -> str:
 
 
 def _raise_for_status(response: Any) -> None:
-    """Raise on an HTTP error, logging and surfacing the provider's error detail."""
+    """Raise on an HTTP error, logging and surfacing the provider's error detail.
+
+    The refusals that an after-hours call answers with a retry or another tier have errors of their own.
+    """
     try:
         response.raise_for_status()
     except Exception as exc:
         detail = _error_detail(response)
         if detail:
             logger.warning("OpenAI responses call failed: %s", detail)
-            raise RuntimeError(f"{exc} — {detail}") from exc
+        message = f"{exc} — {detail}" if detail else str(exc)
+        status = getattr(response, "status_code", None)
+        if status == 429 and detail.startswith("insufficient_quota"):
+            raise OutOfQuotaError(message) from exc
+        if status in (429, 503):
+            raise ModelBusyError(message, retry_after=_retry_after(response)) from exc
+        # The refusal names no code and no parameter, only this argument in its message.
+        if status == 400 and "service_tier" in detail:
+            raise TierNotOfferedError(message) from exc
+        if detail:
+            raise RuntimeError(message) from exc
         raise
+
+
+def _retry_after(response: Any) -> float | None:
+    """The seconds OpenAI asks to wait; None when it does not say, or gives a date."""
+    text = str(getattr(response, "headers", {}).get("retry-after", "")).strip()
+    return float(text) if text.isdecimal() else None
 
 
 def _error_detail(response: Any) -> str:

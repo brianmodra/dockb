@@ -2,13 +2,12 @@
 
 ## Executive Summary
 
-This document is the design for making DockB's overnight AI work cheaper. Only the warning for a call that
-times out is implemented; [`README.md`](README.md) and [`README_mentions.md`](README_mentions.md) describe the
-behaviour in force.
+This document says which AI model does each kind of work in DockB and why, with the comparisons behind each
+choice. Each kind of work has the cheapest model that does it well enough.
 
-Work that runs after hours has nobody waiting for it, so it can use OpenAI's flex processing, which costs
-half as much but is slower and sometimes refused. Each kind of work also gets the model that suits it. When
-flex keeps refusing, DockB pays the standard price for an hour and then tries flex again.
+The point-of-view analysis that runs after hours has nobody waiting for it, so it uses OpenAI's flex processing, which
+costs half as much but is slower and sometimes refused. When flex refuses a call, DockB tries again for a short
+while and then pays the standard price for that call.
 
 ## 1. Models
 
@@ -74,48 +73,30 @@ after its next save.
 
 | Work | Tier |
 |------|------|
-| Point-of-view analysis, attribution, pronouns and the judge, when they run after hours | Flex |
+| Point-of-view analysis of saved chapters, after hours | Flex |
+| Attribution, pronouns and the judge of ambiguous names | Standard, because `gpt-6-luna` costs little there and flex often refuses it |
 | Chat and the `/analyse-…` commands | Standard, because the writer is waiting |
-| `dockb mentions sweep` | Standard, because somebody is waiting for the command |
 
-A flex call sends `service_tier: "flex"`. If OpenAI answers that the model has no flex tier, the call is made on
-standard, so an older model name in `.env` keeps working.
+A flex call sends `service_tier: "flex"`. When OpenAI answers that the model has no flex tier, the call is made on
+standard, so any model name in `.env` works.
 
 ## 3. When flex refuses
 
 | What happens | What DockB does |
 |--------------|-----------------|
-| 429 or 503 | Waits and retries the call on flex. |
-| Still refused after `DOCKB_FLEX_MAX_RETRIES` retries | Makes that call on standard, and every later one too, until `DOCKB_FLEX_RESUME_SECONDS` have passed. |
-| No answer within `DOCKB_AFTER_HOURS_TIMEOUT_SECONDS` | Makes that one call on standard. Later calls still try flex. |
-| `DOCKB_FLEX_MAX_TIMEOUTS` flex timeouts in a row | Switches every call to standard, until `DOCKB_FLEX_RESUME_SECONDS` have passed. |
-| 429 with `insufficient_quota` | Fails the job at once and says so in the log. |
+| 429 or 503 | Asks flex again, up to three times, and then makes that call on standard. |
+| No answer within `DOCKB_AFTER_HOURS_TIMEOUT_SECONDS`, or a model without flex | Makes that call on standard at once. |
+| 429 with `insufficient_quota` | Fails the job at once, because standard draws on the same credit. |
 
-- **Waiting.** A retry waits as long as `Retry-After` says. Without it the waits start at 5 seconds and double up
-  to 60, so 20 retries take about 17 minutes.
-- **Counting.** Retries are counted for each call. The switch to standard is shared by all the work, because a
-  shortage seen by one call will meet the next one too.
-- **Counting timeouts.** Timeouts are counted across all the work, because each call times out on flex only once. An
-  answer from flex, or the switch to standard, sets the count back to zero.
-- **Timeouts are not retried on flex.** Twenty timeouts of 15 minutes would hold the queue for five hours, and OpenAI
-  may bill each one although its answer is lost.
-- **Every timeout is logged as a warning**, on either tier. The warning names the purpose, the chapter, the model, the
-  tier and the seconds waited, and says that the call may have been billed. No token count is available, because
-  the usage arrives with the answer.
-- **A slow answer is also logged as a warning**, when it took more than half of its timeout. It shows that the
-  timeout needs raising before answers are lost.
-- **An exhausted quota is not retried.** Waiting does not refill it, and standard draws on the same one.
-- **Standard calls made after hours** are also retried on 429 and 503, up to the same limit, and then the job
-  fails. They get the same timeout as flex calls, because a shorter one could lose, and pay for, the replacement
-  of a call that had already timed out. A standard call that times out fails the job.
-- **Memory only.** A restart forgets the switch and starts with flex.
+- **Waiting.** A retry waits as long as `Retry-After` says, or else 5, 10 and 20 seconds, and never more than a
+  minute, because one worker runs all the after-hours work.
+- **Each call starts on flex.** A refusal says nothing lasting about the next call.
+- **Timeouts are not retried on flex**, because OpenAI may bill each one although its answer is lost. A timeout is
+  logged and stored under the tier that was asked for.
+- **The standard call** that replaces a flex call gets the same time limit and the same three retries, and then the
+  job fails.
 
 Calls that somebody is waiting for are never retried, so an error reaches the writer straight away.
-
-### The queue
-
-One worker runs all after-hours work, so a call that waits delays the jobs behind it. That is acceptable
-overnight.
 
 A job's row in `pending_model_work` stays until the job has finished or failed, so a restart during a long wait does not
 lose the chapter. If the chapter was saved again meanwhile, the row belongs to the newer save and is kept.
@@ -124,29 +105,5 @@ lose the chapter. If the chapter was saved again meanwhile, the row belongs to t
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
-| `DOCKB_FLEX` | `true` | Whether after-hours work uses flex at all. OpenAI is winding flex down and offers it for only some newer models. |
-| `DOCKB_AFTER_HOURS_TIMEOUT_SECONDS` | `900` | How long one after-hours call may take, on either tier. Calls that somebody is waiting for keep 120 seconds. |
-| `DOCKB_FLEX_MAX_RETRIES` | `20` | Retries of one call before the switch to standard. |
-| `DOCKB_FLEX_MAX_TIMEOUTS` | `3` | Flex timeouts in a row before the switch to standard. |
-| `DOCKB_FLEX_RESUME_SECONDS` | `3600` | How long the switch to standard lasts. |
-
-## 5. In the code
-
-- `services/flex_calls.py` holds the retries, the switch and its expiry. Its clock and its sleep are passed in, so
-  that tests do not wait.
-- `ai_chat.openai_reply` and `mentions.openai_complete` take a tier and a timeout. `openai_complete` leaves out
-  `temperature` for models that refuse it.
-- The jobs run by `AfterHoursScheduler` for a saved chapter ask for flex. Those given to `run_now` do not.
-- The usage log line gains the reasoning tokens, the seconds taken and the tier that OpenAI says it used.
-  [`README_token_usage.md`](../../../README_token_usage.md) stores the tokens and the tier, and
-  a row for each timeout.
-
-## 6. Order of work
-
-1. Flex for the point-of-view analysis.
-2. Keeping the stored row until its job has finished.
-
-Tests cover a retry that succeeds, `Retry-After`, the switch to standard and back, a timeout and its
-warning, the switch after repeated timeouts, the count returning to zero after a flex answer, the timeout of
-an after-hours standard call, the warning for a slow answer, an exhausted quota, a model without flex, a save
-during a running job, and commands that never use flex.
+| `DOCKB_FLEX` | `true` | Whether the after-hours point-of-view analysis uses flex. OpenAI is winding flex down and offers it for only some newer models. |
+| `DOCKB_AFTER_HOURS_TIMEOUT_SECONDS` | `900` | How long one call of that analysis may take, on either tier. |

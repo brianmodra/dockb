@@ -28,6 +28,7 @@ from dockb.infrastructure.accounts.pov_analyses import PovAnalysis, PovProblem
 from dockb.models.paragraph import Paragraph
 from dockb.narrative_perspectives import NARRATIVE_PERSPECTIVES
 from dockb.services.ai_chat import openai_reply
+from dockb.services.flex_calls import reply_after_hours
 from dockb.services.model_settings import model_setting
 from dockb.services.openai_usage import UsageContext
 
@@ -326,21 +327,37 @@ class NoNarrativePerspectiveError(Exception):
     """The document has no narrative perspective to judge the text against."""
 
 
+_Complete = Callable[[str, str, dict[str, Any], UsageContext], str]
+
+
 def pov_model() -> str:
     """The model that judges point of view; its own setting, so that changing the chat model cannot change what is found."""
     return model_setting(_MODEL_ENV_VAR, _DEFAULT_MODEL)
 
 
 def _complete_while_waiting(instructions: str, prompt: str, schema: dict[str, Any], usage_context: UsageContext) -> str:
-    return openai_reply(
-        {
-            "model": pov_model(),
-            "instructions": instructions,
-            "text": {"format": {"type": "json_schema", "name": "pov_problems", "strict": True, "schema": schema}},
-        },
-        prompt,
-        usage_context=usage_context,
-    )
+    return openai_reply(_payload(instructions, schema), prompt, usage_context=usage_context)
+
+
+def _complete_after_hours(instructions: str, prompt: str, schema: dict[str, Any], usage_context: UsageContext) -> str:
+    def send(service_tier: str, timeout_seconds: float) -> str:
+        return openai_reply(
+            _payload(instructions, schema),
+            prompt,
+            usage_context=usage_context,
+            service_tier=service_tier,
+            timeout_seconds=timeout_seconds,
+        )
+
+    return reply_after_hours(send)
+
+
+def _payload(instructions: str, schema: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "model": pov_model(),
+        "instructions": instructions,
+        "text": {"format": {"type": "json_schema", "name": "pov_problems", "strict": True, "schema": schema}},
+    }
 
 
 def _utc_now() -> datetime:
@@ -355,13 +372,15 @@ class PovAnalysisService:
         nlp: Language,
         chapter_repo: Any,
         *,
-        complete: Callable[[str, str, dict[str, Any], UsageContext], str] = _complete_while_waiting,
+        complete: _Complete = _complete_while_waiting,
+        complete_after_hours: _Complete = _complete_after_hours,
         store: PovAnalysisStore | None = None,
         clock: Callable[[], datetime] = _utc_now,
     ) -> None:
         self._nlp = nlp
         self._chapter_repo = chapter_repo
         self._complete = complete
+        self._complete_after_hours = complete_after_hours
         self._store = store
         self._clock = clock
 
@@ -373,6 +392,11 @@ class PovAnalysisService:
         *preceding* is the paragraph before the first one; the model reads it for context and judges nothing in it.
         *scene_starts* holds the positions in *paragraphs* of those that come straight after a scene break.
         """
+        return self._analyse(chapter_id, _Batch(paragraphs, preceding, list(scene_starts)), owner=owner, complete=self._complete)
+
+    def _analyse(self, chapter_id: str, batch: _Batch, *, owner: str, complete: _Complete) -> list[list[PovProblem]]:
+        """As ``analyse``, asking the model through *complete*."""
+        paragraphs = batch.texts
         context = self._narrative_context(chapter_id, owner)
         perspective = _perspective(context)
         results: list[list[PovProblem]] = [[] for _ in paragraphs]
@@ -383,10 +407,10 @@ class PovAnalysisService:
         prompt = {
             "perspective": perspective,
             "pov_character": context["pov_character"],
-            "preceding_paragraph": preceding,
-            "paragraphs": _numbered_paragraphs(paragraphs, dict(zip(sent, sentences, strict=True)), scene_starts),
+            "preceding_paragraph": batch.preceding,
+            "paragraphs": _numbered_paragraphs(paragraphs, dict(zip(sent, sentences, strict=True)), batch.scene_starts),
         }
-        answer = self._complete(
+        answer = complete(
             _INSTRUCTIONS + _SUGGESTION_INSTRUCTIONS if context["pov_suggestions"] else _INSTRUCTIONS,
             json.dumps(prompt, ensure_ascii=False),
             _ANSWER_SCHEMA_WITH_SUGGESTIONS if context["pov_suggestions"] else _ANSWER_SCHEMA,
@@ -444,7 +468,7 @@ class PovAnalysisService:
         opening = {scene.before_paragraph_id for scene in chapter.scene_breaks}
         opens_scene = [paragraph.id in opening for paragraph in chapter.paragraphs]
         for batch in _unanalysed_batches(texts, [paragraph.analysed for paragraph in known], opens_scene):
-            self.analyse(chapter_id, batch.texts, batch.preceding, owner=owner, scene_starts=batch.scene_starts)
+            self._analyse(chapter_id, batch, owner=owner, complete=self._complete_after_hours)
 
     def set_ignored(self, chapter_id: str, sentence: str, ignored: bool, *, owner: str) -> None:
         """Ignore every problem of *sentence* wherever the chapter holds it word for word, or stop ignoring them."""

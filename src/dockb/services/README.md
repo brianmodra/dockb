@@ -189,8 +189,8 @@ cannot tell where the sentences of unsaved text end. The model also copies the w
 give the number of one sentence and explain another: when the numbered sentence does not hold those words,
 the problem goes to the nearest sentence that does. A problem naming a paragraph or sentence that was not
 sent is dropped. An answer that cannot be read is an error, so that it is never shown as "no problems".
-The call uses `DOCKB_POV_MODEL`, and its usage is logged with purpose `pov`. The reasons for its model and the plan
-to run it more cheaply after hours are in [`README_model_costs.md`](README_model_costs.md).
+The call uses `DOCKB_POV_MODEL`, and its usage is logged with purpose `pov`. The reasons for its model, and how it
+runs at half the price after hours, are in [`README_model_costs.md`](README_model_costs.md).
 
 Every answer is kept in the account store's `pov_analyses` table, one row per paragraph, so that
 reopening a chapter shows its problems without paying for them again. A paragraph without problems has
