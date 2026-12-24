@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Collection
 from dataclasses import astuple, dataclass
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from enum import Enum
 
 
@@ -42,6 +43,51 @@ class ModelUsage:  # pylint: disable=too-many-instance-attributes
     chapter_id: str | None = None
 
 
+@dataclass(frozen=True)
+class UsageSelection:
+    """The calls a report covers: from *start* up to but not including *end*; an empty filter means every value."""
+
+    start: datetime
+    end: datetime
+    account_ids: tuple[str, ...] = ()
+    purposes: tuple[UsagePurpose, ...] = ()
+
+
+class UsageKey(str, Enum):
+    """What calls can be added up by in the database, where a quarter-hour is the only unit of time."""
+
+    ACCOUNT = "account"
+    PURPOSE = "purpose"
+    MODEL = "model"
+    QUARTER_HOUR = "quarter_hour"
+
+
+@dataclass(frozen=True)
+class UsageCounts:
+    """How many calls there were, how many of them timed out, and the tokens of the others."""
+
+    calls: int = 0
+    timed_out: int = 0
+    input_tokens: int = 0
+    cached_tokens: int = 0
+    output_tokens: int = 0
+    reasoning_tokens: int = 0
+
+    def __add__(self, other: UsageCounts) -> UsageCounts:
+        return UsageCounts(*map(sum, zip(astuple(self), astuple(other), strict=True)))
+
+
+@dataclass(frozen=True)
+class UsageSum:
+    """The counts of the calls that share the given keys; a key that was not asked for is None."""
+
+    counts: UsageCounts
+    account_id: str | None = None
+    purpose: str | None = None
+    model: str | None = None
+    quarter_hour: datetime | None = None
+
+
 MODEL_USAGE_SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS model_usage (
     id                INTEGER PRIMARY KEY,
@@ -63,13 +109,29 @@ CREATE INDEX IF NOT EXISTS model_usage_by_account_and_time ON model_usage (accou
 """
 
 
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+_QUARTER_HOUR = timedelta(minutes=15)
+
+_KEY_COLUMNS = {
+    UsageKey.ACCOUNT: "account_id",
+    UsageKey.PURPOSE: "purpose",
+    UsageKey.MODEL: "model",
+    UsageKey.QUARTER_HOUR: f"occurred_at / {_QUARTER_HOUR // timedelta(milliseconds=1)}",
+}
+
+
+def _first_millisecond_from(instant: datetime) -> int:
+    """The first whole millisecond since the epoch that is not before *instant*."""
+    return -((_EPOCH - instant) // timedelta(milliseconds=1))
+
+
 def add_model_usage_table(connection: sqlite3.Connection) -> None:
     """Add the usage table and its indexes to an existing database."""
     connection.executescript(MODEL_USAGE_SCHEMA_SQL)
 
 
-class ModelUsageStoreMixin:  # pylint: disable=too-few-public-methods
-    """The accessor for model usage, for AccountStore."""
+class ModelUsageStoreMixin:
+    """The accessors for model usage, for AccountStore."""
 
     def _connect(self) -> sqlite3.Connection:
         raise NotImplementedError
@@ -101,3 +163,42 @@ class ModelUsageStoreMixin:  # pylint: disable=too-few-public-methods
             connection.commit()
         finally:
             connection.close()
+
+    def sum_model_usage(self, selection: UsageSelection, keys: Collection[UsageKey]) -> list[UsageSum]:
+        """Add up the calls of *selection* for each combination of *keys* that has any."""
+        columns = [_KEY_COLUMNS[key] if key in keys else "NULL" for key in UsageKey]
+        grouped = [_KEY_COLUMNS[key] for key in UsageKey if key in keys]
+        conditions = ["occurred_at >= ?", "occurred_at < ?"]
+        values: list[int | str] = [_first_millisecond_from(selection.start), _first_millisecond_from(selection.end)]
+        for column, chosen in (
+            ("account_id", selection.account_ids),
+            ("purpose", [purpose.value for purpose in selection.purposes]),
+        ):
+            if chosen:
+                conditions.append(f"{column} IN ({', '.join('?' * len(chosen))})")
+                values.extend(chosen)
+        connection = self._connect()
+        try:
+            rows = connection.execute(
+                f"""
+                SELECT {", ".join(columns)},
+                       COUNT(*), SUM(timed_out), SUM(input_tokens), SUM(cached_tokens), SUM(output_tokens), SUM(reasoning_tokens)
+                FROM model_usage
+                WHERE {" AND ".join(conditions)}
+                {"GROUP BY " + ", ".join(grouped) if grouped else ""}
+                """,
+                values,
+            ).fetchall()
+        finally:
+            connection.close()
+        return [
+            UsageSum(
+                counts=UsageCounts(*(count or 0 for count in counts)),
+                account_id=account_id,
+                purpose=purpose,
+                model=model,
+                quarter_hour=None if quarter is None else _EPOCH + quarter * _QUARTER_HOUR,
+            )
+            for account_id, purpose, model, quarter, *counts in rows
+            if counts[0]
+        ]

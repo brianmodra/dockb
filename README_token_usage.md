@@ -105,7 +105,8 @@ Both routes are under `/api/admin`, whose router is registered with `get_current
 cookie is scoped to `/api`, so it reaches them.
 
 `GET /api/admin/usage/filters` returns the accounts and purposes to choose from. Soft-deleted accounts
-are included and marked.
+are included and marked. Erased accounts cannot be chosen, but their usage counts in every report that is not
+limited to chosen accounts. The reply has no email addresses.
 
 `GET /api/admin/usage` returns the report:
 
@@ -115,20 +116,26 @@ are included and marked.
 | `account_id` | Repeatable. Left out, it means every account. |
 | `purpose` | Repeatable. Left out, it means every purpose. |
 | `group_by` | Repeatable: `account`, `purpose`, `model`, and at most one of `hour`, `day` or `month`. |
-| `time_zone` | An IANA name such as `Africa/Johannesburg`, used to decide where a day or month begins. |
+| `time_zone` | An IANA name such as `Africa/Johannesburg`, used to decide where an hour, day or month begins. Required when grouping by one of them, because assuming a zone would put calls on the wrong day. |
 
 Different filters combine with "and", and several values of one filter with "or": two accounts and two
 purposes report what either account spent on either purpose.
 
 Each row of the reply carries its group, the number of calls, how many of those timed out, and the four
-token counts, to which a timed-out call adds nothing. The reply also
-has a total for the whole selection. A period with no usage returns no rows and a total of zero.
+token counts, to which a timed-out call adds nothing. The number of calls includes the timed-out ones. The
+reply also has a total for the whole selection. A period with no usage returns no rows and a total of zero, and
+a report without `group_by` returns only the total. An hour, day or month without calls has no row.
+
+A row's `time` is `2026-12-24T09:00+10:00` for an hour, `2026-12-24` for a day and `2026-12` for a month. The
+offset tells apart the two hours of the same name when the clocks go back. Rows are ordered by time, username,
+purpose and model. An erased account has an `account_id` and no `username`.
 
 An `end` that is not after `start`, an instant without an offset, or an unknown purpose, grouping or time
 zone answers `422`. An unknown account matches nothing.
 
 The end is excluded so that consecutive periods never count a call twice. SQLite has no time zone data,
-so the server works out local hours, days and months in Python.
+so it adds the calls up by quarter-hour and Python sorts those into local hours, days and months. That is exact,
+because every time zone's offset is a multiple of 15 minutes.
 
 ## 5. The admin page
 

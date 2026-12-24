@@ -257,6 +257,8 @@ One row per OpenAI call, whose columns and purposes are in
 [`README_token_usage.md`](../../../../README_token_usage.md) §2. `account_id` is `users.id` without a foreign key,
 so that erasing an account does not change past totals. `purpose` has no `CHECK`, because SQLite cannot alter one
 when a purpose is added; `UsagePurpose` is the list.
+`sum_model_usage` adds the rows up for the reports, by quarter-hour at the finest, so that a report does not load
+every call.
 
 ### `password_reset_tokens`
 
