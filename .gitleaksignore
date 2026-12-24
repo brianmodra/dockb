@@ -1,0 +1,9 @@
+# Findings in past commits that are not secrets. Findings in current files are marked where they are, with gitleaks:allow.
+
+# The prompt cache keys in this test are made-up labels, not credentials.
+986b200c4da0818b237d1df9e66ccfd6019d0954:tests/dockb/services/test_openai_complete.py:generic-api-key:117
+c9386a14fcc8ecdf55031cc680e0bd0d76c3c19c:tests/dockb/services/test_openai_complete.py:generic-api-key:109
+28ddbb47d991cb44deee96a31cfe8146781a5a32:tests/dockb/services/test_openai_complete.py:generic-api-key:83
+
+# The temporary password in this test belongs to an account that exists only in the test.
+95c4f02d0558d82359ae41ca800e30bc12ff61f9:tests/dockb/controllers/test_auth_password_routes.py:generic-api-key:24

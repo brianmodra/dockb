@@ -16,6 +16,7 @@
 - When editing Python code, autofix/format and check via `make`; do not call black or ruff directly.
 - Backend dev server: from `src/`, `source ../.venv/bin/activate && python main.py` runs both listeners in one process — the manuscript API on `127.0.0.1:8000` and the MCP endpoint on `127.0.0.1:8001`. To run the API alone with auto-reload, `uvicorn main:app --host 127.0.0.1 --port 8000 --reload` still works via the app's own startup wiring. Requires the `NEO4J_URL`, `NEO4J_USER`, and `NEO4J_PASSWORD` environment variables (`.env` in the repo root, or exported).
 - Focused tests: e.g. `rtk pytest tests/dockb/models/test_document.py`.
+- Security checks, backend and frontend: `rtk make -j4 -k security` from the repo root — it audits Python and npm dependencies for known vulnerabilities, scans the source with bandit, and scans the git history and the uncommitted files for secrets with gitleaks. Needs `uv`, `npm`, Docker and network access. Run it weekly too, even when nothing has changed, because new vulnerabilities are published against dependencies already in use.
 - Integration tests against a real Neo4j: `make test_integration`, which reads the `NEO4J_*` variables from `.env` itself; plain `make` leaves them out.
 
 ## Frontend Commands
@@ -111,6 +112,20 @@ Following are examples of what is meant by a "False Positive":
   After double checking the issue, it was confirmed that it is definitely a real issue
   that will happen frequently in practice. The evidence directly confirms this.
 
+#### How to score security issues
+
+Score a security issue on its impact and on whether an attacker can reach it, not on how often it
+would happen in normal use. An exploit is rare until somebody looks for it.
+
+- 0: It is a [False positive](#false-positive), or no untrusted input or account can reach it.
+- 1: It is a hardening suggestion with no known way to exploit it.
+- 2: It is exploitable only under unlikely conditions, and the impact is small.
+- 3: An attacker can plausibly reach it, and it exposes or alters another account's data, exposes a
+  secret, runs code, bypasses a check, or costs real money or availability.
+- 4: The same as 3, and you have traced the path from the untrusted input to the impact.
+
+If you are unsure whether an attacker can reach a serious issue, trace the path before scoring it.
+
 #### Work through each section of the breakdown, using this sequence:
 
 Follow the following numbered steps exactly and each time you move to the next step,
@@ -144,23 +159,42 @@ to the user.
 6. **Lint, test, fix.** Run linting and the tests; fix anything that fails.
    Run `source .venv/bin/activate && rtk make` to run all backend tests, linters, and auto-reformatters,
    then run the frontend checks (`rtk npm run lint`, `rtk npm run build`, `rtk npm run test`).
+   Run `rtk make -j4 -k security` as well. Fix the findings this section introduced. Report the ones
+   that were there before to the user, and do not mix their fixes into this section.
+   Never silence a finding without telling the user why it is a false positive.
 7. **Code Review**
    a. Find all the unstaged changes and review them in context with the [Specification](#specification).
    b. Do a shallow scan for obvious bugs. Avoid reading extra context beyond the changes.
-   c. Look for SQL injection, command injection, XXE injection, template injection,
-      NoSQL injection, path traversal.
-   d. Look for authentication bypass, privilege escalation, session management flaws,
-      JWT token vulnerabilities, authorization logic bypasses.
-   e. Look for hardcoded API keys/passwords/tokens, weak cryptographic algorithms or implementations,
-      improper key storage/management, cryptographic randomness issues, certificate validation bypasses.
-   f. Look for remote code execution via deserialization, pickle injection, YAML deserialization,
-      eval injection in dynamic code execution, XSS (reflected, stored, DOM-based).
-   g. Look for sensitive data logging or storage, PII handling violations, API endpoint data leakage,
-      debug information exposure.
-   h. Score each issue found in a-g according to [How to score issues](#how-to-score-issues).
-   i. Fix every issue that scored 3 or 4.
+      This limit does not apply to c-m: follow each changed route, query, tool or IPC channel
+      from its untrusted input to its effect, including through code that did not change.
+   c. **Injection:** SQL, Cypher, command, git argument, XXE and template injection, path traversal,
+      unsafe deserialization (pickle, YAML), `eval`, and XSS (reflected, stored, DOM-based).
+   d. **Authentication and sessions:** authentication bypass, privilege escalation, session and token
+      flaws, missing throttling, CSRF, and routes left out of the authenticated routers.
+   e. **Access between accounts:** every query, route and MCP tool that touches an account's data
+      filters by its owner. Each new one has a test that account B is refused account A's data.
+   f. **Secrets and cryptography:** hardcoded keys, passwords or tokens, weak algorithms, improper key
+      storage, predictable randomness, certificate validation bypasses.
+   g. **Data leakage:** manuscript text, prompts, AI replies, personal details or secrets in logs, and
+      raw exception text or debug information in API responses.
+   h. **AI and MCP:** treat manuscript text, tool results and model output as untrusted. Injected
+      instructions must not widen what a tool can read or do, and model output is validated before it
+      is stored, rendered or acted on.
+   i. **Cost and resource abuse:** size limits on input, rate limits and spending caps on paid model
+      calls, timeouts, and unbounded loops, queries, memory or regular expressions.
+   j. **Electron and browser:** context isolation, sandboxing, validation of IPC input, limits on
+      navigation, new windows and `openExternal`, and the Content Security Policy.
+   k. **Dependencies:** each new package is necessary, is the genuine one, is maintained, and is declared
+      where it is imported. Review lockfile changes and install scripts.
+   l. **Outbound requests and defaults:** SSRF through URLs that a caller influences, listeners on public
+      interfaces, permissive CORS or host lists, and checks that let a request through when they fail.
+   m. **Races and payments:** checks that can be stale by the time they are acted on, and double spending.
+      Payment webhooks verify the signature and handle replayed and duplicate deliveries.
+   n. Score each issue found in a-b according to [How to score issues](#how-to-score-issues), and each
+      issue found in c-m according to [How to score security issues](#how-to-score-security-issues).
+   o. Fix every issue that scored 3 or 4.
       After fixing, tell the user about these and what you did to fix them.
-   j. **Ask** the user about any issues that scored 2, whether to fix or not, and if so, how you would fix.
+   p. **Ask** the user about any issues that scored 2, whether to fix or not, and if so, how you would fix.
 8. **Reflect*** if changes were made to the [Specification](#specification) during steps
    1-7 above, reflect them in the specification by editing the relevant `README*.md` files.
 
@@ -205,5 +239,11 @@ report to the user which step you are working on.
 3. Check that all environment variables added in this work are included in .env.example.
    Add them if they are missing, with simple explanations.
 
-4. Commit any wrap-up changes and push all the commits to git, without asking for permission.
+4. Security review of the whole work: review all the commits that are not yet pushed, together with any
+   uncommitted wrap-up changes, as one change against C.7 c-m. Look for problems that no single section
+   shows, such as a route added in one section and the check it needs left out of another.
+   Run `rtk make -j4 -k security`. Score, fix and ask as in C.7 n-p. After a fix, repeat C.6.
+   Do not push while an issue introduced by this work that scored 3 or 4 is unfixed.
+
+5. Commit any wrap-up changes and push all the commits to git, without asking for permission.
    Tell the user what was pushed.
