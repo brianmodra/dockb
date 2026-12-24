@@ -69,6 +69,7 @@ const UNSAVED_CHANGES_THRESHOLD = 30;
 export interface MountShellOptions {
   api?: ApiClient;
   bridge?: DockbBridge;
+  openAdminPage?: () => void;
 }
 
 /**
@@ -180,6 +181,14 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     onSignOut: () => signOut.request(),
     onUserSettings: () => {
       void runUserSettings();
+    },
+    onAdmin: () => {
+      void confirmUnsaved({
+        isDirty: () => editPanel?.isDirty() ?? false,
+        save: async () => (await editPanel?.save()) ?? null,
+        confirmLabel: "Save",
+        proceed: options.openAdminPage ?? ((): void => window.location.assign("admin.html")),
+      });
     },
     onOpenChapterListSettings: () => runChapterListSettings(),
     onOpenExportTemplates: () => runExportTemplates(),
@@ -1280,9 +1289,9 @@ async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
     restoreNewDocumentQuotes,
   } = ctx;
   const onMessage = (text: string): void => layout.pushMessage(text);
-  const showSignedIn = (username: string): void => {
-    layout.setUser(username);
-    editPanel.viewStore = new ChapterViewStore({ user: username });
+  const showSignedIn = ({ user, isAdmin }: import("./api/types").Session): void => {
+    layout.setUser(user.username, isAdmin);
+    editPanel.viewStore = new ChapterViewStore({ user: user.username });
   };
   window.addEventListener("beforeunload", () => editPanel.rememberView());
 
@@ -1312,15 +1321,14 @@ async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
   if (!config.login_required) {
     // Nobody signed in, so there is no session for File → Sign out to end; the entry
     // keeps the inert handler mountShell gave it.
-    let user: import("./api/types").UserProfile | null = null;
+    let session: import("./api/types").Session | null = null;
     try {
-      user = (await checkSession(api))?.user ?? null;
+      session = await checkSession(api);
     } catch (error) {
-      user = null;
       reportError("Check session", error, onMessage);
     }
-    if (user) {
-      showSignedIn(user.username);
+    if (session) {
+      showSignedIn(session);
     }
     await startUp();
     return;
@@ -1344,7 +1352,7 @@ async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
       signOutFlow.request = () => {};
       return;
     }
-    showSignedIn(session.user.username);
+    showSignedIn(session);
     const keeper = new SessionKeeper({ refresh: () => api.refreshSession() });
     if (session.sessionExpiresIn !== undefined) {
       keeper.start(session.sessionExpiresIn);
@@ -1362,6 +1370,7 @@ async function boot(api: ApiClient, ctx: BootContext): Promise<void> {
       void signInAgain(api, { onMessage, currentUsername: session.user.username }).then((outcome) => {
         reauthenticating = false;
         if (outcome.kind === "same") {
+          layout.setUser(outcome.session.user.username, outcome.session.isAdmin);
           if (outcome.session.sessionExpiresIn !== undefined) {
             keeper.start(outcome.session.sessionExpiresIn);
           }

@@ -2,6 +2,7 @@ import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountShell } from "../src/renderer/main";
 import { ApiClient } from "../src/renderer/api/client";
+import { EditPanel } from "../src/renderer/layout/editPanel";
 import { ApiError } from "../src/renderer/api/http";
 import { unsavedChangesObjects } from "../src/renderer/layout/responseArea";
 
@@ -1660,6 +1661,73 @@ describe("sign out", () => {
 
     expect(logout).not.toHaveBeenCalled();
     expect(signInForm()).not.toBeNull();
+  });
+});
+
+describe("the administrator's page", () => {
+  function session(username: string, isAdmin: boolean): Record<string, unknown> {
+    return {
+      user: { id: username, username, email: "", display_name: username, avatar_url: "" },
+      passwordChangeRequired: false,
+      twoFactorEnabled: true,
+      twoFactorMethod: "totp",
+      isAdmin,
+    };
+  }
+
+  function adminItem(): HTMLElement | null {
+    return document.querySelector("[data-testid='menu-item-admin']");
+  }
+
+  async function mountAs(isAdmin: boolean): Promise<ReturnType<typeof vi.fn>> {
+    const openAdminPage = vi.fn();
+    const { api, bridge } = signedInApi({ getMe: vi.fn(async () => session("brian", isAdmin)) });
+    mountShell(document.body, { api: api as never, bridge: bridge as never, openAdminPage });
+    await tick();
+    return openAdminPage;
+  }
+
+  it("is offered to an administrator only", async () => {
+    await mountAs(false);
+    expect(adminItem()).toBeNull();
+    document.body.replaceChildren();
+    await mountAs(true);
+    expect(adminItem()).not.toBeNull();
+  });
+
+  it("opens at once when nothing is unsaved", async () => {
+    const openAdminPage = await mountAs(true);
+    adminItem()!.click();
+    await tick();
+    expect(openAdminPage).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["Cancel", 0, 0],
+    ["Discard", 0, 1],
+    ["Save", 1, 1],
+  ])("asks about unsaved work first: %s", async (choice, saves, opens) => {
+    vi.spyOn(EditPanel.prototype, "isDirty").mockReturnValue(true);
+    const save = vi.spyOn(EditPanel.prototype, "save").mockResolvedValue({} as never);
+    const openAdminPage = await mountAs(true);
+    adminItem()!.click();
+    await tick();
+    expect(openAdminPage).not.toHaveBeenCalled();
+    clickModalButton(choice);
+    await tick();
+    expect(save).toHaveBeenCalledTimes(saves);
+    expect(openAdminPage).toHaveBeenCalledTimes(opens);
+  });
+
+  it("stays in the editor when the save fails", async () => {
+    vi.spyOn(EditPanel.prototype, "isDirty").mockReturnValue(true);
+    vi.spyOn(EditPanel.prototype, "save").mockResolvedValue(null as never);
+    const openAdminPage = await mountAs(true);
+    adminItem()!.click();
+    await tick();
+    clickModalButton("Save");
+    await tick();
+    expect(openAdminPage).not.toHaveBeenCalled();
   });
 });
 

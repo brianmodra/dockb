@@ -29,6 +29,7 @@ export interface MenubarOptions {
   onDeleteDocument?: () => void;
   onSignOut?: () => void;
   onUserSettings?: () => void;
+  onAdmin?: () => void;
 }
 
 interface MenuSpec {
@@ -42,6 +43,7 @@ interface MenuItemSpec {
   label: string;
   children?: MenuItemSpec[];
   disabledWhenOffline?: boolean;
+  adminOnly?: boolean;
 }
 
 const MENUS: MenuSpec[] = [
@@ -80,6 +82,7 @@ const MENUS: MenuSpec[] = [
     items: [
       { key: "sign-out", label: "Sign out" },
       { key: "user-settings", label: "Settings" },
+      { key: "admin", label: "Admin", disabledWhenOffline: true, adminOnly: true },
     ],
   },
 ];
@@ -92,8 +95,8 @@ export interface Menubar {
   setMode: (mode: Mode) => void;
   /** Enable or disable the mode toggle (and re-word its tooltip) for raw markdown. */
   setRawMarkdownEnabled: (enabled: boolean) => void;
-  /** Show the signed-in username (hiding the menu when empty). */
-  setUser: (username: string) => void;
+  /** Show the signed-in username (hiding the menu when empty), with the administrator's entries for one only. */
+  setUser: (username: string, isAdmin?: boolean) => void;
   /** Redraw the connectivity icon and offline-disabled menu items. */
   setOnline: (online: boolean) => void;
 }
@@ -118,6 +121,7 @@ export function buildMenubar(options: MenubarOptions): Menubar {
 
   let userContainer: HTMLElement | null = null;
   let userName: HTMLSpanElement | null = null;
+  let showAdminItems: (isAdmin: boolean) => void = () => {};
   let connectivityButton: HTMLButtonElement | null = null;
   const offlineButtons: Array<{ button: HTMLButtonElement; disabledWhenOffline: boolean }> = [];
 
@@ -141,6 +145,7 @@ export function buildMenubar(options: MenubarOptions): Menubar {
       right.append(built.container);
       userContainer = built.container;
       userName = built.name;
+      showAdminItems = built.showAdminItems;
     } else {
       element.append(buildMenu(menu, options, offlineButtons).container);
       if (menu.key === "File") {
@@ -170,7 +175,8 @@ export function buildMenubar(options: MenubarOptions): Menubar {
       rawMarkdownEnabled = enabled;
       applyMode(toggle, toggle.dataset.mode as Mode, enabled);
     },
-    setUser: (username) => {
+    setUser: (username, isAdmin = false) => {
+      showAdminItems(isAdmin);
       if (userName) {
         userName.textContent = username;
       }
@@ -237,7 +243,7 @@ function buildMenu(
   menu: MenuSpec,
   options: MenubarOptions,
   offlineButtons: Array<{ button: HTMLButtonElement; disabledWhenOffline: boolean }>,
-): { container: HTMLElement; name: HTMLSpanElement | null } {
+): { container: HTMLElement; name: HTMLSpanElement | null; showAdminItems: (isAdmin: boolean) => void } {
   const container = document.createElement("div");
   container.className = "menu";
 
@@ -292,6 +298,7 @@ function buildMenu(
     dropdown.classList.toggle("menu-dropdown--open", opening);
   });
 
+  const adminButtons: HTMLButtonElement[] = [];
   for (const item of menu.items) {
     if (item.children && item.children.length > 0) {
       const row = document.createElement("div");
@@ -349,11 +356,27 @@ function buildMenu(
       close();
       dispatchItem(menu, item, options);
     });
-    dropdown.append(button);
+    if (item.adminOnly === true) {
+      adminButtons.push(button);
+    } else {
+      dropdown.append(button);
+    }
   }
 
   container.append(label, dropdown);
-  return { container, name };
+  return {
+    container,
+    name,
+    showAdminItems: (isAdmin) => {
+      for (const button of adminButtons) {
+        if (isAdmin) {
+          dropdown.append(button);
+        } else {
+          button.remove();
+        }
+      }
+    },
+  };
 }
 
 function dispatchItem(menu: MenuSpec, item: MenuItemSpec, options: MenubarOptions): void {
@@ -389,5 +412,7 @@ function dispatchItem(menu: MenuSpec, item: MenuItemSpec, options: MenubarOption
     options.onSignOut?.();
   } else if (menu.key === "user" && item.key === "user-settings") {
     options.onUserSettings?.();
+  } else if (menu.key === "user" && item.key === "admin") {
+    options.onAdmin?.();
   }
 }

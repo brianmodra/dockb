@@ -302,6 +302,24 @@ describe("menubar user menu", () => {
     expect(labels).toEqual(["Sign out", "Settings"]);
   });
 
+  it("offers Admin while an administrator is signed in, and to nobody after them", () => {
+    const onAdmin = vi.fn();
+    const bar = buildMenubar({ onAdmin });
+    const admin = (): HTMLButtonElement | null => bar.element.querySelector('[data-testid="menu-item-admin"]');
+    bar.setUser("anna");
+    expect(admin()).toBeNull();
+    bar.setUser("brian", true);
+    expect(admin()?.textContent).toBe("Admin");
+    admin()?.click();
+    expect(onAdmin).toHaveBeenCalledTimes(1);
+    bar.setOnline(false);
+    expect(admin()?.disabled).toBe(true);
+    bar.setUser("");
+    expect(admin()).toBeNull();
+    bar.setUser("anna");
+    expect(admin()).toBeNull();
+  });
+
   it("reports Sign out to onSignOut", () => {
     const onSignOut = vi.fn();
     const bar = buildMenubar({ onSignOut });

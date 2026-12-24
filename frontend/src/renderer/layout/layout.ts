@@ -32,6 +32,7 @@ export interface AppLayoutOptions {
   onDeleteDocument?: () => void;
   onSignOut?: () => void;
   onUserSettings?: () => void;
+  onAdmin?: () => void;
   onFocusEditor?: () => void;
   onWidthsChange?: (widths: Record<string, number>) => void;
   onPrompt?: (prompt: string) => void;
@@ -125,6 +126,7 @@ export class AppLayout {
       onDeleteDocument: options.onDeleteDocument,
       onSignOut: options.onSignOut,
       onUserSettings: options.onUserSettings,
+      onAdmin: options.onAdmin,
     });
     this.menubar = menubar;
 
@@ -328,8 +330,8 @@ export class AppLayout {
     this.menubar.right.prepend(button);
   }
 
-  setUser(username: string): void {
-    this.menubar.setUser(username);
+  setUser(username: string, isAdmin = false): void {
+    this.menubar.setUser(username, isAdmin);
   }
 
   setOnline(online: boolean): void {

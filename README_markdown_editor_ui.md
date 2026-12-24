@@ -135,6 +135,10 @@ with `POST /api/auth/logout`, clear what the session owned, and show the gate ag
 opens the user settings modal (§8). Its **"Enable raw markdown mode"** checkbox is off by default; once ticked it
 turns the mode toggle on, and the choice is stored per user, so it holds in later sessions too.
 
+An administrator's menu also has **Admin**, which offers to save an unsaved buffer and then opens the token usage page
+([`README_token_usage.md`](README_token_usage.md) §5) in the same window. It is disabled offline, because the page
+comes from the server.
+
 ## 4. Left panel: document and chapter selector (decided)
 
 - Lists documents; each shows its chapters grouped under **act headers** (collapsible), with
