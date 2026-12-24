@@ -29,6 +29,7 @@ from dockb.services.pov_analysis import (
     PovAnalysisService,
     PovProblem,
     _parse,
+    pov_model,
 )
 
 _HALLWAY = "He did not struggle. The gun counselled him resistance would be unwise.  Dr. Voss waited."
@@ -375,7 +376,7 @@ class TestOpenAiCall:
 
         monkeypatch.setattr("dockb.services.ai_chat.httpx2.post", post)
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-        monkeypatch.setenv("DOCKB_CHAT_MODEL", "chosen-model")
+        monkeypatch.setenv("DOCKB_POV_MODEL", "chosen-model")
 
         with caplog.at_level("INFO", logger="dockb.services.openai_usage"):
             (problems,) = self._analyse(nlp)
@@ -387,6 +388,15 @@ class TestOpenAiCall:
         assert "purpose=pov model=chosen-model prompt_tokens=7" in caplog.text
         (row,) = recorded_usage
         assert (row.account_id, row.purpose, row.document_id, row.chapter_id) == ("abby", UsagePurpose.POV, "d1", "ch-1")
+
+    @pytest.mark.parametrize("setting", [None, "", "  "])
+    def test_its_model_does_not_follow_the_chat_model(self, setting: str | None, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("DOCKB_CHAT_MODEL", "chat-only-model")
+        monkeypatch.delenv("DOCKB_POV_MODEL", raising=False)
+        if setting is not None:
+            monkeypatch.setenv("DOCKB_POV_MODEL", setting)
+
+        assert pov_model() == "gpt-5.4"
 
     def test_needs_an_api_key(self, nlp: Language, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv("OPENAI_API_KEY", raising=False)

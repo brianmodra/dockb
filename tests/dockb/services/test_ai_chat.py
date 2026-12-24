@@ -177,7 +177,10 @@ class TestResponsesCall:  # pylint: disable=too-many-public-methods
         with caplog.at_level("INFO", logger="dockb.services.openai_usage"):
             AiChatService()._default_complete("hi", None, None, account_id="account-1")
         usage_lines = [record.getMessage() for record in caplog.records if record.name == "dockb.services.openai_usage"]
-        assert usage_lines == ["OpenAI usage purpose=chat model=gpt-5.4 prompt_tokens=40 cached_tokens=8 completion_tokens=6"]
+        assert usage_lines == [
+            "OpenAI usage purpose=chat model=gpt-5.4 prompt_tokens=40 cached_tokens=8 completion_tokens=6 "
+            "reasoning_tokens=0 seconds=0 service_tier=auto"
+        ]
 
     def test_each_call_is_recorded_for_the_account_and_its_open_document(
         self, monkeypatch: pytest.MonkeyPatch, recorded_usage: list[ModelUsage]

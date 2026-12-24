@@ -21,7 +21,7 @@ import httpx2
 from dockb.infrastructure.accounts.model_usage import UsagePurpose
 from dockb.infrastructure.session.request_limit import Clock, RequestLimit
 from dockb.services.model_settings import model_setting
-from dockb.services.openai_usage import UsageContext, record_usage, timeout_recorded
+from dockb.services.openai_usage import CallAttempt, UsageContext, record_usage, timed_call
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +31,7 @@ _KEY_ENV_VAR = "OPENAI_API_KEY"
 _PUBLIC_URL_ENV_VAR = "DOCKB_MCP_PUBLIC_URL"
 _CALLS_PER_DAY_ENV_VAR = "DOCKB_CHAT_CALLS_PER_DAY"
 _DEFAULT_CALLS_PER_DAY = 100
+_TIMEOUT_SECONDS = 120.0
 
 _MCP_SERVER_LABEL = "dockb"
 _INSTRUCTIONS = (
@@ -240,7 +241,7 @@ class AiChatService:  # pylint: disable=too-few-public-methods
 
 
 def chat_model() -> str:
-    """The model that answers the writer's own requests."""
+    """The model that answers the writer's chat."""
     return model_setting(_MODEL_ENV_VAR, _DEFAULT_MODEL)
 
 
@@ -252,16 +253,17 @@ def openai_reply(payload: dict[str, Any], prompt: str, *, usage_context: UsageCo
     key = os.environ.get(_KEY_ENV_VAR)
     if not key or not key.strip():
         raise MissingApiKeyError("OPENAI_API_KEY is not set")
-    with timeout_recorded(usage_context, payload["model"]):
+    attempt = CallAttempt(timeout_seconds=_TIMEOUT_SECONDS)
+    with timed_call(usage_context, payload["model"], attempt):
         response = httpx2.post(
             "https://api.openai.com/v1/responses",
             headers={"Authorization": f"Bearer {key}"},
             json={**payload, "input": [{"role": "user", "content": [{"type": "input_text", "text": prompt}]}]},
-            timeout=120.0,
+            timeout=attempt.timeout_seconds,
         )
     _raise_for_status(response)
     body = response.json()
-    record_usage(usage_context, payload["model"], body)
+    record_usage(usage_context, payload["model"], body, attempt=attempt)
     reply = _reply_from(body)
     if not reply.strip():
         detail = _incomplete_detail(body)

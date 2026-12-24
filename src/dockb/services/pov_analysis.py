@@ -27,10 +27,14 @@ from dockb.infrastructure.accounts.model_usage import UsagePurpose
 from dockb.infrastructure.accounts.pov_analyses import PovAnalysis, PovProblem
 from dockb.models.paragraph import Paragraph
 from dockb.narrative_perspectives import NARRATIVE_PERSPECTIVES
-from dockb.services.ai_chat import chat_model, openai_reply
+from dockb.services.ai_chat import openai_reply
+from dockb.services.model_settings import model_setting
 from dockb.services.openai_usage import UsageContext
 
 logger = logging.getLogger(__name__)
+
+_MODEL_ENV_VAR = "DOCKB_POV_MODEL"
+_DEFAULT_MODEL = "gpt-5.4"
 
 KEPT_UNSEEN = timedelta(days=180)
 
@@ -322,10 +326,15 @@ class NoNarrativePerspectiveError(Exception):
     """The document has no narrative perspective to judge the text against."""
 
 
-def _complete_with_chat_model(instructions: str, prompt: str, schema: dict[str, Any], usage_context: UsageContext) -> str:
+def pov_model() -> str:
+    """The model that judges point of view; its own setting, so that changing the chat model cannot change what is found."""
+    return model_setting(_MODEL_ENV_VAR, _DEFAULT_MODEL)
+
+
+def _complete_while_waiting(instructions: str, prompt: str, schema: dict[str, Any], usage_context: UsageContext) -> str:
     return openai_reply(
         {
-            "model": chat_model(),
+            "model": pov_model(),
             "instructions": instructions,
             "text": {"format": {"type": "json_schema", "name": "pov_problems", "strict": True, "schema": schema}},
         },
@@ -346,7 +355,7 @@ class PovAnalysisService:
         nlp: Language,
         chapter_repo: Any,
         *,
-        complete: Callable[[str, str, dict[str, Any], UsageContext], str] = _complete_with_chat_model,
+        complete: Callable[[str, str, dict[str, Any], UsageContext], str] = _complete_while_waiting,
         store: PovAnalysisStore | None = None,
         clock: Callable[[], datetime] = _utc_now,
     ) -> None:

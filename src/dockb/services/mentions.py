@@ -39,7 +39,7 @@ from dockb.services.dialogue_pipeline import evaluate_chapter_dialogue
 from dockb.services.mention_rechecks import kept_model_verdicts
 from dockb.services.model_settings import model_setting
 from dockb.services.name_matching import NAME_HYPHENS, matching_words
-from dockb.services.openai_usage import UsageContext, record_usage, timeout_recorded
+from dockb.services.openai_usage import CallAttempt, UsageContext, record_usage, timed_call
 from dockb.services.titles import title_gender_before
 
 logger = logging.getLogger(__name__)
@@ -620,8 +620,10 @@ def _openai_complete(  # pylint: disable=too-many-arguments
     if model not in _models_without_temperature:
         body["temperature"] = 0
 
+    attempt = CallAttempt(timeout_seconds=timeout_seconds)
+
     def send() -> httpx2.Response:
-        with timeout_recorded(usage_context, model):
+        with timed_call(usage_context, model, attempt):
             return httpx2.post(
                 "https://api.openai.com/v1/chat/completions",
                 headers={"Authorization": f"Bearer {key}"},
@@ -636,7 +638,7 @@ def _openai_complete(  # pylint: disable=too-many-arguments
         response = send()
     response.raise_for_status()
     payload = response.json()
-    record_usage(usage_context, model, payload)
+    record_usage(usage_context, model, payload, attempt=attempt)
     return _answer_text(payload["choices"][0])
 
 

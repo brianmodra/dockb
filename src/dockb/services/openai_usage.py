@@ -31,6 +31,15 @@ class UsageContext:
     chapter_id: str | None = None
 
 
+@dataclass
+class CallAttempt:
+    """One request to OpenAI: the tier it asks for, how long it may take, and the seconds it took."""
+
+    timeout_seconds: float
+    service_tier: str = _DEFAULT_TIER
+    seconds: float = 0.0
+
+
 class ModelUsageStore(Protocol):  # pylint: disable=too-few-public-methods
     """Where usage is kept; AccountStore documents the method."""
 
@@ -47,29 +56,45 @@ def set_usage_store(store: ModelUsageStore | None) -> None:
     _usage_store = store
 
 
-def record_usage(context: UsageContext, model: str, body: Any) -> None:
+def record_usage(context: UsageContext, model: str, body: Any, *, attempt: CallAttempt) -> None:
     """Record the usage reported by one OpenAI reply *body*, from either the Chat Completions or the Responses API.
 
-    The log line names the counts as Chat Completions does, so one search covers every call.
+    The log line names the counts as Chat Completions does, so one search covers every call. An answer that took
+    more than half its timeout is a warning, because the timeout needs raising before answers are lost.
     """
+    service_tier = (body.get("service_tier") if isinstance(body, dict) else None) or attempt.service_tier
+    if attempt.seconds > attempt.timeout_seconds / 2:
+        logger.warning(
+            "OpenAI took more than half the time allowed: purpose=%s model=%s service_tier=%s seconds=%.0f timeout=%.0f%s",
+            context.purpose.value,
+            model,
+            service_tier,
+            attempt.seconds,
+            attempt.timeout_seconds,
+            _chapter_field(context),
+        )
     tokens = _token_counts(body)
     if tokens is None:
         return
     logger.info(
-        "OpenAI usage purpose=%s model=%s prompt_tokens=%s cached_tokens=%s completion_tokens=%s%s",
+        "OpenAI usage purpose=%s model=%s prompt_tokens=%s cached_tokens=%s completion_tokens=%s "
+        "reasoning_tokens=%s seconds=%.0f service_tier=%s%s",
         context.purpose.value,
         model,
         tokens.input_tokens,
         tokens.cached_tokens,
         tokens.output_tokens,
+        tokens.reasoning_tokens,
+        attempt.seconds,
+        service_tier,
         _chapter_field(context),
     )
-    _store(context, model, body.get("service_tier") or _DEFAULT_TIER, tokens)
+    _store(context, model, service_tier, tokens)
 
 
 @contextmanager
-def timeout_recorded(context: UsageContext, model: str) -> Iterator[None]:
-    """Record a timeout of the one OpenAI call made in the block, and let it through.
+def timed_call(context: UsageContext, model: str, attempt: CallAttempt) -> Iterator[None]:
+    """Time the one OpenAI call made in the block into *attempt*, and record a timeout before letting it through.
 
     Only a timeout while waiting for the answer counts, because OpenAI bills nothing for a request it never
     received whole.
@@ -77,16 +102,17 @@ def timeout_recorded(context: UsageContext, model: str) -> Iterator[None]:
     started = time.monotonic()
     try:
         yield
+        attempt.seconds = time.monotonic() - started
     except httpx2.ReadTimeout:
         logger.warning(
             "OpenAI call timed out and may have been billed: purpose=%s model=%s service_tier=%s seconds=%.0f%s",
             context.purpose.value,
             model,
-            _DEFAULT_TIER,
+            attempt.service_tier,
             time.monotonic() - started,
             _chapter_field(context),
         )
-        _store(context, model, _DEFAULT_TIER, None)
+        _store(context, model, attempt.service_tier, None)
         raise
 
 

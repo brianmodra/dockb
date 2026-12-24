@@ -143,10 +143,8 @@ lose the chapter. If the chapter was saved again meanwhile, the row belongs to t
 
 ## 6. Order of work
 
-1. The point-of-view model setting, the additions to the usage log line, and the warning for slow answers.
-2. Flex for the point-of-view analysis.
-3. Flex for attribution, pronouns and the judge.
-4. Keeping the stored row until its job has finished.
+1. Flex for the point-of-view analysis.
+2. Keeping the stored row until its job has finished.
 
 Tests cover a retry that succeeds, `Retry-After`, the switch to standard and back, a timeout and its
 warning, the switch after repeated timeouts, the count returning to zero after a flex answer, the timeout of

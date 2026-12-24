@@ -233,7 +233,7 @@ class TestWireServices:
     def test_wire_records_model_usage_in_the_account_store_until_unwired(self, tmp_path: Path) -> None:
         from dockb.composition import unwire, wire
         from dockb.infrastructure.accounts.model_usage import UsagePurpose
-        from dockb.services.openai_usage import UsageContext, record_usage
+        from dockb.services.openai_usage import CallAttempt, UsageContext, record_usage
 
         def usage_rows() -> list[tuple[str]]:
             with closing(sqlite3.connect(tmp_path / "dockb_app.db")) as connection:
@@ -243,10 +243,10 @@ class TestWireServices:
         body = {"usage": {"input_tokens": 1, "output_tokens": 1}}
         wire(MagicMock(), document_base_dir=tmp_path, accounts_base_dir=tmp_path)
         try:
-            record_usage(context, "gpt-5.4", body)
+            record_usage(context, "gpt-5.4", body, attempt=CallAttempt(timeout_seconds=120.0))
         finally:
             unwire()
-        record_usage(context, "gpt-5.4", body)
+        record_usage(context, "gpt-5.4", body, attempt=CallAttempt(timeout_seconds=120.0))
 
         assert usage_rows() == [("acct-1",)]
 

@@ -9,7 +9,7 @@ import httpx2
 import pytest
 
 from dockb.infrastructure.accounts.model_usage import ModelUsage, UsagePurpose
-from dockb.services import ai_chat, mentions
+from dockb.services import ai_chat, mentions, openai_usage
 from dockb.services.openai_usage import UsageContext, set_usage_store
 
 _JUDGE = UsageContext(account_id="acct-1", purpose=UsagePurpose.MENTION_JUDGE)
@@ -92,7 +92,8 @@ def test_each_call_logs_its_usage_under_the_callers_purpose(monkeypatch, caplog:
         )
 
     assert [r.getMessage() for r in caplog.records if r.name == "dockb.services.openai_usage"] == [
-        "OpenAI usage purpose=attribution model=gpt-4.1-mini prompt_tokens=12 cached_tokens=0 completion_tokens=3 chapter=c9"
+        "OpenAI usage purpose=attribution model=gpt-4.1-mini prompt_tokens=12 cached_tokens=0 completion_tokens=3 "
+        "reasoning_tokens=0 seconds=0 service_tier=auto chapter=c9"
     ]
 
 
@@ -360,3 +361,23 @@ def test_a_call_waits_two_minutes_unless_its_caller_allows_longer(monkeypatch) -
     mentions.openai_complete("prompt", usage_context=_JUDGE, model="gpt-4.1", timeout_seconds=300.0)
 
     assert [call["timeout"] for call in calls] == [120.0, 300.0]
+
+
+@_BOTH_CALLS
+def test_the_usage_line_tells_how_long_the_call_took(
+    monkeypatch, caplog: pytest.LogCaptureFixture, ask: Callable[[UsageContext], str]
+) -> None:
+    clock = iter([100.0, 131.0])
+    monkeypatch.setattr(openai_usage.time, "monotonic", lambda: next(clock))
+
+    class _Answer(_Response):
+        def json(self) -> dict[str, Any]:
+            return {**super().json(), "output": [{"type": "message", "content": [{"type": "output_text", "text": "Hi"}]}]}
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setattr(mentions.httpx2, "post", lambda _url, **_kwargs: _Answer())
+
+    with caplog.at_level(logging.INFO, logger="dockb.services.openai_usage"):
+        ask(_JUDGE)
+
+    assert "seconds=31" in caplog.text
