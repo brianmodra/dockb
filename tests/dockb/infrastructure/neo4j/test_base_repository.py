@@ -131,3 +131,12 @@ class TestBaseRepositorySaveMany:
         with pytest.raises(ValueError, match="dirty"):
             repo.save_many([(model, {})])
         session.run.assert_not_called()
+
+
+class TestRunBatched:  # pylint: disable=too-few-public-methods
+    def test_every_batch_names_the_account_its_rows_belong_to(self):
+        session = MagicMock()
+        rows = [{"id": str(number), "owner": "acct-1"} for number in range(501)]
+        _ConcreteRepo(session)._run_batched("WRITE", rows)
+        assert [len(call.args[1]["rows"]) for call in session.run.call_args_list] == [500, 1]
+        assert [call.args[1]["owner"] for call in session.run.call_args_list] == ["acct-1", "acct-1"]

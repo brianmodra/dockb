@@ -69,10 +69,14 @@ class BaseRepository(ABC, Generic[M]):  # pylint: disable=too-few-public-methods
             self.save(model, session=session, **parent_ids)
 
     def _run_batched(self, cypher: str, rows: list[dict[str, Any]], *, session: SessionLike | None = None) -> None:
-        """Run *cypher* once per ``_BATCH_SIZE`` slice of *rows* under ``$rows``."""
+        """Run *cypher* once per ``_BATCH_SIZE`` slice of *rows* under ``$rows``.
+
+        The rows all belong to one account, which ``$owner`` names so that a
+        ``PooledSession`` can keep the batch apart from that account's transactions.
+        """
         session = session or self._session
         for start in range(0, len(rows), _BATCH_SIZE):
-            session.run(cypher, {"rows": rows[start : start + _BATCH_SIZE]})
+            session.run(cypher, {"rows": rows[start : start + _BATCH_SIZE], "owner": rows[start]["owner"]})
 
     @property
     @abstractmethod
