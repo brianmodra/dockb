@@ -38,6 +38,7 @@ from .common import (
 from .common import (
     reject_unknown_user as _reject_unknown_user,
 )
+from .credits import CREDITS_SCHEMA_SQL, CreditStoreMixin, add_credit_tables
 from .exports import EXPORTS_SCHEMA_SQL, ExportStoreMixin, add_exports, share_line_spacing
 from .model_usage import MODEL_USAGE_SCHEMA_SQL, ModelUsageStoreMixin, add_model_usage_table
 from .pending_work import PENDING_WORK_SCHEMA_SQL, PendingWorkStoreMixin, accept_every_kind_of_work, add_pending_model_work
@@ -74,7 +75,13 @@ logger = logging.getLogger(__name__)
 
 
 class AccountStore(  # pylint: disable=too-many-public-methods
-    SessionStoreMixin, TwoFactorStoreMixin, PendingWorkStoreMixin, PovAnalysisStoreMixin, ExportStoreMixin, ModelUsageStoreMixin
+    SessionStoreMixin,
+    TwoFactorStoreMixin,
+    PendingWorkStoreMixin,
+    PovAnalysisStoreMixin,
+    ExportStoreMixin,
+    ModelUsageStoreMixin,
+    CreditStoreMixin,
 ):
     """SQLite store for users, oauth accounts, and per-user app state.
 
@@ -682,7 +689,7 @@ class AccountStore(  # pylint: disable=too-many-public-methods
             connection.close()
 
 
-_SCHEMA_VERSION = 22
+_SCHEMA_VERSION = 23
 
 # The app-state columns the editor writes through ``set_app_state``.
 APP_STATE_FIELDS = (
@@ -909,6 +916,7 @@ _MIGRATIONS: tuple[tuple[int, Callable[[sqlite3.Connection], None]], ...] = (
     (20, add_sessions),
     (21, add_last_totp_step),
     (22, accept_every_kind_of_work),
+    (23, add_credit_tables),
 )
 
 _BASE_SCHEMA = """
@@ -975,5 +983,6 @@ _SCHEMA = (
     + IGNORED_POV_SENTENCES_SCHEMA_SQL
     + EXPORTS_SCHEMA_SQL
     + MODEL_USAGE_SCHEMA_SQL
+    + CREDITS_SCHEMA_SQL
     + SESSIONS_SCHEMA_SQL
 )

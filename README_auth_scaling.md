@@ -62,10 +62,9 @@ addresses that an administrator supplied. Accounts are still never merged by ema
 
 ### Limits per account
 
-Every account's model calls are paid for with the server's one `OPENAI_API_KEY`, and `log_usage`
-records tokens without naming the account or refusing anything. One registered stranger could
-therefore spend without limit. [`README_token_usage.md`](README_token_usage.md) §2 records every call
-against its account. Before registration opens, each account needs:
+Every account's model calls are paid for with the server's one `OPENAI_API_KEY`. Each call is recorded against
+its account ([`README_token_usage.md`](README_token_usage.md) §2), but only chat has a limit, so one registered
+stranger could spend without limit. Before registration opens, each account needs:
 
 - a credit balance that every paid job is charged to, as described in [`README_billing.md`](README_billing.md);
 - a server-wide spending limit that pauses model features and leaves writing available;

@@ -4,7 +4,7 @@
 
 This note describes the one SQLite file that holds everything DockB keeps about its accounts: the people and their
 sign-ins, second factors and password resets, each writer's editor settings, accepted words, export
-templates and contact details, what each account's AI calls used, and the AI work waiting for after hours. It is separate
+templates and contact details, what each account's AI calls used, its credits, and the AI work waiting for after hours. It is separate
 from the graph database, which holds the manuscripts.
 
 It is for anyone changing what is stored about an account. It lists every table, how an existing database is
@@ -157,7 +157,8 @@ Version 17 gave each stored export template one line spacing, its body text's.
 Version 18 added `model_usage` and its indexes, with `IF NOT EXISTS`, and version 19
 `users.is_admin`, with the `PRAGMA table_info` check. Version 20 added `sessions`, with `IF NOT EXISTS`, and
 version 21 `users.last_totp_step`, with the `PRAGMA table_info` check. Version 22 rebuilt
-`pending_model_work` again, to accept `chapter_retry`.
+`pending_model_work` again, to accept `chapter_retry`. Version 23 added `credit_ledger` and
+`credit_buffers`, with `IF NOT EXISTS`.
 
 ### `app_state`
 
@@ -260,6 +261,33 @@ so that erasing an account does not change past totals. `purpose` has no `CHECK`
 when a purpose is added; `UsagePurpose` is the list.
 `sum_model_usage` adds the rows up for the reports, by quarter-hour at the finest, so that a report does not load
 every call.
+
+### `credit_ledger`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | INTEGER | Primary key. |
+| `occurred_at` | INTEGER | UTC milliseconds since the epoch. |
+| `account_id` | TEXT | `users.id` without a foreign key, so that erasing an account keeps the record of its payments. |
+| `kind` | TEXT | From `LedgerKind`; no `CHECK`, because SQLite cannot alter one when a kind is added. |
+| `job`, `unit`, `quantity` | TEXT, TEXT, INTEGER | What a charge was for; `NULL` for any other kind. |
+| `credits` | INTEGER | Added to the balance, so a charge's are negative. |
+| `buffer_credits` | INTEGER | The part of a charge that the balance did not cover. |
+
+An account's balance is the sum of `credits`. No accessor changes or deletes a row, so the record of what a writer
+paid and spent can be trusted. `add_credit_charge` reads the balance and writes its row inside one `BEGIN IMMEDIATE`
+transaction, so two charges made at once cannot both spend the same credits.
+
+### `credit_buffers`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `account_id` | TEXT | Primary key; `users.id`, as in `credit_ledger`. |
+| `size` | INTEGER | The credits the last purchase allowed. |
+| `used` | INTEGER | The credits taken since. It can pass `size`, because calls already running are not stopped. |
+
+An account that has bought nothing has no row, and no buffer. [`README_billing.md`](../../../../README_billing.md) §2
+says what the buffer is for.
 
 ### `sessions`
 

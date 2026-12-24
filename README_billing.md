@@ -44,7 +44,12 @@ purchase, a charge or a correction. A charge names the job, the quantity, whethe
 and the credits, so a later price change does not alter past charges. Rows are never changed; a correction
 is a new row. The ledger is separate from `model_usage`, which records the tokens OpenAI billed.
 
-The charge is written after a job's call succeeds, so a failed one costs nothing. Credits do not expire.
+The charge is written after a job's call succeeds, so a failed one costs nothing. Credits are whole numbers, and
+do not expire.
+
+A charge takes what it can from the balance, and the rest from the buffer. Its row holds the two parts
+separately, so the balance is the sum of the credits alone and a later purchase never pays for buffer that was
+used. A charge never takes the balance below zero; only a refund can.
 
 ### The buffer
 
@@ -54,8 +59,9 @@ not cut off without warning.
 
 - The writer is told when they enter the buffer and how much is left, and again near its end.
 - It is checked before every call, not only at the start of a job, so a long job stops soon after the
-  buffer runs out and keeps its finished results. Calls already running can exceed it slightly.
-- Each purchase sets it to a share of the pack bought, so buying small packs does not earn more of it.
+  buffer runs out and keeps its finished results. Calls already running can exceed it slightly, and
+  DockB bears the excess.
+- Each purchase replaces it with 10% of the pack bought, rounded down and with nothing used, so buying small packs does not earn more of it.
 - A new account has none until its first purchase, so its cost is known.
 
 ### When the buffer is used up
@@ -140,7 +146,7 @@ The connection to Paddle, and the mock used until there is an account, are desig
 - Purchases are stored under DockB's own account id with the provider's name and reference. Credits are held
   only by DockB, so the provider or the selling business can change without affecting them.
 - A refund or a reversed payment removes the credits that purchase added. If some were already used, the
-  balance goes negative, and AI stops until it is made up.
+  balance goes negative, and AI stops until it is made up, even if some of the buffer is left.
 
 ### Adding Stripe later
 
@@ -159,9 +165,9 @@ All are in `dockb_app.db`, and name the account by `users.id`.
 
 | Table | Holds |
 |-------|-------|
-| `credit_ledger` | One row per welcome grant, purchase, charge or correction: the time, kind, job, unit (`word` or `call`), quantity and credits. The balance is their sum. |
+| `credit_ledger` | One row per welcome grant, purchase, charge or correction: the time, kind, job, unit (`word` or `call`), quantity, credits and, for a charge, the part that the balance did not cover (`buffer_credits`). The balance is the sum of the credits. |
 | `credit_purchases` | One row per pack: the credits, the amount and currency, the provider's reference, and whether it is pending, paid or refunded. |
-| `credit_buffers` | The size of each account's buffer and how much of it is used. A charge can fall partly on the balance and partly on the buffer. |
+| `credit_buffers` | The size of each account's buffer and how much of it is used. |
 | `provider_events` | The id of each webhook already handled. |
 
 Purchases outlive an erased account where tax law requires records to be kept.
@@ -220,4 +226,3 @@ These need an accountant or lawyer's answer before the first sale:
 
 - What each job costs, by the word or by the call.
 - The size and price of the credit packs.
-- The size of the buffer, which DockB pays for. The proposal is 10% of the pack.
