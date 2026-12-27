@@ -1,14 +1,7 @@
-import { createALargeSmallIcon, createMarkdownIcon } from "./modeIcons";
 import { createConnectivityIcon } from "./connectivityIcon";
 import { createUserRoundIcon } from "./userIcon";
 
-export type Mode = "wysiwyg" | "raw";
-
 export interface MenubarOptions {
-  mode?: Mode;
-  /** Whether the raw-markdown mode is available; off, the mode toggle is disabled. */
-  rawMarkdownEnabled?: boolean;
-  onMode?: (mode: Mode) => void;
   onOpen?: () => void;
   onImport?: () => void;
   onNewChapter?: () => void;
@@ -91,19 +84,11 @@ export interface Menubar {
   element: HTMLElement;
   /** The right-aligned group holding Settings, the user menu, and the editor's status labels. */
   right: HTMLElement;
-  /** Redraw the mode toggle for *mode* (icon and tooltip). */
-  setMode: (mode: Mode) => void;
-  /** Enable or disable the mode toggle (and re-word its tooltip) for raw markdown. */
-  setRawMarkdownEnabled: (enabled: boolean) => void;
   /** Show the signed-in username (hiding the menu when empty), with the administrator's entries for one only. */
   setUser: (username: string, isAdmin?: boolean) => void;
   /** Redraw the connectivity icon and offline-disabled menu items. */
   setOnline: (online: boolean) => void;
 }
-
-const WYSIWYG_TOOLTIP = "Switch editor to raw markdown mode";
-const RAW_TOOLTIP = "Switch editor to WYSIWYG";
-const RAW_MARKDOWN_DISABLED_TOOLTIP = "Change user settings to enable raw markdown mode.";
 
 export function buildMenubar(options: MenubarOptions): Menubar {
   const element = document.createElement("div");
@@ -114,10 +99,7 @@ export function buildMenubar(options: MenubarOptions): Menubar {
   right.className = "menubar-right";
   right.dataset.testid = "menubar-right";
 
-  let rawMarkdownEnabled = options.rawMarkdownEnabled ?? false;
   let online = options.online ?? true;
-  const toggle = buildModeToggle(options.mode ?? "wysiwyg", options.onMode);
-  applyMode(toggle, options.mode ?? "wysiwyg", rawMarkdownEnabled);
 
   let userContainer: HTMLElement | null = null;
   let userName: HTMLSpanElement | null = null;
@@ -148,9 +130,6 @@ export function buildMenubar(options: MenubarOptions): Menubar {
       showAdminItems = built.showAdminItems;
     } else {
       element.append(buildMenu(menu, options, offlineButtons).container);
-      if (menu.key === "File") {
-        element.append(toggle);
-      }
     }
   }
   element.append(right);
@@ -169,12 +148,7 @@ export function buildMenubar(options: MenubarOptions): Menubar {
   return {
     element,
     right,
-    setMode: (mode) => applyMode(toggle, mode, rawMarkdownEnabled),
     setOnline,
-    setRawMarkdownEnabled: (enabled) => {
-      rawMarkdownEnabled = enabled;
-      applyMode(toggle, toggle.dataset.mode as Mode, enabled);
-    },
     setUser: (username, isAdmin = false) => {
       showAdminItems(isAdmin);
       if (userName) {
@@ -185,36 +159,6 @@ export function buildMenubar(options: MenubarOptions): Menubar {
       }
     },
   };
-}
-
-function buildModeToggle(initial: Mode, onMode?: (mode: Mode) => void): HTMLButtonElement {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "mode-toggle";
-  button.dataset.testid = "mode-toggle";
-  button.dataset.mode = initial;
-  button.addEventListener("click", () => {
-    if (button.disabled) {
-      return;
-    }
-    onMode?.(button.dataset.mode === "raw" ? "wysiwyg" : "raw");
-  });
-  return button;
-}
-
-function applyMode(button: HTMLButtonElement, mode: Mode, rawMarkdownEnabled: boolean): void {
-  button.dataset.mode = mode;
-  button.replaceChildren(mode === "wysiwyg" ? createMarkdownIcon() : createALargeSmallIcon());
-  if (rawMarkdownEnabled) {
-    button.disabled = false;
-    const title = mode === "wysiwyg" ? WYSIWYG_TOOLTIP : RAW_TOOLTIP;
-    button.title = title;
-    button.setAttribute("aria-label", title);
-  } else {
-    button.disabled = true;
-    button.title = RAW_MARKDOWN_DISABLED_TOOLTIP;
-    button.setAttribute("aria-label", RAW_MARKDOWN_DISABLED_TOOLTIP);
-  }
 }
 
 function buildConnectivityButton(online: boolean, onClick?: () => void): HTMLButtonElement {

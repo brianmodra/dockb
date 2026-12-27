@@ -2,7 +2,8 @@ import type { EditorFont } from "../api/types";
 import { DEFAULT_EDITOR_FONT, DEFAULT_EDITOR_FONT_SIZE } from "../state/appState";
 import { ResizeHandle } from "./ResizeHandle";
 import { ResponseArea, type ResponseButton, type ResponseFunctions, type ResponseObject } from "./responseArea";
-import { buildMenubar, type Menubar, type Mode } from "./menubar";
+import type { Mode } from "./chapterBar";
+import { buildMenubar, type Menubar } from "./menubar";
 import { createSaveIcon } from "./saveIcon";
 import { createSparklesIcon } from "./sparklesIcon";
 import { acceptCompletion, commandCompletion, type CommandCompletion } from "../promptCompletion";
@@ -11,6 +12,7 @@ import { PromptHistory } from "../promptHistory";
 export interface AppLayoutOptions {
   initialMode?: Mode;
   onMode?: (mode: Mode) => void;
+  onRawMarkdownEnabled?: (enabled: boolean) => void;
   onSave?: () => void;
   onOpen?: () => void;
   onImport?: () => void;
@@ -100,12 +102,6 @@ export class AppLayout {
     this.element.className = "app-shell";
 
     const menubar = buildMenubar({
-      mode: this.mode,
-      onMode: (mode) => {
-        this.mode = mode;
-        this.applyMode();
-        options.onMode?.(mode);
-      },
       onOpen: options.onOpen,
       onImport: options.onImport,
       onNewChapter: options.onNewChapter,
@@ -284,11 +280,11 @@ export class AppLayout {
 
   /**
    * Turn raw-markdown mode on or off for the session. Turning it off drops the
-   * editor back to WYSIWYG (if it was raw) and disables the mode toggle.
+   * editor back to WYSIWYG (if it was raw) and disables the raw tab.
    */
   setRawMarkdownEnabled(enabled: boolean): void {
     this.rawMarkdownEnabledFlag = enabled;
-    this.menubar.setRawMarkdownEnabled(enabled);
+    this.options.onRawMarkdownEnabled?.(enabled);
     if (!enabled && this.mode === "raw") {
       this.setMode("wysiwyg");
     }
@@ -583,6 +579,5 @@ export class AppLayout {
   private applyMode(): void {
     const edit = this.element.querySelector<HTMLElement>("[data-testid='panel-edit']");
     edit?.setAttribute("data-mode", this.mode);
-    this.menubar.setMode(this.mode);
   }
 }

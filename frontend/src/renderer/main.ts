@@ -196,6 +196,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     onSave: () => {
       void editPanel?.save();
     },
+    onRawMarkdownEnabled: (enabled) => editPanel?.setRawMarkdownEnabled(enabled),
     onMode: (mode) => {
       editPanel?.setMode(mode);
       if (connectivity.isOnline()) {
@@ -477,6 +478,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     stateController = controller;
     editPanel.onMessage = (text) => layout.pushMessage(text);
     editPanel.onDirtyChange = (dirty) => layout.setDirty(dirty);
+    editPanel.onModeChosen = (mode) => layout.setMode(mode);
     let caretNoteKey: string | null = null;
     /**
      * Where the `data-speakers` entry of each quote opened in the speaker dialog

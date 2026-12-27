@@ -528,7 +528,7 @@ describe("renderer shell", () => {
 
     expect(popupShown()).toBe(true);
 
-    document.querySelector<HTMLButtonElement>("[data-testid='mode-toggle']")!.click();
+    document.querySelector<HTMLButtonElement>("[data-testid='chapter-tab-raw']")!.click();
 
     expect(popupShown()).toBe(false);
   });
@@ -884,7 +884,7 @@ describe("renderer shell", () => {
 
     document.querySelector<HTMLElement>("[data-testid='menu-item-word-frequency']")!.click();
     await settle();
-    document.querySelectorAll<HTMLElement>("[role='tab']")[4].click();
+    document.querySelectorAll<HTMLElement>(".modal-overlay [role='tab']")[4].click();
     document.querySelector<HTMLElement>("[data-testid='word-frequency-entry']")!.click();
     await settle();
 

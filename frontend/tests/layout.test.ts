@@ -118,11 +118,11 @@ describe("AppLayout", () => {
     expect(onOpenLanguageSettings).toHaveBeenCalledTimes(1);
   });
 
-  it("reports mode through the mode toggle and updates the edit panel", () => {
+  it("marks the edit panel with the mode", () => {
     const layout = new AppLayout({});
     document.body.append(layout.element);
     layout.setRawMarkdownEnabled(true);
-    layout.element.querySelector<HTMLElement>('[data-testid="mode-toggle"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    layout.setMode("raw");
     const edit = layout.element.querySelector<HTMLElement>('[data-testid="panel-edit"]')!;
     expect(layout.mode).toBe("raw");
     expect(edit.getAttribute("data-mode")).toBe("raw");
@@ -475,14 +475,12 @@ describe("AppLayout", () => {
     expect(onSignOut).toHaveBeenCalledTimes(1);
   });
 
-  it("disables the mode toggle by default and enables it when raw markdown is allowed", () => {
-    const layout = new AppLayout({});
-    document.body.append(layout.element);
-    const toggle = layout.element.querySelector<HTMLButtonElement>('[data-testid="mode-toggle"]')!;
-    expect(toggle.disabled).toBe(true);
-
+  it("says when raw markdown is turned on or off", () => {
+    const onRawMarkdownEnabled = vi.fn();
+    const layout = new AppLayout({ onRawMarkdownEnabled });
     layout.setRawMarkdownEnabled(true);
-    expect(toggle.disabled).toBe(false);
+    layout.setRawMarkdownEnabled(false);
+    expect(onRawMarkdownEnabled.mock.calls).toEqual([[true], [false]]);
   });
 
   it("drops the editor back to WYSIWYG when raw markdown is turned off while raw", () => {

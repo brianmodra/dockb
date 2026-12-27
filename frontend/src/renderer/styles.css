@@ -435,8 +435,7 @@ body {
 }
 
 .save-button,
-.word-frequency-restore,
-.mode-toggle {
+.word-frequency-restore {
   display: inline-flex;
   align-items: center;
   border: none;
@@ -448,13 +447,8 @@ body {
 }
 
 .save-button:hover,
-.word-frequency-restore:hover,
-.mode-toggle:hover:not(:disabled) {
+.word-frequency-restore:hover {
   background: var(--surface-warm);
-}
-
-.mode-toggle:disabled {
-  cursor: default;
 }
 
 /* `display: inline-flex` above would beat the user agent's `[hidden] { display:
@@ -1212,7 +1206,7 @@ body {
   text-decoration: underline wavy var(--accent-bright-indigo);
 }
 
-.edit-panel.is-busy {
+.edit-panel.is-busy > :not(.chapter-bar) {
   opacity: 0.5;
   pointer-events: none;
 }
@@ -1222,7 +1216,7 @@ body {
 }
 
 /*
- * In raw mode the header is hidden, so CodeMirror's scroller fills the panel and scrolls both
+ * In raw mode CodeMirror's scroller fills the panel and scrolls both
  * ways. The panel's own scroller would grow to the chapter's full height and put the horizontal
  * scrollbar under the last line instead of at the bottom of the window.
  */
@@ -1234,8 +1228,56 @@ body {
   height: 100%;
 }
 
+.chapter-bar {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  height: 26px;
+  background: var(--accent-light-bright-ochre);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+
+.chapter-tabs {
+  flex: none;
+  display: flex;
+}
+
+.chapter-tab {
+  display: inline-flex;
+  align-items: center;
+  border: none;
+  padding: 0 8px;
+  background: var(--accent-greyed-ochre);
+  color: var(--neutral-dark);
+  font: inherit;
+  cursor: pointer;
+}
+
+.chapter-tab[aria-selected="true"] {
+  background: var(--accent-light-bright-ochre);
+}
+
+.chapter-tab:hover:not(:disabled) {
+  background: var(--accent-light-ochre);
+}
+
+.chapter-tab:disabled {
+  cursor: default;
+}
+
+.chapter-tab:disabled .mode-icon {
+  opacity: 0.4;
+}
+
+.chapter-tab .mode-icon {
+  font-size: 17.5px;
+}
+
 .edit-panel .chapter-header {
-  padding: 8px 12px 6px;
+  flex: 1;
+  min-width: 0;
+  padding: 0 12px;
   color: var(--neutral-dark);
   font-family: var(--font-ui);
   font-size: 12px;
@@ -1243,13 +1285,14 @@ body {
   cursor: default;
   user-select: none;
   display: flex;
-  align-items: baseline;
+  align-items: center;
 }
 
-/* `display: flex` above would beat the user agent's `[hidden] { display: none }`, and the hidden
-   header would push the raw editor's horizontal scrollbar below the panel. */
-.edit-panel .chapter-header[hidden] {
-  display: none;
+.chapter-header__identity {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chapter-header__title {

@@ -12,11 +12,6 @@ import type { ApiClient } from "../api/client";
 import type { ChapterListRow, DocumentContentResponse } from "../api/types";
 import { reportError } from "../log";
 import type { CacheChapter, FileCache } from "../state/fileCache";
-import {
-  characterHeaderText,
-  frontMatterFields,
-  manuscriptHeaderParts,
-} from "./characterHeader";
 import { countWords } from "./chapterText";
 import type { ProofreadingDiagnostic } from "../api/types";
 import {
@@ -43,7 +38,7 @@ import {
   type WysiwygDiagnostic,
   screenTopOf,
 } from "./wysiwyg";
-import type { Mode } from "./menubar";
+import { ChapterBar, type Mode } from "./chapterBar";
 import type { ChapterView, ChapterViewStore } from "../state/chapterViewStore";
 import { rawPointAt, rawPosOf } from "./chapterViewPoints";
 import { rawCaretPlace, rawPosOfPlace, scrollTopKeepingCaretAt, type CaretPlace } from "./modeSwitchCaret";
@@ -106,6 +101,8 @@ export class EditPanel {
   viewStore: ChapterViewStore | null = null;
   /** Called with each chapter the writer opens, once its text is loaded. */
   onOpened: (chapterId: string) => void = () => {};
+  /** Called with the mode of the tab the writer clicks; `setMode` then shows it. */
+  onModeChosen: (mode: Mode) => void = () => {};
   private view: EditorView;
   private readonly scroller: HTMLElement;
   private readonly formatPopup = new FormatPopup();
@@ -125,8 +122,7 @@ export class EditPanel {
   private busy = false;
   private frozen = false;
   private readonly lockedChapters = new Set<string>();
-  private readonly header: HTMLElement;
-  private wordCountElement: HTMLElement | null = null;
+  private readonly bar = new ChapterBar();
   private rawProofreading = new Map<CodeMirrorDiagnostic, WysiwygDiagnostic>();
   private changeCount = 0;
   private replacing = false;
@@ -151,10 +147,7 @@ export class EditPanel {
     this.element.className = "edit-panel";
     this.element.dataset.testid = "edit-panel";
 
-    this.header = document.createElement("div");
-    this.header.className = "chapter-header";
-    this.header.dataset.testid = "chapter-header";
-    this.header.setAttribute("contenteditable", "false");
+    this.bar.onTab = (tab) => this.onModeChosen(tab);
 
     this.rawHost = document.createElement("div");
     this.rawHost.dataset.testid = "edit-raw";
@@ -162,19 +155,16 @@ export class EditPanel {
     this.wysiwygHost.dataset.testid = "edit-wysiwyg";
     const scroll = document.createElement("div");
     scroll.className = "edit-scroll";
-    // the header lives inside the scroll container, so the original scrollbar
-    // covers it alongside the chapter text and nothing spills into .panel to
-    // grow a second, far-right scrollbar
     const sheet = document.createElement("div");
     sheet.className = "edit-sheet";
-    sheet.append(this.header, this.rawHost, this.wysiwygHost);
+    sheet.append(this.rawHost, this.wysiwygHost);
     scroll.append(sheet);
     this.searchBar = new EditorSearchBar({
       onSearch: (words) => this.search(words),
       onPrevious: () => this.goToMatch(this.searchSteps().previous),
       onNext: () => this.goToMatch(this.searchSteps().next),
     });
-    this.element.append(scroll, this.formatPopup.element, this.searchBar.element);
+    this.element.append(this.bar.element, scroll, this.formatPopup.element, this.searchBar.element);
     this.scroller = scroll;
     scroll.addEventListener("scroll", () => this.formatPopup.close(), { capture: true });
     // A scroll event does not bubble, and the raw view scrolls inside its own element.
@@ -454,6 +444,10 @@ export class EditPanel {
 
   getMode(): Mode {
     return this.mode;
+  }
+
+  setRawMarkdownEnabled(enabled: boolean): void {
+    this.bar.setRawMarkdownEnabled(enabled);
   }
 
   setMode(mode: Mode): void {
@@ -745,6 +739,7 @@ export class EditPanel {
     this.cachePath = null;
     this.lastCanonicalText = null;
     this.replaceDoc("");
+    this.updateHeader();
     this.notifyDirty();
     this.resetChangeCount(true);
     this.onSelectionChange?.();
@@ -1216,45 +1211,12 @@ export class EditPanel {
     const raw = this.mode === "raw";
     this.rawHost.hidden = !raw;
     this.wysiwygHost.hidden = raw;
-    // The raw view shows the front matter itself; the header would say it twice.
-    this.header.hidden = raw;
+    this.bar.select(this.mode);
     this.element.dataset.mode = this.mode;
   }
 
-  /**
-   * The un-editable identity line above the text: a character's name parts, or
-   * the manuscript chapter's title and its point of view.
-   */
   private updateHeader(): void {
-    this.wordCountElement = null;
-    if (this.lastCanonicalText === null) {
-      this.header.replaceChildren();
-      return;
-    }
-    const fields = frontMatterFields(this.lastCanonicalText);
-    if (fields.category === "Character") {
-      this.header.textContent = characterHeaderText(fields);
-      return;
-    }
-    const { title, pov } = manuscriptHeaderParts(fields);
-    const titleElement = document.createElement("span");
-    titleElement.className = "chapter-header__title";
-    titleElement.textContent = title;
-    const wordCountElement = document.createElement("span");
-    wordCountElement.className = "chapter-header__word-count";
-    wordCountElement.textContent = wordCountMessage(this.currentWordCount());
-    this.wordCountElement = wordCountElement;
-    if (pov === null) {
-      this.header.replaceChildren(titleElement, wordCountElement);
-      return;
-    }
-    const povElement = document.createElement("span");
-    povElement.className = "chapter-header__pov";
-    povElement.textContent = pov;
-    const identity = document.createElement("span");
-    identity.className = "chapter-header__identity";
-    identity.append(titleElement, document.createTextNode(", "), povElement);
-    this.header.replaceChildren(identity, wordCountElement);
+    this.bar.showChapter(this.lastCanonicalText, this.currentWordCount());
   }
 
   /** The number of words in the open chapter's body, counted in the front end. */
@@ -1268,9 +1230,7 @@ export class EditPanel {
 
   /** Update just the word-count label as the body changes, without rebuilding the header. */
   private refreshWordCount(): void {
-    if (this.wordCountElement !== null) {
-      this.wordCountElement.textContent = wordCountMessage(this.currentWordCount());
-    }
+    this.bar.setWordCount(this.currentWordCount());
   }
 
   /**
@@ -1348,10 +1308,6 @@ function lintSeverity(severity: string): "error" | "warning" | "info" | "hint" {
     return "hint";
   }
   return "warning";
-}
-
-function wordCountMessage(count: number): string {
-  return `This chapter contains ${count} words.`;
 }
 
 function saveMessage(response: DocumentContentResponse): string {

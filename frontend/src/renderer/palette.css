@@ -152,5 +152,5 @@
   --color-paper-lit: var(--white);
   --color-paper-shaded: var(--accent-stone);
   --color-chapter-title: var(--accent-forest);
-  --color-chapter-pov: var(--accent-bright-ochre);
+  --color-chapter-pov: var(--accent-dark-ochre);
 }

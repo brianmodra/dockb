@@ -47,11 +47,11 @@ means "unsaved on the backend". Read it for writer-visible behavior; file design
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────────┐
-│  File ▾  [M▾]   ⚙ ▾                                        [ –   ☐   ✕ ]    │
+│  File ▾                                              ⚙ ▾   [ –   ☐   ✕ ]    │
 ├──────────────────────┬──────────────────────────────────────────────┬────────┤
-│ 📚 document ▾        │                                              │ ║      │
+│ 📚 document ▾        │ [M↓][Aa] Title, from the …     … n words.    │ ║      │
 │   ▸ Act I ▾          │           E D I T   P A N E L                 │ ║ right│
-│     · Chapter 1      │    WYSIWYG shown; the [M▾] toggle switches to Raw MD   │ │ 3px  │
+│     · Chapter 1      │    WYSIWYG shown; the [M↓] tab shows Raw MD  │ ║ 3px  │
 │     · Chapter 2      │                                              │ ║ 10px │
 │   ▾ Act II           │                                              │ ║ floor│
 │     · Chapter 3      │              <same canonical doc>            │ ║ │││ ▓ │
@@ -66,12 +66,13 @@ means "unsaved on the backend". Read it for writer-visible behavior; file design
 
 Regions:
 
-1. **Top menu bar** (in-window, full width): File and a mode toggle on the left; on the
+1. **Top menu bar** (in-window, full width): File on the left; on the
    right, a save icon (shown only while the chapter has unsaved changes), the Settings cog (which
    holds **File Cache**), a blue globe/red unplug connectivity button in Electron immediately left
    of the username, and the signed-in username at the right edge.
 2. **Left panel**: document and chapter selector, resizable.
-3. **Edit panel**: the bulk of the window; WYSIWYG or Raw MD source of the current chapter.
+3. **Edit panel**: the bulk of the window; the chapter bar (§5), then the WYSIWYG or Raw MD source of the
+   current chapter.
 4. **Message panel**: one line by default, growable upward into a scrollback console.
 5. **Far-right panel**: ten pixels wide by default, resizable open; placeholder for later features.
 
@@ -101,13 +102,6 @@ message console at 24px minimum height), and the right panel starts at its 10px 
   pick it, confirm, then `DELETE /api/documents/{id}`; if it was the open document the
   editor and chapter list clear). Sign out and the user's settings live in the username's own
   menu (§3.1); there is no in-app quit button.
-- **Mode toggle** (an icon button just right of File) — switches the edit panel's view of the
-  same document. In WYSIWYG mode it shows the markdown icon (an "M" over a down arrow,
-  tooltip "Switch editor to raw markdown mode") and clicking it switches to Raw MD; in raw
-  mode it shows an Aa icon (tooltip "Switch editor to WYSIWYG") and clicking it switches
-  back. Raw markdown is off by default, so the toggle starts disabled with the tooltip "Change
-  user settings to enable raw markdown mode."; enabling raw markdown in the user's settings
-  re-enables it, and disabling it drops the editor back to WYSIWYG.
 - **Settings ⚙▾** — a cog glyph instead of the word "Settings". **Document…** edits the
   currently open document's title, author, and narrative perspective; with no document
   open it says to open one first. **Language…** opens
@@ -134,7 +128,7 @@ there; Escape closes the menu and returns focus to the editor, matching the othe
 menus. **Sign out** is the old File → Sign out: offer to save an unsaved buffer, end the session
 with `POST /api/auth/logout`, clear what the session owned, and show the gate again. **Settings**
 opens the user settings modal (§8). Its **"Enable raw markdown mode"** checkbox is off by default; once ticked it
-turns the mode toggle on, and the choice is stored per user, so it holds in later sessions too.
+turns the chapter bar's raw tab on, and the choice is stored per user, so it holds in later sessions too.
 
 An administrator's menu also has **Admin**, which offers to save an unsaved buffer and then opens the token usage page
 ([`README_token_usage.md`](README_token_usage.md) §5) in the same window. It is disabled offline, because the page
@@ -314,9 +308,24 @@ The panel is a sheet of paper, bordered and inset in a narrow white margin, with
 picture behind the text and a subtle shade from white at the top left to grey at the bottom right. Raw
 markdown is Courier Prime, falling back to the system monospace face when the web font is
 unavailable; WYSIWYG text is in the font chosen in the user settings (§8), which also set
-the text size of both. The identity line above the text keeps
-the chapter's title in green and, for a manuscript chapter, the "from the point of view of …"
-phrase in pastel amber.
+the text size of both.
+
+### Chapter bar (decided)
+
+A bar one line high sits above the text and does not scroll with it. It shows in every mode, on
+`--accent-light-bright-ochre`. From left to right it holds:
+
+- **Tabs** that choose how the chapter is shown: the markdown icon (an "M" over a down arrow) for Raw
+  MD, and the Aa icon for WYSIWYG. The selected tab has the bar's own colour, the others are
+  `--accent-greyed-ochre`, and the one under the pointer is `--accent-light-ochre`. Raw markdown is off
+  by default, so the raw tab starts disabled with the tooltip "Change user settings to enable raw
+  markdown mode."; the user's settings (§8) enable it, and disabling it again drops the editor back to
+  WYSIWYG.
+- **What the chapter is**: the title in green and, for a manuscript chapter with a point of view, "from
+  the point of view of …" in dark ochre; for a character, the parts of the name. Text too long for the
+  bar ends in an ellipsis.
+- **"This chapter contains n words."** at the right, for a manuscript chapter only. It follows the
+  writer's typing.
 
 Both views edit the **same canonical document**: the text is the model, and toggling Mode changes
 rendering, not the document behind the editor. The WYSIWYG is an editing surface, *not* a semantic
@@ -490,8 +499,8 @@ response-area function that opens a chapter scrolled to a paragraph, is in
   document is open it asks the writer to open one first.
 - **User settings** (username menu → Settings) — a modal with a checkbox, **"Enable raw markdown
   mode"**, off by default, and a time, **"Run AI work after"**, 22:00 by default. Ticking it and choosing **Done** turns the raw-markdown view on for the
-  session (and re-enables the mode toggle); unticking it drops the editor back to WYSIWYG and
-  disables the toggle. The choice is stored per user as `raw_markdown_enabled` in app state (when
+  session (and enables the chapter bar's raw tab); unticking it drops the editor back to WYSIWYG and
+  disables the tab. The choice is stored per user as `raw_markdown_enabled` in app state (when
   online), and restored at start-up before the stored edit mode, so a writer who left the editor in
   Raw MD returns to Raw MD.
   A changed time is stored as `after_hours_start`, with the browser's IANA zone as `time_zone`; the

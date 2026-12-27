@@ -344,13 +344,11 @@ from white at the top left to a subtle grey at the bottom right, stays still.
 
 Panels are built with `createElement`/`textContent` — no user data enters the
 DOM as HTML.
-- `menubar.ts` — File (Open, Import…, Info, Word frequency…, Export…, Delete ▸ Document) and a mode toggle on the left; Settings
-  (Document…, Language…, Dictionary…, Chapter list…, Export templates…) is the cog in the right-aligned group. The mode toggle sits
-  right of File: in WYSIWYG mode it shows a markdown icon (tooltip "Switch editor to raw markdown
-  mode") and clicking it switches to raw; in raw mode it shows an Aa icon (tooltip "Switch editor
-  to WYSIWYG") and clicking it switches back. The toggle is disabled — tooltip "Change user
-  settings to enable raw markdown mode." — until the user enables raw markdown in their settings
-  (see below). `layout.ts` puts the save button before the cog and the username after it: the
+- `chapterBar.ts` — the bar above the text (`../README_markdown_editor_ui.md` §5, "Chapter bar"), owned by
+  `EditPanel`. A click on a tab only asks for a mode: `AppLayout.setMode` decides, because it knows whether raw markdown
+  is enabled, and `EditPanel.setMode` then highlights the tab.
+- `menubar.ts` — File (Open, Import…, Info, Word frequency…, Export…, Delete ▸ Document) on the left; Settings
+  (Document…, Language…, Dictionary…, Chapter list…, Export templates…) is the cog in the right-aligned group. `layout.ts` puts the save button before the cog and the username after it: the
   save button appears only while the buffer is dirty, carries the tooltip "Save the chapter", and
   calls `onSave`; the username is a menu label (a `user-round` icon and the name) whose click opens
   a dropdown with **Sign out**, **Settings** and, for an administrator, **Admin**, exactly like the File and Settings menus.
@@ -378,12 +376,7 @@ DOM as HTML.
   `editPanel.open` → the `.../document` GET); a dirty buffer is saved first, and
   a failed save keeps the editor on the open chapter rather than losing the
   text. Re-clicking the
-  chapter already shown saves and reads nothing. Above the text (in the same scroll) sits the chapter's identity line
-  (`characterHeader.ts`, read-only): a character's name parts as one prose
-  line, or the title in green and its point of view in pastel amber, with the
-  chapter's word count ("This chapter contains n words.", counted in the front
-  end) pushed to the right in black; hidden in
-  raw mode, where the front matter is visible as text. **File ▸ Info** opens a
+  chapter already shown saves and reads nothing. **File ▸ Info** opens a
   modal showing the whole document's word count, read from
   `GET /api/documents/{id}/info`. The panel is shaded paper
   and its text is 18px unless the user settings say otherwise
@@ -418,7 +411,7 @@ DOM as HTML.
   select built from `getNarrativePerspectives()`; Settings → Document is its only entry point. The user-settings
   modal (`userSettingsModal`) carries the editor font and its size, saved as `editor_font` and `editor_font_size` in app state,
   the quotes new documents use, saved as `dialogue_quotes`, and the "Enable raw markdown mode" checkbox, which gates the
-  mode toggle. Its value is saved as `raw_markdown_enabled` in app state (when online) and
+  raw tab. Its value is saved as `raw_markdown_enabled` in app state (when online) and
   restored at start-up before the stored edit mode, which a disabled raw mode would refuse. When `getMe()` reports two-factor on (and the editor
   is online), it also shows **Remove two-factor authentication**, which opens
   `openTwoFactorRemoval` in `twoFactor.ts`: that dialog asks for a current code — mailing one first
@@ -538,7 +531,7 @@ select-document picker (`documentPicker.ts`
 (delete with confirm); Settings → Document edits the open document's title, author, narrative
 perspective, whether AI finds its characters and speakers every night, whether its point of view is analysed every night, and whether that analysis may suggest fixes; the chapter list's context menu renames the selected chapter. Mode, panel widths, and
 last document persist via `GET/PUT /api/app/state`. Raw markdown mode is off by default and is
-enabled for the session from the user settings, which also disables the mode toggle while off.
+enabled for the session from the user settings, which also disables the raw tab while off.
 
 ## Layout
 

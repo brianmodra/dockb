@@ -270,6 +270,34 @@ describe("theme colours", () => {
     expect(resolvedRuleBody(".chat-sparkle")).toContain("#c09000");
   });
 
+  it("draws the chapter bar and its tabs in ochre, with the selected tab joining the bar", () => {
+    const ochre = (name: string): string => `background: var(--accent-${name}-ochre)`;
+    expect(ruleBody(".chapter-bar")).toContain(ochre("light-bright"));
+    expect(ruleBody(".chapter-tab")).toContain(ochre("greyed"));
+    expect(ruleBody(".chapter-tab:hover:not(:disabled)")).toContain(ochre("light"));
+    expect(ruleBody('.chapter-tab[aria-selected="true"]')).toContain(ochre("light-bright"));
+  });
+
+  it("draws the menu bar's icon buttons without a box until the pointer is over them", () => {
+    expect(ruleBody(".save-button,\n.word-frequency-restore")).toContain("background: none");
+    expect(ruleBody(".save-button:hover,\n.word-frequency-restore:hover")).toContain("background: var(--surface-warm)");
+  });
+
+  it("draws the tab icons at 1.25 times the 14px they had in the menu bar", () => {
+    expect(ruleBody(".chapter-tab .mode-icon")).toContain("font-size: 17.5px");
+  });
+
+  it("keeps the chapter bar one line high, however long the title", () => {
+    expect(ruleBody(".chapter-bar")).toContain("flex: none");
+    const identity = ruleBody(".chapter-header__identity");
+    expect(identity).toContain("white-space: nowrap");
+    expect(identity).toContain("text-overflow: ellipsis");
+  });
+
+  it("leaves the chapter bar usable while the text is frozen", () => {
+    expect(ruleBody(".edit-panel.is-busy > :not(.chapter-bar)")).toContain("pointer-events: none");
+  });
+
   it("styles the chapter header like the chapter list", () => {
     const header = ruleBody(".edit-panel .chapter-header");
     expect(header).toContain("font-family: var(--font-ui)");

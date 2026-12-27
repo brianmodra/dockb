@@ -14,26 +14,24 @@ function dropdown(bar: { element: HTMLElement }, key: string): HTMLElement {
 }
 
 describe("menubar", () => {
-  it("renders the in-window File menu, mode toggle and Settings (cog) menu", () => {
+  it("renders the in-window File menu and Settings (cog) menu", () => {
     const bar = buildMenubar({});
     document.body.append(bar.element);
     expect(bar.element.getAttribute("data-testid")).toBe("menubar");
     expect(bar.element.querySelector('[data-testid="menu-File"]')?.textContent).toBe("File");
-    expect(bar.element.querySelector('[data-testid="mode-toggle"]')).not.toBeNull();
+    expect(Array.from(bar.element.children, (child) => child.className)).toEqual(["menu", "menubar-right"]);
     expect(bar.element.querySelector('[data-testid="menu-Mode"]')).toBeNull();
     expect(bar.element.querySelector('[data-testid="menu-Settings"]')?.textContent).toBe("⚙");
   });
 
-  it("groups the Settings cog on the right, away from File and the mode toggle", () => {
+  it("groups the Settings cog on the right, away from File", () => {
     const bar = buildMenubar({});
     document.body.append(bar.element);
     const right = bar.element.querySelector<HTMLElement>(".menubar-right")!;
     expect(right).not.toBeNull();
     expect(right.querySelector('[data-testid="menu-Settings"]')).not.toBeNull();
     expect(bar.element.querySelector('[data-testid="menu-File"]')).not.toBeNull();
-    expect(bar.element.querySelector('[data-testid="mode-toggle"]')).not.toBeNull();
     expect(right.querySelector('[data-testid="menu-File"]')).toBeNull();
-    expect(right.querySelector('[data-testid="mode-toggle"]')).toBeNull();
   });
 
   it("opens File with Open, Import, Info and Delete", () => {
@@ -88,85 +86,6 @@ describe("menubar", () => {
     openMenu(bar, "File");
     bar.element.querySelector('[data-testid="menu-item-open"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(onOpen).toHaveBeenCalledTimes(1);
-  });
-
-  it("shows the markdown icon and its tooltip in WYSIWYG mode, switching to raw on click", () => {
-    const onMode = vi.fn();
-    const bar = buildMenubar({ rawMarkdownEnabled: true, onMode });
-    document.body.append(bar.element);
-    const toggle = bar.element.querySelector<HTMLButtonElement>('[data-testid="mode-toggle"]')!;
-    expect(toggle.dataset.mode).toBe("wysiwyg");
-    expect(toggle.disabled).toBe(false);
-    expect(toggle.querySelector("svg")).not.toBeNull();
-    expect(toggle.title).toBe("Switch editor to raw markdown mode");
-    expect(toggle.getAttribute("aria-label")).toBe("Switch editor to raw markdown mode");
-    toggle.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(onMode).toHaveBeenCalledWith("raw");
-  });
-
-  it("shows the Aa icon and its tooltip in raw mode, switching back to WYSIWYG on click", () => {
-    const onMode = vi.fn();
-    const bar = buildMenubar({ mode: "raw", rawMarkdownEnabled: true, onMode });
-    document.body.append(bar.element);
-    const toggle = bar.element.querySelector<HTMLButtonElement>('[data-testid="mode-toggle"]')!;
-    expect(toggle.dataset.mode).toBe("raw");
-    expect(toggle.disabled).toBe(false);
-    expect(toggle.querySelector("svg")).not.toBeNull();
-    expect(toggle.title).toBe("Switch editor to WYSIWYG");
-    expect(toggle.getAttribute("aria-label")).toBe("Switch editor to WYSIWYG");
-    toggle.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(onMode).toHaveBeenCalledWith("wysiwyg");
-  });
-
-  it("starts with the mode toggle disabled and pointed at user settings", () => {
-    const onMode = vi.fn();
-    const bar = buildMenubar({ onMode });
-    document.body.append(bar.element);
-    const toggle = bar.element.querySelector<HTMLButtonElement>('[data-testid="mode-toggle"]')!;
-    expect(toggle.disabled).toBe(true);
-    expect(toggle.title).toBe("Change user settings to enable raw markdown mode.");
-    expect(toggle.getAttribute("aria-label")).toBe("Change user settings to enable raw markdown mode.");
-    toggle.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(onMode).not.toHaveBeenCalled();
-  });
-
-  it("enables the toggle and restores its tooltip when raw markdown is allowed", () => {
-    const bar = buildMenubar({});
-    document.body.append(bar.element);
-    const toggle = bar.element.querySelector<HTMLButtonElement>('[data-testid="mode-toggle"]')!;
-    expect(toggle.disabled).toBe(true);
-
-    bar.setRawMarkdownEnabled(true);
-    expect(toggle.disabled).toBe(false);
-    expect(toggle.title).toBe("Switch editor to raw markdown mode");
-
-    bar.setRawMarkdownEnabled(false);
-    expect(toggle.disabled).toBe(true);
-    expect(toggle.title).toBe("Change user settings to enable raw markdown mode.");
-  });
-
-  it("updates the icon and tooltip when setMode is called", () => {
-    const bar = buildMenubar({ rawMarkdownEnabled: true });
-    document.body.append(bar.element);
-    const toggle = bar.element.querySelector<HTMLButtonElement>('[data-testid="mode-toggle"]')!;
-    expect(toggle.dataset.mode).toBe("wysiwyg");
-    expect(toggle.title).toBe("Switch editor to raw markdown mode");
-
-    bar.setMode("raw");
-    expect(toggle.dataset.mode).toBe("raw");
-    expect(toggle.title).toBe("Switch editor to WYSIWYG");
-
-    bar.setMode("wysiwyg");
-    expect(toggle.dataset.mode).toBe("wysiwyg");
-    expect(toggle.title).toBe("Switch editor to raw markdown mode");
-  });
-
-  it("sits on the left, immediately after the File menu", () => {
-    const bar = buildMenubar({});
-    document.body.append(bar.element);
-    const [file, toggle] = Array.from(bar.element.children) as HTMLElement[];
-    expect(file.querySelector('[data-testid="menu-File"]')).not.toBeNull();
-    expect(toggle.dataset.testid).toBe("mode-toggle");
   });
 
   it("closes the dropdown when clicking outside the menu", () => {
