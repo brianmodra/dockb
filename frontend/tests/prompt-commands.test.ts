@@ -232,7 +232,8 @@ it("analyses the caret's paragraph and explains a marked sentence under the poin
   const mark = document.querySelector(".pov-problem")!;
   expect(mark.textContent).toBe("Mary sat.");
   mark.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
-  expect(strip.textContent).toBe("Head hop: He cannot know.");
+  expect(document.querySelector(".note-tooltip:not([hidden])")?.textContent).toBe("Head hop: He cannot know.");
+  expect(strip.textContent).toBe("Head hop: He cannot know.Ignore in this sentence");
 });
 
 it("shows the remembered point-of-view problems when a chapter opens, and looks again after a save", async () => {

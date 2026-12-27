@@ -13,7 +13,6 @@ registered:
   them;
 - the unsaved-changes notice;
 - a note naming who speaks the quote at the caret, with a button that opens the speaker dialog;
-- what the marks on the text under the pointer or at the caret say;
 - the prompt commands a word typed after `/` in the chat box could complete to.
 
 Menus are keyboard-navigable, and every new editor menu belongs in the strip rather than in a
@@ -154,27 +153,19 @@ reported to the message log while the strip stays open for another try. Changing
 loading another chapter, submitting a new AI prompt, or pressing Escape closes the menu, the last
 returning focus to the editor.
 
-## Hover notes — the marked text under the pointer
+## Marked text — explained in the message log
 
-`AppLayout.showHoverNote` covers the strip with a line for each mark under the pointer and
-`clearHoverNote` uncovers it, so a reply or a caret note comes back with its buttons once the pointer
-leaves the marked text. It carries no button, because the pointer could never reach one without
-leaving that text. It does nothing while the
-strip holds a menu, the spinner or the command list, because the writer is using those. Anything shown
-while the note is up replaces it for good.
+When the WYSIWYG caret enters marked text, moved there by the keyboard or a click, the message log gets
+what the mark says, and keeps it after the caret leaves. The strip is not used, so a reply or the
+speaker of the quote at the caret stays in view.
 
-## Caret notes — the marked text at the caret
-
-While the WYSIWYG caret is in marked text, or just before or after it, the strip has a line for each
-mark there. Selected text gets none, so the sentences a reply's button highlights leave the reply in
-view. In an empty strip the lines come under the speaker of the quote (next section). A reply or a
-notice is covered by them, as by a hover note, and comes back once the caret leaves the marked text,
-because a reply stays until the next prompt and would otherwise keep every explanation away. A menu,
-the spinner and the command list are not covered. A reply that arrives while the caret is in marked text is
-shown, until the caret next moves. A hover note is drawn over a caret note.
-
-The lines are worked out again whenever the marks are drawn, so text marked while the caret is already
-in it is explained at once, unless the strip holds something else.
+- The caret is in a mark from just before its text to just after it. Selected text enters no mark, so
+  the sentences a reply's button highlights are not explained.
+- A mark is explained once for as long as the caret stays in it, and again when the caret comes back.
+  Where marks overlap, only those newly entered are explained.
+- Text marked while the caret is already in it is explained when the caret next moves within it. The
+  marks are drawn again after each pause in typing, so logging then would repeat them as the writer works.
+- The pointer logs nothing: it shows the mark's tooltip only.
 
 ## `speaker` — the speaker of the quote at the caret
 

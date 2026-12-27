@@ -376,10 +376,10 @@ those offsets onto CodeMirror lint markers; right-clicking a marker opens the sa
 and a replacement edits the canonical buffer in place.
 
 **Marked text.** In WYSIWYG mode the editor puts a purple squiggle under text that deserves a second
-look, throughout the open chapter. While the pointer is over it, the response strip says why, then
-shows again whatever it held, and a tooltip just above the marked text says the same, in dark purple on a
-white that the text shows through. The strip also says why while the caret is in the marked text, covering
-a reply but not a menu (`frontend/src/renderer/layout/README_response_area.md`, "Caret notes"). Where marks overlap, the strip gives each one a line. A proofreading
+look, throughout the open chapter. While the pointer is over it, a tooltip just above the marked text says
+why, in dark purple on a white that the text shows through. When the caret enters the marked text, the
+message log says why, and keeps it (`frontend/src/renderer/layout/README_response_area.md`, "Marked
+text"). Where marks overlap, each one gets a line. A proofreading
 squiggle on the same word is drawn instead of the purple one, and answers a right-click before it,
 because it is the one that corrects the text. There are two kinds, and neither ever reaches the file:
 

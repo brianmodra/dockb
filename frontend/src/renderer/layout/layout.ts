@@ -384,47 +384,21 @@ export class AppLayout {
     this.sizeResponse(objects);
   }
 
-  /**
-   * Show *objects*, and then what the *marks* at the caret say, while the strip is empty or
-   * already holds a caret note. It never takes focus. A reply or a notice stays, covered by the
-   * marks until `clearCaretNote`; one that arrived since the caret last moved is not covered.
-   */
-  showCaretNote(objects: ResponseObject[], marks: string[] = [], caretMoved = true): void {
-    this.clearHoverNote();
-    const wasCovered = this.responseArea.isCoveredByCaretNote();
-    this.responseArea.clearCaretCover();
-    const markLines = marks.map((text) => ({ text }));
+  /** Show *objects* while the strip is empty or already holds a caret note. It never takes focus. */
+  showCaretNote(objects: ResponseObject[]): void {
     if (this.responseArea.element.hidden || this.caretNoteShown) {
-      this.showResponse([...objects, ...markLines]);
+      this.showResponse(objects);
       this.caretNoteShown = true;
-    } else if (marks.length > 0 && (caretMoved || wasCovered) && this.responseArea.coverWithCaretNote(marks.join("\n"))) {
-      this.sizeResponse(markLines);
     }
-  }
-
-  /**
-   * Describe the marked text under the pointer until `clearHoverNote` gives the strip
-   * back what it held. A menu, the spinner and a completion list stay, because
-   * the writer is in the middle of using them.
-   */
-  showHoverNote(text: string): void {
-    if (this.responseArea.showHoverNote(text)) {
-      this.sizeResponse(text.split("\n").map((line) => ({ text: line })));
-    }
-  }
-
-  clearHoverNote(): void {
-    this.responseArea.clearHoverNote();
   }
 
   /** Whether the strip is showing a caret note now. */
   hasCaretNote(): boolean {
-    return this.caretNoteShown || this.responseArea.isCoveredByCaretNote();
+    return this.caretNoteShown;
   }
 
   /** Clear the caret note, and nothing that it did not put in the strip. */
   clearCaretNote(): void {
-    this.responseArea.clearCaretCover();
     if (this.caretNoteShown) {
       this.cancelResponse();
     }

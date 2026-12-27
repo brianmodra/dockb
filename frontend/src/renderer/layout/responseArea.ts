@@ -134,12 +134,6 @@ export function unsavedChangesObjects(count: number): ResponseObject[] {
   ];
 }
 
-/** What covers the strip for a while, a line for each newline: the hover note if there is one, or else the caret note. */
-interface CoverNotes {
-  hover: string | null;
-  caret: string | null;
-}
-
 /**
  * The panel strip between the log and the chat box that answers a submitted
  * prompt: a spinner line while the model is working, then the parsed response.
@@ -152,9 +146,6 @@ export class ResponseArea {
   private readonly functions: ResponseFunctions;
   private menuActive = false;
   private onDismiss: (() => void) | null = null;
-  /** Whether the strip holds something the writer is waiting for or choosing from. */
-  private inUse = false;
-  private covering: { notes: CoverNotes; lines: HTMLElement[]; covered: ChildNode[]; wasHidden: boolean } | null = null;
 
   constructor(options: ResponseAreaOptions = {}) {
     this.functions = options.functions ?? {};
@@ -168,7 +159,6 @@ export class ResponseArea {
   showSpinner(): void {
     this.menuActive = false;
     this.onDismiss = null;
-    this.inUse = true;
     this.showSpinnerIn(this.element);
   }
 
@@ -186,7 +176,6 @@ export class ResponseArea {
   showMenu(objects: ResponseObject[], onDismiss?: () => void): void {
     this.render(objects);
     this.menuActive = true;
-    this.inUse = true;
     this.onDismiss = onDismiss ?? null;
     this.element.querySelector<HTMLButtonElement>("button")?.focus();
   }
@@ -199,7 +188,6 @@ export class ResponseArea {
   showCompletions(names: readonly string[], highlighted: number): void {
     this.menuActive = false;
     this.onDismiss = null;
-    this.inUse = true;
     this.element.replaceChildren(
       ...names.map((name, index) => {
         const line = document.createElement("div");
@@ -212,61 +200,7 @@ export class ResponseArea {
     this.element.hidden = false;
   }
 
-  /** Cover what the strip holds with the lines of *text*. Answers false, changing nothing, while the strip is in use. */
-  showHoverNote(text: string): boolean {
-    return this.cover({ hover: text });
-  }
-
-  clearHoverNote(): void {
-    this.cover({ hover: null });
-  }
-
-  /** As `showHoverNote`, for the text at the caret; a hover note is drawn in its place until it is cleared. */
-  coverWithCaretNote(text: string): boolean {
-    return this.cover({ caret: text });
-  }
-
-  clearCaretCover(): void {
-    this.cover({ caret: null });
-  }
-
-  isCoveredByCaretNote(): boolean {
-    return this.currentNotes().caret !== null;
-  }
-
-  /** What the cover is to say; nothing once something newer has replaced the cover. */
-  private currentNotes(): CoverNotes {
-    const replaced = this.covering !== null && this.covering.lines[0].parentElement !== this.element;
-    return this.covering === null || replaced ? { hover: null, caret: null } : this.covering.notes;
-  }
-
-  /** Draw the cover again with *change* made to what it says, or uncover the strip when that leaves nothing. */
-  private cover(change: Partial<CoverNotes>): boolean {
-    const shown = this.currentNotes();
-    const notes = { ...shown, ...change };
-    if (this.covering !== null && (shown.hover ?? shown.caret) !== null) {
-      this.element.replaceChildren(...this.covering.covered);
-      this.element.hidden = this.covering.wasHidden;
-    }
-    this.covering = null;
-    const text = notes.hover ?? notes.caret;
-    if (text === null || this.inUse) {
-      return false;
-    }
-    const lines = text.split("\n").map((lineText) => {
-      const line = document.createElement("div");
-      line.className = "response-line";
-      line.textContent = lineText;
-      return line;
-    });
-    this.covering = { notes, lines, covered: [...this.element.childNodes], wasHidden: this.element.hidden };
-    this.element.replaceChildren(...lines);
-    this.element.hidden = false;
-    return true;
-  }
-
   clear(): void {
-    this.inUse = false;
     this.menuActive = false;
     this.onDismiss = null;
     this.element.replaceChildren();
@@ -274,7 +208,6 @@ export class ResponseArea {
   }
 
   private render(objects: ResponseObject[]): void {
-    this.inUse = false;
     this.element.replaceChildren();
     for (const object of objects) {
       if (object.text !== undefined) {

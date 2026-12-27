@@ -32,6 +32,11 @@ async function settle(): Promise<void> {
 const lines = (): string[] =>
   Array.from(document.querySelectorAll<HTMLElement>(".response-area:not([hidden]) > *"), (line) => line.textContent ?? "");
 
+const logged = (): string[] =>
+  Array.from(document.querySelectorAll<HTMLElement>("[data-testid='message-log'] .message-line"), (line) => line.textContent ?? "").filter(
+    (line) => /^(Head hop|Suggestion|A gerund)/.test(line),
+  );
+
 async function openChapter(problems: PovProblem[] = [HEAD_HOP]) {
   const setContent = vi.spyOn(WysiwygView.prototype, "setContent");
   const closeMenu = vi.spyOn(AppLayout.prototype, "closeMenu");
@@ -72,138 +77,109 @@ async function openChapter(problems: PovProblem[] = [HEAD_HOP]) {
 
 const hover = (element: Element): boolean => element.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
 
-it("explains the marked sentence the caret is in until the caret leaves it", async () => {
+const HEAD_HOP_LINE = "Head hop: He cannot know.";
+
+it("logs the explanation when the caret enters the marked sentence, and keeps it when the caret leaves", async () => {
   const { moveCaret } = await openChapter();
 
   moveCaret(AFTER_QUOTE);
-  expect(lines()).toEqual(["Head hop: He cannot know."]);
+  expect(logged()).toEqual([HEAD_HOP_LINE]);
+  expect(lines()).toEqual([]);
 
   moveCaret(IN_PLAIN_TEXT);
-  expect(lines()).toEqual([]);
+  expect(logged()).toEqual([HEAD_HOP_LINE]);
 });
 
-it("explains the gerund the caret is in", async () => {
-  const { wysiwyg, moveCaret } = await openChapter([]);
+it("logs the explanation once while the caret stays in the sentence, and again when it comes back", async () => {
+  const { moveCaret } = await openChapter();
+
+  moveCaret(AFTER_QUOTE);
+  moveCaret(AFTER_QUOTE + 1);
+  document.querySelector("[data-testid='edit-panel']")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  expect(logged()).toEqual([HEAD_HOP_LINE]);
+
+  moveCaret(IN_PLAIN_TEXT);
+  moveCaret(AFTER_QUOTE);
+  expect(logged()).toEqual([HEAD_HOP_LINE, HEAD_HOP_LINE]);
+});
+
+it("logs only the gerund when the caret moves onto it within a marked sentence", async () => {
+  const { wysiwyg, moveCaret } = await openChapter();
   wysiwyg.setWordNotes(() => [GERUND]);
 
+  moveCaret(AFTER_QUOTE);
   moveCaret(IN_GERUND);
+  expect(logged()).toEqual([HEAD_HOP_LINE, "A gerund."]);
 
-  expect(lines()).toEqual(["Spoken by Mary", "Change speaker", "A gerund."]);
+  moveCaret(AFTER_QUOTE);
+  expect(logged()).toEqual([HEAD_HOP_LINE, "A gerund."]);
 });
 
-it("explains the marks at the caret under the speaker of the quote they are in", async () => {
+it("logs the same explanation for each of two marked sentences", async () => {
+  const { moveCaret } = await openChapter([{ ...HEAD_HOP, start: 0, end: 7 }, HEAD_HOP]);
+
+  moveCaret(IN_PLAIN_TEXT);
+  moveCaret(AFTER_QUOTE);
+
+  expect(logged()).toEqual([HEAD_HOP_LINE, HEAD_HOP_LINE]);
+});
+
+it("leaves the speaker of the quote at the caret in the strip, without the explanation", async () => {
   const { moveCaret } = await openChapter();
 
   moveCaret(IN_GERUND);
-  expect(lines()).toEqual(["Spoken by Mary", "Change speaker", "Head hop: He cannot know."]);
 
-  moveCaret(AFTER_QUOTE);
-  expect(lines()).toEqual(["Head hop: He cannot know."]);
+  expect(lines()).toEqual(["Spoken by Mary", "Change speaker"]);
+  expect(logged()).toEqual([HEAD_HOP_LINE]);
 });
 
-it("explains text that is marked while the caret is already in it", async () => {
+it("explains text marked around the caret only once the caret moves", async () => {
   const { panel, moveCaret } = await openChapter([]);
   moveCaret(AFTER_QUOTE);
-  expect(lines()).toEqual([]);
 
   panel.setPovProblems(() => [HEAD_HOP]);
+  expect(logged()).toEqual([]);
 
-  expect(lines()).toEqual(["Head hop: He cannot know."]);
+  moveCaret(AFTER_QUOTE + 1);
+  expect(logged()).toEqual([HEAD_HOP_LINE]);
 });
 
-it("stops explaining a sentence at the caret once it is ignored", async () => {
-  const { panel, moveCaret } = await openChapter();
-  moveCaret(AFTER_QUOTE);
-
-  panel.setPovProblems(() => [{ ...HEAD_HOP, ignored: true }]);
-
-  expect(document.querySelector(".pov-problem")).toBeNull();
-  expect(lines()).toEqual([]);
-});
-
-it("explains the marked text under the pointer and goes back to the text at the caret", async () => {
-  const { moveCaret } = await openChapter();
-  moveCaret(IN_PLAIN_TEXT);
+it("explains the marked text under the pointer in the tooltip only", async () => {
+  await openChapter();
 
   hover(document.querySelector(".pov-problem")!);
-  expect(lines()).toEqual(["Head hop: He cannot know."]);
 
-  hover(document.querySelector(".ProseMirror p")!);
+  expect(document.querySelector(".note-tooltip:not([hidden])")?.textContent).toBe(HEAD_HOP_LINE);
   expect(lines()).toEqual([]);
+  expect(logged()).toEqual([]);
 });
 
-it("covers a reply with the explanation while the caret is in the marked sentence", async () => {
+it("leaves a reply on show while the caret and the pointer are in a marked sentence", async () => {
   const { layout, moveCaret } = await openChapter();
   layout.showResponse([{ text: "A reply." }]);
 
   moveCaret(AFTER_QUOTE);
-  expect(lines()).toEqual(["Head hop: He cannot know."]);
+  hover(document.querySelector(".pov-problem")!);
 
-  moveCaret(IN_PLAIN_TEXT);
   expect(lines()).toEqual(["A reply."]);
+  expect(logged()).toEqual([HEAD_HOP_LINE]);
 });
 
-it("goes back to the explanation at the caret, and then to the reply, after a hover", async () => {
-  const { layout, wysiwyg, moveCaret } = await openChapter();
-  wysiwyg.setWordNotes(() => [GERUND]);
-  layout.showResponse([{ text: "A reply." }]);
-  moveCaret(AFTER_QUOTE);
-
-  hover(document.querySelector(".word-note")!);
-  expect(lines()).toEqual(["Head hop: He cannot know.", "A gerund."]);
-  hover(document.querySelector(".ProseMirror p")!);
-  expect(lines()).toEqual(["Head hop: He cannot know."]);
-
-  moveCaret(IN_PLAIN_TEXT);
-  expect(lines()).toEqual(["A reply."]);
-});
-
-it("shows a reply that arrives while the caret is in a marked sentence, until the caret moves", async () => {
-  const { layout, panel, moveCaret } = await openChapter();
-  moveCaret(AFTER_QUOTE);
-
-  layout.showResponse([{ text: "A reply." }]);
-  panel.setPovProblems(() => [HEAD_HOP]);
-  expect(lines()).toEqual(["A reply."]);
-
-  moveCaret(AFTER_QUOTE + 1);
-  expect(lines()).toEqual(["Head hop: He cannot know."]);
-});
-
-it("leaves a reply on show while text is selected", async () => {
-  const { layout, wysiwyg } = await openChapter();
-  layout.showResponse([{ text: "A reply." }]);
+it("logs nothing while text is selected", async () => {
+  const { wysiwyg } = await openChapter();
 
   const { state } = wysiwyg.view;
   wysiwyg.view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, 9, TEXT.length + 1)));
 
-  expect(lines()).toEqual(["A reply."]);
+  expect(logged()).toEqual([]);
 });
 
-it("leaves the spinner alone", async () => {
-  const { layout, moveCaret } = await openChapter();
-  layout.beginResponse();
-  const spinner = lines();
+it("logs how to fix the sentence under its explanation", async () => {
+  const { moveCaret } = await openChapter([{ ...HEAD_HOP, suggestion: "say what he sees of it" }]);
 
   moveCaret(AFTER_QUOTE);
 
-  expect(lines()).toEqual(spinner);
-});
-
-it("says how to fix the sentence under its explanation, at the caret and under the pointer", async () => {
-  const { layout, moveCaret } = await openChapter([{ ...HEAD_HOP, suggestion: "say what he sees of it" }]);
-  const explained = ["Head hop: He cannot know.", "Suggestion: say what he sees of it"];
-
-  moveCaret(AFTER_QUOTE);
-  expect(lines()).toEqual(explained);
-  moveCaret(IN_PLAIN_TEXT);
-  hover(document.querySelector(".pov-problem")!);
-  expect(lines()).toEqual(explained);
-
-  hover(document.querySelector(".ProseMirror p")!);
-  layout.showResponse([{ text: "A reply." }]);
-  moveCaret(AFTER_QUOTE);
-  expect(lines()).toEqual(explained);
+  expect(logged()).toEqual([HEAD_HOP_LINE, "Suggestion: say what he sees of it"]);
 });
 
 it("shows the explanation and the suggestion in the right-click menu, also after the text is set again", async () => {
@@ -216,11 +192,11 @@ it("shows the explanation and the suggestion in the right-click menu, also after
 });
 
 it("says nothing of the marks in the raw view", async () => {
-  const { panel, moveCaret } = await openChapter();
-  moveCaret(AFTER_QUOTE);
+  const { panel } = await openChapter();
 
   panel.setMode("raw");
   document.querySelector("[data-testid='edit-panel']")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
   expect(lines()).toEqual([]);
+  expect(logged()).toEqual([]);
 });

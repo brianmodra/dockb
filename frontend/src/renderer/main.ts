@@ -20,6 +20,7 @@ import {
 import { selectionPopupRows } from "./layout/formatPopup";
 import { choiceOfEntry, dialogAttribution, runChangeSpeaker, type SpeakerChange } from "./layout/speakerDialog";
 import { EditPanel } from "./layout/editPanel";
+import type { NoteSpec } from "./layout/wysiwyg";
 import { analyseOpenChapter } from "./layout/analyseChapter";
 import { analyseCaretParagraph, ChapterPovAnalysis } from "./layout/analysePov";
 import { runPromptCommand, type PromptCommand } from "./promptCommands";
@@ -672,38 +673,47 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       return unsaved && choiceOfEntry(unsaved.entry);
     };
 
-    /** Say who speaks at the caret, as *speakerObjects* tell it, and what the marks there say. */
-    const showCaretNote = (speakerObjects: ResponseObject[], caretMoved = true): void => {
-      const marks = editPanel.notesAtCaret();
-      if (speakerObjects.length === 0 && marks.length === 0) {
-        caretNoteKey = null;
-        layout.clearCaretNote();
-        return;
-      }
-      const key = JSON.stringify([speakerObjects, marks]);
+    const showSpeakerNote = (speakerObjects: ResponseObject[]): void => {
+      const key = JSON.stringify(speakerObjects);
       if (key === caretNoteKey && layout.hasCaretNote()) {
         return;
       }
       caretNoteKey = key;
-      layout.showCaretNote(speakerObjects, marks, caretMoved);
+      layout.showCaretNote(speakerObjects);
     };
 
-    const refreshCaretNote = (caretMoved: boolean): void => {
+    const refreshSpeakerNote = (): void => {
       const speaker = editPanel.speakerAtCaret();
       if (speaker === null) {
-        showCaretNote([], caretMoved);
+        caretNoteKey = null;
+        layout.clearCaretNote();
         return;
       }
       const unsavedChoice = unsavedSpeakerChoice(speaker.utteranceId);
-      showCaretNote(
+      showSpeakerNote(
         unsavedChoice === null
           ? speakerNoteObjects(speaker.title, speaker.utteranceId)
           : pendingSpeakerNoteObjects(unsavedChoice, speaker.utteranceId),
-        caretMoved,
       );
     };
-    editPanel.onMarksDrawn = () => refreshCaretNote(false);
-    editPanel.element.addEventListener("click", () => refreshCaretNote(true));
+
+    let notesAtLastCaret: NoteSpec[] = [];
+    /** Log what each mark that the caret has just entered says. */
+    const logEnteredMarks = (): void => {
+      const notes = editPanel.notesAtCaret();
+      const entered = notes.filter(
+        (note) => !notesAtLastCaret.some((earlier) => earlier.text === note.text && earlier.message === note.message),
+      );
+      notesAtLastCaret = notes;
+      entered.forEach(({ message }) => layout.pushMessage(message));
+    };
+
+    const onCaretMoved = (): void => {
+      refreshSpeakerNote();
+      logEnteredMarks();
+    };
+    editPanel.onMarksDrawn = refreshSpeakerNote;
+    editPanel.element.addEventListener("click", onCaretMoved);
 
     runDialogAttributionButton = (rawArgs: unknown): void => {
       const documentId = currentDocumentId();
@@ -724,7 +734,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         onMessage: (text) => layout.pushMessage(text),
       }).then((written) => {
         if (written !== null) {
-          showCaretNote(pendingSpeakerNoteObjects(written.choice, written.utteranceId));
+          showSpeakerNote(pendingSpeakerNoteObjects(written.choice, written.utteranceId));
         }
       });
     };
@@ -749,7 +759,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         onMessage: (text) => layout.pushMessage(text),
       }).then((choice) => {
         if (choice !== null && typeof utteranceId === "string") {
-          showCaretNote(pendingSpeakerNoteObjects(choice, utteranceId));
+          showSpeakerNote(pendingSpeakerNoteObjects(choice, utteranceId));
         }
       });
     };
@@ -807,7 +817,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     editPanel.onSelectionChange = () => {
       layout.closeMenu();
       refreshMentionTabs();
-      refreshCaretNote(true);
+      onCaretMoved();
     };
 
     if (
@@ -846,14 +856,6 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         onMessage: (text) => layout.pushMessage(text),
       });
     }
-
-    editPanel.onHoverNote = (message) => {
-      if (message === null) {
-        layout.clearHoverNote();
-      } else {
-        layout.showHoverNote(message);
-      }
-    };
 
     editPanel.onEditActivity = () => {
       if (connectivity.isOnline()) {

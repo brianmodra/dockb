@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WordNote } from "../src/renderer/api/types";
-import { AppLayout } from "../src/renderer/layout/layout";
 import { WordNotesController, type WordNotesControllerOptions, type WordNotesFor } from "../src/renderer/layout/wordNotes";
 import { WysiwygView } from "../src/renderer/layout/wysiwyg";
 
@@ -112,9 +111,9 @@ describe("WordNotesController", () => {
 });
 
 describe("WysiwygView word notes", () => {
-  function mounted(onHoverNote?: (message: string | null) => void) {
+  function mounted() {
     const onChange = vi.fn();
-    const view = new WysiwygView({ onHoverNote, onChange });
+    const view = new WysiwygView({ onChange });
     document.body.append(view.element);
     view.setContent("He left.\n\nRunning was fun.");
     const before = view.content();
@@ -160,100 +159,15 @@ describe("WysiwygView word notes", () => {
     expect(marks(view).map((mark) => mark.textContent)).toEqual(["Running"]);
   });
 
-  it("names the note under the pointer, and null once the pointer leaves it", () => {
-    const heard: Array<string | null> = [];
-    const { view } = mounted((message) => heard.push(message));
-    const mark = marks(view)[0];
-
-    mark.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
-    mark.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
-    mark.parentElement!.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
-    mark.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
-    view.element.dispatchEvent(new MouseEvent("mouseleave"));
-
-    expect(heard).toEqual([gerund.message, null, gerund.message, null]);
-  });
+  const tooltipText = (): string | null => document.querySelector(".note-tooltip:not([hidden])")?.textContent ?? null;
 
   it("drops the note under the pointer when another text replaces it", () => {
-    const heard: Array<string | null> = [];
-    const { view } = mounted((message) => heard.push(message));
+    const { view } = mounted();
     marks(view)[0].dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    expect(tooltipText()).toBe(gerund.message);
 
     view.setContent("Other text.");
 
-    expect(heard).toEqual([gerund.message, null]);
-  });
-});
-
-describe("hover notes in the response area", () => {
-  const strip = (layout: AppLayout): HTMLElement =>
-    layout.element.querySelector<HTMLElement>('[data-testid="panel-response"]')!;
-
-  it("shows in an empty strip and leaves it empty", () => {
-    const layout = new AppLayout({});
-
-    layout.showHoverNote("A gerund.");
-    expect(strip(layout).hidden).toBe(false);
-    expect(strip(layout).textContent).toBe("A gerund.");
-
-    layout.clearHoverNote();
-    expect(strip(layout).hidden).toBe(true);
-    expect(strip(layout).textContent).toBe("");
-  });
-
-  it("stands in for a reply and gives it back with its buttons working", () => {
-    const run = vi.fn();
-    const layout = new AppLayout({ responseFunctions: { go: run } });
-    layout.showResponse([{ text: "A reply" }, { button: { label: "Go", function: "go" } }]);
-
-    layout.showHoverNote("A gerund.");
-    layout.showHoverNote("Another gerund.");
-    expect(strip(layout).textContent).toBe("Another gerund.");
-    layout.clearHoverNote();
-
-    expect(strip(layout).textContent).toBe("A replyGo");
-    strip(layout).querySelector("button")!.click();
-    expect(run).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps the lines of several notes apart", () => {
-    const layout = new AppLayout({});
-
-    layout.showHoverNote("Head hop: He cannot know.\nA gerund.");
-
-    expect(Array.from(strip(layout).children, (line) => line.textContent)).toEqual(["Head hop: He cannot know.", "A gerund."]);
-    layout.clearHoverNote();
-    expect(strip(layout).hidden).toBe(true);
-  });
-
-  it("never covers a menu or the spinner", () => {
-    const layout = new AppLayout({});
-    layout.showMenu([{ text: "Choose" }]);
-    layout.showHoverNote("A gerund.");
-    expect(strip(layout).textContent).toBe("Choose");
-
-    layout.beginResponse();
-    layout.showHoverNote("A gerund.");
-    expect(strip(layout).textContent).not.toContain("gerund");
-  });
-
-  it("gives way to what is shown next, and does not bring the old text back", () => {
-    const layout = new AppLayout({});
-    layout.showResponse([{ text: "Old reply" }]);
-    layout.showHoverNote("A gerund.");
-
-    layout.showResponse([{ text: "New reply" }]);
-    layout.clearHoverNote();
-
-    expect(strip(layout).textContent).toBe("New reply");
-  });
-
-  it("lets a click on the noted word show who speaks there", () => {
-    const layout = new AppLayout({});
-    layout.showHoverNote("A gerund.");
-
-    layout.showCaretNote([{ text: "Spoken by Mary" }]);
-
-    expect(strip(layout).textContent).toBe("Spoken by Mary");
+    expect(tooltipText()).toBeNull();
   });
 });

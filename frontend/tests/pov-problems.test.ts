@@ -10,6 +10,7 @@ const headHop: PovProblem = { start: 25, end: 39, problem: "Head hop", explanati
 
 const marked = (element: HTMLElement): string[] =>
   Array.from(element.querySelectorAll<HTMLElement>(".pov-problem"), (mark) => mark.textContent ?? "");
+const tooltipText = (): string | null => document.querySelector(".note-tooltip:not([hidden])")?.textContent ?? null;
 const hover = (element: Element): boolean => element.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
 
 afterEach(() => {
@@ -18,12 +19,11 @@ afterEach(() => {
 
 describe("WysiwygView point-of-view problems", () => {
   function mounted(content = `He left.\n\n${TEXT}`) {
-    const heard: Array<string | null> = [];
     const onChange = vi.fn();
-    const view = new WysiwygView({ onChange, onHoverNote: (message) => heard.push(message) });
+    const view = new WysiwygView({ onChange });
     document.body.append(view.element);
     view.setContent(content);
-    return { view, heard, onChange };
+    return { view, onChange };
   }
   const show = (view: WysiwygView, ...problems: PovProblem[]): void =>
     view.setPovProblems((text) => (text === TEXT ? problems : undefined));
@@ -40,13 +40,14 @@ describe("WysiwygView point-of-view problems", () => {
   });
 
   it("explains the sentence under the pointer until the pointer leaves it", () => {
-    const { view, heard } = mounted();
+    const { view } = mounted();
     show(view, headHop);
 
     hover(view.element.querySelector(".pov-problem")!);
-    hover(view.element.querySelector("p")!);
+    expect(tooltipText()).toBe("Head hop: He cannot know.");
 
-    expect(heard).toEqual(["Head hop: He cannot know.", null]);
+    hover(view.element.querySelector("p")!);
+    expect(tooltipText()).toBeNull();
   });
 
   it("shows the explanation above the sentence under the pointer, and hides it when the pointer leaves", () => {
@@ -98,22 +99,22 @@ describe("WysiwygView point-of-view problems", () => {
   });
 
   it("explains every problem of one sentence", () => {
-    const { view, heard } = mounted();
+    const { view } = mounted();
     show(view, headHop, { ...headHop, problem: "Filter word", explanation: "It reports.", ignored: false });
 
     hover(view.element.querySelector(".pov-problem")!);
 
-    expect(heard).toEqual(["Head hop: He cannot know.\nFilter word: It reports."]);
+    expect(tooltipText()).toBe("Head hop: He cannot know.\nFilter word: It reports.");
   });
 
   it("explains a gerund inside a marked sentence together with the sentence", () => {
-    const { view, heard } = mounted();
+    const { view } = mounted();
     show(view, gerundSentence);
     view.setWordNotes((text) => (text === TEXT ? [{ kind: "gerund", start: 8, end: 15, message: "A gerund." }] : undefined));
 
     hover(view.element.querySelector(".word-note")!);
 
-    expect(heard).toEqual(["Telling: It sums up.\nA gerund."]);
+    expect(tooltipText()).toBe("Telling: It sums up.\nA gerund.");
   });
 
   it("tells what every mark at the caret says, from just before the text to just after it", () => {
@@ -122,7 +123,7 @@ describe("WysiwygView point-of-view problems", () => {
     view.setWordNotes(() => [{ kind: "gerund", start: 8, end: 15, message: "A gerund." }]);
     const told = (offset: number): string[] => {
       view.view.dispatch(view.view.state.tr.setSelection(TextSelection.create(view.view.state.doc, 1 + offset)));
-      return view.notesAtCaret();
+      return view.notesAtCaret().map(({ message }) => message);
     };
 
     expect(told(7)).toEqual([]);

@@ -963,7 +963,7 @@ function markAt(target: EventTarget | null): Element | null {
 const povProblemsKey = new PluginKey<DecorationSet>("pov-problems");
 
 /** What a note's decoration carries: the text it was made for, and what to tell the writer about it. */
-interface NoteSpec {
+export interface NoteSpec {
   text: string;
   message: string;
 }
@@ -1089,8 +1089,6 @@ export interface WysiwygViewOptions {
   onEnterSelection?: (context: SelectionContext) => void;
   /** Enter with the caret in a diagnostic: hand it to the caller instead of splitting. */
   onEnterDiagnostic?: (diagnostic: WysiwygDiagnostic) => void;
-  /** Hears the description of the noted word under the pointer, and null once the pointer leaves it. */
-  onHoverNote?: (message: string | null) => void;
 }
 
 export interface SelectionPoint {
@@ -1303,26 +1301,20 @@ export class WysiwygView {
     this.element.append(this.noteTooltip);
     this.element.addEventListener("mouseover", (event) => {
       this.hoverCharacter(characterNameAt(event.target));
-      this.hoverNote(this.noteAt(event.target), markAt(event.target));
+      this.showNoteTooltip(this.noteAt(event.target), markAt(event.target));
     });
     this.element.addEventListener("mouseleave", () => {
       this.hoverCharacter(null);
-      this.hoverNote(null);
+      this.hideNoteTooltip();
     });
     // The tooltip is placed against the window, so it would stay behind while the text scrolls away under it.
-    this.element.addEventListener("wheel", () => this.hoverNote(null), { passive: true });
+    this.element.addEventListener("wheel", () => this.hideNoteTooltip(), { passive: true });
   }
-
-  private hoveredNote: string | null = null;
 
   private readonly noteTooltip: HTMLElement;
 
-  private hoverNote(message: string | null, mark: Element | null = null): void {
-    if (message !== this.hoveredNote) {
-      this.hoveredNote = message;
-      this.options.onHoverNote?.(message);
-    }
-    this.showNoteTooltip(message, mark);
+  private hideNoteTooltip(): void {
+    this.noteTooltip.hidden = true;
   }
 
   /**
@@ -1331,7 +1323,7 @@ export class WysiwygView {
    */
   private showNoteTooltip(message: string | null, mark: Element | null): void {
     if (message === null || mark === null) {
-      this.noteTooltip.hidden = true;
+      this.hideNoteTooltip();
       return;
     }
     const lines = mark.getClientRects();
@@ -1374,8 +1366,8 @@ export class WysiwygView {
     );
   }
 
-  /** The lines of each note whose text the caret is in, or just before or after; nothing while text is selected. */
-  notesAtCaret(): string[] {
+  /** Each note whose text the caret is in, or just before or after; nothing while text is selected. */
+  notesAtCaret(): NoteSpec[] {
     if (!this.innerView) {
       return [];
     }
@@ -1385,7 +1377,7 @@ export class WysiwygView {
     }
     const caret = state.selection.head;
     return [povProblemsKey, wordNotesKey].flatMap((key) =>
-      (key.getState(state) ?? DecorationSet.empty).find(caret, caret).flatMap((note) => (note.spec as NoteSpec).message.split("\n")),
+      (key.getState(state) ?? DecorationSet.empty).find(caret, caret).map((note) => note.spec as NoteSpec),
     );
   }
 
@@ -1875,7 +1867,7 @@ export class WysiwygView {
     this.lastFrontMatter = buffer.match(FRONT_MATTER_RE)?.[0] ?? null;
     this.mentionsByParagraph = paragraphMentions(buffer);
     this.hoveredCharacter = null;
-    this.hoverNote(null);
+    this.hideNoteTooltip();
     if (!this.innerView) {
       const state = EditorState.create({
         schema,

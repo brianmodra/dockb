@@ -37,6 +37,7 @@ import {
   type ProofreadingParagraph,
   type FormatPatch,
   type MarkedPovSentence,
+  type NoteSpec,
   type PovProblemsFor,
   type SelectionContext,
   type WysiwygDiagnostic,
@@ -99,9 +100,7 @@ export class EditPanel {
   /** Right-click on a sentence marked for its point of view. */
   onPovProblem?: (marked: MarkedPovSentence) => void;
   onEditActivity?: () => void;
-  /** Hears what the marks under the pointer say, a line for each, and null once the pointer leaves them. */
-  onHoverNote?: (message: string | null) => void;
-  /** Hears that the marks on the text were drawn again, which can change what is said of the text at the caret. */
+  /** Hears that the marks on the text were drawn again. */
   onMarksDrawn?: () => void;
   /** Where each chapter's position is remembered; null keeps nothing. */
   viewStore: ChapterViewStore | null = null;
@@ -233,7 +232,6 @@ export class EditPanel {
       onEnterDiagnostic: (diagnostic) => {
         this.onDiagnostic?.(diagnostic);
       },
-      onHoverNote: (message) => this.onHoverNote?.(message),
     });
     this.wysiwygHost.append(this.wysiwyg.element);
     this.wysiwygHost.addEventListener("contextmenu", (event) => this.openParagraphMenu(event));
@@ -358,8 +356,8 @@ export class EditPanel {
     return this.mode === "wysiwyg" ? this.wysiwyg.speakerAtCaret() : null;
   }
 
-  /** What the marks at the WYSIWYG caret say; the raw view shows no marks. */
-  notesAtCaret(): string[] {
+  /** The notes of the marks at the WYSIWYG caret; the raw view shows no marks. */
+  notesAtCaret(): NoteSpec[] {
     return this.mode === "wysiwyg" ? this.wysiwyg.notesAtCaret() : [];
   }
 
