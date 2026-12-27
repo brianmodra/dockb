@@ -2,31 +2,36 @@ import { characterHeaderText, frontMatterFields, manuscriptHeaderParts } from ".
 import { createALargeSmallIcon, createMarkdownIcon } from "./modeIcons";
 
 export type Mode = "wysiwyg" | "raw";
+export type ChapterTab = Mode | "preview";
 
 const WYSIWYG_TOOLTIP = "Switch editor to WYSIWYG";
 const RAW_TOOLTIP = "Switch editor to raw markdown mode";
+const PREVIEW_TOOLTIP = "Preview the chapter as it is exported";
 const RAW_MARKDOWN_DISABLED_TOOLTIP = "Change user settings to enable raw markdown mode.";
 
 /** The line above the editor's text: the tabs that choose its view, then what the open chapter is and its word count. */
 export class ChapterBar {
   readonly element: HTMLElement;
   /** Hears the tab clicked. `select` highlights it, once the view has changed. */
-  onTab?: (tab: Mode) => void;
+  onTab?: (tab: ChapterTab) => void;
 
-  private readonly tabs: Record<Mode, HTMLButtonElement>;
+  private readonly tabs: Record<ChapterTab, HTMLButtonElement>;
+  private readonly tabList: HTMLElement;
   private readonly header: HTMLElement;
+  private templateSelect: HTMLSelectElement | null = null;
   private wordCount: HTMLElement | null = null;
 
   constructor() {
     this.tabs = {
       raw: this.buildTab("raw", createMarkdownIcon()),
       wysiwyg: this.buildTab("wysiwyg", createALargeSmallIcon()),
+      preview: this.buildTab("preview", document.createTextNode("Preview")),
     };
     describeTab(this.tabs.wysiwyg, WYSIWYG_TOOLTIP);
-    const tabList = document.createElement("div");
-    tabList.className = "chapter-tabs";
-    tabList.setAttribute("role", "tablist");
-    tabList.append(this.tabs.raw, this.tabs.wysiwyg);
+    this.tabList = document.createElement("div");
+    this.tabList.className = "chapter-tabs";
+    this.tabList.setAttribute("role", "tablist");
+    this.tabList.append(this.tabs.raw, this.tabs.wysiwyg, this.tabs.preview);
 
     this.header = document.createElement("div");
     this.header.className = "chapter-header";
@@ -36,12 +41,22 @@ export class ChapterBar {
     this.element = document.createElement("div");
     this.element.className = "chapter-bar";
     this.element.dataset.testid = "chapter-bar";
-    this.element.append(tabList, this.header);
+    this.element.append(this.tabList, this.header);
     this.select("wysiwyg");
     this.setRawMarkdownEnabled(false);
   }
 
-  select(selected: Mode): void {
+  /** Put the preview's template pulldown beside the tabs, where it shows only while the preview is selected. */
+  addTemplateSelect(templateSelect: HTMLSelectElement): void {
+    this.templateSelect = templateSelect;
+    templateSelect.hidden = true;
+    this.tabList.after(templateSelect);
+  }
+
+  select(selected: ChapterTab): void {
+    if (this.templateSelect !== null) {
+      this.templateSelect.hidden = selected !== "preview";
+    }
     for (const [name, button] of Object.entries(this.tabs)) {
       button.setAttribute("aria-selected", String(name === selected));
     }
@@ -50,6 +65,12 @@ export class ChapterBar {
   setRawMarkdownEnabled(enabled: boolean): void {
     this.tabs.raw.disabled = !enabled;
     describeTab(this.tabs.raw, enabled ? RAW_TOOLTIP : RAW_MARKDOWN_DISABLED_TOOLTIP);
+  }
+
+  /** Turn the Preview tab off, saying why, or on when *reason* is null. */
+  setPreviewUnavailable(reason: string | null): void {
+    this.tabs.preview.disabled = reason !== null;
+    this.tabs.preview.title = reason ?? PREVIEW_TOOLTIP;
   }
 
   /** Show a character's name parts, or a manuscript chapter's title, point of view and word count; nothing for null. */
@@ -82,7 +103,7 @@ export class ChapterBar {
     }
   }
 
-  private buildTab(name: Mode, content: Node): HTMLButtonElement {
+  private buildTab(name: ChapterTab, content: Node): HTMLButtonElement {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "chapter-tab";

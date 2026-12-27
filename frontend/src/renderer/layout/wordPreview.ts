@@ -5,6 +5,9 @@ import { spaceLinesAsWordDoes } from "./lineSpacing";
 import { splitPages } from "./splitPages";
 import { openOverlay, type Overlay, type OverlayButtonSpec } from "./overlay";
 
+/** What a preview says until its pages are ready. */
+export const BUILDING = "Building the preview…";
+
 const POINTS_PER_MM = 72 / 25.4;
 
 /** What the file does not say in a way the preview can read. */
@@ -68,6 +71,61 @@ function numberPages(pages: HTMLElement): void {
   }
 }
 
+export interface BuiltWordFile {
+  file: Blob;
+  dropCap: DropCapSize;
+}
+
+/** The scrolled pages of one Word file at a time. */
+export class WordPages {
+  readonly element: HTMLElement;
+  private latest = 0;
+
+  constructor() {
+    this.element = document.createElement("div");
+    this.element.className = "word-preview-pages";
+    this.element.dataset.testid = "word-preview-pages";
+  }
+
+  /**
+   * Show what *build* answers. Resolves with why that failed, "" when it did not, or null when
+   * a newer call, or `clear`, came first.
+   */
+  async show(build: () => Promise<BuiltWordFile>): Promise<string | null> {
+    this.clear();
+    const mine = this.latest;
+    const pages = document.createElement("div");
+    this.element.append(pages);
+    let failure = "";
+    try {
+      const { file, dropCap } = await build();
+      if (mine !== this.latest) {
+        return null;
+      }
+      try {
+        await renderWordFile(pages, file, dropCap);
+      } catch {
+        failure = "The file was built, but it cannot be displayed here.";
+      }
+    } catch (error) {
+      failure = errorText(error);
+    }
+    if (mine !== this.latest) {
+      return null;
+    }
+    if (failure !== "") {
+      pages.remove();
+    }
+    this.element.scrollTop = 0;
+    return failure;
+  }
+
+  clear(): void {
+    this.latest += 1;
+    this.element.replaceChildren();
+  }
+}
+
 export interface WordPreview {
   overlay: Overlay;
   /** Show what *build* answers, or why it failed. A newer call replaces an older one that is still waiting. */
@@ -83,43 +141,22 @@ export function openWordPreview(options: { title: string; buttons: OverlayButton
   note.textContent = "Page breaks and page numbers may differ in Word.";
   const status = document.createElement("div");
   status.dataset.testid = "word-preview-status";
-  const scroller = document.createElement("div");
-  scroller.className = "word-preview-pages";
-  scroller.dataset.testid = "word-preview-pages";
+  const pages = new WordPages();
   if (options.tabs !== undefined) {
     overlay.body.append(options.tabs);
   }
-  overlay.body.append(note, status, scroller);
+  overlay.body.append(note, status, pages.element);
 
-  let latest = 0;
   const show = async (build: () => Promise<Blob>, dropCap: DropCapSize): Promise<void> => {
-    latest += 1;
-    const mine = latest;
-    const pages = document.createElement("div");
-    scroller.replaceChildren(pages);
     status.className = "modal-note";
-    status.textContent = "Building the preview…";
-    let failure = "";
-    try {
-      const file = await build();
-      try {
-        await renderWordFile(pages, file, dropCap);
-      } catch {
-        failure = "The file was built, but it cannot be displayed here.";
-      }
-    } catch (error) {
-      failure = errorText(error);
+    status.textContent = BUILDING;
+    status.hidden = false;
+    const failure = await pages.show(async () => ({ file: await build(), dropCap }));
+    if (failure !== null) {
+      status.className = "modal-warning";
+      status.textContent = failure;
+      status.hidden = failure === "";
     }
-    if (mine !== latest) {
-      return;
-    }
-    status.className = "modal-warning";
-    status.textContent = failure;
-    status.hidden = failure === "";
-    if (failure !== "") {
-      pages.remove();
-    }
-    scroller.scrollTop = 0;
   };
   return { overlay, show };
 }

@@ -347,6 +347,9 @@ DOM as HTML.
 - `chapterBar.ts` — the bar above the text (`../README_markdown_editor_ui.md` §5, "Chapter bar"), owned by
   `EditPanel`. A click on a tab only asks for a mode: `AppLayout.setMode` decides, because it knows whether raw markdown
   is enabled, and `EditPanel.setMode` then highlights the tab.
+- `chapterPreview.ts` — what the Preview tab shows (`../README_markdown_editor_ui.md` §5, "Preview"). The preview is not a
+  `Mode`: it covers the editor, which keeps its mode, text and selection underneath. The position in the chapter is
+  recorded before the editor is hidden and not again until it is shown, because hidden text has no layout to measure.
 - `menubar.ts` — File (Open, Import…, Info, Word frequency…, Export…, Delete ▸ Document) on the left; Settings
   (Document…, Language…, Dictionary…, Chapter list…, Export templates…) is the cog in the right-aligned group. `layout.ts` puts the save button before the cog and the username after it: the
   save button appears only while the buffer is dirty, carries the tooltip "Save the chapter", and
@@ -456,7 +459,7 @@ DOM as HTML.
 - `exportDialog.ts` — the export dialog (File → Export…, and **Export…** on a manuscript chapter's context
   menu), specified in [`README_export.md`](../README_export.md#what-the-writer-sees).
 - `wordPreview.ts`, `templatePreview.ts` — a Word file shown read-only in a dialog, for an export and for a
-  template. The file is rendered in a shadow root by `docx-preview`, which is imported only when a preview opens.
+  template. `WordPages` is the part the dialogs share with the Preview tab: it builds, shows the pages, and drops a build that a newer one has overtaken. The file is rendered in a shadow root by `docx-preview`, which is imported only when a preview opens.
   `splitPages.ts` then splits text too long for a page, at the places `pageBreaks.ts` works out,
   after `lineSpacing.ts` has corrected the spacing of the lines and `dropCaps.ts` the height of drop caps.
 - `templatesDialog.ts`, `templateForm.ts`, `templateFields.ts` — the Export templates dialog

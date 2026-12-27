@@ -70,6 +70,7 @@ export class AppLayout {
   private currentEditorFontSize = DEFAULT_EDITOR_FONT_SIZE;
   private menuOpen = false;
   private caretNoteShown = false;
+  private previewFailureLine: Element | null = null;
   leftPanelEl(): HTMLElement {
     return this.leftPanel;
   }
@@ -397,6 +398,19 @@ export class AppLayout {
   clearCaretNote(): void {
     if (this.caretNoteShown) {
       this.cancelResponse();
+    }
+  }
+
+  /** Say why there is no preview, or take that away when *reason* is null, unless something newer is shown by then. */
+  showPreviewFailure(reason: string | null): void {
+    if (reason !== null) {
+      this.showResponse([{ text: reason }]);
+      this.previewFailureLine = this.responseArea.element.firstElementChild;
+    } else if (this.previewFailureLine !== null) {
+      if (this.previewFailureLine.isConnected) {
+        this.cancelResponse();
+      }
+      this.previewFailureLine = null;
     }
   }
 

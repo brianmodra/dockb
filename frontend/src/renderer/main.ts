@@ -19,6 +19,7 @@ import {
 } from "./layout/responseArea";
 import { selectionPopupRows } from "./layout/formatPopup";
 import { choiceOfEntry, dialogAttribution, runChangeSpeaker, type SpeakerChange } from "./layout/speakerDialog";
+import { ChapterPreview } from "./layout/chapterPreview";
 import { EditPanel } from "./layout/editPanel";
 import type { NoteSpec } from "./layout/wysiwyg";
 import { analyseOpenChapter } from "./layout/analyseChapter";
@@ -325,7 +326,10 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
   });
   root.append(layout.element);
 
-  connectivity.setOnChange((online) => layout.setOnline(online));
+  connectivity.setOnChange((online) => {
+    layout.setOnline(online);
+    editPanel?.refreshPreviewAvailability();
+  });
   setNetworkFailureHandler(() => {
     if (connectivity.enabled && connectivity.isOnline()) {
       offerOffline();
@@ -503,6 +507,23 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       layout.closeMenu();
     };
     layout.editPanelEl().append(editPanel.element);
+    editPanel.attachPreview(
+      new ChapterPreview({
+        api,
+        documentId: () => currentDocumentId(),
+        saveEdits: async () => {
+          let reason: string | null = null;
+          if (editPanel.isDirty()) {
+            await editPanel.save((text) => {
+              reason = text;
+            });
+          }
+          return reason;
+        },
+        onFailure: (reason) => layout.showPreviewFailure(reason),
+        onMessage: (text) => layout.pushMessage(text),
+      }),
+    );
 
     const rightPanel = new RightPanel({
       api: options.api,
@@ -611,7 +632,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       const focused = document.activeElement ?? document.body;
       const inWorkspace =
         focused === document.body || editPanel.element.contains(focused) || panel.element.contains(focused);
-      if (inWorkspace && editPanel.focusSearch()) {
+      if (inWorkspace && (editPanel.isPreviewing() || editPanel.focusSearch())) {
         event.preventDefault();
       }
     });
@@ -911,12 +932,18 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     };
 
     runQuote = (rawArgs: unknown): void => {
+      if (editPanel?.isPreviewing()) {
+        return;
+      }
       if (!editPanel || !editPanel.applyQuote(rawArgs)) {
         layout.pushMessage("Quoting works in WYSIWYG chapters.");
       }
     };
 
     runFormat = (rawArgs: unknown): void => {
+      if (editPanel?.isPreviewing()) {
+        return;
+      }
       if (!editPanel || !editPanel.applyFormat(rawArgs)) {
         layout.pushMessage("Formatting works in WYSIWYG chapters.");
       }
@@ -1064,11 +1091,11 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       !editPanel.isDirty() || (await editPanel.save()) !== null;
 
     /** The export templates dialog, whose previews show the open document. */
-    const editExportTemplates = (): Promise<void> => {
+    const editExportTemplates = async (): Promise<void> => {
       const documentId = panel.currentDocumentId();
       const chapters = panel.manuscriptChapters();
       const chapter = chapters.find(({ id }) => id === panel.selectedChapter()?.id) ?? chapters[0];
-      return openTemplatesDialog({
+      await openTemplatesDialog({
         api,
         buildPreview:
           documentId === null || chapter === undefined
@@ -1080,6 +1107,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
                 return api.previewExportTemplate(documentId, settings, tab === "title" ? null : chapter.id);
               },
       });
+      editPanel.refreshPreview();
     };
 
     runExportTemplates = () => {

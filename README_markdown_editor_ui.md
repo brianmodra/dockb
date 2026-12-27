@@ -49,7 +49,7 @@ means "unsaved on the backend". Read it for writer-visible behavior; file design
 ┌───────────────────────────────────────────────────────────────────────────────┐
 │  File ▾                                              ⚙ ▾   [ –   ☐   ✕ ]    │
 ├──────────────────────┬──────────────────────────────────────────────┬────────┤
-│ 📚 document ▾        │ [M↓][Aa] Title, from the …     … n words.    │ ║      │
+│ 📚 document ▾        │ [M↓][Aa][Preview] Title, from …   … n words. │ ║      │
 │   ▸ Act I ▾          │           E D I T   P A N E L                 │ ║ right│
 │     · Chapter 1      │    WYSIWYG shown; the [M↓] tab shows Raw MD  │ ║ 3px  │
 │     · Chapter 2      │                                              │ ║ 10px │
@@ -316,16 +316,33 @@ A bar one line high sits above the text and does not scroll with it. It shows in
 `--accent-light-bright-ochre`. From left to right it holds:
 
 - **Tabs** that choose how the chapter is shown: the markdown icon (an "M" over a down arrow) for Raw
-  MD, and the Aa icon for WYSIWYG. The selected tab has the bar's own colour, the others are
+  MD, the Aa icon for WYSIWYG, and **Preview** (below). The selected tab has the bar's own colour, the others are
   `--accent-greyed-ochre`, and the one under the pointer is `--accent-light-ochre`. Raw markdown is off
   by default, so the raw tab starts disabled with the tooltip "Change user settings to enable raw
   markdown mode."; the user's settings (§8) enable it, and disabling it again drops the editor back to
   WYSIWYG.
+- **The template pulldown**, only while Preview is selected. It has no visible label.
 - **What the chapter is**: the title in green and, for a manuscript chapter with a point of view, "from
   the point of view of …" in dark ochre; for a character, the parts of the name. Text too long for the
   bar ends in an ellipsis.
 - **"This chapter contains n words."** at the right, for a manuscript chapter only. It follows the
   writer's typing.
+
+### Preview (decided)
+
+The Preview tab replaces the editor with the open chapter as a Word export would show it, read-only.
+
+- Unsaved edits are saved first, because the server builds the preview from the saved chapter.
+- The pulldown starts on the template the document was last exported in. Picking another builds the preview
+  again. The pick lasts until the page is reloaded or another document is previewed, and does not change
+  the template the export dialog starts with.
+- If the edits cannot be saved, or the preview cannot be built or displayed, the response area says why.
+- Opening another chapter, jumping to a place in the text and going offline return to the WYSIWYG editor,
+  even when Preview was reached from Raw MD.
+- The search bar, the formatting popup and any open editor menu are hidden, and Ctrl-F and the formatting and
+  quote commands do nothing, because there is no selection for them to act on.
+- The tab is disabled offline, while no chapter is open, and for a Character chapter, which is never exported.
+- Preview is never stored as the mode to start in.
 
 Both views edit the **same canonical document**: the text is the model, and toggling Mode changes
 rendering, not the document behind the editor. The WYSIWYG is an editing surface, *not* a semantic

@@ -39,6 +39,8 @@ import {
   screenTopOf,
 } from "./wysiwyg";
 import { ChapterBar, type Mode } from "./chapterBar";
+import { frontMatterFields } from "./characterHeader";
+import type { ChapterPreview } from "./chapterPreview";
 import type { ChapterView, ChapterViewStore } from "../state/chapterViewStore";
 import { rawPointAt, rawPosOf } from "./chapterViewPoints";
 import { rawCaretPlace, rawPosOfPlace, scrollTopKeepingCaretAt, type CaretPlace } from "./modeSwitchCaret";
@@ -123,6 +125,9 @@ export class EditPanel {
   private frozen = false;
   private readonly lockedChapters = new Set<string>();
   private readonly bar = new ChapterBar();
+  private preview: ChapterPreview | null = null;
+  /** Whether the preview covers the editor, whose `mode` stays as it was. */
+  private previewing = false;
   private rawProofreading = new Map<CodeMirrorDiagnostic, WysiwygDiagnostic>();
   private changeCount = 0;
   private replacing = false;
@@ -147,7 +152,15 @@ export class EditPanel {
     this.element.className = "edit-panel";
     this.element.dataset.testid = "edit-panel";
 
-    this.bar.onTab = (tab) => this.onModeChosen(tab);
+    this.bar.onTab = (tab) => {
+      if (tab === "preview") {
+        this.showPreview();
+      } else if (this.previewing) {
+        this.leavePreview(tab);
+      } else {
+        this.onModeChosen(tab);
+      }
+    };
 
     this.rawHost = document.createElement("div");
     this.rawHost.dataset.testid = "edit-raw";
@@ -249,11 +262,97 @@ export class EditPanel {
       }
     });
     this.applyMode();
+    this.refreshPreviewAvailability();
+  }
+
+  /** Hold *preview* below the bar, to cover the editor while the Preview tab is selected. */
+  attachPreview(preview: ChapterPreview): void {
+    this.preview = preview;
+    preview.element.hidden = true;
+    this.bar.addTemplateSelect(preview.templateSelect);
+    this.scroller.after(preview.element);
+    this.refreshPreviewAvailability();
+  }
+
+  isPreviewing(): boolean {
+    return this.previewing;
+  }
+
+  /** Build the preview again, if it is on show. */
+  refreshPreview(): void {
+    if (this.previewing && this.chapterId !== null) {
+      void this.preview?.open(this.chapterId);
+    }
+  }
+
+  private showPreview(): void {
+    if (!this.previewing) {
+      this.rememberView();
+      this.setPreviewing(true);
+      if (this.element.contains(document.activeElement)) {
+        (document.activeElement as HTMLElement).blur();
+      }
+    }
+    this.refreshPreview();
+  }
+
+  /** Show the editor again, in *mode* and where it was left; nothing changes when the preview is not on show. */
+  private leavePreview(mode: Mode): void {
+    if (!this.previewing) {
+      return;
+    }
+    this.setPreviewing(false);
+    this.onModeChosen(mode);
+    this.restoreView();
+  }
+
+  private setPreviewing(previewing: boolean): void {
+    this.previewing = previewing;
+    this.formatPopup.close();
+    this.scroller.hidden = previewing;
+    this.searchBar.element.hidden = previewing;
+    if (this.preview !== null) {
+      this.preview.element.hidden = !previewing;
+    }
+    this.selectTab();
+    if (!previewing) {
+      this.preview?.close();
+    }
+    this.onSelectionChange?.();
+  }
+
+  private selectTab(): void {
+    this.bar.select(this.previewing ? "preview" : this.mode);
+  }
+
+  /** Turn the Preview tab on or off for the open chapter and the connection, leaving a preview that is no longer possible. */
+  refreshPreviewAvailability(): void {
+    const reason = this.whyNoPreview();
+    this.bar.setPreviewUnavailable(reason);
+    if (reason !== null) {
+      this.leavePreview("wysiwyg");
+    }
+  }
+
+  private whyNoPreview(): string | null {
+    if (this.preview === null || this.chapterId === null || this.lastCanonicalText === null) {
+      return "Open a chapter to preview it.";
+    }
+    if (this.isOffline()) {
+      return "Unavailable offline.";
+    }
+    return frontMatterFields(this.lastCanonicalText).category === "Character"
+      ? "Character chapters are not exported, so they have no preview."
+      : null;
+  }
+
+  private isWysiwygShown(): boolean {
+    return this.mode === "wysiwyg" && !this.previewing;
   }
 
   /** Hand the WYSIWYG selection, if there is one, to the caller to offer its actions. */
   private offerSelectionActions(): void {
-    if (this.mode !== "wysiwyg") {
+    if (!this.isWysiwygShown()) {
       return;
     }
     const context = this.wysiwyg.selectionContext();
@@ -267,7 +366,7 @@ export class EditPanel {
    * each handed to *run* when chosen.
    */
   openSelectionPopup(rows: ResponseButton[][], run: (button: ResponseButton) => void): void {
-    if (this.mode !== "wysiwyg") {
+    if (!this.isWysiwygShown()) {
       return;
     }
     const edges = this.wysiwyg.selectionEdges();
@@ -343,12 +442,12 @@ export class EditPanel {
 
   /** The speaker mark at the WYSIWYG caret; the raw view has no marks, so it answers null. */
   speakerAtCaret(): CaretSpeaker | null {
-    return this.mode === "wysiwyg" ? this.wysiwyg.speakerAtCaret() : null;
+    return this.isWysiwygShown() ? this.wysiwyg.speakerAtCaret() : null;
   }
 
   /** The notes of the marks at the WYSIWYG caret; the raw view shows no marks. */
   notesAtCaret(): NoteSpec[] {
-    return this.mode === "wysiwyg" ? this.wysiwyg.notesAtCaret() : [];
+    return this.isWysiwygShown() ? this.wysiwyg.notesAtCaret() : [];
   }
 
   /** The WYSIWYG text of the quote with *utteranceId*, joined across its lines. */
@@ -380,7 +479,7 @@ export class EditPanel {
    * so the layout and identities are checked before anything changes.
    */
   applyQuote(rawArgs: unknown): boolean {
-    if (this.mode !== "wysiwyg" || typeof rawArgs !== "object" || rawArgs === null) {
+    if (!this.isWysiwygShown() || typeof rawArgs !== "object" || rawArgs === null) {
       return false;
     }
     const args = rawArgs as Record<string, unknown>;
@@ -409,7 +508,7 @@ export class EditPanel {
    * checked before anything changes.
    */
   applyFormat(rawArgs: unknown): boolean {
-    if (this.mode !== "wysiwyg" || typeof rawArgs !== "object" || rawArgs === null) {
+    if (!this.isWysiwygShown() || typeof rawArgs !== "object" || rawArgs === null) {
       return false;
     }
     const toggle = (rawArgs as Record<string, unknown>).toggle;
@@ -519,9 +618,9 @@ export class EditPanel {
     this.focus();
   }
 
-  /** Move keyboard focus to the search box; false when no chapter is open to search. */
+  /** Move keyboard focus to the search box; false when no chapter is open to search, or the preview covers it. */
   focusSearch(): boolean {
-    if (this.chapterId === null) {
+    if (this.chapterId === null || this.previewing) {
       return false;
     }
     this.searchBar.focus();
@@ -590,6 +689,9 @@ export class EditPanel {
 
   /** Return keyboard focus to whichever view is showing. */
   focus(): void {
+    if (this.previewing) {
+      return;
+    }
     if (this.mode === "raw") {
       this.view.focus();
     } else {
@@ -617,7 +719,12 @@ export class EditPanel {
         return;
       }
     }
-    this.rememberView();
+    if (this.previewing) {
+      // The position was recorded when the preview opened; the text has no layout to measure until the next frame.
+      this.leavePreview("wysiwyg");
+    } else {
+      this.rememberView();
+    }
     await this.load(chapterId);
     this.restoreView();
     if (this.chapterId === chapterId) {
@@ -631,7 +738,8 @@ export class EditPanel {
       clearTimeout(this.viewTimer);
       this.viewTimer = null;
     }
-    if (this.chapterId === null || this.viewStore === null) {
+    // Hidden text has no layout, so its scroll position would be recorded as the top of the chapter.
+    if (this.chapterId === null || this.viewStore === null || this.previewing) {
       return;
     }
     this.viewStore.set(this.chapterId, this.captureView());
@@ -891,6 +999,7 @@ export class EditPanel {
    * canonical file is its content), so there it answers false.
    */
   selectSentences(paragraphId: string, sentenceIndexes: number[] | null): boolean {
+    this.leavePreview("wysiwyg");
     this.jumpCount += 1;
     return this.mode === "wysiwyg" && this.wysiwyg.selectSentences(paragraphId, sentenceIndexes);
   }
@@ -1159,7 +1268,8 @@ export class EditPanel {
     }
   }
 
-  async save(): Promise<DocumentContentResponse | null> {
+  /** Save the open chapter; null when it could not be, which *onFailure* hears the reason for. */
+  async save(onFailure = this.onMessage): Promise<DocumentContentResponse | null> {
     const chapterId = this.chapterId;
     if (chapterId === null) {
       return null;
@@ -1188,7 +1298,7 @@ export class EditPanel {
       }
       return response;
     } catch (error) {
-      reportError("Save chapter", error, this.onMessage);
+      reportError("Save chapter", error, onFailure);
       return null;
     } finally {
       this.setBusy(false);
@@ -1211,12 +1321,13 @@ export class EditPanel {
     const raw = this.mode === "raw";
     this.rawHost.hidden = !raw;
     this.wysiwygHost.hidden = raw;
-    this.bar.select(this.mode);
+    this.selectTab();
     this.element.dataset.mode = this.mode;
   }
 
   private updateHeader(): void {
     this.bar.showChapter(this.lastCanonicalText, this.currentWordCount());
+    this.refreshPreviewAvailability();
   }
 
   /** The number of words in the open chapter's body, counted in the front end. */

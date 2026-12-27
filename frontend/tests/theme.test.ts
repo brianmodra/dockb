@@ -294,6 +294,10 @@ describe("theme colours", () => {
     expect(identity).toContain("text-overflow: ellipsis");
   });
 
+  it("hides the search bar in the preview, which its `display: flex` would otherwise prevent", () => {
+    expect(ruleBody(".editor-search[hidden]")).toContain("display: none");
+  });
+
   it("leaves the chapter bar usable while the text is frozen", () => {
     expect(ruleBody(".edit-panel.is-busy > :not(.chapter-bar)")).toContain("pointer-events: none");
   });

@@ -1266,8 +1266,35 @@ body {
   cursor: default;
 }
 
-.chapter-tab:disabled .mode-icon {
-  opacity: 0.4;
+.chapter-tab:disabled {
+  color: var(--neutral-light);
+}
+
+.chapter-preview-template {
+  flex: none;
+  align-self: center;
+  max-width: 200px;
+  margin-left: 8px;
+  font: inherit;
+}
+
+.chapter-preview {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.chapter-preview-status {
+  padding: 8px 12px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+
+/* `display: flex` would beat the user agent's `[hidden] { display: none }`. */
+.chapter-preview[hidden],
+.editor-search[hidden] {
+  display: none;
 }
 
 .chapter-tab .mode-icon {
