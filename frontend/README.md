@@ -9,7 +9,8 @@ import, and proofreading, whose warnings appear as squiggles the writer can righ
 corrections. Purple squiggles mark actions turned into things and the sentences that break the
 narrative perspective. A rule typed on a line of its own becomes a scene break. Selecting text
 opens a popup of formatting buttons beside it, and Ctrl-I, Ctrl-B and Ctrl-U toggle italic, bold
-and underline. The writer can export the manuscript as a Word file and look at it before saving it.
+and underline. A bar above the text names the chapter and switches between raw markdown, the
+WYSIWYG editor and a preview of the chapter in an export template. The writer can export the manuscript as a Word file and look at it before saving it.
 The desktop app adds a local copy of the chapters on disk and can carry on working
 offline, and its window shows DockB's own pages only. Administrators have a second, separate page that reports token
 usage. The server keeps the manuscript and its history, and serves the editor from the same
