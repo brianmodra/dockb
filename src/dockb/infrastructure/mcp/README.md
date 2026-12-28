@@ -28,6 +28,7 @@ rather than a signature are in `README_mcp_auth.md` at the repository root.
 ```
 infrastructure/mcp/
 ├── README.md           # This file
+├── README_tools.md     # The specification of the manuscript tools
 ├── __init__.py         # Re-exports the token pair, the middleware and the app
 ├── prompt_tokens.py    # PromptTokenIssuer — mint() and verify()
 ├── auth.py             # BearerAuthMiddleware — the Authorization check
