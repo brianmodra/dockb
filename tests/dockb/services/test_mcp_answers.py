@@ -20,19 +20,27 @@ def test_references_name_their_parts() -> None:
 def test_results_that_fit_are_answered_whole_with_nothing_left() -> None:
     results = [_result(0), _result(1)]
 
-    assert paged_answer(results, 0) == {"items": results, "total": 2, "next_offset": None}
+    assert paged_answer(results, 0, dict) == {"items": results, "total": 2, "next_offset": None}
+
+
+def test_items_are_built_from_the_results_that_are_answered() -> None:
+    assert paged_answer([1, 2, 3], 1, lambda number: {"double": number * 2}) == {
+        "items": [{"double": 4}, {"double": 6}],
+        "total": 3,
+        "next_offset": None,
+    }
 
 
 def test_no_results_is_an_answer_with_no_items() -> None:
-    assert paged_answer([], 0) == {"items": [], "total": 0, "next_offset": None}
+    assert paged_answer([], 0, dict) == {"items": [], "total": 0, "next_offset": None}
 
 
 def test_an_offset_skips_results_and_total_still_counts_them() -> None:
     results = [_result(0), _result(1), _result(2)]
 
-    assert paged_answer(results, 2) == {"items": [results[2]], "total": 3, "next_offset": None}
-    assert paged_answer(results, 3) == {"items": [], "total": 3, "next_offset": None}
-    assert paged_answer(results, 9) == {"items": [], "total": 3, "next_offset": None}
+    assert paged_answer(results, 2, dict) == {"items": [results[2]], "total": 3, "next_offset": None}
+    assert paged_answer(results, 3, dict) == {"items": [], "total": 3, "next_offset": None}
+    assert paged_answer(results, 9, dict) == {"items": [], "total": 3, "next_offset": None}
 
 
 def test_following_next_offset_reads_every_result_once_within_the_cap() -> None:
@@ -42,7 +50,7 @@ def test_following_next_offset_reads_every_result_once_within_the_cap() -> None:
     read: list[int] = []
     offset: int | None = 0
     while offset is not None:
-        answer = paged_answer(results, offset)
+        answer = paged_answer(results, offset, dict)
         assert len(json.dumps(answer, ensure_ascii=False)) <= MAX_RESPONSE_CHARS
         assert answer["total"] == 100
         read.extend(item["paragraph"]["index"] for item in answer["items"])

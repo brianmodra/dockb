@@ -92,6 +92,11 @@ _RESPONSE_SYNTAX_INSTRUCTIONS = (
     " events, causes, knowledge, or feelings the paragraph does not state. Attribute a fact to a"
     " person only when the paragraph does. Keep the description independent of the question: a"
     " reader must not be able to infer what was asked from it."
+    " A question about the books or chapters themselves, such as their titles, order, lengths, acts,"
+    " points of view, who is in a chapter or who speaks in it, is answered from list_documents and"
+    " list_chapters instead. Answer it directly in text items without a button: the rules above about"
+    " candidates and neutral descriptions are only for paragraphs. When you do not know which book is"
+    " meant, call list_documents."
 )
 _RESPONSE_SCHEMA_NAME = "response_syntax"
 _RESPONSE_SCHEMA: dict[str, Any] = {
@@ -232,7 +237,7 @@ class AiChatService:  # pylint: disable=too-few-public-methods
                     "server_url": server_url,
                     "authorization": token,
                     "require_approval": "never",
-                    "allowed_tools": ["find_paragraphs", "get_character_name"],
+                    "allowed_tools": ["list_documents", "list_chapters", "find_paragraphs", "get_character_name"],
                 }
             ]
             payload["text"] = {

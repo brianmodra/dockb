@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from typing import Any
+from collections.abc import Callable, Sequence
+from itertools import islice
+from typing import Any, TypeVar
 
-from dockb.services.response_limit import leading_paragraphs_that_fit
+from dockb.services.response_limit import leading_items_that_fit
+
+_Result = TypeVar("_Result")
 
 
 def chapter_reference(chapter_id: str, title: str, index: int) -> dict[str, Any]:
@@ -23,9 +26,12 @@ def paragraph_reference(paragraph_id: str, index: int) -> dict[str, Any]:
     return {"id": paragraph_id, "index": index}
 
 
-def paged_answer(results: Sequence[dict[str, Any]], offset: int) -> dict[str, Any]:
-    """The part of *results* from *offset* that fits in one answer, and where the next part starts."""
+def paged_answer(results: Sequence[_Result], offset: int, item: Callable[[_Result], dict[str, Any]]) -> dict[str, Any]:
+    """The part of *results* from *offset* that fits in one answer, and where the next part starts.
+
+    *item* builds a result's item, and is called only for the results that the answer has room to try.
+    """
     total = len(results)
-    items = leading_paragraphs_that_fit(results[offset:], {"total": total})
+    items = leading_items_that_fit(map(item, islice(results, offset, None)), {"total": total})
     next_offset = offset + len(items)
     return {"items": items, "total": total, "next_offset": next_offset if next_offset < total else None}

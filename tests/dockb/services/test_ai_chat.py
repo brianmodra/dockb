@@ -233,7 +233,7 @@ class TestResponsesCall:  # pylint: disable=too-many-public-methods
         assert tool["server_url"] == "https://mcp.example.com/mcp"
         assert tool["authorization"] == "the-per-prompt-token"
         assert tool["require_approval"] == "never"
-        assert tool["allowed_tools"] == ["find_paragraphs", "get_character_name"]
+        assert tool["allowed_tools"] == ["list_documents", "list_chapters", "find_paragraphs", "get_character_name"]
 
     def test_the_instructions_describe_the_mcp_server_but_never_hold_the_token(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
@@ -244,7 +244,7 @@ class TestResponsesCall:  # pylint: disable=too-many-public-methods
         assert "mcp.example.com/mcp" in instructions
         assert "dockb" in instructions.lower()
         assert "the-per-prompt-token" not in instructions
-        assert "document" not in instructions.lower()
+        assert "is viewing the manuscript" not in instructions
         assert calls[0]["json"]["input"][0]["content"][0]["text"] == "hi"
 
     def test_the_instructions_name_the_document_the_user_is_viewing(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -287,6 +287,15 @@ class TestResponsesCall:  # pylint: disable=too-many-public-methods
         instructions = str(calls[0]["json"]["instructions"])
         for retired in ("chapter_index", "chapter_title", "total_matches"):
             assert retired not in instructions
+
+    def test_the_instructions_send_questions_about_the_books_to_the_listing_tools(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+        monkeypatch.setenv(_PUBLIC_URL_ENV_VAR, "https://mcp.example.com")
+        calls = self._post_capture(monkeypatch)
+        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp", account_id="account-1")
+        instructions = str(calls[0]["json"]["instructions"]).lower()
+        assert "answered from list_documents and list_chapters" in instructions
+        assert "without a button" in instructions
 
     def test_the_instructions_say_what_to_do_when_a_name_fits_several_characters(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
@@ -345,7 +354,7 @@ class TestResponsesCall:  # pylint: disable=too-many-public-methods
         AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp", account_id="account-1")
         instructions = str(calls[0]["json"]["instructions"])
         assert '"highlight"' in instructions
-        assert "document" not in instructions.lower()
+        assert "is viewing the manuscript" not in instructions
 
     def test_the_mcp_call_forces_response_syntax_as_structured_output(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")

@@ -1233,7 +1233,7 @@ to the call's MCP access, not sent by the client). The
 issuer is wired, the call carries DockB's MCP server as a Responses-API tool
 with a per-prompt bearer token in the tool's `authorization` field, minted for
 this prompt and scoped to the signed-in account (`README_mcp_auth.md` §2–§4),
-and restricted to `find_paragraphs` and `get_character_name` (`allowed_tools`);
+and restricted to the tools named in `allowed_tools`;
 the token never enters model-visible text. The reply is constrained to the
 editor's response syntax (the renderer's `README_response_area.md` specifies the
 shape), so a plain answer arrives as a single text item instead of prose, and
@@ -1247,6 +1247,8 @@ such, and keeps each `text` item a neutral description of the paragraph that doe
 not assume the question's premise. For each person it puts in a character
 criterion it first calls `get_character_name` for that person's first name,
 middle names, surname, and nicknames, so it knows every way the person is named.
+It answers a question about the books or chapters themselves from `list_documents` and `list_chapters`, as text
+without buttons.
 When a name fits several characters, it uses the one that the question means, or asks the writer which one is meant.
 For a first-or-earliest-occurrence question
 it presents only the earliest paragraph that actually answers — lower chapter

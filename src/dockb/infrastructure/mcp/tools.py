@@ -24,10 +24,13 @@ from dockb.infrastructure.mcp.auth import get_account_id
 from dockb.infrastructure.mcp.readers import ManuscriptReaders
 from dockb.services.character_references import AmbiguousCharacterError, UnknownCharacterError
 from dockb.services.mcp_answers import character_reference, paged_answer
+from dockb.services.mcp_listings import chapter_items, document_item
 from dockb.services.mcp_queries import find_paragraphs_payload, get_chapter_payload, get_character_name_payload
-from dockb.services.response_limit import leading_paragraphs_that_fit
+from dockb.services.response_limit import leading_items_that_fit
 
 logger = logging.getLogger(__name__)
+
+_NO_DOCUMENT = "no such document for this account"
 
 
 class WordCriterion(BaseModel):
@@ -72,6 +75,13 @@ CriteriaTree = Annotated[
 
 CriteriaGroup.model_rebuild()
 
+Offset = Annotated[int, Field(ge=0, description="How many results to skip: 0, or the next_offset of the last answer.")]
+
+_PAGING_DESCRIPTION = (
+    " Answers {items: [...], total, next_offset}. One answer has a size limit: when next_offset is not null, "
+    "call again with it as offset to read on."
+)
+
 
 def _answers_character_errors(tool: Callable[..., Any]) -> Callable[..., Any]:
     """Tell the caller of *tool* that a character reference names nobody, or list everybody it names."""
@@ -105,6 +115,32 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
         if not account:
             raise ToolError("this token has no account bound to it; the tools read one account's books")
         return account
+
+    def _require_document(document_id: str, account: str) -> None:
+        if not readers.search_repo.document_exists(document_id, account):
+            raise ToolError(_NO_DOCUMENT)
+
+    def list_documents(offset: Offset = 0) -> dict[str, Any]:
+        """Every document of the account, with its settings and word count."""
+        account = _account()
+        logger.info("MCP list_documents <- %s", json.dumps({"offset": offset}))
+
+        def item(row: dict[str, Any]) -> dict[str, Any]:
+            info = readers.documents.get_info(row["id"], owner=account)
+            return document_item(row, info["word_count"] if info else 0)
+
+        answer = paged_answer(readers.documents.list_all(owner=account), offset, item)
+        logger.info("MCP list_documents -> %d document(s) of %d", len(answer["items"]), answer["total"])
+        return answer
+
+    def list_chapters(document_id: str, offset: Offset = 0) -> dict[str, Any]:
+        """Every chapter of one document in order, the character chapters included."""
+        account = _account()
+        logger.info("MCP list_chapters <- %s", json.dumps({"document_id": document_id, "offset": offset}))
+        _require_document(document_id, account)
+        answer = paged_answer(chapter_items(readers.chapters.list_by_document(document_id, owner=account)), offset, dict)
+        logger.info("MCP list_chapters -> %d chapter(s) of %d", len(answer["items"]), answer["total"])
+        return answer
 
     def get_chapter(
         chapter_id: str | None = None,
@@ -150,7 +186,7 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
         if payload is None:
             raise ToolError("no such chapter for this account")
         asked_for = payload.pop("paragraphs")
-        paragraphs = leading_paragraphs_that_fit(asked_for, payload)
+        paragraphs = leading_items_that_fit(asked_for, payload)
         remaining = asked_for[len(paragraphs) :]
         logger.info("MCP get_chapter -> %d paragraph(s)", len(paragraphs))
         return {**payload, "paragraphs": paragraphs, "next_start_index": remaining[0]["index"] if remaining else None}
@@ -159,7 +195,7 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
         document_id: str,
         criteria: CriteriaTree,
         include_characters: bool = False,
-        offset: Annotated[int, Field(ge=0)] = 0,
+        offset: Offset = 0,
     ) -> dict[str, Any]:
         """The paragraphs of one document a criteria tree selects.
 
@@ -192,8 +228,8 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
             include_characters=include_characters,
         )
         if found is None:
-            raise ToolError("no such document for this account")
-        answer = paged_answer(found, offset)
+            raise ToolError(_NO_DOCUMENT)
+        answer = paged_answer(found, offset, dict)
         logger.info("MCP find_paragraphs -> %d paragraph(s) of %d", len(answer["items"]), len(found))
         return answer
 
@@ -216,10 +252,29 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
             owner=account,
         )
         if payload is None:
-            raise ToolError("no such document for this account")
+            raise ToolError(_NO_DOCUMENT)
         logger.info("MCP get_character_name -> %s", payload["id"])
         return payload
 
+    _add_read_only_tool(
+        mcp,
+        list_documents,
+        description=(
+            "List the user's documents (their books), each with document {id, title}, settings (author, "
+            "narrative_perspective, dialogue_quotes, header_name and three on/off settings) and word_count. "
+            "document.id is the document_id that the other tools take." + _PAGING_DESCRIPTION
+        ),
+    )
+    _add_read_only_tool(
+        mcp,
+        list_chapters,
+        description=(
+            "List the chapters of one document in order, each with chapter {id, title, index}, category, act, "
+            "pov (the point-of-view character {id, title}, or null), word_count, mentions (the characters mentioned "
+            "in it) and speakers (the characters with at least one quote in it). A chapter with the category "
+            "Character describes a person of the story and is not part of the book's text." + _PAGING_DESCRIPTION
+        ),
+    )
     _add_read_only_tool(
         mcp,
         get_chapter,

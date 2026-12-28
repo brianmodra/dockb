@@ -4,52 +4,65 @@ from __future__ import annotations
 
 import json
 from bisect import bisect_right
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 # Counted in characters of the answer's JSON. The transport sends that JSON twice, as text and as structured content.
 MAX_RESPONSE_CHARS = 30_000
 
-# Room for the brackets around the paragraphs and for the fields that say where the next answer starts.
+# Room for the brackets around the items and for the fields that say where the next answer starts.
 _PAGING_CHARS = 100
 
 _SEPARATOR_CHARS = 2
 
+# The lists that mark sentences of the same item, and the sentence field that each one holds.
+_MARKS = {"matched_sentence_ids": "id", "matched_sentence_indexes": "index"}
 
-def leading_paragraphs_that_fit(paragraphs: Sequence[dict[str, Any]], rest_of_answer: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """The first of *paragraphs* that fit in one answer beside *rest_of_answer*.
+
+def leading_items_that_fit(items: Iterable[dict[str, Any]], rest_of_answer: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The first of *items* that fit in one answer beside *rest_of_answer*.
 
     At least one is always returned, so that a caller asking for part after part
-    reaches the end: a first paragraph too long for an answer keeps only its
-    leading sentences.
+    reaches the end: a first item too long for an answer loses the end of its
+    lists. No item is taken from *items* after the answer is full, because an
+    item can cost a query to build.
     """
     room = MAX_RESPONSE_CHARS - _PAGING_CHARS - _json_chars(rest_of_answer)
     fitting: list[dict[str, Any]] = []
-    for paragraph in paragraphs:
-        needed = _json_chars(paragraph) + _SEPARATOR_CHARS
+    for item in items:
+        needed = _json_chars(item) + _SEPARATOR_CHARS
         if needed > room:
-            break
-        fitting.append(paragraph)
+            return fitting or [_shortened(item, room)]
+        fitting.append(item)
         room -= needed
-    if paragraphs and not fitting:
-        return [_shortened(paragraphs[0], room)]
     return fitting
 
 
-def _shortened(paragraph: dict[str, Any], room: int) -> dict[str, Any]:
-    sentence_counts = range(len(paragraph["sentences"]) + 1)
-    fitting = bisect_right(sentence_counts, room, key=lambda count: _json_chars(_with_leading_sentences(paragraph, count)))
-    return _with_leading_sentences(paragraph, max(fitting - 1, 0))
+def _shortened(item: dict[str, Any], room: int) -> dict[str, Any]:
+    """*item* without the end of its longest list, and of the next longest while it is still too long."""
+    lists = [name for name, value in item.items() if isinstance(value, list) and name not in _MARKS]
+    for name in sorted(lists, key=lambda name: _json_chars(item[name]), reverse=True):
+        if _json_chars(item) <= room:
+            break
+        item = _with_shortened_list(item, name, room)
+    return item
 
 
-def _with_leading_sentences(paragraph: dict[str, Any], count: int) -> dict[str, Any]:
-    """*paragraph* with its first *count* sentences, its search marks kept only for those."""
-    sentences = paragraph["sentences"][:count]
-    shortened = {**paragraph, "sentences": sentences, "sentences_omitted": len(paragraph["sentences"]) - count}
-    for marks, sentence_key in (("matched_sentence_ids", "id"), ("matched_sentence_indexes", "index")):
-        if marks in paragraph:
-            kept = {sentence[sentence_key] for sentence in sentences}
-            shortened[marks] = [mark for mark in paragraph[marks] if mark in kept]
+def _with_shortened_list(item: dict[str, Any], name: str, room: int) -> dict[str, Any]:
+    entry_counts = range(len(item[name]) + 1)
+    fitting = bisect_right(entry_counts, room, key=lambda count: _json_chars(_with_leading_entries(item, name, count)))
+    return _with_leading_entries(item, name, max(fitting - 1, 0))
+
+
+def _with_leading_entries(item: dict[str, Any], name: str, count: int) -> dict[str, Any]:
+    """*item* with the first *count* entries of its list *name*, its search marks kept only for the sentences left."""
+    entries = item[name][:count]
+    shortened = {**item, name: entries, f"{name}_omitted": len(item[name]) - count}
+    if name == "sentences":
+        for marks, sentence_key in _MARKS.items():
+            if marks in item:
+                kept = {sentence[sentence_key] for sentence in entries}
+                shortened[marks] = [mark for mark in item[marks] if mark in kept]
     return shortened
 
 

@@ -9,19 +9,11 @@ expiry passes or the process restarts. There is no credential store, no signing 
 and no admin CLI, so a leaked token is useless once its window passes and nothing
 secret is left on disk.
 
-The package also carries the three manuscript tools the token unlocks (`tools.py`): one
-returns a chapter's paragraphs (or an inclusive `start_index`..`end_index` slice so a
-caller checking context around one paragraph never has to pull the whole chapter); one
-names a character — first name, middle names, surname, and nicknames — by the same
-reference a character criterion takes, so a caller knows every way a person is named;
-the last compiles a search criteria tree — word, text and character leaves over and/or
-group nodes — into a single Cypher query answered entirely in the database, reading
-the stored mention verdicts rather than judging any paragraph, answering each match with the
-mentioned characters' ids and titles, refusing a name that fits nobody or several characters, and refusing an unknown
-or other-account document instead of answering empty. Read this for what the token
-looks like, what makes one valid, the account it is bound to, and how the tools read
-one account's books; the threat model, the two-listener split and why this is a MAC
-rather than a signature are in `README_mcp_auth.md` at the repository root.
+The package also carries the read-only manuscript tools that the token unlocks (`tools.py`). They answer only for the
+account that the token is bound to, and refuse an unknown or other-account document instead of answering empty. Their
+arguments and answers are specified in `README_tools.md`. Read this file for what the token looks like, what makes one
+valid, the account it is bound to, and how the tools read one account's books; the threat model, the two-listener split
+and why this is a MAC rather than a signature are in `README_mcp_auth.md` at the repository root.
 
 ## Package Structure
 
@@ -102,17 +94,14 @@ TTL and the restart (`README_mcp_auth.md` §7).
 The one argument that gives the tools access to manuscripts. `composition.wire()` builds it
 from the wired services and repositories. A tool that needs another source gets a new field
 here, typed by a protocol that names only methods that read; `README_mcp_auth.md` §4 gives
-the reason. Some fields have no tool using them yet: they are what tools for listing documents and
-chapters, dialogue, word frequency and character sheets read.
+the reason.
 
 ## Answer size
 
-`get_chapter` and `find_paragraphs` answer whole paragraphs up to `MAX_RESPONSE_CHARS`
-(`services/response_limit.py`), counted in characters of the answer's JSON.
+An answer holds whole items up to `MAX_RESPONSE_CHARS` (`services/response_limit.py`), counted in characters of the
+answer's JSON; `README_tools.md` specifies how the next part is asked for.
 
-- `get_chapter` answers `next_start_index`, and `find_paragraphs` answers `next_offset` with
-  `total`. Each is null when nothing is left, and otherwise is the `start_index` or
-  `offset` of the next call.
+- `get_chapter` answers `next_start_index`, which is the `start_index` of the next call, or null when nothing is left.
 - A single paragraph over the cap is answered with the leading sentences that fit and
   `sentences_omitted`. Its remaining sentences cannot be read through the tools. It is
   shortened rather than refused, because a refusal would stop a caller from reading past it.

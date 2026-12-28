@@ -118,7 +118,7 @@ async def test_mounting_registers_the_manuscript_tools() -> None:
     mount_tools(mcp, _readers(MagicMock(), _StubSearchRepo()))
 
     names = [tool.name for tool in await mcp.list_tools()]
-    assert names == ["get_chapter", "get_character_name", "find_paragraphs"]
+    assert names == ["list_documents", "list_chapters", "get_chapter", "get_character_name", "find_paragraphs"]
 
 
 @pytest.mark.asyncio
@@ -464,6 +464,7 @@ async def test_find_paragraphs_refuses_an_unknown_character(repos) -> None:
     [
         ("find_paragraphs", {"criteria": {"type": "word", "word": "murder"}}),
         ("get_character_name", {"character": "k1"}),
+        ("list_chapters", {}),
     ],
 )
 async def test_another_accounts_document_is_refused_like_an_unknown_one(repos, tool: str, arguments: dict[str, Any]) -> None:

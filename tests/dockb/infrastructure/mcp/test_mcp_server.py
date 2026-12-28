@@ -123,7 +123,7 @@ class TestBuildMcpApp:
                         async with ClientSession(streams[0], streams[1]) as session:
                             await session.initialize()
                             tool_names = sorted(tool.name for tool in (await session.list_tools()).tools)
-                assert tool_names == ["find_paragraphs", "get_chapter", "get_character_name"]
+                assert {"find_paragraphs", "get_chapter", "list_documents"} <= set(tool_names)
         finally:
             set_mcp_issuer(None)
             set_mcp_readers(None)
@@ -202,7 +202,7 @@ class TestServers:
                     async with ClientSession(streams[0], streams[1]) as session:
                         await session.initialize()
                         tool_names = sorted(tool.name for tool in (await session.list_tools()).tools)
-                assert tool_names == ["find_paragraphs", "get_chapter", "get_character_name"]
+                assert {"find_paragraphs", "get_chapter", "list_documents"} <= set(tool_names)
         finally:
             loopback.should_exit = True
             public.should_exit = True

@@ -8,7 +8,7 @@ Every tool takes its arguments from one small set of names and answers in one sh
 tool can use the others, and the id that one tool answers is the argument that the next one takes.
 
 The tools only read, and only the books of the account that sent the prompt. The specification is partly built:
-`find_paragraphs` follows it, and `get_chapter` and `get_character_name` in `tools.py` still have their own shapes, which
+`list_documents`, `list_chapters` and `find_paragraphs` follow it, and `get_chapter` and `get_character_name` in `tools.py` still have their own shapes, which
 [Existing tools](#existing-tools) maps to this one. The token, the account and the read-only rule are specified in
 `README_mcp_auth.md` at the repository root.
 
@@ -69,7 +69,8 @@ count from 0. A reference to nobody is null, such as the `pov` of a chapter that
 
 An answer holds as many whole items as fit in `MAX_RESPONSE_CHARS` (`services/response_limit.py`). At least one item is
 always answered, so that a caller following `next_offset` reaches the end. An item too long for an answer by itself is
-shortened, and says by how much in a field such as `sentences_omitted` or `paragraphs_omitted`.
+shortened at the end of its longest list, and says by how much in a field named after that list, such as
+`sentences_omitted` or `paragraphs_omitted`.
 
 ## Tools
 
@@ -104,6 +105,7 @@ shortened, and says by how much in a field such as `sentences_omitted` or `parag
 ```
 
 `narrative_perspective` is a code from `narrative_perspectives.py`, or empty when the writer has not chosen one.
+`word_count` is the count that the editor shows for the document, which includes its character chapters.
 
 ### `list_chapters`
 
@@ -120,7 +122,8 @@ shortened, and says by how much in a field such as `sentences_omitted` or `parag
 ```
 
 Character chapters are listed too, with the `category` "Character". `speakers` are the characters chosen as the speaker
-of at least one quote in the chapter.
+of at least one quote in the chapter. A character is named only when their chapter is in the same document, because a
+stored `pov` can hold the id of a chapter elsewhere.
 
 ### `get_chapter`
 
