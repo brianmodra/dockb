@@ -28,14 +28,19 @@ def characters_named(directory: Sequence[dict[str, Any]], name: str) -> list[dic
     return [row for row in directory if wanted in _names(row)]
 
 
+def characters_matching(directory: Sequence[dict[str, Any]], reference: str) -> list[dict[str, Any]]:
+    """Every row of *directory* that *reference* is the id, the title or a name of."""
+    named = characters_named(directory, reference)
+    return [row for row in directory if row["id"] == reference or _has_title(row, reference) or row in named]
+
+
 def resolve_character(directory: Sequence[dict[str, Any]], reference: str) -> dict[str, Any]:
     """The one row of *directory* that *reference* is the id, else the title, else a name of."""
-    wanted_title = reference.lower()
     for row in directory:
         if row["id"] == reference:
             return row
     for row in directory:
-        if row["title"].lower() == wanted_title:
+        if _has_title(row, reference):
             return row
     named = characters_named(directory, reference)
     if not named:
@@ -43,6 +48,10 @@ def resolve_character(directory: Sequence[dict[str, Any]], reference: str) -> di
     if len(named) > 1:
         raise AmbiguousCharacterError(named)
     return named[0]
+
+
+def _has_title(row: dict[str, Any], title: str) -> bool:
+    return bool(title) and row["title"].lower() == title.lower()
 
 
 def _names(row: dict[str, Any]) -> list[list[str]]:

@@ -111,33 +111,6 @@ def find_paragraphs_payload(
     return search_answer
 
 
-def get_character_name_payload(
-    document_id: str,
-    character: str,
-    *,
-    search_repo: Any,
-    owner: str,
-) -> dict[str, object] | None:
-    """The names a character of *document_id* is known by, or None.
-
-    *character* is the same reference a character criterion takes — a
-    character-chapter id, a chapter title, or a proper name — and raises the
-    same errors when it names nobody or several characters. An unknown or
-    other-account document answers None.
-    """
-    if not search_repo.document_exists(document_id, owner):
-        return None
-    row = resolve_character(search_repo.character_directory(document_id, owner), character)
-    return {
-        "id": str(row["id"]),
-        "title": str(row["title"]),
-        "first_name": str(row["first_name"]),
-        "middle_names": list(row.get("middle_names") or []),
-        "surname": str(row["surname"]),
-        "nicknames": list(row["nicknames"] or []),
-    }
-
-
 def _row_payload(row: dict[str, Any], criteria: Criterion) -> dict[str, object]:
     """One search row as the tools' paragraph payload, its sentences in order.
 

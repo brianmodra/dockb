@@ -1245,10 +1245,10 @@ solely from its sentences, includes only those that
 actually state the answer, describes a related-but-non-answering paragraph as
 such, and keeps each `text` item a neutral description of the paragraph that does
 not assume the question's premise. For each person it puts in a character
-criterion it first calls `get_character_name` for that person's first name,
+criterion it first calls `get_character` for that person's first name,
 middle names, surname, and nicknames, so it knows every way the person is named.
-It answers a question about the books or chapters themselves from `list_documents` and `list_chapters`, as text
-without buttons.
+It answers a question about the books or chapters themselves from `list_documents` and `list_chapters`, and one
+about who a character is from `get_character`, as text without buttons.
 When a name fits several characters, it uses the one that the question means, or asks the writer which one is meant.
 For a first-or-earliest-occurrence question
 it presents only the earliest paragraph that actually answers — lower chapter

@@ -8,8 +8,8 @@ Every tool takes its arguments from one small set of names and answers in one sh
 tool can use the others, and the id that one tool answers is the argument that the next one takes.
 
 The tools only read, and only the books of the account that sent the prompt. The specification is partly built:
-`list_documents`, `list_chapters` and `find_paragraphs` follow it, and `get_chapter` and `get_character_name` in `tools.py` still have their own shapes, which
-[Existing tools](#existing-tools) maps to this one. The token, the account and the read-only rule are specified in
+`list_documents`, `list_chapters`, `find_character`, `get_character` and `find_paragraphs` follow it. `get_chapter` in
+`tools.py` still has its own shape, which [Existing tools](#existing-tools) maps to this one. The token, the account and the read-only rule are specified in
 `README_mcp_auth.md` at the repository root.
 
 ## Request
@@ -69,8 +69,8 @@ count from 0. A reference to nobody is null, such as the `pov` of a chapter that
 
 An answer holds as many whole items as fit in `MAX_RESPONSE_CHARS` (`services/response_limit.py`). At least one item is
 always answered, so that a caller following `next_offset` reaches the end. An item too long for an answer by itself is
-shortened at the end of its longest list, and says by how much in a field named after that list, such as
-`sentences_omitted` or `paragraphs_omitted`.
+shortened at the end of its longest list or text, and says by how many entries or characters in a field named after it,
+such as `sentences_omitted` or `role_omitted`.
 
 ## Tools
 
@@ -163,9 +163,9 @@ stored `pov` can hold the id of a chapter elsewhere.
 {"character": {"id": "k1", "title": "Karakas"}}
 ```
 
-Every character that the name fits is answered, because one name can belong to two people.
-`ChapterRepository.find_character_by_name` answers only the first, so it cannot serve this tool. A name that fits
-nobody answers empty `items`.
+Every character whose id, title or name fits is answered, because one name can belong to two people, and a title can be
+somebody else's name. `ChapterRepository.find_character_by_name` answers only the first, so it cannot serve this tool. A
+name that fits nobody answers empty `items`.
 
 ### `get_character`
 
@@ -229,7 +229,6 @@ Both answer the same item:
 ## Existing tools
 
 - `get_chapter` as specified here replaces the tool of that name, which answers paragraphs as JSON.
-- `get_character` replaces `get_character_name`.
 - `find_paragraphs` stays, because only it combines words, text and characters with "and" and "or". It keeps its
   `document_id`, `criteria`, `include_characters` and `offset` arguments. Its answer takes the shape above: `items`,
   `total` and `next_offset`, with `chapter`, `paragraph` and `mentions` as references. Each item keeps its `layout`,
@@ -254,7 +253,6 @@ paragraph id and sentence positions are.
 | Need | For |
 |---|---|
 | The paragraphs that match a pattern, and not only their chapters | `find_text` |
-| `character_descriptions` | `get_character` |
 | `paragraph_states` for one chapter | `list_mentions` |
 | The mention, name and speaker markup of a chapter, and the spaCy pipeline that the renderer takes | `get_chapter` |
 | The index of the paragraph that a quote starts in | `list_quotes`, `find_quotes` |

@@ -16,7 +16,6 @@ from dockb.services.mcp_queries import (
     evaluate_criteria,
     find_paragraphs_payload,
     get_chapter_payload,
-    get_character_name_payload,
 )
 
 
@@ -500,65 +499,6 @@ _CHARACTER_ROW = {
     "surname": "Karakas",
     "nicknames": ["Adams"],
 }
-
-
-def test_get_character_name_answers_every_name_part_by_id() -> None:
-    search_repo = _StubSearchRepo(directory=[_CHARACTER_ROW])
-
-    names = get_character_name_payload(
-        "d1",
-        "k1",
-        search_repo=search_repo,
-        owner="acct-1",
-    )
-
-    assert names == _CHARACTER_ROW
-
-
-def test_get_character_name_resolves_a_title() -> None:
-    search_repo = _StubSearchRepo(directory=[_CHARACTER_ROW])
-
-    names = get_character_name_payload(
-        "d1",
-        "karakas",
-        search_repo=search_repo,
-        owner="acct-1",
-    )
-
-    assert names == _CHARACTER_ROW
-
-
-def test_get_character_name_resolves_a_proper_name() -> None:
-    search_repo = _StubSearchRepo(directory=[_CHARACTER_ROW])
-
-    names = get_character_name_payload(
-        "d1",
-        "Kiral",
-        search_repo=search_repo,
-        owner="acct-1",
-    )
-
-    assert names == _CHARACTER_ROW
-
-
-def test_get_character_name_of_an_unknown_character_is_refused() -> None:
-    search_repo = _StubSearchRepo(directory=[_CHARACTER_ROW])
-
-    with pytest.raises(UnknownCharacterError):
-        get_character_name_payload("d1", "Nobody", search_repo=search_repo, owner="acct-1")
-
-
-def test_get_character_name_of_an_unowned_document_is_none() -> None:
-    search_repo = _StubSearchRepo(directory=[_CHARACTER_ROW], exists=False)
-
-    names = get_character_name_payload(
-        "d1",
-        "k1",
-        search_repo=search_repo,
-        owner="other",
-    )
-
-    assert names is None
 
 
 def test_get_chapter_payload_slices_paragraphs_by_inclusive_index_range() -> None:

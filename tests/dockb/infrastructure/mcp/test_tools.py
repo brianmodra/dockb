@@ -118,7 +118,7 @@ async def test_mounting_registers_the_manuscript_tools() -> None:
     mount_tools(mcp, _readers(MagicMock(), _StubSearchRepo()))
 
     names = [tool.name for tool in await mcp.list_tools()]
-    assert names == ["list_documents", "list_chapters", "get_chapter", "get_character_name", "find_paragraphs"]
+    assert names == ["list_documents", "list_chapters", "get_chapter", "find_character", "get_character", "find_paragraphs"]
 
 
 @pytest.mark.asyncio
@@ -251,16 +251,13 @@ async def test_tool_calls_are_logged_by_ids_and_counts_without_words_names_or_te
     with caplog.at_level("INFO", logger="dockb.infrastructure.mcp.tools"):
         await mcp.call_tool("get_chapter", {"chapter_id": "c1"})
         await mcp.call_tool("find_paragraphs", {"document_id": "d1", "criteria": {"type": "word", "word": "murder"}})
-        await mcp.call_tool("get_character_name", {"document_id": "d1", "character": "Karakas"})
 
     messages = [record.getMessage() for record in caplog.records]
     assert any("get_chapter <-" in message and "c1" in message for message in messages)
     assert any("get_chapter -> 1 paragraph(s)" in message for message in messages)
     assert any("find_paragraphs <-" in message and "d1" in message for message in messages)
     assert any("find_paragraphs -> 1 paragraph(s)" in message for message in messages)
-    assert any("get_character_name <-" in message and "d1" in message for message in messages)
     assert "murder" not in caplog.text
-    assert any("get_character_name -> k1" in message for message in messages)
     assert "Karakas" not in caplog.text
     assert "Kiral" not in caplog.text
     _account_id.reset(token)
@@ -333,56 +330,6 @@ async def test_get_chapter_slices_paragraphs_with_start_and_end_index(repos) -> 
 
 
 @pytest.mark.asyncio
-async def test_get_character_name_answers_the_name_parts(repos) -> None:
-    _chapter, _search = repos
-    search_repo = _StubSearchRepo(
-        directory=[
-            {
-                "id": "k1",
-                "title": "Karakas",
-                "first_name": "Kiral",
-                "middle_names": ["Ilyana"],
-                "surname": "Karakas",
-                "nicknames": ["Adams"],
-            }
-        ]
-    )
-    mcp = _mount(repos, search_repo)
-    token = _account_id.set("acct-1")
-
-    result = await mcp.call_tool("get_character_name", {"document_id": "d1", "character": "Karakas"})
-    _account_id.reset(token)
-
-    assert result.is_error is False
-    assert result.structured_content == {
-        "id": "k1",
-        "title": "Karakas",
-        "first_name": "Kiral",
-        "middle_names": ["Ilyana"],
-        "surname": "Karakas",
-        "nicknames": ["Adams"],
-    }
-
-
-@pytest.mark.asyncio
-async def test_get_character_name_refuses_an_unknown_character(repos) -> None:
-    mcp = _mount(repos, _StubSearchRepo())
-    token = _account_id.set("acct-1")
-
-    with pytest.raises(ToolError, match="no such character"):
-        await mcp.call_tool("get_character_name", {"document_id": "d1", "character": "Nobody"})
-    _account_id.reset(token)
-
-
-@pytest.mark.asyncio
-async def test_get_character_name_without_a_bound_account_is_refused(repos) -> None:
-    mcp = _mount(repos, _StubSearchRepo())
-
-    with pytest.raises(ToolError, match="account"):
-        await mcp.call_tool("get_character_name", {"document_id": "d1", "character": "k1"})
-
-
-@pytest.mark.asyncio
 async def test_find_paragraphs_answers_the_selection(repos) -> None:
     _chapter, search_repo = repos
     chapter_repo = repos[0]
@@ -436,7 +383,7 @@ async def test_a_name_that_fits_several_characters_is_an_error_that_lists_them_a
             searched = await client.call_tool(
                 "find_paragraphs", {"document_id": "d1", "criteria": {"type": "character", "character": "Karakas"}}
             )
-            named = await client.call_tool("get_character_name", {"document_id": "d1", "character": "Karakas"})
+            named = await client.call_tool("get_character", {"document_id": "d1", "character": "Karakas"})
     _account_id.reset(token)
 
     for result in (searched, named):
@@ -463,7 +410,8 @@ async def test_find_paragraphs_refuses_an_unknown_character(repos) -> None:
     ("tool", "arguments"),
     [
         ("find_paragraphs", {"criteria": {"type": "word", "word": "murder"}}),
-        ("get_character_name", {"character": "k1"}),
+        ("find_character", {"character": "k1"}),
+        ("get_character", {"character": "k1"}),
         ("list_chapters", {}),
     ],
 )

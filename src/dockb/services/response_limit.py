@@ -24,7 +24,7 @@ def leading_items_that_fit(items: Iterable[dict[str, Any]], rest_of_answer: Mapp
 
     At least one is always returned, so that a caller asking for part after part
     reaches the end: a first item too long for an answer loses the end of its
-    lists. No item is taken from *items* after the answer is full, because an
+    longest lists and texts. No item is taken from *items* after the answer is full, because an
     item can cost a query to build.
     """
     room = MAX_RESPONSE_CHARS - _PAGING_CHARS - _json_chars(rest_of_answer)
@@ -39,23 +39,23 @@ def leading_items_that_fit(items: Iterable[dict[str, Any]], rest_of_answer: Mapp
 
 
 def _shortened(item: dict[str, Any], room: int) -> dict[str, Any]:
-    """*item* without the end of its longest list, and of the next longest while it is still too long."""
-    lists = [name for name, value in item.items() if isinstance(value, list) and name not in _MARKS]
-    for name in sorted(lists, key=lambda name: _json_chars(item[name]), reverse=True):
+    """*item* without the end of its longest list or text, and of the next longest while it is still too long."""
+    fields = [name for name, value in item.items() if isinstance(value, (list, str)) and name not in _MARKS]
+    for name in sorted(fields, key=lambda name: _json_chars(item[name]), reverse=True):
         if _json_chars(item) <= room:
             break
-        item = _with_shortened_list(item, name, room)
+        item = _with_shortened_field(item, name, room)
     return item
 
 
-def _with_shortened_list(item: dict[str, Any], name: str, room: int) -> dict[str, Any]:
-    entry_counts = range(len(item[name]) + 1)
-    fitting = bisect_right(entry_counts, room, key=lambda count: _json_chars(_with_leading_entries(item, name, count)))
+def _with_shortened_field(item: dict[str, Any], name: str, room: int) -> dict[str, Any]:
+    kept_counts = range(len(item[name]) + 1)
+    fitting = bisect_right(kept_counts, room, key=lambda count: _json_chars(_with_leading_entries(item, name, count)))
     return _with_leading_entries(item, name, max(fitting - 1, 0))
 
 
 def _with_leading_entries(item: dict[str, Any], name: str, count: int) -> dict[str, Any]:
-    """*item* with the first *count* entries of its list *name*, its search marks kept only for the sentences left."""
+    """*item* with the first *count* entries of its list or text *name*, its search marks kept only for the sentences left."""
     entries = item[name][:count]
     shortened = {**item, name: entries, f"{name}_omitted": len(item[name]) - count}
     if name == "sentences":

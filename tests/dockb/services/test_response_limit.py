@@ -96,3 +96,13 @@ def test_items_after_a_full_answer_are_not_built() -> None:
     fitting = leading_items_that_fit(items(), {})
 
     assert built == len(fitting) + 1 < 100
+
+
+def test_an_item_with_a_text_too_long_loses_the_end_of_it() -> None:
+    [shortened] = leading_items_that_fit([{"role": "é" * MAX_RESPONSE_CHARS, "occupation": "Sergeant"}], {})
+
+    kept = len(shortened["role"])
+    assert 0 < kept < MAX_RESPONSE_CHARS
+    assert shortened["role_omitted"] == MAX_RESPONSE_CHARS - kept
+    assert shortened["occupation"] == "Sergeant"
+    assert _size({"items": [shortened]}) <= MAX_RESPONSE_CHARS

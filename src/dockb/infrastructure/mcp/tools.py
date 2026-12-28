@@ -22,10 +22,16 @@ from pydantic import BaseModel, Field
 
 from dockb.infrastructure.mcp.auth import get_account_id
 from dockb.infrastructure.mcp.readers import ManuscriptReaders
-from dockb.services.character_references import AmbiguousCharacterError, UnknownCharacterError
+from dockb.services.character_references import (
+    AmbiguousCharacterError,
+    UnknownCharacterError,
+    characters_matching,
+    resolve_character,
+)
 from dockb.services.mcp_answers import character_reference, paged_answer
+from dockb.services.mcp_characters import character_item, found_character_item
 from dockb.services.mcp_listings import chapter_items, document_item
-from dockb.services.mcp_queries import find_paragraphs_payload, get_chapter_payload, get_character_name_payload
+from dockb.services.mcp_queries import find_paragraphs_payload, get_chapter_payload
 from dockb.services.response_limit import leading_items_that_fit
 
 logger = logging.getLogger(__name__)
@@ -76,6 +82,8 @@ CriteriaTree = Annotated[
 CriteriaGroup.model_rebuild()
 
 Offset = Annotated[int, Field(ge=0, description="How many results to skip: 0, or the next_offset of the last answer.")]
+
+CharacterArgument = Annotated[str, Field(description="A person of the story, by character id, chapter title or name.")]
 
 _PAGING_DESCRIPTION = (
     " Answers {items: [...], total, next_offset}. One answer has a size limit: when next_offset is not null, "
@@ -233,28 +241,28 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
         logger.info("MCP find_paragraphs -> %d paragraph(s) of %d", len(answer["items"]), len(found))
         return answer
 
-    def get_character_name(document_id: str, character: str) -> dict[str, Any]:
-        """The names one character of one document is known by.
-
-        *character* is a character-chapter id, a chapter title, or a proper
-        name — the same reference a `find_paragraphs` character leaf takes. The
-        answer carries the character's `id` and chapter `title`, then the name
-        parts a reader sees: `first_name`, `middle_names`, `surname`, and
-        `nicknames`. An unknown document, or a reference that names no
-        character of it or several, is an error.
-        """
+    def find_character(document_id: str, character: CharacterArgument, offset: Offset = 0) -> dict[str, Any]:
+        """Every character of one document whose id, title or name fits *character*."""
         account = _account()
-        logger.info("MCP get_character_name <- %s", json.dumps({"document_id": document_id}))
-        payload = get_character_name_payload(
-            document_id,
-            character,
-            search_repo=readers.search_repo,
-            owner=account,
-        )
-        if payload is None:
-            raise ToolError(_NO_DOCUMENT)
-        logger.info("MCP get_character_name -> %s", payload["id"])
-        return payload
+        logger.info("MCP find_character <- %s", json.dumps({"document_id": document_id, "offset": offset}))
+        _require_document(document_id, account)
+        found = characters_matching(readers.search_repo.character_directory(document_id, account), character)
+        answer = paged_answer(found, offset, found_character_item)
+        logger.info("MCP find_character -> %d character(s) of %d", len(answer["items"]), answer["total"])
+        return answer
+
+    def get_character(document_id: str, character: CharacterArgument) -> dict[str, Any]:
+        """Who one character of one document is."""
+        account = _account()
+        logger.info("MCP get_character <- %s", json.dumps({"document_id": document_id}))
+        _require_document(document_id, account)
+        row = resolve_character(readers.search_repo.character_directory(document_id, account), character)
+        attributes = readers.chapters.character_attributes(row["id"], owner=account)
+        if attributes is None:
+            raise UnknownCharacterError("the character was deleted during the call")
+        descriptions = readers.chapter_repo.character_descriptions(document_id, account).get(row["id"], {})
+        logger.info("MCP get_character -> %s", row["id"])
+        return paged_answer([row], 0, lambda found: character_item(found, attributes, descriptions))
 
     _add_read_only_tool(
         mcp,
@@ -289,14 +297,23 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
     )
     _add_read_only_tool(
         mcp,
-        get_character_name,
+        find_character,
         description=(
-            "The names one character of one of this account's documents is known by: "
-            "first_name, middle_names, surname, and nicknames, plus the character's id and "
-            "chapter title. Pass document_id and the same character reference a find_paragraphs "
-            "character leaf takes (character-chapter id, chapter title, or proper name). Call it "
-            "for every character you put in a find_paragraphs character leaf, so you know all "
-            "the ways that person is named."
+            "Find every character of one document that an id, a chapter title or a name fits: a nickname, the first name, "
+            "the surname, or the full name with or without the middle names. Each item is character {id, title}. Use it "
+            "to tell apart people who share a name; a name that fits nobody answers no items." + _PAGING_DESCRIPTION
+        ),
+    )
+    _add_read_only_tool(
+        mcp,
+        get_character,
+        description=(
+            "Who one character of one document is. Answers {items: [one item], total, next_offset}; the item has "
+            "character {id, title}, names {first_name, middle_names, surname, nicknames}, age, location, gender, role "
+            "(their role in the story) and occupation. age and gender are null and texts are empty when the writer has "
+            "not set them. A character that nobody answers to is an error, and so is a name that fits several, which "
+            "lists each one's id and title. Call it for every character you put in a find_paragraphs character leaf, "
+            "so you know all the ways that person is named."
         ),
     )
     _add_read_only_tool(
@@ -318,7 +335,7 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
             'word), {"type": "text", "text": ...} (substring), and {"type": "character", '
             '"character": ...} — proper names of the story\'s people go in a character leaf, never in '
             "a word leaf. A character leaf that names nobody, or fits several characters, is an error; the "
-            "second lists each one's id and title. Before putting a person in a character leaf, call get_character_name for "
+            "second lists each one's id and title. Before putting a person in a character leaf, call get_character for "
             "that person so you know all the ways they are named. A single word goes in a word "
             "leaf — use a text leaf only for phrases and "
             'fragments of several words. Combine leaves with {"type": "criteria", "op": "and"|"or", '

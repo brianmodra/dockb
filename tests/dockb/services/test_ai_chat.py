@@ -233,7 +233,7 @@ class TestResponsesCall:  # pylint: disable=too-many-public-methods
         assert tool["server_url"] == "https://mcp.example.com/mcp"
         assert tool["authorization"] == "the-per-prompt-token"
         assert tool["require_approval"] == "never"
-        assert tool["allowed_tools"] == ["list_documents", "list_chapters", "find_paragraphs", "get_character_name"]
+        assert tool["allowed_tools"] == ["list_documents", "list_chapters", "find_character", "get_character", "find_paragraphs"]
 
     def test_the_instructions_describe_the_mcp_server_but_never_hold_the_token(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
@@ -295,6 +295,7 @@ class TestResponsesCall:  # pylint: disable=too-many-public-methods
         AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp", account_id="account-1")
         instructions = str(calls[0]["json"]["instructions"]).lower()
         assert "answered from list_documents and list_chapters" in instructions
+        assert "a question about who a character is" in instructions
         assert "without a button" in instructions
 
     def test_the_instructions_say_what_to_do_when_a_name_fits_several_characters(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -416,13 +417,14 @@ class TestResponsesCall:  # pylint: disable=too-many-public-methods
         assert "a reply without json shows the reader plain text" not in instructions
 
     def test_the_instructions_ask_for_each_characters_names_before_searching(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """A character criterion needs the name forms, so the model calls get_character_name first."""
+        """A character criterion needs the name forms, so the model calls get_character first."""
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         monkeypatch.setenv(_PUBLIC_URL_ENV_VAR, "https://mcp.example.com")
         calls = self._post_capture(monkeypatch)
         AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp", account_id="account-1")
         instructions = str(calls[0]["json"]["instructions"]).lower()
-        assert "get_character_name" in instructions
+        assert "also call get_character for that person" in instructions
+        assert "get_character_name" not in instructions
         assert "character criteria" in instructions
         assert "first name" in instructions
         assert "middle names" in instructions

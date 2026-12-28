@@ -7,6 +7,7 @@ import pytest
 from dockb.services.character_references import (
     AmbiguousCharacterError,
     UnknownCharacterError,
+    characters_matching,
     characters_named,
     resolve_character,
 )
@@ -68,3 +69,21 @@ def test_a_name_that_fits_several_characters_is_refused_with_all_of_them() -> No
 def test_a_reference_to_nobody_is_refused(reference: str) -> None:
     with pytest.raises(UnknownCharacterError):
         resolve_character(_DIRECTORY, reference)
+
+
+def test_a_search_answers_a_title_and_a_name_that_fit_together() -> None:
+    has_the_title = _character("k5", "Nora")
+    has_the_name = _character("k6", "Someone else", first_name="Nóra")
+    has_neither = _character("k7", "Omar")
+
+    assert characters_matching([has_the_name, has_neither, has_the_title], "nora") == [has_the_name, has_the_title]
+    assert characters_matching([has_the_name, has_neither, has_the_title], "k7") == [has_neither]
+    assert characters_matching([has_the_name, has_neither, has_the_title], "Nobody") == []
+
+
+def test_a_blank_reference_is_nobody_even_when_a_character_has_no_title() -> None:
+    untitled = _character("k8", "")
+
+    assert characters_matching([untitled], "") == []
+    with pytest.raises(UnknownCharacterError):
+        resolve_character([untitled], "")
