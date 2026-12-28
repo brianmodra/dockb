@@ -2,14 +2,13 @@
 
 ## Executive Summary
 
-This is the specification of the tools that let the editor's chat assistant read a writer's books: list the
-documents and chapters, read a chapter, find a phrase, look up a character, and see who is mentioned and who speaks.
-Every tool takes its arguments from one small set of names and answers in one shape, so a model that has learned one
-tool can use the others, and the id that one tool answers is the argument that the next one takes.
+This is the specification of the tools that let the editor's chat assistant read a writer's books: list the documents
+and chapters, read a chapter, search the text, look up a character, and see who is mentioned and who speaks. Every tool
+takes its arguments from one small set of names and answers in one shape, so a model that has learned one tool can use
+the others, and the id that one tool answers is the argument that the next one takes.
 
-The tools only read, and only the books of the account that sent the prompt. The tools are in
-`tools.py`. The token, the account and the read-only rule are specified in
-`README_mcp_auth.md` at the repository root.
+The tools only read, and only the books of the account that sent the prompt. They are in `tools.py`. The token, the
+account and the read-only rule are specified in `README_mcp_auth.md` at the repository root.
 
 ## Request
 
@@ -81,6 +80,7 @@ such as `sentences_omitted` or `role_omitted`.
 | `find_text` | `document_id`, `text`, `offset` | chapter that contains the text |
 | `find_character` | `document_id`, `character`, `offset` | character that the name fits |
 | `get_character` | `document_id`, `character` | the character |
+| `find_paragraphs` | `document_id`, `criteria`, `include_characters`, `offset` | paragraph that the criteria select |
 | `list_mentions` | `document_id`, `chapter_id`, `offset` | paragraph |
 | `list_quotes` | `document_id`, `chapter_id`, `offset` | quote |
 | `find_quotes` | `document_id`, `character`, `text` (optional), `offset` | quote |
@@ -192,6 +192,16 @@ name that fits nobody answers empty `items`.
   keeps them in that text, and a second copy could disagree with it.
 - `age` and `gender` are null when they are not set. The text fields are empty.
 
+### `find_paragraphs`
+
+The only tool that combines words, text and characters with "and" and "or". Its criteria tree is described in the
+tool's own schema, and `services/README_mentions.md` specifies how a character is matched. An item has `chapter`,
+`paragraph` and `mentions` as references, `layout`, `sentences`, and `matched_sentence_ids` and
+`matched_sentence_indexes`, which mark the sentences that the words and text select.
+
+A character in the criteria resolves as the `character` argument does, so a name that fits nobody or several characters
+is an error. Matching nothing would look like a book that never mentions the person.
+
 ### `list_mentions`
 
 ```json
@@ -228,26 +238,13 @@ Both answer the same item:
 - `speaker` is null when no character has the quote. `confidence` and `method` are null as well when the quote has no
   verdict.
 - `paragraph` is the one that the quote starts in.
-- `text` is the quote's stored text (`services/README_utterances.md`), which has no quotation marks.
-- A quote over 10,000 characters keeps its beginning, and `quote.text_omitted` is how many characters are left out.
+- `text` is the quote's stored text (`services/README_utterances.md`), which has no quotation marks. A quote over
+  10,000 characters keeps its beginning, and `quote.text_omitted` is how many characters are left out.
 - Quotes come in reading order: by chapter, then paragraph, then place in the paragraph.
 - A `speaker` is named only when their chapter is in the same document.
 - `find_quotes` searches the whole document for quotes whose chosen speaker is `character`. `text` narrows them to the
   quotes that contain it, by the same rule and limits as `find_text`, and must be in the quote itself and not only in
   its paragraph.
-
-## Existing tools
-
-- `find_paragraphs` stays, because only it combines words, text and characters with "and" and "or". It keeps its
-  `document_id`, `criteria`, `include_characters` and `offset` arguments. Its answer takes the shape above: `items`,
-  `total` and `next_offset`, with `chapter`, `paragraph` and `mentions` as references. Each item keeps its `layout`,
-  `sentences`, `matched_sentence_ids` and `matched_sentence_indexes`.
-- A character leaf of `find_paragraphs` resolves as the `character` argument does, so a name that fits nobody or several
-  characters is an error. Matching nothing would look like a book that never mentions the person.
-
-`services/ai_chat.py` names the tools in `allowed_tools` and describes their fields in its prompt. A tool that is not in
-`allowed_tools` cannot be called from the chat, and the highlight button needs the prompt to say where the chapter id,
-paragraph id and sentence positions are.
 
 ## Rules for every tool
 
@@ -256,3 +253,9 @@ paragraph id and sentence positions are.
 - Every read is scoped to the token's account, and every tool has a test that account B is refused account A's data.
 - Logs hold ids and counts. They hold no manuscript text, searched text or character names. The MCP library logs the
   message of every `ToolError`, so an error that names characters is returned as an error result and never raised as one.
+
+## The chat prompt
+
+`services/ai_chat.py` names the tools in `allowed_tools` and describes their fields in its prompt. A tool that is not in
+`allowed_tools` cannot be called from the chat, and the highlight button needs the prompt to say where the chapter id,
+paragraph id and sentence positions are.

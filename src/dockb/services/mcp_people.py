@@ -20,9 +20,7 @@ MAX_QUOTE_CHARS = 10_000
 _CHECKED_STATES = (2, 3)
 
 
-def mention_items(
-    chapter: Mapping[str, Any], states: Iterable[Mapping[str, Any]], titles: Mapping[str, str]
-) -> list[dict[str, Any]]:
+def mention_items(chapter: Mapping[str, Any], states: Iterable[Mapping[str, Any]], titles: Mapping[str, str]) -> list[dict[str, Any]]:
     """One item for each paragraph of *chapter*, from its ``MentionsRepository.paragraph_states``."""
     return [
         {
