@@ -7,9 +7,8 @@ documents and chapters, read a chapter, find a phrase, look up a character, and 
 Every tool takes its arguments from one small set of names and answers in one shape, so a model that has learned one
 tool can use the others, and the id that one tool answers is the argument that the next one takes.
 
-The tools only read, and only the books of the account that sent the prompt. The specification is partly built:
-`list_documents`, `list_chapters`, `find_character`, `get_character` and `find_paragraphs` follow it. `get_chapter` in
-`tools.py` still has its own shape, which [Existing tools](#existing-tools) maps to this one. The token, the account and the read-only rule are specified in
+The tools only read, and only the books of the account that sent the prompt. The tools are in
+`tools.py`. `list_mentions`, `list_quotes` and `find_quotes` are not built yet. The token, the account and the read-only rule are specified in
 `README_mcp_auth.md` at the repository root.
 
 ## Request
@@ -137,7 +136,12 @@ stored `pov` can hold the id of a chapter elsewhere.
 - `markdown` is the canonical chapter file, specified in `infrastructure/markdown/README.md`: front matter, then one
   span for each paragraph, with its id, mentions, names and speakers.
 - `offset` and `total` count paragraphs here, because a chapter can be longer than one answer. The markdown is divided
-  only between paragraphs, and only the part at `offset` 0 has the front matter.
+  only between paragraphs, and only the part at `offset` 0 has the front matter. The parts joined by a newline are the
+  whole file. An `offset` at or past the last paragraph answers empty `items`, except that a chapter without paragraphs
+  answers its front matter at `offset` 0.
+- A paragraph too long for an answer keeps the leading sentences that fit, and the item says how many are left out in
+  `sentences_omitted`. The tools cannot read those sentences. Refusing the paragraph would stop a caller from reading
+  past it.
 - The markdown is rendered from the graph. `ChapterService.open_document` must not be used, even with `readonly`,
   because it writes and commits the chapter's file when that is missing.
 - The front matter names the point-of-view character by title, which the caller of `render_chapter_markdown` must
@@ -155,6 +159,8 @@ stored `pov` can hold the id of a chapter elsewhere.
 - Text matches by the rule of the editor's Word filter (`services/word_match.py`), so that the assistant and the editor
   find the same chapters. Case, the kind of quotation mark and the amount of whitespace make no difference.
 - A match lies within one paragraph.
+- Blank `text` is an error, and so is `text` over 500 characters, because it becomes a regular expression that is run on
+  every paragraph of the book.
 - Character chapters are not searched.
 
 ### `find_character`
@@ -228,7 +234,6 @@ Both answer the same item:
 
 ## Existing tools
 
-- `get_chapter` as specified here replaces the tool of that name, which answers paragraphs as JSON.
 - `find_paragraphs` stays, because only it combines words, text and characters with "and" and "or". It keeps its
   `document_id`, `criteria`, `include_characters` and `offset` arguments. Its answer takes the shape above: `items`,
   `total` and `next_offset`, with `chapter`, `paragraph` and `mentions` as references. Each item keeps its `layout`,
@@ -252,9 +257,7 @@ paragraph id and sentence positions are.
 
 | Need | For |
 |---|---|
-| The paragraphs that match a pattern, and not only their chapters | `find_text` |
 | `paragraph_states` for one chapter | `list_mentions` |
-| The mention, name and speaker markup of a chapter, and the spaCy pipeline that the renderer takes | `get_chapter` |
 | The index of the paragraph that a quote starts in | `list_quotes`, `find_quotes` |
 
 ## Build order

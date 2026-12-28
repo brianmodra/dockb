@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from itertools import groupby
+from itertools import groupby, islice
 from pathlib import Path
 
 from spacy.language import Language
@@ -49,15 +49,33 @@ def serialize_body(
     if chapter.dirty:
         blocks = [_serialize_plain_text(block) for block in chapter.text.split("\n\n")]
     elif chapter.paragraphs:
-        breaks_before = {scene.before_paragraph_id: scene.id for scene in chapter.scene_breaks}
-        blocks = []
-        for position, paragraph in enumerate(chapter.paragraphs):
-            # A break stands between two paragraphs, so none is written before the first.
-            if position and paragraph.id in breaks_before:
-                blocks.append(scene_breaks.render(breaks_before[paragraph.id]))
-            blocks.append(_serialize_paragraph(paragraph, mentions, names, speakers))
+        blocks = [
+            serialize_paragraph_at(chapter, position, mentions=mentions, names=names, speakers=speakers)
+            for position in range(len(chapter.paragraphs))
+        ]
     else:
         blocks = []
+    return "\n\n".join(block for block in blocks if block)
+
+
+def serialize_paragraph_at(  # pylint: disable=too-many-arguments
+    chapter: Chapter,
+    position: int,
+    *,
+    mentions: Mapping[str, str] | None = None,
+    names: Mapping[str, str] | None = None,
+    speakers: Mapping[str, SpeakerMark] | None = None,
+    sentence_count: int | None = None,
+) -> str:
+    """The paragraph at *position*, after the scene break that stands before it; empty when neither has any text.
+
+    *sentence_count* keeps only that many of the paragraph's leading sentences.
+    """
+    paragraph = chapter.paragraphs[position]
+    # A break stands between two paragraphs, so none is written before the first.
+    breaks = [scene for scene in chapter.scene_breaks if position and scene.before_paragraph_id == paragraph.id]
+    blocks = [scene_breaks.render(scene.id) for scene in breaks[-1:]]
+    blocks.append(_serialize_paragraph(paragraph, mentions, names, speakers, sentence_count=sentence_count))
     return "\n\n".join(block for block in blocks if block)
 
 
@@ -140,6 +158,8 @@ def _serialize_paragraph(
     mentions: Mapping[str, str] | None = None,
     names: Mapping[str, str] | None = None,
     speakers: Mapping[str, SpeakerMark] | None = None,
+    *,
+    sentence_count: int | None = None,
 ) -> str:
     """Serialize one paragraph as a single identity span around its sentence lines."""
     if not paragraph.sentences:
@@ -150,7 +170,7 @@ def _serialize_paragraph(
         )
     lines = [
         _serialize_sentence(sentence, names or {}, speakers or {}).rstrip()
-        for sentence in paragraph.sentences
+        for sentence in islice(paragraph.sentences, sentence_count)
         if sentence.get_text().strip()
     ]
     if not lines:

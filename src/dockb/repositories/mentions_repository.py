@@ -214,6 +214,10 @@ RETURN t.id AS token_id, c.title AS title
 """
 
 
+def _valid_mentions(states: list[dict[str, Any]]) -> dict[str, list[str]]:
+    return {str(state["id"]): state["mentions"] for state in states if state["state"] == 3 and state["mentions"]}
+
+
 class MentionsRepository:
     """Reads and writes the mention verdicts; not a model repository.
 
@@ -302,11 +306,11 @@ class MentionsRepository:
         Only paragraphs with a valid (state 3) verdict appear; a paragraph the
         verdicts say mentions nobody is simply absent from the map.
         """
-        result: dict[str, list[str]] = {}
-        for state in self.paragraph_states(owner, document_id=document_id):
-            if state["state"] == 3 and state["mentions"]:
-                result[str(state["id"])] = [str(character_id) for character_id in state["mentions"]]
-        return result
+        return _valid_mentions(self.paragraph_states(owner, document_id=document_id))
+
+    def chapter_mentions(self, chapter_id: str, owner: str) -> dict[str, list[str]]:
+        """Return what :meth:`document_mentions` does, for one chapter."""
+        return _valid_mentions(self.paragraph_states(owner, chapter_id=chapter_id))
 
     def stamp(
         self,

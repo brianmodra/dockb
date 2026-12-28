@@ -23,7 +23,7 @@ import json
 import logging
 import os
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from functools import partial
@@ -970,8 +970,13 @@ def mentions_titles_by_paragraph(
 ) -> dict[str, str]:
     """Map paragraph ids to the comma-separated titles of their valid MENTIONS."""
     titles = {character.id: character.title for character in chapter_repo.list_characters(document_id, owner) if character.title}
+    return mentions_markup(mentions_repo.document_mentions(document_id, owner), titles)
+
+
+def mentions_markup(mentions: Mapping[str, Sequence[str]], titles: Mapping[str, str]) -> dict[str, str]:
+    """Map the paragraph ids of *mentions* to their characters' comma-separated *titles*."""
     markup: dict[str, str] = {}
-    for paragraph_id, character_ids in mentions_repo.document_mentions(document_id, owner).items():
+    for paragraph_id, character_ids in mentions.items():
         names = sorted({titles[character_id] for character_id in character_ids if character_id in titles})
         if names:
             markup[paragraph_id] = ",".join(names)

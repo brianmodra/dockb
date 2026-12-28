@@ -27,10 +27,10 @@ def leading_items_that_fit(items: Iterable[dict[str, Any]], rest_of_answer: Mapp
     longest lists and texts. No item is taken from *items* after the answer is full, because an
     item can cost a query to build.
     """
-    room = MAX_RESPONSE_CHARS - _PAGING_CHARS - _json_chars(rest_of_answer)
+    room = MAX_RESPONSE_CHARS - _PAGING_CHARS - json_chars(rest_of_answer)
     fitting: list[dict[str, Any]] = []
     for item in items:
-        needed = _json_chars(item) + _SEPARATOR_CHARS
+        needed = json_chars(item) + _SEPARATOR_CHARS
         if needed > room:
             return fitting or [_shortened(item, room)]
         fitting.append(item)
@@ -41,8 +41,8 @@ def leading_items_that_fit(items: Iterable[dict[str, Any]], rest_of_answer: Mapp
 def _shortened(item: dict[str, Any], room: int) -> dict[str, Any]:
     """*item* without the end of its longest list or text, and of the next longest while it is still too long."""
     fields = [name for name, value in item.items() if isinstance(value, (list, str)) and name not in _MARKS]
-    for name in sorted(fields, key=lambda name: _json_chars(item[name]), reverse=True):
-        if _json_chars(item) <= room:
+    for name in sorted(fields, key=lambda name: json_chars(item[name]), reverse=True):
+        if json_chars(item) <= room:
             break
         item = _with_shortened_field(item, name, room)
     return item
@@ -50,7 +50,7 @@ def _shortened(item: dict[str, Any], room: int) -> dict[str, Any]:
 
 def _with_shortened_field(item: dict[str, Any], name: str, room: int) -> dict[str, Any]:
     kept_counts = range(len(item[name]) + 1)
-    fitting = bisect_right(kept_counts, room, key=lambda count: _json_chars(_with_leading_entries(item, name, count)))
+    fitting = bisect_right(kept_counts, room, key=lambda count: json_chars(_with_leading_entries(item, name, count)))
     return _with_leading_entries(item, name, max(fitting - 1, 0))
 
 
@@ -66,5 +66,6 @@ def _with_leading_entries(item: dict[str, Any], name: str, count: int) -> dict[s
     return shortened
 
 
-def _json_chars(value: object) -> int:
+def json_chars(value: object) -> int:
+    """How much of an answer's cap *value* takes."""
     return len(json.dumps(value, ensure_ascii=False))

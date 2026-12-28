@@ -123,6 +123,18 @@ class TestDocumentMentions:  # pylint: disable=too-few-public-methods
         assert "Document {id: $document_id" in cypher
         assert params == {"document_id": "d1", "owner": _OWNER}
 
+    def test_one_chapters_mentions_leave_out_paragraphs_without_a_valid_verdict(self, repo, neo4j_session):
+        neo4j_session.run.return_value = [
+            {"id": "p1", "index": 0, "checked_at": 1, "mentions": [{"character_id": "k1", "stale": False}]},
+            {"id": "p2", "index": 1, "checked_at": 1, "mentions": [{"character_id": "k1", "stale": True}]},
+            {"id": "p3", "index": 2, "checked_at": 1, "mentions": []},
+        ]
+
+        assert repo.chapter_mentions("c1", _OWNER) == {"p1": ["k1"]}
+        cypher, params = extract_call(neo4j_session)
+        assert "Document {owner: $owner}" in cypher
+        assert params == {"chapter_id": "c1", "owner": _OWNER}
+
 
 class TestStampVerdicts:
     """Stamping replaces a paragraph's verdicts wholesale and stamps it checked."""

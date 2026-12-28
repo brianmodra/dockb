@@ -29,14 +29,18 @@ from dockb.services.character_references import (
     resolve_character,
 )
 from dockb.services.mcp_answers import character_reference, paged_answer
+from dockb.services.mcp_chapter_text import ChapterMarkup, chapter_answer, text_match_items
 from dockb.services.mcp_characters import character_item, found_character_item
 from dockb.services.mcp_listings import chapter_items, document_item
-from dockb.services.mcp_queries import find_paragraphs_payload, get_chapter_payload
-from dockb.services.response_limit import leading_items_that_fit
+from dockb.services.mcp_queries import find_paragraphs_payload
+from dockb.services.mentions import mentions_markup
+from dockb.services.utterances import speaker_markup
+from dockb.services.word_match import word_pattern
 
 logger = logging.getLogger(__name__)
 
 _NO_DOCUMENT = "no such document for this account"
+_NO_CHAPTER = "no such chapter in this document"
 
 
 class WordCriterion(BaseModel):
@@ -85,10 +89,19 @@ Offset = Annotated[int, Field(ge=0, description="How many results to skip: 0, or
 
 CharacterArgument = Annotated[str, Field(description="A person of the story, by character id, chapter title or name.")]
 
+TextArgument = Annotated[str, Field(max_length=500, description="The word or phrase to find.")]
+
 _PAGING_DESCRIPTION = (
     " Answers {items: [...], total, next_offset}. One answer has a size limit: when next_offset is not null, "
     "call again with it as offset to read on."
 )
+
+
+def _text_pattern(text: str) -> str:
+    pattern = word_pattern(text)
+    if pattern is None:
+        raise ToolError("text must not be blank")
+    return pattern
 
 
 def _answers_character_errors(tool: Callable[..., Any]) -> Callable[..., Any]:
@@ -115,91 +128,83 @@ def _add_read_only_tool(mcp: MCPServer, tool: Callable[..., Any], *, description
     mcp.add_tool(tool, name=tool.__name__, description=description, annotations=ToolAnnotations(read_only_hint=True))
 
 
-def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
-    """Register the manuscript tools on *mcp*."""
+class _ManuscriptTools:
+    """The tools, each answering from *readers* for the account of the request's token."""
 
+    def __init__(self, readers: ManuscriptReaders) -> None:
+        self._readers = readers
+
+    @staticmethod
     def _account() -> str:
         account = get_account_id()
         if not account:
             raise ToolError("this token has no account bound to it; the tools read one account's books")
         return account
 
-    def _require_document(document_id: str, account: str) -> None:
-        if not readers.search_repo.document_exists(document_id, account):
+    def _chapter_row(self, document_id: str, chapter_id: str, account: str) -> dict[str, str | int]:
+        self._require_document(document_id, account)
+        for row in self._readers.chapter_repo.list_by_document(document_id, account):
+            if row["id"] == chapter_id:
+                return row
+        raise ToolError(_NO_CHAPTER)
+
+    def _require_document(self, document_id: str, account: str) -> None:
+        if not self._readers.search_repo.document_exists(document_id, account):
             raise ToolError(_NO_DOCUMENT)
 
-    def list_documents(offset: Offset = 0) -> dict[str, Any]:
+    def list_documents(self, offset: Offset = 0) -> dict[str, Any]:
         """Every document of the account, with its settings and word count."""
-        account = _account()
+        account = self._account()
         logger.info("MCP list_documents <- %s", json.dumps({"offset": offset}))
 
         def item(row: dict[str, Any]) -> dict[str, Any]:
-            info = readers.documents.get_info(row["id"], owner=account)
+            info = self._readers.documents.get_info(row["id"], owner=account)
             return document_item(row, info["word_count"] if info else 0)
 
-        answer = paged_answer(readers.documents.list_all(owner=account), offset, item)
+        answer = paged_answer(self._readers.documents.list_all(owner=account), offset, item)
         logger.info("MCP list_documents -> %d document(s) of %d", len(answer["items"]), answer["total"])
         return answer
 
-    def list_chapters(document_id: str, offset: Offset = 0) -> dict[str, Any]:
+    def list_chapters(self, document_id: str, offset: Offset = 0) -> dict[str, Any]:
         """Every chapter of one document in order, the character chapters included."""
-        account = _account()
+        account = self._account()
         logger.info("MCP list_chapters <- %s", json.dumps({"document_id": document_id, "offset": offset}))
-        _require_document(document_id, account)
-        answer = paged_answer(chapter_items(readers.chapters.list_by_document(document_id, owner=account)), offset, dict)
+        self._require_document(document_id, account)
+        answer = paged_answer(chapter_items(self._readers.chapters.list_by_document(document_id, owner=account)), offset, dict)
         logger.info("MCP list_chapters -> %d chapter(s) of %d", len(answer["items"]), answer["total"])
         return answer
 
-    def get_chapter(
-        chapter_id: str | None = None,
-        document_id: str | None = None,
-        title: str | None = None,
-        start_index: int | None = None,
-        end_index: int | None = None,
-    ) -> dict[str, Any]:
-        """A chapter as paragraphs: by chapter id, or by title within a document.
+    def get_chapter(self, document_id: str, chapter_id: str, offset: Offset = 0) -> dict[str, Any]:
+        """One chapter of one document as its canonical markdown, rendered from the graph."""
+        account = self._account()
+        logger.info("MCP get_chapter <- %s", json.dumps({"document_id": document_id, "chapter_id": chapter_id, "offset": offset}))
+        index = self._chapter_row(document_id, chapter_id, account)["index"]
+        chapter = self._readers.chapter_repo.load(chapter_id, account)
+        if chapter is None:
+            raise ToolError(_NO_CHAPTER)
+        titles = {row["id"]: row["title"] for row in self._readers.search_repo.character_directory(document_id, account)}
+        markup = ChapterMarkup(
+            pov_title=titles.get(chapter.pov, ""),
+            mentions=mentions_markup(self._readers.mentions.chapter_mentions(chapter_id, account), titles),
+            names=self._readers.mentions.token_names(account, chapter_id=chapter_id),
+            speakers=speaker_markup(chapter_id, owner=account, sentence_repo=self._readers.utterances),
+        )
+        answer = chapter_answer(chapter, int(index), markup, offset)
+        logger.info("MCP get_chapter -> next_offset %s of %d paragraph(s)", answer["next_offset"], answer["total"])
+        return answer
 
-        Each paragraph carries its properties (id, quote type), its position,
-        and its sentences — each sentence its properties and its text as the
-        canonical markdown line. Optional *start_index* and *end_index*
-        (0-based inclusive paragraph positions) return only that slice of
-        paragraphs while keeping each paragraph's chapter-wide ``index``.
-        ``next_start_index`` is where to go on when the paragraphs asked for do
-        not fit in one answer, and null otherwise.
-        Unknown id, or a title without a document (or that names no chapter of
-        the account's), is an error.
-        """
-        account = _account()
-        logger.info(
-            "MCP get_chapter <- %s",
-            json.dumps(
-                {
-                    "chapter_id": chapter_id,
-                    "document_id": document_id,
-                    "title": title,
-                    "start_index": start_index,
-                    "end_index": end_index,
-                }
-            ),
-        )
-        payload: dict[str, Any] | None = get_chapter_payload(
-            chapter_id=chapter_id,
-            document_id=document_id,
-            title=title,
-            start_index=start_index,
-            end_index=end_index,
-            chapter_repo=readers.chapter_repo,
-            owner=account,
-        )
-        if payload is None:
-            raise ToolError("no such chapter for this account")
-        asked_for = payload.pop("paragraphs")
-        paragraphs = leading_items_that_fit(asked_for, payload)
-        remaining = asked_for[len(paragraphs) :]
-        logger.info("MCP get_chapter -> %d paragraph(s)", len(paragraphs))
-        return {**payload, "paragraphs": paragraphs, "next_start_index": remaining[0]["index"] if remaining else None}
+    def find_text(self, document_id: str, text: TextArgument, offset: Offset = 0) -> dict[str, Any]:
+        """The manuscript chapters of one document that contain *text*, with the paragraphs it is in."""
+        account = self._account()
+        logger.info("MCP find_text <- %s", json.dumps({"document_id": document_id, "offset": offset}))
+        self._require_document(document_id, account)
+        rows = self._readers.chapter_repo.find_paragraphs_matching(document_id, _text_pattern(text), account)
+        answer = paged_answer(text_match_items(rows), offset, dict)
+        logger.info("MCP find_text -> %d chapter(s) of %d", len(answer["items"]), answer["total"])
+        return answer
 
     def find_paragraphs(
+        self,
         document_id: str,
         criteria: CriteriaTree,
         include_characters: bool = False,
@@ -222,7 +227,7 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
         matches; ``next_offset`` is the one to go on from when the matches do
         not fit in one answer, and null otherwise.
         """
-        account = _account()
+        account = self._account()
         tree = criteria.model_dump()
         logger.info(
             "MCP find_paragraphs <- %s",
@@ -231,7 +236,7 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
         found = find_paragraphs_payload(
             document_id,
             tree,
-            search_repo=readers.search_repo,
+            search_repo=self._readers.search_repo,
             owner=account,
             include_characters=include_characters,
         )
@@ -241,32 +246,36 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
         logger.info("MCP find_paragraphs -> %d paragraph(s) of %d", len(answer["items"]), len(found))
         return answer
 
-    def find_character(document_id: str, character: CharacterArgument, offset: Offset = 0) -> dict[str, Any]:
+    def find_character(self, document_id: str, character: CharacterArgument, offset: Offset = 0) -> dict[str, Any]:
         """Every character of one document whose id, title or name fits *character*."""
-        account = _account()
+        account = self._account()
         logger.info("MCP find_character <- %s", json.dumps({"document_id": document_id, "offset": offset}))
-        _require_document(document_id, account)
-        found = characters_matching(readers.search_repo.character_directory(document_id, account), character)
+        self._require_document(document_id, account)
+        found = characters_matching(self._readers.search_repo.character_directory(document_id, account), character)
         answer = paged_answer(found, offset, found_character_item)
         logger.info("MCP find_character -> %d character(s) of %d", len(answer["items"]), answer["total"])
         return answer
 
-    def get_character(document_id: str, character: CharacterArgument) -> dict[str, Any]:
+    def get_character(self, document_id: str, character: CharacterArgument) -> dict[str, Any]:
         """Who one character of one document is."""
-        account = _account()
+        account = self._account()
         logger.info("MCP get_character <- %s", json.dumps({"document_id": document_id}))
-        _require_document(document_id, account)
-        row = resolve_character(readers.search_repo.character_directory(document_id, account), character)
-        attributes = readers.chapters.character_attributes(row["id"], owner=account)
+        self._require_document(document_id, account)
+        row = resolve_character(self._readers.search_repo.character_directory(document_id, account), character)
+        attributes = self._readers.chapters.character_attributes(row["id"], owner=account)
         if attributes is None:
             raise UnknownCharacterError("the character was deleted during the call")
-        descriptions = readers.chapter_repo.character_descriptions(document_id, account).get(row["id"], {})
+        descriptions = self._readers.chapter_repo.character_descriptions(document_id, account).get(row["id"], {})
         logger.info("MCP get_character -> %s", row["id"])
         return paged_answer([row], 0, lambda found: character_item(found, attributes, descriptions))
 
+
+def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
+    """Register the manuscript tools on *mcp*."""
+    tools = _ManuscriptTools(readers)
     _add_read_only_tool(
         mcp,
-        list_documents,
+        tools.list_documents,
         description=(
             "List the user's documents (their books), each with document {id, title}, settings (author, "
             "narrative_perspective, dialogue_quotes, header_name and three on/off settings) and word_count. "
@@ -275,7 +284,7 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
     )
     _add_read_only_tool(
         mcp,
-        list_chapters,
+        tools.list_chapters,
         description=(
             "List the chapters of one document in order, each with chapter {id, title, index}, category, act, "
             "pov (the point-of-view character {id, title}, or null), word_count, mentions (the characters mentioned "
@@ -285,19 +294,28 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
     )
     _add_read_only_tool(
         mcp,
-        get_chapter,
+        tools.get_chapter,
         description=(
-            "One chapter of one of this account's books: its paragraphs, each with its "
-            "properties and its sentences' text as written in the markdown. Pass optional "
-            "0-based inclusive start_index and end_index to read a window of paragraphs "
-            "rather than the whole chapter. One answer has a size limit: when next_start_index is "
-            "not null, call again with it as start_index to read on. A single paragraph over the "
-            "limit has sentences_omitted, the number of its last sentences left out."
+            "Read one chapter of one document. The item has chapter {id, title, index} and markdown: front matter, then one "
+            "span for each paragraph with one sentence on each line. A paragraph's data-par-id is its id, data-mentions "
+            "names the characters mentioned in it, and the speaker of a span is who says that quote. offset and total "
+            "count paragraphs. A single paragraph over the limit has sentences_omitted, the number of its last sentences "
+            "left out." + _PAGING_DESCRIPTION
         ),
     )
     _add_read_only_tool(
         mcp,
-        find_character,
+        tools.find_text,
+        description=(
+            "Find the chapters of one document whose text contains a word or phrase, ignoring case and the kind of "
+            "quotation mark. Each item is chapter {id, title, index} and paragraphs, the {id, index} of every paragraph "
+            "that contains it; the paragraphs' own text is not included. Use it to say where, or in how many chapters, "
+            "a phrase occurs. Character chapters are not searched." + _PAGING_DESCRIPTION
+        ),
+    )
+    _add_read_only_tool(
+        mcp,
+        tools.find_character,
         description=(
             "Find every character of one document that an id, a chapter title or a name fits: a nickname, the first name, "
             "the surname, or the full name with or without the middle names. Each item is character {id, title}. Use it "
@@ -306,7 +324,7 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
     )
     _add_read_only_tool(
         mcp,
-        get_character,
+        tools.get_character,
         description=(
             "Who one character of one document is. Answers {items: [one item], total, next_offset}; the item has "
             "character {id, title}, names {first_name, middle_names, surname, nicknames}, age, location, gender, role "
@@ -318,7 +336,7 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
     )
     _add_read_only_tool(
         mcp,
-        find_paragraphs,
+        tools.find_paragraphs,
         description=(
             "Find paragraphs of one document by a nested criteria tree; answers {items: [...], total, next_offset}, "
             "in reading order, every item carrying its chapter {id, title, index} (chapter.index is the "

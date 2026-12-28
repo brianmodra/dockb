@@ -118,3 +118,25 @@ def test_case_is_ignored_for_accented_letters(repo) -> None:
 
 def test_a_straight_double_quote_finds_a_curly_one(repo) -> None:
     assert _ids(repo, '"élan" she') == ["quoted"]
+
+
+def test_the_paragraphs_that_match_come_in_reading_order_with_their_chapters(repo) -> None:
+    pattern = word_pattern("cat")
+    assert pattern is not None
+
+    rows = repo.find_paragraphs_matching(DOCUMENT_ID, pattern, OWNER)
+
+    assert [(row["chapter_id"].removeprefix(f"{DOCUMENT_ID}-"), row["chapter_index"], row["index"]) for row in rows] == [
+        ("plain", 0, 0),
+        ("split", 1, 0),
+        ("inside", 2, 0),
+        ("apart", 3, 1),
+        ("longer", 5, 0),
+    ]
+    assert rows[3]["id"] == f"{DOCUMENT_ID}-apart-p1"
+
+
+def test_another_owners_paragraphs_do_not_match(repo) -> None:
+    pattern = word_pattern("cat")
+    assert pattern is not None
+    assert not repo.find_paragraphs_matching(DOCUMENT_ID, pattern, "someone-else")

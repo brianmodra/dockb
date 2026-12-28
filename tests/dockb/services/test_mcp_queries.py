@@ -1,46 +1,15 @@
-"""The MCP find_paragraphs criteria tree and chapter lookups."""
+"""The MCP find_paragraphs criteria tree."""
 
 from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 
-from dockb.models.base import DataState
-from dockb.models.chapter import Chapter
-from dockb.models.document import Document
-from dockb.models.paragraph import Paragraph
-from dockb.models.sentence import Sentence
-from dockb.models.token import Token
 from dockb.services.character_references import AmbiguousCharacterError, UnknownCharacterError
 from dockb.services.mcp_queries import (
     evaluate_criteria,
     find_paragraphs_payload,
-    get_chapter_payload,
 )
-
-
-def _token(text: str) -> Token:
-    return Token(text=text, trailing_ws=" ", state=DataState.SYNC)
-
-
-def _paragraph(par_id: str, text: str, layout_kind: str = "normal", layout_variant: str = "") -> Paragraph:
-    paragraph = Paragraph(id=par_id, layout_kind=layout_kind, layout_variant=layout_variant, state=DataState.SYNC)
-    sentence = Sentence(state=DataState.SYNC)
-    for word in text.split():
-        sentence.tokens.append(_token(word))
-    paragraph.sentences.append(sentence)
-    return paragraph
-
-
-def _document() -> Document:
-    document = Document(id="d1", state=DataState.SYNC)
-    chapter = Chapter(id="c1", title="Opening 1", state=DataState.SYNC)
-    chapter.paragraphs.append(_paragraph("p1", "The murder was discovered at dawn."))
-    chapter.paragraphs.append(_paragraph("p2", "Kiral inspected the study.", layout_kind="quoted", layout_variant="reading"))
-    chapter.paragraphs.append(_paragraph("p3", "Nothing else moved."))
-    document.chapters.append(chapter)
-    return document
-
 
 # -- leaves ---------------------------------------------------------------
 
@@ -499,34 +468,3 @@ _CHARACTER_ROW = {
     "surname": "Karakas",
     "nicknames": ["Adams"],
 }
-
-
-def test_get_chapter_payload_slices_paragraphs_by_inclusive_index_range() -> None:
-    """start_index and end_index filter to that inclusive window while keeping each paragraph's chapter index."""
-    chapter_repo = MagicMock()
-    chapter_repo.load.return_value = _document().chapters[0]
-    chapter_repo.find_document_id.return_value = "d1"
-    chapter_repo.find_character_title.return_value = None
-
-    window = get_chapter_payload(
-        chapter_id="c1",
-        start_index=1,
-        end_index=2,
-        chapter_repo=chapter_repo,
-        owner="acct-1",
-    )
-
-    assert window is not None
-    paragraphs = window["paragraphs"]
-    assert isinstance(paragraphs, list)
-    assert [(par["id"], par["index"]) for par in paragraphs] == [("p2", 1), ("p3", 2)]
-
-    single = get_chapter_payload(
-        chapter_id="c1",
-        start_index=1,
-        end_index=1,
-        chapter_repo=chapter_repo,
-        owner="acct-1",
-    )
-    assert single is not None
-    assert [(par["id"], par["index"]) for par in single["paragraphs"]] == [("p2", 1)]

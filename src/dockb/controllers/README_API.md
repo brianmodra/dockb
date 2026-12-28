@@ -1248,7 +1248,8 @@ not assume the question's premise. For each person it puts in a character
 criterion it first calls `get_character` for that person's first name,
 middle names, surname, and nicknames, so it knows every way the person is named.
 It answers a question about the books or chapters themselves from `list_documents` and `list_chapters`, and one
-about who a character is from `get_character`, as text without buttons.
+about who a character is from `get_character`. Where a phrase occurs comes from `find_text`, and what a whole chapter
+says from `get_chapter`. It answers these as plain text, with a button only for a paragraph that the answer points to.
 When a name fits several characters, it uses the one that the question means, or asks the writer which one is meant.
 For a first-or-earliest-occurrence question
 it presents only the earliest paragraph that actually answers — lower chapter

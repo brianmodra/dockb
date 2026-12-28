@@ -100,18 +100,3 @@ the reason.
 
 An answer holds whole items up to `MAX_RESPONSE_CHARS` (`services/response_limit.py`), counted in characters of the
 answer's JSON; `README_tools.md` specifies how the next part is asked for.
-
-- `get_chapter` answers `next_start_index`, which is the `start_index` of the next call, or null when nothing is left.
-- A single paragraph over the cap is answered with the leading sentences that fit and
-  `sentences_omitted`. Its remaining sentences cannot be read through the tools. It is
-  shortened rather than refused, because a refusal would stop a caller from reading past it.
-
-## Chapter JSON shape
-
-The chapter tool returns each paragraph with its `layout` object
-(`{"kind": ..., "variant": ...}`) and each sentence with canonical `text` plus
-`format_runs`. A run carries `start` and `end` character offsets into that text
-and the four formatting attributes (`style`, `weight`, `family`, `size`); unset
-attributes are empty strings. Runs are clipped to the canonical text, include a
-token's trailing whitespace, and adjacent equal runs are merged. Sentences without
-formatting return an empty list.

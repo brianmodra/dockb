@@ -1,4 +1,4 @@
-"""The MCP query tools' logic: chapter lookups and the paragraph criteria tree.
+"""The logic of the MCP tool ``find_paragraphs``: the paragraph criteria tree.
 
 The tree is the contract: a criterion is either a leaf — a whole **word**, a
 **text** substring, or a **character** (a person of the story, by id or by
@@ -16,7 +16,6 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from dockb.services.chapter_json import load_chapter_payload
 from dockb.services.character_references import resolve_character
 from dockb.services.criteria_cypher import compile_criteria
 from dockb.services.mcp_answers import chapter_reference, character_reference, paragraph_reference
@@ -180,39 +179,3 @@ def _selects_sentence(criterion: Criterion, text: str) -> bool:
     if kind == "character":
         return True
     return False
-
-
-def get_chapter_payload(  # pylint: disable=too-many-arguments
-    *,
-    chapter_id: str | None = None,
-    document_id: str | None = None,
-    title: str | None = None,
-    start_index: int | None = None,
-    end_index: int | None = None,
-    chapter_repo: Any,
-    owner: str,
-) -> dict[str, object] | None:
-    """A chapter by id, or by title within a document — the tools' chapter shape.
-
-    A title is only unique within a document, so a title without a document
-    resolves to nothing. When *start_index* or *end_index* is given, only
-    paragraphs in that inclusive 0-based range are returned, each keeping its
-    chapter-wide ``index``. Returns None when the chapter is absent or *owner*
-    does not own it.
-    """
-    resolved = chapter_id
-    if resolved is None and document_id is not None and title:
-        found = chapter_repo.find_id_by_title(document_id, title, owner)
-        resolved = str(found) if found else None
-    if resolved is None:
-        return None
-    payload = load_chapter_payload(resolved, chapter_repo=chapter_repo, owner=owner)
-    if payload is not None and (start_index is not None or end_index is not None):
-        paragraphs = payload.get("paragraphs")
-        if isinstance(paragraphs, list):
-            payload["paragraphs"] = [
-                par
-                for par in paragraphs
-                if (start_index is None or int(par["index"]) >= start_index) and (end_index is None or int(par["index"]) <= end_index)
-            ]
-    return payload
