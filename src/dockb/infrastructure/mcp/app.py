@@ -1,7 +1,7 @@
-"""The public MCP application — one route, bearer-gated, no tools.
+"""The public MCP application — one route, bearer-gated, read-only tools.
 
 ``create_mcp_app`` builds the application the public listener serves: an MCP
-server with no tools mounted so its endpoint is the only route, at ``/mcp``,
+server carrying the manuscript tools, whose endpoint is the only route, at ``/mcp``,
 with bearer verification in front of it and a lifespan that starts the MCP
 session manager. It mounts no manuscript router and serves no editor shell.
 See this package's ``README.md`` and ``README_mcp_auth.md`` §5.
@@ -20,31 +20,25 @@ from starlette.routing import Mount
 
 from dockb.infrastructure.mcp.auth import BearerAuthMiddleware
 from dockb.infrastructure.mcp.prompt_tokens import PromptTokenIssuer
+from dockb.infrastructure.mcp.readers import ManuscriptReaders
 from dockb.infrastructure.mcp.tools import mount_tools
-from dockb.repositories.chapter_repository import ChapterRepository
-from dockb.repositories.paragraph_search_repository import ParagraphSearchRepository
 
 
-def create_mcp_app(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+def create_mcp_app(
     issuer: PromptTokenIssuer,
     *,
     allowed_hosts: Sequence[str],
-    chapter_repo: ChapterRepository,
-    search_repo: ParagraphSearchRepository,
+    readers: ManuscriptReaders,
 ) -> Starlette:
     """Return the ASGI application the public listener serves.
 
     *issuer* verifies the per-prompt bearer token on every request;
     *allowed_hosts* is the list of ``Host`` values the MCP transport will
-    answer (see ``README_mcp_auth.md`` §8.5); the repositories are what the
+    answer (see ``README_mcp_auth.md`` §8.5); *readers* is what the
     manuscript tools read through, owner-scoped to the token's account.
     """
     mcp = MCPServer("DockB")
-    mount_tools(
-        mcp,
-        chapter_repo=chapter_repo,
-        search_repo=search_repo,
-    )
+    mount_tools(mcp, readers)
     security = TransportSecuritySettings(allowed_hosts=list(allowed_hosts))
     mcp_app = mcp.streamable_http_app(transport_security=security)
 

@@ -39,6 +39,7 @@ from dockb.infrastructure.document_store import DocumentStoreFactory
 from dockb.infrastructure.email.service import EmailService, EmailSettings
 from dockb.infrastructure.history.snapshot_reader import SnapshotReader
 from dockb.infrastructure.mcp.prompt_tokens import PromptTokenIssuer
+from dockb.infrastructure.mcp.readers import ManuscriptReaders
 from dockb.infrastructure.neo4j.pooled_session import PooledSession
 from dockb.infrastructure.neo4j.unit_of_work_factory import UnitOfWorkFactory
 from dockb.infrastructure.oauth.factory import providers_from_env
@@ -82,8 +83,7 @@ _attribution_scheduler: AfterHoursScheduler | None = None
 
 _mcp_issuer: PromptTokenIssuer | None = None
 
-_mcp_chapter_repo: Any | None = None
-_mcp_search_repo: Any | None = None
+_mcp_readers: ManuscriptReaders | None = None
 
 _DOCUMENTS_DIR_NAME = "dockb_chapters_dir"
 
@@ -101,24 +101,17 @@ def get_mcp_issuer() -> PromptTokenIssuer:
     return _mcp_issuer
 
 
-def get_mcp_chapter_repo() -> Any:
-    """Return the chapter repository the MCP tools read through, or None when unwired."""
-    return _mcp_chapter_repo
+def set_mcp_readers(readers: ManuscriptReaders | None) -> None:
+    """Set (or clear) what the MCP tools read through."""
+    global _mcp_readers  # noqa: PLW0603
+    _mcp_readers = readers
 
 
-def get_mcp_search_repo() -> Any:
-    """Return the paragraph-search repository the MCP tools read through, or None when unwired."""
-    return _mcp_search_repo
-
-
-def set_mcp_repos(
-    chapter_repo: Any | None,
-    search_repo: Any | None = None,
-) -> None:
-    """Set (or clear) the repositories the MCP tools read through."""
-    global _mcp_chapter_repo, _mcp_search_repo  # noqa: PLW0603
-    _mcp_chapter_repo = chapter_repo
-    _mcp_search_repo = search_repo
+def get_mcp_readers() -> ManuscriptReaders:
+    """Return what the MCP tools read through, or raise when unset."""
+    if _mcp_readers is None:
+        raise RuntimeError("MCP manuscript readers are not wired")
+    return _mcp_readers
 
 
 def resolve_document_base_dir(base_dir: Path | None = None) -> Path:
@@ -315,7 +308,16 @@ def wire(  # pylint: disable=too-many-locals
     set_sent_service(sent_svc)
     set_session_context(ctx)
     set_mcp_issuer(PromptTokenIssuer())
-    set_mcp_repos(repos[Chapter], ParagraphSearchRepository(session))
+    set_mcp_readers(
+        ManuscriptReaders(
+            chapter_repo=repos[Chapter],
+            search_repo=ParagraphSearchRepository(session),
+            documents=doc_svc,
+            chapters=ch_svc,
+            utterances=repos[Sentence],
+            mentions=MentionsRepository(session),
+        )
+    )
     set_mentions_repo(MentionsRepository(session))
     set_utterance_repo(SentenceRepository(session))
     set_mint_issuer(get_mcp_issuer())
@@ -369,7 +371,7 @@ def unwire() -> None:
     set_history_service(None)
     set_import_service(None)
     set_mcp_issuer(None)
-    set_mcp_repos(None, None)
+    set_mcp_readers(None)
     set_mentions_repo(None)
     set_utterance_repo(None)
     set_mint_issuer(None)

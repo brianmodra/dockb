@@ -36,8 +36,7 @@ def _client(issuer: PromptTokenIssuer) -> TestClient:
         create_mcp_app(
             issuer,
             allowed_hosts=["testserver", "testserver:*", "localhost", "localhost:*", "127.0.0.1", "127.0.0.1:*"],
-            chapter_repo=MagicMock(),
-            search_repo=MagicMock(),
+            readers=MagicMock(),
         )
     )
 
@@ -155,8 +154,7 @@ def test_a_disallowed_host_is_rejected() -> None:
     app = create_mcp_app(
         issuer,
         allowed_hosts=["only.example.com", "only.example.com:*"],
-        chapter_repo=MagicMock(),
-        search_repo=MagicMock(),
+        readers=MagicMock(),
     )
     with TestClient(app, base_url="http://other.example.net") as client:
         response = client.get("/mcp", headers={"Authorization": f"Bearer {token}"})
@@ -170,8 +168,7 @@ async def test_the_manuscript_tools_are_listed_with_a_valid_token() -> None:
     app = create_mcp_app(
         issuer,
         allowed_hosts=["127.0.0.1", "127.0.0.1:*", "localhost", "localhost:*", "testserver", "testserver:*"],
-        chapter_repo=MagicMock(),
-        search_repo=MagicMock(),
+        readers=MagicMock(),
     )
 
     async with app.router.lifespan_context(app):

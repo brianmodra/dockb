@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import socket
 import time
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import httpx2
@@ -23,7 +24,9 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from dockb.composition import set_mcp_issuer
+from dockb.composition import get_mcp_readers, set_mcp_issuer, set_mcp_readers, unwire, wire
+from dockb.controllers.chapters import get_ch_service
+from dockb.controllers.documents import get_doc_service
 from dockb.infrastructure.mcp.app import create_mcp_app
 from dockb.infrastructure.mcp.prompt_tokens import PromptTokenIssuer
 from dockb.mcp_server import build_mcp_app, mcp_allowed_hosts, mcp_port, servers
@@ -87,11 +90,22 @@ class TestBuildMcpApp:
             build_mcp_app()
 
     @pytest.mark.asyncio
+    async def test_requires_wired_readers(self) -> None:
+        set_mcp_issuer(PromptTokenIssuer(ttl_seconds=60))
+        set_mcp_readers(None)
+        try:
+            with pytest.raises(RuntimeError, match="readers"):
+                build_mcp_app()
+        finally:
+            set_mcp_issuer(None)
+
+    @pytest.mark.asyncio
     async def test_serves_only_the_gated_mcp_endpoint(self, monkeypatch: pytest.MonkeyPatch) -> None:  # pylint: disable=too-many-locals
         monkeypatch.delenv("DOCKB_MCP_ALLOWED_HOSTS", raising=False)
         monkeypatch.delenv("DOCKB_MCP_PUBLIC_URL", raising=False)
         issuer = PromptTokenIssuer(ttl_seconds=60)
         set_mcp_issuer(issuer)
+        set_mcp_readers(MagicMock())
         try:
             app = build_mcp_app()
             async with app.router.lifespan_context(app):
@@ -112,6 +126,19 @@ class TestBuildMcpApp:
                 assert tool_names == ["find_paragraphs", "get_chapter", "get_character_name"]
         finally:
             set_mcp_issuer(None)
+            set_mcp_readers(None)
+
+
+def test_wire_gives_the_mcp_tools_their_readers_until_unwired(tmp_path: Path) -> None:
+    wire(MagicMock(), document_base_dir=tmp_path, accounts_base_dir=tmp_path)
+    try:
+        readers = get_mcp_readers()
+        assert readers.documents is get_doc_service()
+        assert readers.chapters is get_ch_service()
+    finally:
+        unwire()
+    with pytest.raises(RuntimeError, match="readers"):
+        get_mcp_readers()
 
 
 class TestServers:
@@ -143,8 +170,7 @@ class TestServers:
         mcp_app = create_mcp_app(
             issuer,
             allowed_hosts=["127.0.0.1", "127.0.0.1:*", "localhost", "localhost:*"],
-            chapter_repo=MagicMock(),
-            search_repo=MagicMock(),
+            readers=MagicMock(),
         )
         loopback_app = Starlette(routes=[Route("/api/health", lambda _request: JSONResponse({"ok": True}))])
 

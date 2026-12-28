@@ -409,6 +409,13 @@ class TestResponsesCall:  # pylint: disable=too-many-public-methods
         assert "solely from the sentences" in instructions
         assert "get_chapter" not in instructions
 
+    def test_the_instructions_say_how_to_read_a_search_answered_in_parts(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+        monkeypatch.setenv(_PUBLIC_URL_ENV_VAR, "https://mcp.example.com")
+        calls = self._post_capture(monkeypatch)
+        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp", account_id="account-1")
+        assert "next_offset" in str(calls[0]["json"]["instructions"])
+
 
 class TestResponsesErrorHandling:
     """Failed Responses-API calls log and surface the provider's error detail."""

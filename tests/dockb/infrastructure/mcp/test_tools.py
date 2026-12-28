@@ -1,5 +1,6 @@
 """The MCP tools: mounting, the account subject, and their answers."""
 
+import json
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -8,6 +9,7 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from dockb.infrastructure.mcp.auth import _account_id  # pylint: disable=protected-access
+from dockb.infrastructure.mcp.readers import ManuscriptReaders
 from dockb.infrastructure.mcp.tools import mount_tools
 from dockb.models.base import DataState
 from dockb.models.chapter import Chapter
@@ -15,6 +17,7 @@ from dockb.models.document import Document
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.models.token import Token
+from dockb.services.response_limit import MAX_RESPONSE_CHARS
 
 
 class _StubSearchRepo:
@@ -88,25 +91,28 @@ def repos():
     return (chapter_repo, return_fixture["search"])
 
 
+def _readers(chapter_repo: Any, search_repo: Any) -> ManuscriptReaders:
+    return ManuscriptReaders(
+        chapter_repo=chapter_repo,
+        search_repo=search_repo,
+        documents=MagicMock(),
+        chapters=MagicMock(),
+        utterances=MagicMock(),
+        mentions=MagicMock(),
+    )
+
+
 def _mount(repos, search_repo) -> MCPServer:
     chapter_repo, _ = repos
     mcp = MCPServer("DockB")
-    mount_tools(
-        mcp,
-        chapter_repo=chapter_repo,
-        search_repo=search_repo,
-    )
+    mount_tools(mcp, _readers(chapter_repo, search_repo))
     return mcp
 
 
 @pytest.mark.asyncio
 async def test_mounting_registers_the_manuscript_tools() -> None:
     mcp = MCPServer("DockB")
-    mount_tools(
-        mcp,
-        chapter_repo=MagicMock(),
-        search_repo=_StubSearchRepo(),
-    )
+    mount_tools(mcp, _readers(MagicMock(), _StubSearchRepo()))
 
     names = [tool.name for tool in await mcp.list_tools()]
     assert names == ["get_chapter", "get_character_name", "find_paragraphs"]
@@ -116,11 +122,7 @@ async def test_mounting_registers_the_manuscript_tools() -> None:
 async def test_find_paragraphs_schema_describes_the_criteria_tree() -> None:
     """The caller sees the leaf shapes, the and/or group, and each required key."""
     mcp = MCPServer("DockB")
-    mount_tools(
-        mcp,
-        chapter_repo=MagicMock(),
-        search_repo=_StubSearchRepo(),
-    )
+    mount_tools(mcp, _readers(MagicMock(), _StubSearchRepo()))
 
     tools = {tool.name: tool for tool in await mcp.list_tools()}
     criteria = tools["find_paragraphs"].input_schema["properties"]["criteria"]
@@ -156,11 +158,7 @@ async def test_find_paragraphs_schema_describes_the_criteria_tree() -> None:
 async def test_find_paragraphs_description_states_the_reading_order() -> None:
     """The caller is told how to compare matches: chapter position, then paragraph position."""
     mcp = MCPServer("DockB")
-    mount_tools(
-        mcp,
-        chapter_repo=MagicMock(),
-        search_repo=_StubSearchRepo(),
-    )
+    mount_tools(mcp, _readers(MagicMock(), _StubSearchRepo()))
 
     tools = {tool.name: tool for tool in await mcp.list_tools()}
     description = tools["find_paragraphs"].description
@@ -408,3 +406,98 @@ async def test_find_paragraphs_answers_the_selection(repos) -> None:
     # call raised (validated parameters)
     assert [call["include_characters"] for call in search_repo.calls] == [False, True]
     _account_id.reset(token)
+
+
+@pytest.mark.asyncio
+async def test_every_tool_is_declared_read_only() -> None:
+    mcp = MCPServer("DockB")
+    mount_tools(mcp, _readers(MagicMock(), _StubSearchRepo()))
+
+    for tool in await mcp.list_tools():
+        assert tool.annotations is not None
+        assert tool.annotations.read_only_hint is True, tool.name
+
+
+def _long_chapter(paragraph_count: int) -> Chapter:
+    chapter = Chapter(id="c1", title="Opening 1", state=DataState.SYNC)
+    for number in range(paragraph_count):
+        paragraph = Paragraph(id=f"p{number}", state=DataState.SYNC)
+        sentence = Sentence(state=DataState.SYNC)
+        sentence.tokens.append(Token(text="x" * 1000, state=DataState.SYNC))
+        paragraph.sentences.append(sentence)
+        chapter.paragraphs.append(paragraph)
+    return chapter
+
+
+@pytest.mark.asyncio
+async def test_get_chapter_answers_a_long_chapter_in_capped_parts(repos) -> None:
+    chapter_repo, _search = repos
+    chapter_repo.load.return_value = _long_chapter(100)
+    mcp = _mount(repos, _StubSearchRepo())
+    token = _account_id.set("acct-1")
+
+    read: list[int] = []
+    start: int | None = 0
+    calls = 0
+    while start is not None:
+        result = await mcp.call_tool("get_chapter", {"chapter_id": "c1", "start_index": start} if start else {"chapter_id": "c1"})
+        answer = result.structured_content
+        assert len(json.dumps(answer, ensure_ascii=False)) <= MAX_RESPONSE_CHARS
+        read.extend(paragraph["index"] for paragraph in answer["paragraphs"])
+        start = answer["next_start_index"]
+        calls += 1
+    _account_id.reset(token)
+
+    assert read == list(range(100))
+    assert calls > 1
+
+
+@pytest.mark.asyncio
+async def test_get_chapter_stops_at_end_index_without_offering_more(repos) -> None:
+    chapter_repo, _search = repos
+    chapter_repo.load.return_value = _long_chapter(100)
+    mcp = _mount(repos, _StubSearchRepo())
+    token = _account_id.set("acct-1")
+
+    result = await mcp.call_tool("get_chapter", {"chapter_id": "c1", "start_index": 3, "end_index": 4})
+    _account_id.reset(token)
+
+    assert [paragraph["index"] for paragraph in result.structured_content["paragraphs"]] == [3, 4]
+    assert result.structured_content["next_start_index"] is None
+
+
+@pytest.mark.asyncio
+async def test_find_paragraphs_answers_many_matches_in_capped_parts(repos) -> None:
+    rows = [{**_murder_row(), "id": f"p{number}", "sentences": [{"id": "s", "text": "murder " + "x" * 1000}]} for number in range(100)]
+    mcp = _mount(repos, _StubSearchRepo(rows=rows))
+    token = _account_id.set("acct-1")
+
+    read: list[str] = []
+    offset: int | None = 0
+    calls = 0
+    while offset is not None:
+        arguments: dict[str, Any] = {"document_id": "d1", "criteria": {"type": "word", "word": "murder"}}
+        result = await mcp.call_tool("find_paragraphs", {**arguments, "offset": offset} if offset else arguments)
+        answer = result.structured_content
+        assert len(json.dumps(answer, ensure_ascii=False)) <= MAX_RESPONSE_CHARS
+        assert answer["total_matches"] == 100
+        read.extend(paragraph["id"] for paragraph in answer["paragraphs"])
+        offset = answer["next_offset"]
+        calls += 1
+    _account_id.reset(token)
+
+    assert read == [f"p{number}" for number in range(100)]
+    assert calls > 1
+
+
+@pytest.mark.asyncio
+async def test_find_paragraphs_past_the_last_match_answers_nothing_more(repos) -> None:
+    mcp = _mount(repos, _StubSearchRepo(rows=[_murder_row()]))
+    token = _account_id.set("acct-1")
+
+    result = await mcp.call_tool("find_paragraphs", {"document_id": "d1", "criteria": {"type": "word", "word": "murder"}, "offset": 5})
+    with pytest.raises(ToolError, match="offset"):
+        await mcp.call_tool("find_paragraphs", {"document_id": "d1", "criteria": {"type": "word", "word": "murder"}, "offset": -1})
+    _account_id.reset(token)
+
+    assert result.structured_content == {"paragraphs": [], "total_matches": 1, "next_offset": None}

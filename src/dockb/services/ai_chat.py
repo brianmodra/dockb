@@ -81,6 +81,9 @@ _RESPONSE_SYNTAX_INSTRUCTIONS = (
     " does. When calling find_paragraps, leave include_characters false."
     " Call find_paragraphs once for the question (searching again only if the first call returns"
     " no paragraphs), and judge each candidate solely from the sentences find_paragraphs returns."
+    " The one exception is an answer whose next_offset is not null, which holds only the first of the"
+    " matches: when none of them answers the question, call it again with the same criteria and that"
+    " next_offset as offset."
     ' Each "text" item is a neutral, factual description of what one included paragraph says on its'
     " own. Do not phrase it as an answer to the question, assume the question's premise, or add"
     " events, causes, knowledge, or feelings the paragraph does not state. Attribute a fact to a"

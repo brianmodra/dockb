@@ -31,8 +31,8 @@ infrastructure/mcp/
 ├── __init__.py         # Re-exports the token pair, the middleware and the app
 ├── prompt_tokens.py    # PromptTokenIssuer — mint() and verify()
 ├── auth.py             # BearerAuthMiddleware — the Authorization check
+├── readers.py          # ManuscriptReaders — what the tools may read through
 ├── tools.py            # mount_tools() — the manuscript tools
-
 └── app.py              # create_mcp_app() — the MCP-only public ASGI app
 ```
 
@@ -82,7 +82,7 @@ is parsed, so an unauthenticated request never reaches a handler. Non-HTTP scope
 
 ### `create_mcp_app`
 
-`create_mcp_app(issuer, *, allowed_hosts, chapter_repo, document_repo, search_repo)`
+`create_mcp_app(issuer, *, allowed_hosts, readers)`
 returns the application the public listener serves: an MCP server
 carrying **only the manuscript tools**, mounted so its endpoint is the
 one route at `/mcp`, with the middleware above in front of it and a lifespan that
@@ -95,6 +95,26 @@ answer; a request to any other host is refused before any handler runs
 What this deliberately does **not** have: a table of issued tokens, a keypair, a
 revocation command, or a credential that outlives the process. Revocation is the
 TTL and the restart (`README_mcp_auth.md` §7).
+
+### `ManuscriptReaders`
+
+The one argument that gives the tools access to manuscripts. `composition.wire()` builds it
+from the wired services and repositories. A tool that needs another source gets a new field
+here, typed by a protocol that names only methods that read; `README_mcp_auth.md` §4 gives
+the reason. Some fields have no tool using them yet: they are what tools for listing documents and
+chapters, dialogue, word frequency and character sheets read.
+
+## Answer size
+
+`get_chapter` and `find_paragraphs` answer whole paragraphs up to `MAX_RESPONSE_CHARS`
+(`services/response_limit.py`), counted in characters of the answer's JSON.
+
+- `get_chapter` answers `next_start_index`, and `find_paragraphs` answers `next_offset` with
+  `total_matches`. Each is null when nothing is left, and otherwise is the `start_index` or
+  `offset` of the next call.
+- A single paragraph over the cap is answered with the leading sentences that fit and
+  `sentences_omitted`. Its remaining sentences cannot be read through the tools. It is
+  shortened rather than refused, because a refusal would stop a caller from reading past it.
 
 ## Chapter JSON shape
 

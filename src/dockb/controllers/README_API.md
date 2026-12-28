@@ -1238,7 +1238,8 @@ editor's response syntax (the renderer's `README_response_area.md` specifies the
 shape), so a plain answer arrives as a single text item instead of prose, and
 every paragraph presented as an answer carries a `highlight` button. The
 instructions also tell the model that a tool match only shares the searched
-words and names: it calls `find_paragraphs` once, judges each returned paragraph
+words and names: it calls `find_paragraphs` once (and again only when nothing matched, or when
+matches that did not fit in the first answer remain and none so far answers), judges each returned paragraph
 solely from its sentences, includes only those that
 actually state the answer, describes a related-but-non-answering paragraph as
 such, and keeps each `text` item a neutral description of the paragraph that does

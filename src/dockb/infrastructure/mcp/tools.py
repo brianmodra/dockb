@@ -12,16 +12,18 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from typing import Annotated, Any, Literal
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
 from dockb.infrastructure.mcp.auth import get_account_id
-from dockb.repositories.chapter_repository import ChapterRepository
-from dockb.repositories.paragraph_search_repository import ParagraphSearchRepository
+from dockb.infrastructure.mcp.readers import ManuscriptReaders
 from dockb.services.mcp_queries import find_paragraphs_payload, get_chapter_payload, get_character_name_payload
+from dockb.services.response_limit import leading_paragraphs_that_fit
 
 logger = logging.getLogger(__name__)
 
@@ -69,12 +71,11 @@ CriteriaTree = Annotated[
 CriteriaGroup.model_rebuild()
 
 
-def mount_tools(
-    mcp: MCPServer,
-    *,
-    chapter_repo: ChapterRepository,
-    search_repo: ParagraphSearchRepository,
-) -> None:
+def _add_read_only_tool(mcp: MCPServer, tool: Callable[..., Any], *, description: str) -> None:
+    mcp.add_tool(tool, name=tool.__name__, description=description, annotations=ToolAnnotations(read_only_hint=True))
+
+
+def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
     """Register the manuscript tools on *mcp*."""
 
     def _account() -> str:
@@ -97,6 +98,8 @@ def mount_tools(
         canonical markdown line. Optional *start_index* and *end_index*
         (0-based inclusive paragraph positions) return only that slice of
         paragraphs while keeping each paragraph's chapter-wide ``index``.
+        ``next_start_index`` is where to go on when the paragraphs asked for do
+        not fit in one answer, and null otherwise.
         Unknown id, or a title without a document (or that names no chapter of
         the account's), is an error.
         """
@@ -119,19 +122,23 @@ def mount_tools(
             title=title,
             start_index=start_index,
             end_index=end_index,
-            chapter_repo=chapter_repo,
+            chapter_repo=readers.chapter_repo,
             owner=account,
         )
         if payload is None:
             raise ToolError("no such chapter for this account")
-        logger.info("MCP get_chapter -> %d paragraph(s)", len(payload["paragraphs"]))
-        return payload
+        asked_for = payload.pop("paragraphs")
+        paragraphs = leading_paragraphs_that_fit(asked_for, payload)
+        remaining = asked_for[len(paragraphs) :]
+        logger.info("MCP get_chapter -> %d paragraph(s)", len(paragraphs))
+        return {**payload, "paragraphs": paragraphs, "next_start_index": remaining[0]["index"] if remaining else None}
 
     def find_paragraphs(
         document_id: str,
         criteria: CriteriaTree,
         include_characters: bool = False,
-    ) -> dict[str, list[dict[str, Any]]]:
+        offset: Annotated[int, Field(ge=0)] = 0,
+    ) -> dict[str, Any]:
         """The paragraphs of one document a criteria tree selects.
 
         The tree is a *CriteriaTree*: leaves — `{"type": "word", "word":
@@ -148,29 +155,34 @@ def mount_tools(
         "matched_sentence_indices", the positions of the sentences whose own
         text the tree's word and text leaves select. Character leaves judge
         paragraphs, not sentences, so a tree of them alone marks nothing and
-        the paragraph is what a reader is shown.
+        the paragraph is what a reader is shown. *offset* skips that many
+        matches; ``next_offset`` is the one to go on from when the matches do
+        not fit in one answer, and null otherwise.
         """
         account = _account()
         tree = criteria.model_dump()
         logger.info(
             "MCP find_paragraphs <- %s",
-            json.dumps({"document_id": document_id, "include_characters": include_characters}),
+            json.dumps({"document_id": document_id, "include_characters": include_characters, "offset": offset}),
         )
         found = find_paragraphs_payload(
             document_id,
             tree,
-            search_repo=search_repo,
-            chapter_repo=chapter_repo,
+            search_repo=readers.search_repo,
+            chapter_repo=readers.chapter_repo,
             owner=account,
             include_characters=include_characters,
         )
         if found is None:
             raise ToolError("no such document for this account")
-        logger.info("MCP find_paragraphs -> %d paragraph(s)", len(found))
-        # A bare top-level array is not a valid structured output root (the JSON
-        # schema the protocol requires wants an object), so the paragraphs ride
-        # in a one-key object.
-        return {"paragraphs": found}
+        paragraphs = leading_paragraphs_that_fit(found[offset:], {"total_matches": len(found)})
+        next_offset = offset + len(paragraphs)
+        logger.info("MCP find_paragraphs -> %d paragraph(s) of %d", len(paragraphs), len(found))
+        return {
+            "paragraphs": paragraphs,
+            "total_matches": len(found),
+            "next_offset": next_offset if next_offset < len(found) else None,
+        }
 
     def get_character_name(document_id: str, character: str) -> dict[str, Any]:
         """The names one character of one document is known by.
@@ -187,8 +199,8 @@ def mount_tools(
         payload = get_character_name_payload(
             document_id,
             character,
-            search_repo=search_repo,
-            chapter_repo=chapter_repo,
+            search_repo=readers.search_repo,
+            chapter_repo=readers.chapter_repo,
             owner=account,
         )
         if payload is None:
@@ -196,19 +208,21 @@ def mount_tools(
         logger.info("MCP get_character_name -> %s", payload["id"])
         return payload
 
-    mcp.add_tool(
+    _add_read_only_tool(
+        mcp,
         get_chapter,
-        name="get_chapter",
         description=(
             "One chapter of one of this account's books: its paragraphs, each with its "
             "properties and its sentences' text as written in the markdown. Pass optional "
             "0-based inclusive start_index and end_index to read a window of paragraphs "
-            "rather than the whole chapter."
+            "rather than the whole chapter. One answer has a size limit: when next_start_index is "
+            "not null, call again with it as start_index to read on. A single paragraph over the "
+            "limit has sentences_omitted, the number of its last sentences left out."
         ),
     )
-    mcp.add_tool(
+    _add_read_only_tool(
+        mcp,
         get_character_name,
-        name="get_character_name",
         description=(
             "The names one character of one of this account's documents is known by: "
             "first_name, middle_names, surname, and nicknames, plus the character's id and "
@@ -218,11 +232,11 @@ def mount_tools(
             "the ways that person is named."
         ),
     )
-    mcp.add_tool(
+    _add_read_only_tool(
+        mcp,
         find_paragraphs,
-        name="find_paragraphs",
         description=(
-            "Find paragraphs of one document by a nested criteria tree; answers {paragraphs: [...]}, "
+            "Find paragraphs of one document by a nested criteria tree; answers {paragraphs: [...], total_matches, next_offset}, "
             "in reading order, every match carrying its chapter id, chapter_index (the chapter's "
             "position in the document), index (its position within the chapter), full text, its "
             "sentences (each with its 0-based index within the paragraph), "
@@ -243,6 +257,9 @@ def mount_tools(
             "the searched words and names: it is a candidate, not proof that the paragraph answers "
             "the question, so read the returned text before relying on it. For example, an "
             '"and" over a character, another character, and a word returns every paragraph that '
-            "mentions both people and the word somewhere."
+            "mentions both people and the word somewhere. One answer has a size limit: when next_offset "
+            "is not null, more matches follow, so narrow the criteria or call again with the same "
+            "criteria and next_offset as offset. A single paragraph over the limit has "
+            "sentences_omitted, the number of its last sentences left out."
         ),
     )

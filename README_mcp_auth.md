@@ -174,7 +174,16 @@ Two bounds replace it, in increasing order of cost:
 - **What one call can return.** Unchanged and still required: a token that can
   read chapters can read *unbounded* chapters, so the MCP tools cap the size of a
   single response. A leaked token with minutes to live should still not be able
-  to pull the whole manuscript in one call.
+  to pull the whole manuscript in one call. The cap is `MAX_RESPONSE_CHARS` in
+  `src/dockb/services/response_limit.py`, and an answer that reaches it says where
+  the next call should start, so a long chapter is read in parts.
+
+**The tools only read.** Chat attaches the MCP server with `require_approval: "never"`,
+and a manuscript can hold text that instructs the model, so a tool that wrote would let
+that text change a book without the writer seeing it. No tool may write, or start a paid
+model call, until the writer approves each such call. Two things hold this: the tools are
+handed `ManuscriptReaders`, whose types name only methods that read, and every tool is
+registered as read-only.
 
 **Attribution.** `last_used_at` and a client `label` no longer exist, because
 there is no row to hold them. The replacement is the prompt identity bound into

@@ -1,0 +1,91 @@
+"""What the MCP tools may read a manuscript through.
+
+Each protocol names only methods that read. The services behind them can also
+write, and a tool that called a writing method would fail the type check. See
+``README_mcp_auth.md`` §4 for why the tools must not write.
+"""
+
+# pylint: disable=missing-function-docstring
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+from dockb.models.chapter import Chapter
+from dockb.models.utterance import UtteranceRecord
+from dockb.services.chapter_front_matter import CharacterAttributes
+
+
+class ChapterTextReader(Protocol):
+    """Finds and loads chapters, and resolves character names."""
+
+    def load(self, chapter_id: str, owner: str) -> Chapter | None: ...
+
+    def find_document_id(self, chapter_id: str, owner: str) -> str | None: ...
+
+    def find_id_by_title(self, document_id: str, title: str, owner: str) -> str | None: ...
+
+    def find_character_title(self, document_id: str, pov_id: str, owner: str) -> str | None: ...
+
+    def find_character_by_name(self, document_id: str, words: list[str], owner: str) -> dict[str, str] | None: ...
+
+
+class ParagraphSearcher(Protocol):
+    """Selects paragraphs by a compiled criteria tree."""
+
+    def document_exists(self, document_id: str, owner: str) -> bool: ...
+
+    def character_directory(self, document_id: str, owner: str) -> list[dict[str, Any]]: ...
+
+    def match_paragraphs(
+        self, document_id: str, owner: str, *, compiled: tuple[str, dict[str, Any]], include_characters: bool
+    ) -> list[dict[str, Any]]: ...
+
+
+class DocumentReader(Protocol):
+    """Lists an account's documents and describes one."""
+
+    def list_all(self, *, owner: str) -> list[dict[str, Any]]: ...
+
+    def get_attrs(self, document_id: str, *, owner: str) -> dict[str, Any] | None: ...
+
+    def get_info(self, document_id: str, *, owner: str) -> dict[str, int] | None: ...
+
+
+class ChapterReader(Protocol):
+    """Lists a document's chapters, counts its words, and describes its characters."""
+
+    def list_by_document(self, document_id: str, *, owner: str) -> list[dict[str, object]]: ...
+
+    def word_frequency(self, document_id: str, *, owner: str) -> dict[str, Any] | None: ...
+
+    def chapters_with_words(self, document_id: str, words: str, *, owner: str) -> list[str] | None: ...
+
+    def character_attributes(self, chapter_id: str, *, owner: str) -> CharacterAttributes | None: ...
+
+
+class UtteranceReader(Protocol):
+    """Lists quotes with their speakers."""
+
+    def list_utterances(self, chapter_id: str, *, owner: str) -> list[UtteranceRecord]: ...
+
+    def list_document_utterances(self, document_id: str, *, owner: str) -> dict[str, list[UtteranceRecord]]: ...
+
+
+class MentionsReader(Protocol):  # pylint: disable=too-few-public-methods
+    """Maps paragraphs to the characters they mention."""
+
+    def document_mentions(self, document_id: str, owner: str) -> dict[str, list[str]]: ...
+
+
+@dataclass(frozen=True)
+class ManuscriptReaders:
+    """Everything the MCP tools read through; each call is scoped to the token's account."""
+
+    chapter_repo: ChapterTextReader
+    search_repo: ParagraphSearcher
+    documents: DocumentReader
+    chapters: ChapterReader
+    utterances: UtteranceReader
+    mentions: MentionsReader
