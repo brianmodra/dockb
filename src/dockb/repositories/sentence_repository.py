@@ -9,7 +9,7 @@ from dockb.infrastructure.neo4j.session_like import SessionLike
 from dockb.models.base import DataState
 from dockb.models.sentence import Sentence, flatten_dialogue_spans, sentence_from_record
 from dockb.models.token import POS, Token, Type
-from dockb.models.utterance import UNRESOLVED_CHARACTER_ID, SpeakerEdge, UtteranceRecord
+from dockb.models.utterance import UNRESOLVED_CHARACTER_ID, PlacedUtterance, SpeakerEdge, UtteranceRecord
 from dockb.repositories.ownership import owned_node_exists
 from dockb.repositories.token_formatting import token_formatting
 
@@ -286,6 +286,16 @@ OPTIONAL MATCH (u)-[spoken:SPOKEN_BY]->(c:Chapter)
 WITH ch, u, p, rp, {_EDGES_COLLECT}
 RETURN ch.id AS chapter_id, u.id AS id, p.id AS paragraph_id, u.ordinal AS ordinal, u.text AS text, u.text_hash AS text_hash, edges
 ORDER BY chapter_id, rp.index, u.ordinal
+"""
+
+_LIST_PLACED_UTTERANCES_CYPHER = f"""
+MATCH (u:Utterance)-[:PART_OF]->(p:Paragraph)-[rp:PART_OF]->(ch:Chapter)-[rc:PART_OF]->(:Document {{id: $document_id, owner: $owner}})
+WHERE ($chapter_id IS NULL OR ch.id = $chapter_id) AND ($pattern IS NULL OR u.text =~ $pattern)
+OPTIONAL MATCH (u)-[spoken:SPOKEN_BY]->(c:Chapter)
+WITH ch, rc, u, p, rp, {_EDGES_COLLECT}
+RETURN ch.id AS chapter_id, ch.title AS chapter_title, rc.index AS chapter_index, rp.index AS paragraph_index,
+       u.id AS id, p.id AS paragraph_id, u.ordinal AS ordinal, u.text AS text, u.text_hash AS text_hash, edges
+ORDER BY chapter_index, paragraph_index, ordinal
 """
 
 _MANUSCRIPT_PARAGRAPH_UTTERANCES_CYPHER = """
@@ -574,6 +584,26 @@ class SentenceRepository(BaseRepository[Sentence]):
         for record in records:
             grouped.setdefault(record["chapter_id"], []).append(_utterance_record(record))
         return grouped
+
+    def list_placed_utterances(
+        self, document_id: str, *, owner: str, chapter_id: str | None = None, pattern: str | None = None
+    ) -> list[PlacedUtterance]:
+        """The utterances of the owner's document with their verdicts and places, in reading order.
+
+        *chapter_id* narrows them to one chapter, and *pattern* to those whose
+        text matches it, as ``word_match.word_pattern`` writes it.
+        """
+        params = {"document_id": document_id, "owner": owner, "chapter_id": chapter_id, "pattern": pattern}
+        return [
+            PlacedUtterance(
+                chapter_id=str(record["chapter_id"]),
+                chapter_title=str(record["chapter_title"] or ""),
+                chapter_index=int(record["chapter_index"] or 0),
+                paragraph_index=int(record["paragraph_index"] or 0),
+                record=_utterance_record(record),
+            )
+            for record in self._session.run(_LIST_PLACED_UTTERANCES_CYPHER, params)
+        ]
 
     def manuscript_paragraph_utterances(self, document_id: str, *, owner: str) -> dict[str, list[str]]:
         """Every paragraph id of the manuscript chapters mapped to the ids of the utterances that run through it."""

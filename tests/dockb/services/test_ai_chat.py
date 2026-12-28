@@ -241,6 +241,9 @@ class TestResponsesCall:  # pylint: disable=too-many-public-methods
             "find_character",
             "get_character",
             "find_paragraphs",
+            "list_mentions",
+            "list_quotes",
+            "find_quotes",
         ]
 
     def test_the_instructions_describe_the_mcp_server_but_never_hold_the_token(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -306,6 +309,8 @@ class TestResponsesCall:  # pylint: disable=too-many-public-methods
         assert "a question about who a character is" in instructions
         assert "where or how often a phrase occurs is answered from find_text" in instructions
         assert "a question about a whole chapter, such as what happens in it, from get_chapter" in instructions
+        assert "a question about what a character says from find_quotes" in instructions
+        assert "in one chapter from list_quotes or list_mentions" in instructions
         assert "highlight button only for a paragraph that the answer points to" in instructions
 
     def test_the_instructions_say_that_a_books_text_gives_no_orders(self, monkeypatch: pytest.MonkeyPatch) -> None:

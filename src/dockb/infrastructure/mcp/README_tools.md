@@ -8,7 +8,7 @@ Every tool takes its arguments from one small set of names and answers in one sh
 tool can use the others, and the id that one tool answers is the argument that the next one takes.
 
 The tools only read, and only the books of the account that sent the prompt. The tools are in
-`tools.py`. `list_mentions`, `list_quotes` and `find_quotes` are not built yet. The token, the account and the read-only rule are specified in
+`tools.py`. The token, the account and the read-only rule are specified in
 `README_mcp_auth.md` at the repository root.
 
 ## Request
@@ -215,7 +215,7 @@ Both answer the same item:
 {
   "chapter": {"id": "c7", "title": "Opening 7", "index": 6},
   "paragraph": {"id": "p31", "index": 30},
-  "quote": {"id": "u12", "text": "“Where were you?”"},
+  "quote": {"id": "u12", "text": "Where were you?"},
   "speaker": {"id": "k1", "title": "Karakas"},
   "confidence": 0.8,
   "method": "gender"
@@ -228,9 +228,13 @@ Both answer the same item:
 - `speaker` is null when no character has the quote. `confidence` and `method` are null as well when the quote has no
   verdict.
 - `paragraph` is the one that the quote starts in.
+- `text` is the quote's stored text (`services/README_utterances.md`), which has no quotation marks.
+- A quote over 10,000 characters keeps its beginning, and `quote.text_omitted` is how many characters are left out.
+- Quotes come in reading order: by chapter, then paragraph, then place in the paragraph.
+- A `speaker` is named only when their chapter is in the same document.
 - `find_quotes` searches the whole document for quotes whose chosen speaker is `character`. `text` narrows them to the
-  quotes that contain it, by the same rule as `find_text`, and must be in the quote itself and not only in its
-  paragraph.
+  quotes that contain it, by the same rule and limits as `find_text`, and must be in the quote itself and not only in
+  its paragraph.
 
 ## Existing tools
 
@@ -252,20 +256,3 @@ paragraph id and sentence positions are.
 - Every read is scoped to the token's account, and every tool has a test that account B is refused account A's data.
 - Logs hold ids and counts. They hold no manuscript text, searched text or character names. The MCP library logs the
   message of every `ToolError`, so an error that names characters is returned as an error result and never raised as one.
-
-## What the readers lack
-
-| Need | For |
-|---|---|
-| `paragraph_states` for one chapter | `list_mentions` |
-| The index of the paragraph that a quote starts in | `list_quotes`, `find_quotes` |
-
-## Build order
-
-1. The response shape, the references and the answer size, with `find_paragraphs` and the chat prompt moved to them.
-2. `list_documents` and `list_chapters`.
-3. `find_character` and `get_character`, which replaces `get_character_name`.
-4. `get_chapter` and `find_text`.
-5. `list_mentions`, `list_quotes` and `find_quotes`.
-
-Each section adds its tools to `allowed_tools` and to the prompt, so that the assistant can use them once it is built.

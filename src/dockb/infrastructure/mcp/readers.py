@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from dockb.models.chapter import Chapter
-from dockb.models.utterance import UtteranceRecord
+from dockb.models.utterance import PlacedUtterance, UtteranceRecord
 from dockb.services.chapter_front_matter import CharacterAttributes
 
 
@@ -42,23 +42,17 @@ class ParagraphSearcher(Protocol):
 
 
 class DocumentReader(Protocol):
-    """Lists an account's documents and describes one."""
+    """Lists an account's documents and counts their words."""
 
     def list_all(self, *, owner: str) -> list[dict[str, Any]]: ...
-
-    def get_attrs(self, document_id: str, *, owner: str) -> dict[str, Any] | None: ...
 
     def get_info(self, document_id: str, *, owner: str) -> dict[str, int] | None: ...
 
 
 class ChapterReader(Protocol):
-    """Lists a document's chapters, counts its words, and describes its characters."""
+    """Lists a document's chapters and describes its characters."""
 
     def list_by_document(self, document_id: str, *, owner: str) -> list[dict[str, object]]: ...
-
-    def word_frequency(self, document_id: str, *, owner: str) -> dict[str, Any] | None: ...
-
-    def chapters_with_words(self, document_id: str, words: str, *, owner: str) -> list[str] | None: ...
 
     def character_attributes(self, chapter_id: str, *, owner: str) -> CharacterAttributes | None: ...
 
@@ -70,7 +64,9 @@ class UtteranceReader(Protocol):
 
     def utterance_tokens(self, chapter_id: str, *, owner: str) -> dict[str, list[str]]: ...
 
-    def list_document_utterances(self, document_id: str, *, owner: str) -> dict[str, list[UtteranceRecord]]: ...
+    def list_placed_utterances(
+        self, document_id: str, *, owner: str, chapter_id: str | None = None, pattern: str | None = None
+    ) -> list[PlacedUtterance]: ...
 
 
 class MentionsReader(Protocol):
@@ -78,9 +74,9 @@ class MentionsReader(Protocol):
 
     def chapter_mentions(self, chapter_id: str, owner: str) -> dict[str, list[str]]: ...
 
-    def token_names(self, owner: str, *, chapter_id: str) -> dict[str, str]: ...
+    def paragraph_states(self, owner: str, *, chapter_id: str | None = None) -> list[dict[str, Any]]: ...
 
-    def document_mentions(self, document_id: str, owner: str) -> dict[str, list[str]]: ...
+    def token_names(self, owner: str, *, chapter_id: str) -> dict[str, str]: ...
 
 
 @dataclass(frozen=True)

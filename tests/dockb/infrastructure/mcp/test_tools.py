@@ -95,7 +95,18 @@ async def test_mounting_registers_the_manuscript_tools() -> None:
     mount_tools(mcp, _readers(MagicMock(), _StubSearchRepo()))
 
     names = [tool.name for tool in await mcp.list_tools()]
-    assert names == ["list_documents", "list_chapters", "get_chapter", "find_text", "find_character", "get_character", "find_paragraphs"]
+    assert names == [
+        "list_documents",
+        "list_chapters",
+        "get_chapter",
+        "find_text",
+        "find_character",
+        "get_character",
+        "find_paragraphs",
+        "list_mentions",
+        "list_quotes",
+        "find_quotes",
+    ]
 
 
 @pytest.mark.asyncio

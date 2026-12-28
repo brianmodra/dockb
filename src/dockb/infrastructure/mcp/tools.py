@@ -32,6 +32,7 @@ from dockb.services.mcp_answers import character_reference, paged_answer
 from dockb.services.mcp_chapter_text import ChapterMarkup, chapter_answer, text_match_items
 from dockb.services.mcp_characters import character_item, found_character_item
 from dockb.services.mcp_listings import chapter_items, document_item
+from dockb.services.mcp_people import mention_items, quote_item, quotes_spoken_by
 from dockb.services.mcp_queries import find_paragraphs_payload
 from dockb.services.mentions import mentions_markup
 from dockb.services.utterances import speaker_markup
@@ -84,6 +85,12 @@ CriteriaTree = Annotated[
 ]
 
 CriteriaGroup.model_rebuild()
+
+_QUOTE_DESCRIPTION = (
+    "Each item has chapter {id, title, index}, paragraph {id, index} (where the quote starts), quote {id, text}, speaker "
+    "{id, title}, confidence from 0 to 1, and method: how the speaker was decided (manual is the writer's own choice, "
+    "model is an AI model's, and name, gender and unresolved are a rule's). speaker is null when nobody is known to say it."
+)
 
 Offset = Annotated[int, Field(ge=0, description="How many results to skip: 0, or the next_offset of the last answer.")]
 
@@ -148,6 +155,9 @@ class _ManuscriptTools:
                 return row
         raise ToolError(_NO_CHAPTER)
 
+    def _character_titles(self, document_id: str, account: str) -> dict[str, str]:
+        return {row["id"]: row["title"] for row in self._readers.search_repo.character_directory(document_id, account)}
+
     def _require_document(self, document_id: str, account: str) -> None:
         if not self._readers.search_repo.document_exists(document_id, account):
             raise ToolError(_NO_DOCUMENT)
@@ -182,7 +192,7 @@ class _ManuscriptTools:
         chapter = self._readers.chapter_repo.load(chapter_id, account)
         if chapter is None:
             raise ToolError(_NO_CHAPTER)
-        titles = {row["id"]: row["title"] for row in self._readers.search_repo.character_directory(document_id, account)}
+        titles = self._character_titles(document_id, account)
         markup = ChapterMarkup(
             pov_title=titles.get(chapter.pov, ""),
             mentions=mentions_markup(self._readers.mentions.chapter_mentions(chapter_id, account), titles),
@@ -268,6 +278,43 @@ class _ManuscriptTools:
         descriptions = self._readers.chapter_repo.character_descriptions(document_id, account).get(row["id"], {})
         logger.info("MCP get_character -> %s", row["id"])
         return paged_answer([row], 0, lambda found: character_item(found, attributes, descriptions))
+
+    def list_mentions(self, document_id: str, chapter_id: str, offset: Offset = 0) -> dict[str, Any]:
+        """Every paragraph of one chapter with the characters it mentions."""
+        account = self._account()
+        logger.info("MCP list_mentions <- %s", json.dumps({"document_id": document_id, "chapter_id": chapter_id, "offset": offset}))
+        chapter = self._chapter_row(document_id, chapter_id, account)
+        states = self._readers.mentions.paragraph_states(account, chapter_id=chapter_id)
+        answer = paged_answer(mention_items(chapter, states, self._character_titles(document_id, account)), offset, dict)
+        logger.info("MCP list_mentions -> %d paragraph(s) of %d", len(answer["items"]), answer["total"])
+        return answer
+
+    def list_quotes(self, document_id: str, chapter_id: str, offset: Offset = 0) -> dict[str, Any]:
+        """Every quote of one chapter with its speaker."""
+        account = self._account()
+        logger.info("MCP list_quotes <- %s", json.dumps({"document_id": document_id, "chapter_id": chapter_id, "offset": offset}))
+        self._chapter_row(document_id, chapter_id, account)
+        quotes = self._readers.utterances.list_placed_utterances(document_id, owner=account, chapter_id=chapter_id)
+        titles = self._character_titles(document_id, account)
+        answer = paged_answer(quotes, offset, lambda quote: quote_item(quote, titles))
+        logger.info("MCP list_quotes -> %d quote(s) of %d", len(answer["items"]), answer["total"])
+        return answer
+
+    def find_quotes(
+        self, document_id: str, character: CharacterArgument, text: TextArgument | None = None, offset: Offset = 0
+    ) -> dict[str, Any]:
+        """Every quote of one document that *character* says, or only those that contain *text*."""
+        account = self._account()
+        logger.info("MCP find_quotes <- %s", json.dumps({"document_id": document_id, "offset": offset}))
+        self._require_document(document_id, account)
+        directory = self._readers.search_repo.character_directory(document_id, account)
+        speaker = resolve_character(directory, character)
+        pattern = _text_pattern(text) if text is not None else None
+        quotes = self._readers.utterances.list_placed_utterances(document_id, owner=account, pattern=pattern)
+        titles = {row["id"]: row["title"] for row in directory}
+        answer = paged_answer(quotes_spoken_by(speaker["id"], quotes), offset, lambda quote: quote_item(quote, titles))
+        logger.info("MCP find_quotes -> %d quote(s) of %d", len(answer["items"]), answer["total"])
+        return answer
 
 
 def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
@@ -365,5 +412,28 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
             "is not null, more items follow, so narrow the criteria or call again with the same "
             "criteria and next_offset as offset. A single paragraph over the limit has "
             "sentences_omitted, the number of its last sentences left out."
+        ),
+    )
+    _add_read_only_tool(
+        mcp,
+        tools.list_mentions,
+        description=(
+            "List every paragraph of one chapter with the characters it mentions. Each item has chapter {id, title, "
+            "index}, paragraph {id, index}, mentions (characters {id, title}) and checked. When checked is false the "
+            "paragraph has not been evaluated since it changed, so its empty mentions do not mean that nobody is "
+            "mentioned." + _PAGING_DESCRIPTION
+        ),
+    )
+    _add_read_only_tool(
+        mcp,
+        tools.list_quotes,
+        description=("List every quote of one chapter in reading order with who says it. " + _QUOTE_DESCRIPTION + _PAGING_DESCRIPTION),
+    )
+    _add_read_only_tool(
+        mcp,
+        tools.find_quotes,
+        description=(
+            "Find what one character says anywhere in a document, in reading order. Pass text to find only the quotes that "
+            "contain a word or phrase, ignoring case and the kind of quotation mark. " + _QUOTE_DESCRIPTION + _PAGING_DESCRIPTION
         ),
     )

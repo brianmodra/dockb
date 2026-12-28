@@ -43,3 +43,14 @@ class UtteranceRecord:
     text: str
     text_hash: str
     edges: tuple[SpeakerEdge, ...]
+
+
+@dataclass(frozen=True)
+class PlacedUtterance:
+    """A stored utterance with the chapter it is in and the position of the paragraph it starts in."""
+
+    chapter_id: str
+    chapter_title: str
+    chapter_index: int
+    paragraph_index: int
+    record: UtteranceRecord
