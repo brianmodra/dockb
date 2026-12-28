@@ -313,11 +313,11 @@ the text size of both.
 ### Chapter bar (decided)
 
 A bar one line high sits above the text and does not scroll with it. It shows in every mode, on
-`--accent-light-bright-ochre`. From left to right it holds:
+`--accent-very-light-ochre`. From left to right it holds:
 
 - **Tabs** that choose how the chapter is shown: the markdown icon (an "M" over a down arrow) for Raw
-  MD, the Aa icon for WYSIWYG, and **Preview** (below). The selected tab has the bar's own colour, the others are
-  `--accent-greyed-ochre`, and the one under the pointer is `--accent-light-ochre`. Raw markdown is off
+  MD, the Aa icon for WYSIWYG, and **Preview** (below). The selected tab is `--accent-light-bright-ochre`, the others have
+  the bar's own colour, and the one under the pointer is `--accent-light-ochre`. Raw markdown is off
   by default, so the raw tab starts disabled with the tooltip "Change user settings to enable raw
   markdown mode."; the user's settings (§8) enable it, and disabling it again drops the editor back to
   WYSIWYG.

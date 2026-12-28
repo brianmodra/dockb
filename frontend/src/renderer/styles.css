@@ -1233,7 +1233,7 @@ body {
   display: flex;
   align-items: stretch;
   height: 26px;
-  background: var(--accent-light-bright-ochre);
+  background: var(--accent-very-light-ochre);
   font-family: var(--font-ui);
   font-size: 12px;
 }
@@ -1248,7 +1248,7 @@ body {
   align-items: center;
   border: none;
   padding: 0 8px;
-  background: var(--accent-greyed-ochre);
+  background: var(--accent-very-light-ochre);
   color: var(--neutral-dark);
   font: inherit;
   cursor: pointer;

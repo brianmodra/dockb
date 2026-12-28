@@ -71,6 +71,23 @@
   --accent-light-bright-stone: #F2F2F2;
   --accent-light-bright-azure: #E8F2FC;
 
+  /*
+   * Each very-light variant is its light-bright variant with HSL lightness moved halfway to white
+   * and three quarters of its saturation: a background that text and light-bright marks stand out on.
+   */
+  --accent-very-light-red: #F8ECEA;
+  --accent-very-light-blue: #D4E3EC;
+  --accent-very-light-indigo: #E4E1EF;
+  --accent-very-light-mauve: #F1E4ED;
+  --accent-very-light-plum: #F0DEE4;
+  --accent-very-light-ochre: #F4EDE0;
+  --accent-very-light-bronze: #F2E7D8;
+  --accent-very-light-forest: #D8EDDE;
+  --accent-very-light-sage: #DEEEE4;
+  --accent-very-light-teal: #BDE1E7;
+  --accent-very-light-stone: #F8F8F8;
+  --accent-very-light-azure: #F5F8FC;
+
   --accent-dull-red: #A3675A;
   --accent-dull-blue: #4B606C;
   --accent-dull-indigo: #666277;

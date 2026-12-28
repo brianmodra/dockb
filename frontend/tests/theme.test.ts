@@ -270,12 +270,18 @@ describe("theme colours", () => {
     expect(resolvedRuleBody(".chat-sparkle")).toContain("#c09000");
   });
 
-  it("draws the chapter bar and its tabs in ochre, with the selected tab joining the bar", () => {
+  it("draws the chapter bar and its tabs in ochre, with only the selected tab standing out from the bar", () => {
     const ochre = (name: string): string => `background: var(--accent-${name}-ochre)`;
-    expect(ruleBody(".chapter-bar")).toContain(ochre("light-bright"));
-    expect(ruleBody(".chapter-tab")).toContain(ochre("greyed"));
+    expect(ruleBody(".chapter-bar")).toContain(ochre("very-light"));
+    expect(ruleBody(".chapter-tab")).toContain(ochre("very-light"));
     expect(ruleBody(".chapter-tab:hover:not(:disabled)")).toContain(ochre("light"));
     expect(ruleBody('.chapter-tab[aria-selected="true"]')).toContain(ochre("light-bright"));
+  });
+
+  it("has a very-light variant of every light-bright accent", () => {
+    const names = (variant: string): string[] => Array.from(palette.matchAll(new RegExp(`--accent-${variant}-(\\w+):`, "g")), (match) => match[1]);
+    expect(names("very-light")).toHaveLength(12);
+    expect(names("very-light")).toEqual(names("light-bright"));
   });
 
   it("draws the menu bar's icon buttons without a box until the pointer is over them", () => {
