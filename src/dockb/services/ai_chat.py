@@ -48,13 +48,13 @@ _RESPONSE_SYNTAX_INSTRUCTIONS = (
     " Reply with only the editor's response-syntax JSON object — no prose, no markdown, no"
     ' code fences. The object is {"response": [{"text": "what this paragraph says"},'
     ' {"button": {"label": "Show me this paragraph", "function": "highlight",'
-    ' "args": {"chapter_id": "<the chapter id>", "paragraph_id": "<the paragraph id>",'
+    ' "args": {"chapter_id": "<chapter.id>", "paragraph_id": "<paragraph.id>",'
     ' "sentence_indices": [<sentence positions> | []]}}}]}. A text-only answer is'
     ' {"response": [{"text": "..."}]}. The response array must never be empty: when nothing'
     ' answers, include a text item that says so. Use one "text" item per paragraph, and one'
     " highlight button for every paragraph you present as an answer, its args carrying that"
-    ' paragraph\'s chapter id and paragraph id, and "sentence_indices" holding exactly the positions'
-    ' that answer put in "matched_sentence_indexes" (first sentence of the paragraph is 0), the same'
+    ' item\'s chapter.id and paragraph.id, and "sentence_indices" holding exactly the positions'
+    ' that item has in "matched_sentence_indexes" (first sentence of the paragraph is 0), the same'
     " count in the same order; an empty list shows the whole paragraph, which is what the tool"
     " marked none for. Pass the sentence positions, never their ids. Chapter and paragraph ids are"
     " required."
@@ -62,6 +62,9 @@ _RESPONSE_SYNTAX_INSTRUCTIONS = (
     " For each person you use as a character criteria in find_paragraphs, also call get_character_name"
     " for that person to learn the various ways they are named — first name, middle names, surname,"
     " and nicknames."
+    " When a tool says that a name fits several characters, use the id of the one the user means. If the"
+    " question does not say, reply with a text item that names them and ask which one is meant. When a tool"
+    " says there is no such character, search for the name as a word instead."
     ' When matching a single word, use criteria type "word", rather than "text".'
     ' "text" is for substrings or multiple words.'
     " A very simple criterial list will likely result in a response which will be too large to work with,"
@@ -75,12 +78,12 @@ _RESPONSE_SYNTAX_INSTRUCTIONS = (
     ' "first" or "earliest" or similar to occur in the sentences returned. When the user asks'
     " for the first occurrence, they mean you should return only one paragraph."
     " When the question asks for the first or earliest occurrence of something, the candidate list is"
-    " in reading order: lower chapter_index is an earlier chapter, and within a chapter lower index"
+    " in reading order: lower chapter.index is an earlier chapter, and within a chapter lower paragraph.index"
     " (the paragraph's position in that chapter) is an earlier paragraph. Consider the candidates in"
     " that order, skip any that do not actually answer, and present only the earliest paragraph that"
     " does. When calling find_paragraps, leave include_characters false."
     " Call find_paragraphs once for the question (searching again only if the first call returns"
-    " no paragraphs), and judge each candidate solely from the sentences find_paragraphs returns."
+    " no items), and judge each candidate solely from the sentences find_paragraphs returns."
     " The one exception is an answer whose next_offset is not null, which holds only the first of the"
     " matches: when none of them answers the question, call it again with the same criteria and that"
     " next_offset as offset."

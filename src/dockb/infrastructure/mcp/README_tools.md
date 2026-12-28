@@ -7,8 +7,8 @@ documents and chapters, read a chapter, find a phrase, look up a character, and 
 Every tool takes its arguments from one small set of names and answers in one shape, so a model that has learned one
 tool can use the others, and the id that one tool answers is the argument that the next one takes.
 
-The tools only read, and only the books of the account that sent the prompt. The specification is not built yet:
-`tools.py` holds the tools `get_chapter`, `find_paragraphs` and `get_character_name` in their own shapes, which
+The tools only read, and only the books of the account that sent the prompt. The specification is partly built:
+`find_paragraphs` follows it, and `get_chapter` and `get_character_name` in `tools.py` still have their own shapes, which
 [Existing tools](#existing-tools) maps to this one. The token, the account and the read-only rule are specified in
 `README_mcp_auth.md` at the repository root.
 
@@ -30,6 +30,8 @@ A request is a JSON object. A tool takes only the arguments it needs, always und
 - `character` is tried as an id, then a title, then a name. When a name fits several characters, the call is an
   error that lists each one's id and title, because choosing one silently would answer about the wrong person.
   `find_character` is the exception: it answers all of them.
+- A name fits a character when it equals a nickname, the first name, the surname, or the full name with or without the
+  middle names, ignoring accents and case (`services/character_references.py`).
 
 ## Response
 
@@ -45,6 +47,8 @@ A response is a JSON object with the same three fields for every tool, including
 
 A search that finds nothing answers empty `items`. An unknown document, chapter or character is a tool error, and so is
 one that belongs to another account. The message is the same for both, so that it does not confirm that the other exists.
+
+An `offset` past the last result answers empty `items` with the true `total`. A negative one is an error.
 
 ### References
 
@@ -156,8 +160,7 @@ of at least one quote in the chapter.
 {"character": {"id": "k1", "title": "Karakas"}}
 ```
 
-A name fits a character when it equals a nickname, the first name, the surname, or the full name, ignoring accents and
-case. Every character that fits is answered, because one name can belong to two people.
+Every character that the name fits is answered, because one name can belong to two people.
 `ChapterRepository.find_character_by_name` answers only the first, so it cannot serve this tool. A name that fits
 nobody answers empty `items`.
 
@@ -228,6 +231,8 @@ Both answer the same item:
   `document_id`, `criteria`, `include_characters` and `offset` arguments. Its answer takes the shape above: `items`,
   `total` and `next_offset`, with `chapter`, `paragraph` and `mentions` as references. Each item keeps its `layout`,
   `sentences`, `matched_sentence_ids` and `matched_sentence_indexes`.
+- A character leaf of `find_paragraphs` resolves as the `character` argument does, so a name that fits nobody or several
+  characters is an error. Matching nothing would look like a book that never mentions the person.
 
 `services/ai_chat.py` names the tools in `allowed_tools` and describes their fields in its prompt. A tool that is not in
 `allowed_tools` cannot be called from the chat, and the highlight button needs the prompt to say where the chapter id,
@@ -238,14 +243,14 @@ paragraph id and sentence positions are.
 - A tool reads through `ManuscriptReaders` and is registered as read-only.
 - A tool starts no paid model call. Mentions and speakers are the stored verdicts.
 - Every read is scoped to the token's account, and every tool has a test that account B is refused account A's data.
-- Logs hold ids and counts. They hold no manuscript text, searched text or character names.
+- Logs hold ids and counts. They hold no manuscript text, searched text or character names. The MCP library logs the
+  message of every `ToolError`, so an error that names characters is returned as an error result and never raised as one.
 
 ## What the readers lack
 
 | Need | For |
 |---|---|
 | The paragraphs that match a pattern, and not only their chapters | `find_text` |
-| Every character that a name fits | `find_character`, and the error for an ambiguous `character` |
 | `character_descriptions` | `get_character` |
 | `paragraph_states` for one chapter | `list_mentions` |
 | The mention, name and speaker markup of a chapter, and the spaCy pipeline that the renderer takes | `get_chapter` |

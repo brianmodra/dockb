@@ -18,7 +18,7 @@ from dockb.services.chapter_front_matter import CharacterAttributes
 
 
 class ChapterTextReader(Protocol):
-    """Finds and loads chapters, and resolves character names."""
+    """Finds and loads chapters."""
 
     def load(self, chapter_id: str, owner: str) -> Chapter | None: ...
 
@@ -27,8 +27,6 @@ class ChapterTextReader(Protocol):
     def find_id_by_title(self, document_id: str, title: str, owner: str) -> str | None: ...
 
     def find_character_title(self, document_id: str, pov_id: str, owner: str) -> str | None: ...
-
-    def find_character_by_name(self, document_id: str, words: list[str], owner: str) -> dict[str, str] | None: ...
 
 
 class ParagraphSearcher(Protocol):

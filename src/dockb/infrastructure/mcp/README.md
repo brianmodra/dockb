@@ -17,7 +17,7 @@ reference a character criterion takes, so a caller knows every way a person is n
 the last compiles a search criteria tree — word, text and character leaves over and/or
 group nodes — into a single Cypher query answered entirely in the database, reading
 the stored mention verdicts rather than judging any paragraph, answering each match with the
-mentioned characters' titles, and refusing an unknown
+mentioned characters' ids and titles, refusing a name that fits nobody or several characters, and refusing an unknown
 or other-account document instead of answering empty. Read this for what the token
 looks like, what makes one valid, the account it is bound to, and how the tools read
 one account's books; the threat model, the two-listener split and why this is a MAC
@@ -111,7 +111,7 @@ chapters, dialogue, word frequency and character sheets read.
 (`services/response_limit.py`), counted in characters of the answer's JSON.
 
 - `get_chapter` answers `next_start_index`, and `find_paragraphs` answers `next_offset` with
-  `total_matches`. Each is null when nothing is left, and otherwise is the `start_index` or
+  `total`. Each is null when nothing is left, and otherwise is the `start_index` or
   `offset` of the next call.
 - A single paragraph over the cap is answered with the leading sentences that fit and
   `sentences_omitted`. Its remaining sentences cannot be read through the tools. It is

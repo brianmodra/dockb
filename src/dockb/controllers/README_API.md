@@ -1247,6 +1247,7 @@ such, and keeps each `text` item a neutral description of the paragraph that doe
 not assume the question's premise. For each person it puts in a character
 criterion it first calls `get_character_name` for that person's first name,
 middle names, surname, and nicknames, so it knows every way the person is named.
+When a name fits several characters, it uses the one that the question means, or asks the writer which one is meant.
 For a first-or-earliest-occurrence question
 it presents only the earliest paragraph that actually answers — lower chapter
 position first, then lower paragraph position within that chapter — rather than

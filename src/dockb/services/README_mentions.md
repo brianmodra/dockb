@@ -293,9 +293,9 @@ proper name — it returns the person's `first_name`, `middle_names`, `surname`,
 and `nicknames`, so a caller knows every way that person is named before it
 searches.
 
-Matches come back in reading order: `chapter_index` is the chapter's position
-in the document and `index` the paragraph's position within it, and every row
-carries both, plus `mentions` — the titles of the characters whose valid,
+Matches come back in reading order: `chapter.index` is the chapter's position
+in the document and `paragraph.index` the paragraph's position within it, and every
+match carries both, plus `mentions` — the ids and titles of the characters whose valid,
 stale-free MENTIONS verdicts name the paragraph, so the caller can treat the
 people as if they were written into the text.
 

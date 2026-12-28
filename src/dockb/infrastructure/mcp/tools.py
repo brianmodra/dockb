@@ -1,7 +1,6 @@
-"""The MCP manuscript tools: read a chapter, or find the paragraphs a criteria
-tree selects.
+"""The MCP manuscript tools (``README_tools.md``).
 
-Both tools answer for the account the bearer token was minted for — the
+The tools answer for the account the bearer token was minted for — the
 account arrives with the request (the bearer gate binds it), and every read is
 scoped to that account's manuscripts, exactly as an editor session's are. A
 token with no bound account can name no books, so the tools refuse it rather
@@ -13,15 +12,18 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Callable
+from functools import wraps
 from typing import Annotated, Any, Literal
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp.types import ToolAnnotations
+from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field
 
 from dockb.infrastructure.mcp.auth import get_account_id
 from dockb.infrastructure.mcp.readers import ManuscriptReaders
+from dockb.services.character_references import AmbiguousCharacterError, UnknownCharacterError
+from dockb.services.mcp_answers import character_reference, paged_answer
 from dockb.services.mcp_queries import find_paragraphs_payload, get_chapter_payload, get_character_name_payload
 from dockb.services.response_limit import leading_paragraphs_that_fit
 
@@ -71,7 +73,27 @@ CriteriaTree = Annotated[
 CriteriaGroup.model_rebuild()
 
 
+def _answers_character_errors(tool: Callable[..., Any]) -> Callable[..., Any]:
+    """Tell the caller of *tool* that a character reference names nobody, or list everybody it names."""
+
+    @wraps(tool)
+    def answered(*args: Any, **kwargs: Any) -> Any:
+        try:
+            return tool(*args, **kwargs)
+        except UnknownCharacterError as error:
+            raise ToolError("no such character in this document") from error
+        except AmbiguousCharacterError as error:
+            logger.info("MCP %s -> ambiguous, %d characters", tool.__name__, len(error.characters))
+            characters = [character_reference(row["id"], row["title"]) for row in error.characters]
+            message = f"that name fits several characters; pass the id of one: {json.dumps(characters, ensure_ascii=False)}"
+            # The library logs the message of a raised ToolError, and this one holds character names.
+            return CallToolResult(content=[TextContent(type="text", text=message)], is_error=True)
+
+    return answered
+
+
 def _add_read_only_tool(mcp: MCPServer, tool: Callable[..., Any], *, description: str) -> None:
+    tool = _answers_character_errors(tool)
     mcp.add_tool(tool, name=tool.__name__, description=description, annotations=ToolAnnotations(read_only_hint=True))
 
 
@@ -146,13 +168,10 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
         or `{"type": "character", "character": "Karakas"}` (a person of the
         story, proper names included) — over `{"type": "criteria", "op":
         "and"|"or", "criteria": [...]}` groups. The and-group demands every
-        child; the or-group any. Each matching paragraph carries the chapter id
-        it belongs to, that chapter's `chapter_index` (its position in the
-        document), and the paragraph's own `index` (its position within the
-        chapter); matches come in reading order (chapter_index, then index). It
-        also carries its full text and its sentences, each carrying its 0-based
-        index within the paragraph — and
-        "matched_sentence_indices", the positions of the sentences whose own
+        child; the or-group any. Each match carries its `chapter` and
+        `paragraph` references, in reading order, and its sentences, each
+        carrying its 0-based index within the paragraph — and
+        "matched_sentence_indexes", the positions of the sentences whose own
         text the tree's word and text leaves select. Character leaves judge
         paragraphs, not sentences, so a tree of them alone marks nothing and
         the paragraph is what a reader is shown. *offset* skips that many
@@ -169,20 +188,14 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
             document_id,
             tree,
             search_repo=readers.search_repo,
-            chapter_repo=readers.chapter_repo,
             owner=account,
             include_characters=include_characters,
         )
         if found is None:
             raise ToolError("no such document for this account")
-        paragraphs = leading_paragraphs_that_fit(found[offset:], {"total_matches": len(found)})
-        next_offset = offset + len(paragraphs)
-        logger.info("MCP find_paragraphs -> %d paragraph(s) of %d", len(paragraphs), len(found))
-        return {
-            "paragraphs": paragraphs,
-            "total_matches": len(found),
-            "next_offset": next_offset if next_offset < len(found) else None,
-        }
+        answer = paged_answer(found, offset)
+        logger.info("MCP find_paragraphs -> %d paragraph(s) of %d", len(answer["items"]), len(found))
+        return answer
 
     def get_character_name(document_id: str, character: str) -> dict[str, Any]:
         """The names one character of one document is known by.
@@ -192,7 +205,7 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
         answer carries the character's `id` and chapter `title`, then the name
         parts a reader sees: `first_name`, `middle_names`, `surname`, and
         `nicknames`. An unknown document, or a reference that names no
-        character of it, is an error.
+        character of it or several, is an error.
         """
         account = _account()
         logger.info("MCP get_character_name <- %s", json.dumps({"document_id": document_id}))
@@ -200,11 +213,10 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
             document_id,
             character,
             search_repo=readers.search_repo,
-            chapter_repo=readers.chapter_repo,
             owner=account,
         )
         if payload is None:
-            raise ToolError("no such document or character for this account")
+            raise ToolError("no such document for this account")
         logger.info("MCP get_character_name -> %s", payload["id"])
         return payload
 
@@ -236,20 +248,22 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
         mcp,
         find_paragraphs,
         description=(
-            "Find paragraphs of one document by a nested criteria tree; answers {paragraphs: [...], total_matches, next_offset}, "
-            "in reading order, every match carrying its chapter id, chapter_index (the chapter's "
-            "position in the document), index (its position within the chapter), full text, its "
+            "Find paragraphs of one document by a nested criteria tree; answers {items: [...], total, next_offset}, "
+            "in reading order, every item carrying its chapter {id, title, index} (chapter.index is the "
+            "chapter's position in the document), its paragraph {id, index} (paragraph.index is its "
+            "position within the chapter), its "
             "sentences (each with its 0-based index within the paragraph), "
-            "mentions (an array of names of characters) - which you should use as if they are written "
+            "mentions (an array of characters {id, title}) - which you should use as if they are written "
             "into the sentences of the paragraph themselves (because they are inferred or the speaker), "
-            "and matched_sentence_indices - "
+            "and matched_sentence_indexes - "
             "the positions of the sentences whose own text the word and text leaves select (empty "
             "when the tree has only character leaves, so highlight the paragraph). Manuscript "
             "chapters only, "
             'unless include_characters is true. The leaves: {"type": "word", "word": ...} (whole '
             'word), {"type": "text", "text": ...} (substring), and {"type": "character", '
             '"character": ...} — proper names of the story\'s people go in a character leaf, never in '
-            "a word leaf. Before putting a person in a character leaf, call get_character_name for "
+            "a word leaf. A character leaf that names nobody, or fits several characters, is an error; the "
+            "second lists each one's id and title. Before putting a person in a character leaf, call get_character_name for "
             "that person so you know all the ways they are named. A single word goes in a word "
             "leaf — use a text leaf only for phrases and "
             'fragments of several words. Combine leaves with {"type": "criteria", "op": "and"|"or", '
@@ -258,7 +272,7 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
             "the question, so read the returned text before relying on it. For example, an "
             '"and" over a character, another character, and a word returns every paragraph that '
             "mentions both people and the word somewhere. One answer has a size limit: when next_offset "
-            "is not null, more matches follow, so narrow the criteria or call again with the same "
+            "is not null, more items follow, so narrow the criteria or call again with the same "
             "criteria and next_offset as offset. A single paragraph over the limit has "
             "sentences_omitted, the number of its last sentences left out."
         ),

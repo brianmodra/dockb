@@ -11,6 +11,7 @@ from dockb.models.document import Document
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.models.token import Token
+from dockb.services.character_references import AmbiguousCharacterError, UnknownCharacterError
 from dockb.services.mcp_queries import (
     evaluate_criteria,
     find_paragraphs_payload,
@@ -171,32 +172,26 @@ _ROW = {
     "chapter_title": "Opening 1",
     "chapter_index": 3,
     "sentences": [{"id": "s1", "text": "The murder was discovered at dawn."}],
-    "mentions": ["Karakas"],
+    "mentions": [{"id": "k1", "title": "Karakas"}],
 }
 
 
 def test_find_paragraphs_returns_the_querys_rows_as_payloads() -> None:
     search_repo = _StubSearchRepo(rows=[_ROW])
-    chapter_repo = MagicMock()
 
     found = find_paragraphs_payload(
         "d1",
         {"type": "word", "word": "murder"},
         search_repo=search_repo,
-        chapter_repo=chapter_repo,
         owner="acct-1",
     )
 
     assert len(found) == 1
-    assert found[0]["id"] == "p1"
-    assert found[0]["chapter_id"] == "c1"
-    assert found[0]["chapter_title"] == "Opening 1"
-    assert found[0]["index"] == 0
-    assert found[0]["chapter_index"] == 3
+    assert found[0]["chapter"] == {"id": "c1", "title": "Opening 1", "index": 3}
+    assert found[0]["paragraph"] == {"id": "p1", "index": 0}
     assert found[0]["layout"] == {"kind": "quoted", "variant": "reading"}
     assert found[0]["sentences"] == [{"id": "s1", "index": 0, "text": "The murder was discovered at dawn."}]
-    # the paragraph's mentioned characters ride along, as names the reader would see
-    assert found[0]["mentions"] == ["Karakas"]
+    assert found[0]["mentions"] == [{"id": "k1", "title": "Karakas"}]
     # the search's own sentence is marked, so the model can name it in a button
     assert found[0]["matched_sentence_ids"] == ["s1"]
     assert found[0]["matched_sentence_indexes"] == [0]
@@ -239,7 +234,6 @@ def test_find_paragraphs_marks_every_sentence_the_criteria_selects() -> None:
             ],
         },
         search_repo=_StubSearchRepo(rows=[multi]),
-        chapter_repo=MagicMock(),
         owner="acct-1",
     )
     assert found[0]["matched_sentence_ids"] == ["s1", "s2"]
@@ -259,7 +253,6 @@ def test_find_paragraphs_marks_every_sentence_the_criteria_selects() -> None:
                 {"type": "word", "word": "murder"},
             ],
         },
-        chapter_repo=MagicMock(),
         owner="acct-1",
     )
     # the two words live in different sentences here: nothing is marked, and the
@@ -286,7 +279,6 @@ def test_find_paragraphs_marks_a_sentence_whose_text_leaf_is_a_substring() -> No
         "d1",
         {"type": "text", "text": "was discovered"},
         search_repo=_StubSearchRepo(rows=[multi]),
-        chapter_repo=MagicMock(),
         owner="acct-1",
     )
     assert found[0]["matched_sentence_ids"] == ["s1"]
@@ -321,10 +313,12 @@ def test_find_paragraphs_marks_the_sentences_the_search_terms_select() -> None:
             ],
         },
         search_repo=_StubSearchRepo(
-            directory=[{"id": "k1", "title": "Karakas", "first_name": "K", "surname": "Karakas", "nicknames": []}],
+            directory=[
+                {"id": "k1", "title": "Karakas", "first_name": "K", "surname": "Karakas", "nicknames": []},
+                {"id": "k2", "title": "Jael", "first_name": "Jael", "surname": "", "nicknames": []},
+            ],
             rows=[multi],
         ),
-        chapter_repo=MagicMock(),
         owner="acct-1",
     )
     assert found[0]["matched_sentence_ids"] == ["s2"]
@@ -351,7 +345,6 @@ def test_find_paragraphs_marks_no_sentence_when_only_characters_were_searched() 
             directory=[{"id": "k1", "title": "Karakas", "first_name": "K", "surname": "Karakas", "nicknames": []}],
             rows=[multi],
         ),
-        chapter_repo=MagicMock(),
         owner="acct-1",
     )
     # a paragraph-wide person verdict cannot name a sentence: highlight the paragraph
@@ -365,7 +358,6 @@ def test_find_paragraphs_refuses_an_unknown_document_before_searching() -> None:
         "jeremiah",
         {"type": "word", "word": "murder"},
         search_repo=search_repo,
-        chapter_repo=MagicMock(),
         owner="acct-1",
     )
 
@@ -380,14 +372,12 @@ def test_find_paragraphs_excludes_character_chapters_unless_asked() -> None:
         "d1",
         {"type": "word", "word": "murder"},
         search_repo=search_repo,
-        chapter_repo=MagicMock(),
         owner="acct-1",
     )
     find_paragraphs_payload(
         "d1",
         {"type": "word", "word": "murder"},
         search_repo=search_repo,
-        chapter_repo=MagicMock(),
         owner="acct-1",
         include_characters=True,
     )
@@ -399,19 +389,14 @@ def test_find_paragraphs_resolves_a_character_through_the_directory() -> None:
     search_repo = _StubSearchRepo(
         directory=[{"id": "k1", "title": "Karakas", "first_name": "Kiral", "surname": "Karakas", "nicknames": ["Adams"]}]
     )
-    chapter_repo = MagicMock()
-    chapter_repo.find_character_by_name.return_value = {"id": "k1", "title": "Karakas"}
 
     find_paragraphs_payload(
         "d1",
         {"type": "character", "character": "Kiral"},
         search_repo=search_repo,
-        chapter_repo=chapter_repo,
         owner="acct-1",
     )
 
-    # the given name matched no directory row, so the name search resolved it
-    chapter_repo.find_character_by_name.assert_called_once_with("d1", ["Kiral"], "acct-1")
     call = search_repo.calls[0]
     assert call["params"]["p0"] == "k1"
     assert call["params"]["p1"] == [
@@ -421,19 +406,16 @@ def test_find_paragraphs_resolves_a_character_through_the_directory() -> None:
     ]
 
 
-def test_find_paragraphs_resolves_a_character_by_title_without_a_name_search() -> None:
+def test_find_paragraphs_resolves_a_character_by_title() -> None:
     search_repo = _StubSearchRepo(directory=[{"id": "k1", "title": "Karakas", "first_name": "Karakas", "surname": "", "nicknames": []}])
-    chapter_repo = MagicMock()
 
     find_paragraphs_payload(
         "d1",
         {"type": "character", "character": "karakas"},
         search_repo=search_repo,
-        chapter_repo=chapter_repo,
         owner="acct-1",
     )
 
-    chapter_repo.find_character_by_name.assert_not_called()
     assert search_repo.calls[0]["params"]["p0"] == "k1"
 
 
@@ -445,12 +427,37 @@ def test_find_paragraphs_compiles_the_cache_branch_for_a_resolved_character() ->
         "d1",
         {"type": "character", "character": "Karakas"},
         search_repo=search_repo,
-        chapter_repo=MagicMock(),
         owner="acct-1",
     )
 
     assert "checked IS NOT NULL AND NOT hasStale AND $p0 IN valid" in search_repo.calls[0]["where"]
     assert "any(n IN $p1 WHERE text =~ n)" in search_repo.calls[0]["where"]
+
+
+def _either(*leaves: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "criteria", "op": "or", "criteria": list(leaves)}
+
+
+def test_find_paragraphs_refuses_an_unknown_character_even_beside_a_leaf_that_could_match() -> None:
+    search_repo = _StubSearchRepo(rows=[_ROW], directory=[_CHARACTER_ROW])
+    criteria = _either({"type": "word", "word": "murder"}, {"type": "character", "character": "Nobody"})
+
+    with pytest.raises(UnknownCharacterError):
+        find_paragraphs_payload("d1", criteria, search_repo=search_repo, owner="acct-1")
+
+    assert not search_repo.calls
+
+
+def test_find_paragraphs_refuses_a_name_that_fits_several_characters() -> None:
+    sister = {**_CHARACTER_ROW, "id": "k2", "title": "Sister", "first_name": "Mina", "nicknames": []}
+    brother = {**_CHARACTER_ROW, "title": "Brother"}
+    search_repo = _StubSearchRepo(rows=[_ROW], directory=[brother, sister])
+
+    with pytest.raises(AmbiguousCharacterError) as raised:
+        find_paragraphs_payload("d1", _either({"type": "character", "character": "Karakas"}), search_repo=search_repo, owner="acct-1")
+
+    assert raised.value.characters == [brother, sister]
+    assert not search_repo.calls
 
 
 def test_find_paragraphs_does_not_evaluate_anything() -> None:
@@ -466,7 +473,6 @@ def test_find_paragraphs_does_not_evaluate_anything() -> None:
             "d1",
             {"type": "character", "character": "Karakas"},
             search_repo=search_repo,
-            chapter_repo=MagicMock(),
             owner="acct-1",
             mentions_repo=MagicMock(),
         )
@@ -481,7 +487,6 @@ def test_find_paragraphs_of_an_unowned_document_is_none() -> None:
         "d1",
         {"type": "word", "word": "murder"},
         search_repo=search_repo,
-        chapter_repo=MagicMock(),
         owner="other",
     )
     assert found is None
@@ -504,60 +509,43 @@ def test_get_character_name_answers_every_name_part_by_id() -> None:
         "d1",
         "k1",
         search_repo=search_repo,
-        chapter_repo=MagicMock(),
         owner="acct-1",
     )
 
     assert names == _CHARACTER_ROW
 
 
-def test_get_character_name_resolves_a_title_without_a_name_search() -> None:
+def test_get_character_name_resolves_a_title() -> None:
     search_repo = _StubSearchRepo(directory=[_CHARACTER_ROW])
-    chapter_repo = MagicMock()
 
     names = get_character_name_payload(
         "d1",
         "karakas",
         search_repo=search_repo,
-        chapter_repo=chapter_repo,
         owner="acct-1",
     )
 
     assert names == _CHARACTER_ROW
-    chapter_repo.find_character_by_name.assert_not_called()
 
 
-def test_get_character_name_resolves_a_proper_name_through_the_name_search() -> None:
+def test_get_character_name_resolves_a_proper_name() -> None:
     search_repo = _StubSearchRepo(directory=[_CHARACTER_ROW])
-    chapter_repo = MagicMock()
-    chapter_repo.find_character_by_name.return_value = {"id": "k1", "title": "Karakas"}
 
     names = get_character_name_payload(
         "d1",
         "Kiral",
         search_repo=search_repo,
-        chapter_repo=chapter_repo,
         owner="acct-1",
     )
 
     assert names == _CHARACTER_ROW
-    chapter_repo.find_character_by_name.assert_called_once_with("d1", ["Kiral"], "acct-1")
 
 
-def test_get_character_name_of_an_unknown_character_is_none() -> None:
+def test_get_character_name_of_an_unknown_character_is_refused() -> None:
     search_repo = _StubSearchRepo(directory=[_CHARACTER_ROW])
-    chapter_repo = MagicMock()
-    chapter_repo.find_character_by_name.return_value = None
 
-    names = get_character_name_payload(
-        "d1",
-        "Nobody",
-        search_repo=search_repo,
-        chapter_repo=chapter_repo,
-        owner="acct-1",
-    )
-
-    assert names is None
+    with pytest.raises(UnknownCharacterError):
+        get_character_name_payload("d1", "Nobody", search_repo=search_repo, owner="acct-1")
 
 
 def test_get_character_name_of_an_unowned_document_is_none() -> None:
@@ -567,7 +555,6 @@ def test_get_character_name_of_an_unowned_document_is_none() -> None:
         "d1",
         "k1",
         search_repo=search_repo,
-        chapter_repo=MagicMock(),
         owner="other",
     )
 

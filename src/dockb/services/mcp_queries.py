@@ -17,7 +17,9 @@ import re
 from typing import Any
 
 from dockb.services.chapter_json import load_chapter_payload
+from dockb.services.character_references import resolve_character
 from dockb.services.criteria_cypher import compile_criteria
+from dockb.services.mcp_answers import chapter_reference, character_reference, paragraph_reference
 
 Criterion = dict[str, Any]
 
@@ -53,34 +55,11 @@ def _mentions_whole_word(text: str, candidate: str) -> bool:
     return re.search(rf"\b{re.escape(candidate)}\b", text, re.IGNORECASE) is not None
 
 
-def _resolve_character(
-    directory: list[dict[str, Any]],
-    reference: str,
-    document_id: str,
-    chapter_repo: Any,
-    owner: str,
-) -> dict[str, Any] | None:
-    """The directory row a character reference answers to, or None.
-
-    A reference is a character-chapter id, a chapter title, or a proper name
-    (resolved by ``find_character_by_name``).
-    """
-    row = next((entry for entry in directory if entry["id"] == reference), None)
-    if row is None:
-        wanted = reference.lower()
-        row = next((entry for entry in directory if entry["title"].lower() == wanted), None)
-    if row is None:
-        match = chapter_repo.find_character_by_name(document_id, reference.split(), owner)
-        row = next((entry for entry in directory if match is not None and entry["id"] == match["id"]), None)
-    return row
-
-
-def find_paragraphs_payload(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+def find_paragraphs_payload(
     document_id: str,
     criteria: Criterion,
     *,
     search_repo: Any,
-    chapter_repo: Any,
     owner: str,
     include_characters: bool = False,
 ) -> list[dict[str, object]] | None:
@@ -95,6 +74,10 @@ def find_paragraphs_payload(  # pylint: disable=too-many-arguments,too-many-posi
     caller its id was wrong. Character chapters are searched only when
     *include_characters* is set.
 
+    A character leaf that names nobody, or several characters, raises
+    ``UnknownCharacterError`` or ``AmbiguousCharacterError`` wherever it sits in
+    the tree: matching nothing would look like a book without that person.
+
     A character criterion is answered in the same query: from the MENTIONS
     cache where the paragraph was evaluated (states 2 and 3), and by tier-1
     inline name matching otherwise (states 1 and 4). The search only reads —
@@ -106,11 +89,9 @@ def find_paragraphs_payload(  # pylint: disable=too-many-arguments,too-many-posi
         return None
     directory = search_repo.character_directory(document_id, owner)
 
-    def resolve(reference: str) -> tuple[str, list[str]] | None:
-        """The character-chapter id and names a reference answers to, or None."""
-        row = _resolve_character(directory, reference, document_id, chapter_repo, owner)
-        if row is None:
-            return None
+    def resolve(reference: str) -> tuple[str, list[str]]:
+        """The character-chapter id and names a reference answers to."""
+        row = resolve_character(directory, reference)
         first = row["first_name"]
         names = [first]
         if first and row["surname"]:
@@ -135,28 +116,18 @@ def get_character_name_payload(
     character: str,
     *,
     search_repo: Any,
-    chapter_repo: Any,
     owner: str,
 ) -> dict[str, object] | None:
     """The names a character of *document_id* is known by, or None.
 
     *character* is the same reference a character criterion takes — a
-    character-chapter id, a chapter title, or a proper name. An unknown or
-    other-account document, and a reference that names no character of it, both
-    answer None, so the tool boundary can tell the caller its reference was
-    wrong rather than answering an empty set of names.
+    character-chapter id, a chapter title, or a proper name — and raises the
+    same errors when it names nobody or several characters. An unknown or
+    other-account document answers None.
     """
     if not search_repo.document_exists(document_id, owner):
         return None
-    row = _resolve_character(
-        search_repo.character_directory(document_id, owner),
-        character,
-        document_id,
-        chapter_repo,
-        owner,
-    )
-    if row is None:
-        return None
+    row = resolve_character(search_repo.character_directory(document_id, owner), character)
     return {
         "id": str(row["id"]),
         "title": str(row["title"]),
@@ -175,14 +146,11 @@ def _row_payload(row: dict[str, Any], criteria: Criterion) -> dict[str, object]:
     instead of a paragraph to hunt through.
     """
     return {
-        "id": row["id"],
-        "index": row["index"],
-        "chapter_id": row["chapter_id"],
-        "chapter_title": row["chapter_title"],
-        "chapter_index": row["chapter_index"],
+        "chapter": chapter_reference(row["chapter_id"], row["chapter_title"], row["chapter_index"]),
+        "paragraph": paragraph_reference(row["id"], row["index"]),
         "layout": {"kind": row["layout_kind"], "variant": row["layout_variant"]},
         "sentences": [{"id": sentence["id"], "index": order, "text": sentence["text"]} for order, sentence in enumerate(row["sentences"])],
-        "mentions": row.get("mentions") or [],
+        "mentions": [character_reference(mention["id"], mention["title"]) for mention in row.get("mentions") or []],
         "matched_sentence_ids": _marked_sentence_ids(criteria, row["sentences"]),
         "matched_sentence_indexes": _marked_sentence_indexes(criteria, row["sentences"]),
     }

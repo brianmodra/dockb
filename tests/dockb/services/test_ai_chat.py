@@ -275,6 +275,28 @@ class TestResponsesCall:  # pylint: disable=too-many-public-methods
         assert "sentence_ids" not in instructions
         # the tool marks the sentences it found; the button passes those positions on
         assert "matched_sentence_indexes" in instructions
+        # the ids come from the match's references
+        assert "chapter.id" in instructions
+        assert "paragraph.id" in instructions
+
+    def test_the_instructions_name_only_fields_that_a_match_has(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+        monkeypatch.setenv(_PUBLIC_URL_ENV_VAR, "https://mcp.example.com")
+        calls = self._post_capture(monkeypatch)
+        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp", account_id="account-1")
+        instructions = str(calls[0]["json"]["instructions"])
+        for retired in ("chapter_index", "chapter_title", "total_matches"):
+            assert retired not in instructions
+
+    def test_the_instructions_say_what_to_do_when_a_name_fits_several_characters(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+        monkeypatch.setenv(_PUBLIC_URL_ENV_VAR, "https://mcp.example.com")
+        calls = self._post_capture(monkeypatch)
+        AiChatService()._default_complete("hi", "the-per-prompt-token", "https://mcp.example.com/mcp", account_id="account-1")
+        instructions = str(calls[0]["json"]["instructions"]).lower()
+        assert "fits several characters" in instructions
+        assert "ask which one is meant" in instructions
+        assert "no such character" in instructions
 
     def test_the_instructions_treat_a_found_paragraph_as_a_candidate_to_verify(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """A word/name match is not an answer: the model must read the paragraph and judge it."""
@@ -289,7 +311,7 @@ class TestResponsesCall:  # pylint: disable=too-many-public-methods
         assert "related but does not answer" in instructions
 
     def test_the_instructions_pick_the_earliest_answering_paragraph(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """A first/earliest question takes the lowest chapter_index, then the lowest index."""
+        """A first/earliest question takes the lowest chapter position, then the lowest paragraph position."""
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
         monkeypatch.setenv(_PUBLIC_URL_ENV_VAR, "https://mcp.example.com")
         calls = self._post_capture(monkeypatch)
@@ -297,8 +319,8 @@ class TestResponsesCall:  # pylint: disable=too-many-public-methods
         instructions = str(calls[0]["json"]["instructions"]).lower()
         assert "first or earliest occurrence" in instructions
         assert "reading order" in instructions
-        assert "lower chapter_index" in instructions
-        assert "lower index" in instructions
+        assert "lower chapter.index" in instructions
+        assert "lower paragraph.index" in instructions
         assert "the paragraph's position" in instructions
         assert "skip any that do not actually answer" in instructions
         assert "earliest paragraph that does" in instructions

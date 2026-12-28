@@ -5,6 +5,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from mcp import Client
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
@@ -28,14 +29,16 @@ class _StubSearchRepo:
         rows: list[dict[str, Any]] | None = None,
         exists: bool = True,
         directory: list[dict[str, object]] | None = None,
+        owner: str | None = None,
     ) -> None:
         self.rows = rows if rows is not None else []
         self.exists = exists
+        self.owner = owner
         self.directory = directory or []
         self.calls: list[dict[str, Any]] = []
 
     def document_exists(self, document_id: str, owner: str) -> bool:  # pylint: disable=unused-argument
-        return self.exists
+        return self.exists and self.owner in (None, owner)
 
     def character_directory(self, document_id: str, owner: str) -> list[dict[str, object]]:  # pylint: disable=unused-argument
         return self.directory
@@ -62,7 +65,7 @@ def _murder_row() -> dict[str, Any]:
         "chapter_title": "Opening 1",
         "chapter_index": 4,
         "sentences": [{"id": "s1", "text": "The murder was discovered."}],
-        "mentions": ["Karakas"],
+        "mentions": [{"id": "k1", "title": "Karakas"}],
     }
 
 
@@ -164,7 +167,8 @@ async def test_find_paragraphs_description_states_the_reading_order() -> None:
     description = tools["find_paragraphs"].description
 
     assert "reading order" in description
-    assert "chapter_index" in description
+    assert "chapter.index" in description
+    assert "paragraph.index" in description
 
 
 @pytest.mark.asyncio
@@ -365,7 +369,7 @@ async def test_get_character_name_refuses_an_unknown_character(repos) -> None:
     mcp = _mount(repos, _StubSearchRepo())
     token = _account_id.set("acct-1")
 
-    with pytest.raises(ToolError, match="no such document or character"):
+    with pytest.raises(ToolError, match="no such character"):
         await mcp.call_tool("get_character_name", {"document_id": "d1", "character": "Nobody"})
     _account_id.reset(token)
 
@@ -391,12 +395,21 @@ async def test_find_paragraphs_answers_the_selection(repos) -> None:
 
     assert found is not None
     assert found.is_error is False
-    paragraphs = found.structured_content["paragraphs"]
-    assert len(paragraphs) == 1
-    assert paragraphs[0]["id"] == "p1"
-    assert paragraphs[0]["chapter_id"] == "c1"
-    assert paragraphs[0]["chapter_index"] == 4
-    assert paragraphs[0]["mentions"] == ["Karakas"]
+    assert found.structured_content == {
+        "items": [
+            {
+                "chapter": {"id": "c1", "title": "Opening 1", "index": 4},
+                "paragraph": {"id": "p1", "index": 0},
+                "layout": {"kind": "quoted", "variant": "reading"},
+                "sentences": [{"id": "s1", "index": 0, "text": "The murder was discovered."}],
+                "mentions": [{"id": "k1", "title": "Karakas"}],
+                "matched_sentence_ids": ["s1"],
+                "matched_sentence_indexes": [0],
+            }
+        ],
+        "total": 1,
+        "next_offset": None,
+    }
 
     await mcp.call_tool(
         "find_paragraphs",
@@ -406,6 +419,66 @@ async def test_find_paragraphs_answers_the_selection(repos) -> None:
     # call raised (validated parameters)
     assert [call["include_characters"] for call in search_repo.calls] == [False, True]
     _account_id.reset(token)
+
+
+def _character_row(character_id: str, title: str, first_name: str) -> dict[str, object]:
+    return {"id": character_id, "title": title, "first_name": first_name, "middle_names": [], "surname": "Karakas", "nicknames": []}
+
+
+@pytest.mark.asyncio
+async def test_a_name_that_fits_several_characters_is_an_error_that_lists_them_and_is_not_logged(repos, caplog) -> None:
+    directory = [_character_row("k1", "Brother", "Kiral"), _character_row("k2", "Sister", "Mina")]
+    mcp = _mount(repos, _StubSearchRepo(directory=directory))
+    token = _account_id.set("acct-1")
+
+    with caplog.at_level("DEBUG"):
+        async with Client(mcp) as client:
+            searched = await client.call_tool(
+                "find_paragraphs", {"document_id": "d1", "criteria": {"type": "character", "character": "Karakas"}}
+            )
+            named = await client.call_tool("get_character_name", {"document_id": "d1", "character": "Karakas"})
+    _account_id.reset(token)
+
+    for result in (searched, named):
+        assert result.is_error is True
+        message = result.content[0].text
+        for listed in ("k1", "Brother", "k2", "Sister"):
+            assert listed in message
+    for name in ("Brother", "Sister", "Karakas", "Kiral", "Mina"):
+        assert name not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_find_paragraphs_refuses_an_unknown_character(repos) -> None:
+    mcp = _mount(repos, _StubSearchRepo(rows=[_murder_row()]))
+    token = _account_id.set("acct-1")
+
+    with pytest.raises(ToolError, match="no such character"):
+        await mcp.call_tool("find_paragraphs", {"document_id": "d1", "criteria": {"type": "character", "character": "Nobody"}})
+    _account_id.reset(token)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("find_paragraphs", {"criteria": {"type": "word", "word": "murder"}}),
+        ("get_character_name", {"character": "k1"}),
+    ],
+)
+async def test_another_accounts_document_is_refused_like_an_unknown_one(repos, tool: str, arguments: dict[str, Any]) -> None:
+    directory = [_character_row("k1", "Brother", "Kiral")]
+    messages = []
+    for search_repo in (_StubSearchRepo([_murder_row()], directory=directory, owner="acct-1"), _StubSearchRepo(exists=False)):
+        mcp = _mount(repos, search_repo)
+        token = _account_id.set("acct-2")
+        with pytest.raises(ToolError) as raised:
+            await mcp.call_tool(tool, {"document_id": "d1", **arguments})
+        _account_id.reset(token)
+        messages.append(str(raised.value))
+
+    assert messages[0] == messages[1]
+    assert "no such document" in messages[0]
 
 
 @pytest.mark.asyncio
@@ -480,8 +553,8 @@ async def test_find_paragraphs_answers_many_matches_in_capped_parts(repos) -> No
         result = await mcp.call_tool("find_paragraphs", {**arguments, "offset": offset} if offset else arguments)
         answer = result.structured_content
         assert len(json.dumps(answer, ensure_ascii=False)) <= MAX_RESPONSE_CHARS
-        assert answer["total_matches"] == 100
-        read.extend(paragraph["id"] for paragraph in answer["paragraphs"])
+        assert answer["total"] == 100
+        read.extend(item["paragraph"]["id"] for item in answer["items"])
         offset = answer["next_offset"]
         calls += 1
     _account_id.reset(token)
@@ -500,4 +573,4 @@ async def test_find_paragraphs_past_the_last_match_answers_nothing_more(repos) -
         await mcp.call_tool("find_paragraphs", {"document_id": "d1", "criteria": {"type": "word", "word": "murder"}, "offset": -1})
     _account_id.reset(token)
 
-    assert result.structured_content == {"paragraphs": [], "total_matches": 1, "next_offset": None}
+    assert result.structured_content == {"items": [], "total": 1, "next_offset": None}
