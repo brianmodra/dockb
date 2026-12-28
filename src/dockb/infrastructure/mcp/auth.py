@@ -15,10 +15,11 @@ from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from dockb.infrastructure.mcp.prompt_tokens import PromptTokenIssuer
+from dockb.infrastructure.mcp.prompt_tokens import PromptTokenIssuer, ToolCallAllowance
 
 _prompt_id: ContextVar[str | None] = ContextVar("mcp_prompt_id", default=None)
 _account_id: ContextVar[str | None] = ContextVar("mcp_account_id", default=None)
+_allowance: ContextVar[ToolCallAllowance | None] = ContextVar("mcp_tool_call_allowance", default=None)
 
 
 def get_prompt_id() -> str | None:
@@ -33,6 +34,12 @@ def get_account_id() -> str | None:
     account, not anything a caller argument could name.
     """
     return _account_id.get()
+
+
+def take_tool_call() -> bool:
+    """Use up one tool call of the current request's token, or return False when it has none left."""
+    allowance = _allowance.get()
+    return allowance is not None and allowance.take()
 
 
 class BearerAuthMiddleware:  # pylint: disable=too-few-public-methods
@@ -63,4 +70,5 @@ class BearerAuthMiddleware:  # pylint: disable=too-few-public-methods
             return
         _prompt_id.set(prompt_id)
         _account_id.set(self._issuer.account_of(token))
+        _allowance.set(self._issuer.allowance_of(token))
         await self.app(scope, receive, send)

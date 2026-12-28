@@ -250,6 +250,8 @@ Both answer the same item:
 
 - A tool reads through `ManuscriptReaders` and is registered as read-only.
 - A tool starts no paid model call. Mentions and speakers are the stored verdicts.
+- One chat prompt can make a limited number of calls (`README_mcp_auth.md` §4). The error past the limit asks the model
+  to answer from what it has read and to say that the answer may be incomplete.
 - Every read is scoped to the token's account, and every tool has a test that account B is refused account A's data.
 - Logs hold ids and counts. They hold no manuscript text, searched text or character names. The MCP library logs the
   message of every `ToolError`, so an error that names characters is returned as an error result and never raised as one.

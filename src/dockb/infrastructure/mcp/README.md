@@ -10,7 +10,7 @@ and no admin CLI, so a leaked token is useless once its window passes and nothin
 secret is left on disk.
 
 The package also carries the read-only manuscript tools that the token unlocks (`tools.py`). They answer only for the
-account that the token is bound to, and refuse an unknown or other-account document instead of answering empty. Their
+account that the token is bound to, a limited number of times for each token, and refuse an unknown or other-account document instead of answering empty. Their
 arguments and answers are specified in `README_tools.md`. Read this file for what the token looks like, what makes one
 valid, the account it is bound to, and how the tools read one account's books; the threat model, the two-listener split
 and why this is a MAC rather than a signature are in `README_mcp_auth.md` at the repository root.
@@ -53,12 +53,15 @@ and public listeners on one event loop.
   place traces to one request. The identity logged is sanitised — control
   characters are collapsed — because it is parsed from the presented token.
   Returns the prompt identity when valid, `None` otherwise.
+- `allowance_of(token: str) -> ToolCallAllowance | None` — the count of tool calls
+  that a valid token has left. It is one object for the life of the token, so calls
+  that arrive in separate requests or MCP sessions share it.
 - `ttl_seconds` — from `DOCKB_MCP_TOKEN_TTL_SECONDS`, default 300; read from the
   environment in the constructor.
 
 Entries are keyed by the expiry exactly as it appears in the token — an integer
 count of microseconds, so the field is dot-free and two mints cannot share a
-key — and an entry is a `prompt_id → secret` mapping so two prompts whose expiry
+key — and an entry is a mapping from `prompt_id` to the secret, account and call allowance, so two prompts whose expiry
 collides to the same string still do not invalidate each other. Expiry and MAC
 travel in the clear; neither is a secret, and the MAC covers both, so neither
 can be altered without invalidating the token.
@@ -67,7 +70,7 @@ can be altered without invalidating the token.
 
 A pure-ASGI middleware placed in front of the MCP endpoint. For an HTTP request
 it reads `Authorization: Bearer <token>`, calls the issuer's `verify`, and either
-records the prompt identity on the request and passes it through, or answers
+records the prompt identity, the account and the call allowance on the request and passes it through, or answers
 `401` with a bare `WWW-Authenticate: Bearer` and a JSON error — before anything
 is parsed, so an unauthenticated request never reaches a handler. Non-HTTP scopes
 (the lifespan) pass through untouched. It is plain ASGI rather than
@@ -84,6 +87,10 @@ editor shell, so nothing the tunnel forwards can reach the manuscript API. The
 host allowlist it is given is the list of `Host` values the transport will
 answer; a request to any other host is refused before any handler runs
 (`README_mcp_auth.md` §5, §8.5).
+
+The server takes one call from the token's allowance before it looks at the tool's
+name or arguments, and refuses the call when none is left (`README_mcp_auth.md` §4).
+A call with no allowance bound to it is refused too.
 
 What this deliberately does **not** have: a table of issued tokens, a keypair, a
 revocation command, or a credential that outlives the process. Revocation is the

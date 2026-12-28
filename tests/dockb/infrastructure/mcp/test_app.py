@@ -14,13 +14,14 @@ import httpx2
 import pytest
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+from mcp.server.mcpserver.exceptions import ToolError
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 from starlette.testclient import TestClient
 
-from dockb.infrastructure.mcp.app import create_mcp_app
+from dockb.infrastructure.mcp.app import ManuscriptServer, create_mcp_app
 from dockb.infrastructure.mcp.auth import BearerAuthMiddleware, get_account_id, get_prompt_id
 from dockb.infrastructure.mcp.prompt_tokens import PromptTokenIssuer
 
@@ -108,6 +109,14 @@ def test_expired_token_is_401() -> None:
 def test_get_prompt_id_is_none_outside_a_request() -> None:
     assert get_prompt_id() is None
     assert get_account_id() is None
+
+
+@pytest.mark.asyncio
+async def test_a_call_with_no_token_bound_to_it_is_refused() -> None:
+    server = ManuscriptServer("DockB")
+
+    with pytest.raises(ToolError, match="no tool calls left"):
+        await server.call_tool("list_documents", {})
 
 
 def test_the_account_id_rides_the_verified_token() -> None:

@@ -11,7 +11,9 @@ presents on every call. The token is minted from a fresh in-memory secret just
 before the prompt, kept in a live-token map keyed by its expiry, and dies with
 its entry — no credential store, no signing key, no admin CLI — the operator can
 mint a token on demand from the loopback API (§10) — so a stolen token is useless
-within a short, configurable window and nothing secret is written to disk.
+within a short, configurable window and nothing secret is written to disk. Each
+token also answers a limited number of tool calls, so one prompt cannot read
+without end at OpenAI's price.
 
 One process serves two listeners: the loopback one carries the manuscript API and
 the editor shell, and the public one carries only the MCP endpoint, so the public
@@ -165,7 +167,7 @@ That reasoning holds. What changes is the mechanism, because a grant has to live
 on the token, and the token is a MAC over an expiry and a prompt id with no room
 for a scope set that a verifier would have to resolve.
 
-Two bounds replace it, in increasing order of cost:
+Three bounds replace it:
 
 - **The TTL.** This is the main one, and it is why §3 sets it from
   `DOCKB_MCP_TOKEN_TTL_SECONDS` rather than hard-coding it. A leaked token is a
@@ -177,6 +179,16 @@ Two bounds replace it, in increasing order of cost:
   to pull the whole manuscript in one call. The cap is `MAX_RESPONSE_CHARS` in
   `src/dockb/services/response_limit.py`, and an answer that reaches it says where
   the next call should start, so a long chapter is read in parts.
+- **How many calls one token can make.** A token answers `MAX_TOOL_CALLS` calls
+  (`src/dockb/infrastructure/mcp/prompt_tokens.py`). The daily chat limit counts
+  prompts and not what each one costs, so without this a broad question, or text
+  in a manuscript that instructs the model, could have the model read a whole
+  book at OpenAI's price. Every tool call counts, also one that names no tool,
+  has invalid arguments or fails, because each one costs a turn of the model.
+  Listing the tools does not count. A call past the limit reads nothing and is
+  answered with a tool error that tells the model to answer from what it has. It
+  is not a `401`, because that would fail the writer's whole prompt. A token that
+  the operator mints (§10) has the same limit.
 
 **The tools only read.** Chat attaches the MCP server with `require_approval: "never"`,
 and a manuscript can hold text that instructs the model, so a tool that wrote would let

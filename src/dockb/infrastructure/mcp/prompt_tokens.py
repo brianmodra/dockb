@@ -15,12 +15,15 @@ import logging
 import os
 import secrets
 import time
+from typing import NamedTuple
 
 logger = logging.getLogger(__name__)
 
 _TTL_ENV_VAR = "DOCKB_MCP_TOKEN_TTL_SECONDS"
 _DEFAULT_TTL_SECONDS = 300.0
 _MAC_HEX_DIGITS = 64
+
+MAX_TOOL_CALLS = 30
 
 
 def _mac(secret: bytes, signed: str) -> str:
@@ -32,6 +35,26 @@ def _log_safe(value: str) -> str:
     return "".join(character if character.isprintable() else " " for character in value)
 
 
+class ToolCallAllowance:  # pylint: disable=too-few-public-methods
+    """The tool calls that one token has left."""
+
+    def __init__(self, calls: int = MAX_TOOL_CALLS) -> None:
+        self._left = calls
+
+    def take(self) -> bool:
+        """Use up one call, or return False when none is left."""
+        if self._left < 1:
+            return False
+        self._left -= 1
+        return True
+
+
+class _LiveToken(NamedTuple):
+    secret: bytes
+    account_id: str
+    allowance: ToolCallAllowance
+
+
 class PromptTokenIssuer:
     """Mints and verifies per-prompt bearer tokens for the MCP endpoint."""
 
@@ -39,7 +62,7 @@ class PromptTokenIssuer:
         if ttl_seconds is None:
             ttl_seconds = float(os.environ.get(_TTL_ENV_VAR, str(_DEFAULT_TTL_SECONDS)))
         self._ttl_seconds = ttl_seconds
-        self._entries: dict[str, dict[str, tuple[bytes, str]]] = {}
+        self._entries: dict[str, dict[str, _LiveToken]] = {}
 
     @property
     def ttl_seconds(self) -> float:
@@ -60,7 +83,7 @@ class PromptTokenIssuer:
         self._prune(now)
         expiry = str(int((now + self._ttl_seconds) * 1_000_000))
         secret = secrets.token_bytes(32)
-        self._entries.setdefault(expiry, {})[prompt_id] = (secret, account_id.strip())
+        self._entries.setdefault(expiry, {})[prompt_id] = _LiveToken(secret, account_id.strip(), ToolCallAllowance())
         return f"{expiry}.{prompt_id}.{_mac(secret, f'{expiry}.{prompt_id}')}"
 
     def verify(self, token: str) -> str | None:
@@ -84,8 +107,7 @@ class PromptTokenIssuer:
         entry = self._entries.get(expiry, {}).get(prompt_id)
         if entry is None:
             return "no live entry"
-        secret = entry[0]
-        if not hmac.compare_digest(_mac(secret, f"{expiry}.{prompt_id}"), presented):
+        if not hmac.compare_digest(_mac(entry.secret, f"{expiry}.{prompt_id}"), presented):
             return "mac mismatch"
         return None
 
@@ -104,13 +126,19 @@ class PromptTokenIssuer:
         Verified with the same check ``verify`` runs, so an answer only ever
         comes from a token that would pass the bearer gate.
         """
-        if self._check(token) is not None:
-            return None
+        entry = self._live_token(token)
+        return entry.account_id if entry is not None else None
+
+    def allowance_of(self, token: str) -> ToolCallAllowance | None:
+        """Return the allowance that every request with *token* shares, or None when it is invalid."""
+        entry = self._live_token(token)
+        return entry.allowance if entry is not None else None
+
+    def _live_token(self, token: str) -> _LiveToken | None:
         fields = self._parse(token)
-        if fields is None:
+        if fields is None or self._check(token) is not None:
             return None
-        entry = self._entries.get(fields[0], {}).get(fields[1])
-        return str(entry[1]) if entry is not None else None
+        return self._entries.get(fields[0], {}).get(fields[1])
 
     @classmethod
     def _prompt_id_of(cls, token: str) -> str:
