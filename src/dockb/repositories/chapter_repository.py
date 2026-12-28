@@ -2,7 +2,7 @@
 
 import logging
 import re
-from typing import Any
+from typing import Any, NamedTuple
 
 from dockb.dialogue_quotes import DialogueQuotes, stored_dialogue_quotes
 from dockb.infrastructure.neo4j.base import BaseRepository
@@ -230,13 +230,14 @@ ORDER BY index
 
 _SENTENCE_TOKENS_CYPHER = """
 MATCH (d:Document {id: $document_id, owner: $owner})
-OPTIONAL MATCH (s:Sentence)-[:PART_OF]->(:Paragraph)-[:PART_OF]->(c:Chapter)-[:PART_OF]->(d)
+OPTIONAL MATCH (s:Sentence)-[rs:PART_OF]->(p:Paragraph)-[rp:PART_OF]->(c:Chapter)-[rc:PART_OF]->(d)
 WHERE coalesce(c.category, 'Chapter') <> 'Character'
 OPTIONAL MATCH (t:Token)-[r:PART_OF]->(s)
 OPTIONAL MATCH (t)-[:NAMES]->(named:Chapter)
-WITH s, t, r, named ORDER BY r.index
-WITH s, collect(CASE WHEN t IS NULL THEN null ELSE [t.text, t.trailing_ws, t.pos, named.id] END) AS tokens
-RETURN tokens
+WITH c, rc, p, rp, s, rs, t, r, named ORDER BY r.index
+WITH c, rc, p, rp, s, rs, collect(CASE WHEN t IS NULL THEN null ELSE [t.text, t.trailing_ws, t.pos, named.id] END) AS tokens
+RETURN c.id AS chapter_id, p.id AS paragraph_id, tokens
+ORDER BY rc.index, chapter_id, rp.index, paragraph_id, rs.index
 """
 
 _LIST_FOR_DISPLAY_CYPHER = """
@@ -307,6 +308,18 @@ RETURN
 ORDER BY paragraph_index, sentence_index, token_index
 """
 )
+
+
+class SentenceTokens(NamedTuple):
+    """One sentence's tokens and where the sentence stands.
+
+    A token is its text, trailing whitespace, part of speech, and the id of the
+    character its NAMES link points at.
+    """
+
+    chapter_id: str
+    paragraph_id: str
+    tokens: list[list[str | None]]
 
 
 class ChapterRepository(BaseRepository[Chapter]):
@@ -381,16 +394,16 @@ class ChapterRepository(BaseRepository[Chapter]):
         records = self._session.run(_WORD_MATCH_CYPHER, {"document_id": document_id, "owner": owner, "pattern": pattern})
         return [str(record["id"]) for record in records]
 
-    def list_sentence_tokens(self, document_id: str, owner: str) -> list[list[list[str | None]]] | None:
-        """Each sentence of the manuscript chapters as its tokens, or None when *owner* owns no such document.
-
-        A token is its text, trailing whitespace, part of speech, and the id of the
-        character its NAMES link points at. The sentences come in no particular order.
-        """
+    def list_sentence_tokens(self, document_id: str, owner: str) -> list[SentenceTokens] | None:
+        """Each sentence of the manuscript chapters, in reading order, or None when *owner* owns no such document."""
         records = list(self._session.run(_SENTENCE_TOKENS_CYPHER, {"document_id": document_id, "owner": owner}))
         if not records:
             return None
-        return [record["tokens"] for record in records if record["tokens"]]
+        return [
+            SentenceTokens(str(record["chapter_id"]), str(record["paragraph_id"]), record["tokens"])
+            for record in records
+            if record["tokens"]
+        ]
 
     def list_for_display(self, document_id: str, owner: str) -> list[dict[str, object]]:
         """Return the editor's chapter list rows: the summary plus ``pov_id``, ``word_count`` and ``mentions``.

@@ -249,7 +249,8 @@ comes from the server.
 ### Word frequency (decided)
 
 - **File → Word frequency…** opens a dialog of what the open document uses most, with the tabs
-  **Names**, **Characters**, **1 word**, and **2 words** to **5 words**. What is counted, and whose each name is, is
+  **Names**, **Characters**, **1 word**, **2 words** to **5 words**, and
+  **Close together**, the words used again within three paragraphs. What is counted, and whose each name is, is
   specified in [README_word_frequency.md](src/dockb/services/README_word_frequency.md). A name used
   in several forms shows its total above them.
 - Clicking an entry hides the dialog and sets the chapter list's Word filter to it. That filter also

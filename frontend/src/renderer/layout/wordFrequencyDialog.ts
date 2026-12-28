@@ -17,7 +17,8 @@ export interface WordFrequencyDialogOptions {
 const NAMES_TAB = 0;
 const CHARACTERS_TAB = 1;
 const FIRST_PHRASES_TAB = 2;
-const TABS = ["Names", "Characters", "1 word", "2 words", "3 words", "4 words", "5 words"];
+const TABS = ["Names", "Characters", "1 word", "2 words", "3 words", "4 words", "5 words", "Close together"];
+const CLOSE_REPEATS_TAB = TABS.length - 1;
 
 interface Shown {
   overlay: Overlay;
@@ -27,8 +28,8 @@ interface Shown {
 }
 
 /**
- * The names, words and phrases the open document uses most, and the number of
- * paragraphs each character is in. Clicking an entry
+ * The names, words and phrases the open document uses most, the words it
+ * repeats close together, and the number of paragraphs each character is in. Clicking an entry
  * or Close only hides the dialog: `restoreButton` brings it back as it was,
  * until `forget` drops it with its document.
  */
@@ -163,6 +164,8 @@ export class WordFrequencyDialog {
       });
       return button;
     });
+    tabs[CLOSE_REPEATS_TAB].title =
+      "Words used again within three paragraphs, with the number of uses that have another that close";
     tabList.append(...tabs);
 
     const list = document.createElement("div");
@@ -203,12 +206,17 @@ export class WordFrequencyDialog {
     const rows =
       this.tab === NAMES_TAB
         ? this.report.names.map((name) => this.nameRow(name))
-        : this.report.phrases[this.tab - FIRST_PHRASES_TAB].map((entry) => this.entryButton(entry));
+        : this.tabEntries(this.report).map((entry) => this.entryButton(entry));
     if (rows.length === 0) {
-      list.textContent = "Nothing is used twice.";
+      list.textContent =
+        this.tab === CLOSE_REPEATS_TAB ? "No word is repeated close together." : "Nothing is used twice.";
     } else {
       list.replaceChildren(...rows);
     }
+  }
+
+  private tabEntries(report: WordFrequencyResponse): WordFrequencyEntry[] {
+    return this.tab === CLOSE_REPEATS_TAB ? report.close_repeats : report.phrases[this.tab - FIRST_PHRASES_TAB];
   }
 
   private characterTable(characters: CharacterPresence[]): HTMLTableElement {

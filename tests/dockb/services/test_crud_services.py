@@ -40,6 +40,7 @@ from dockb.models.formatting import FormatRun, Style
 from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence
 from dockb.models.utterance import SpeakerEdge, UtteranceRecord
+from dockb.repositories.chapter_repository import SentenceTokens
 from dockb.services.chapter_front_matter import CharacterAttributes
 from dockb.services.crud_services import (
     ChapterService,
@@ -1514,7 +1515,7 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
         assert (ch.first_name, ch.surname, ch.age, ch.location, ch.gender) == ("Tobi", "Smith", 32, "Leeds", "male")
 
     def test_word_frequency_reports_on_the_documents_sentences(self) -> None:
-        sentence = [["eyes", "", "NOUN", None]]
+        sentence = SentenceTokens("c1", "p1", [["eyes", "", "NOUN", None]])
         read = MagicMock(return_value=[sentence, sentence])
         self.repo.list_sentence_tokens = read  # type: ignore[attr-defined]
         self.repo.list_characters = MagicMock(return_value=[])  # type: ignore[attr-defined]
@@ -1522,6 +1523,7 @@ class TestChapterService:  # pylint: disable=too-many-public-methods,too-many-lo
         read.assert_called_once_with("d1", self._OWNER)
         assert report is not None
         assert report["phrases"][0] == [{"text": "eyes", "count": 2}]
+        assert report["close_repeats"] == [{"text": "eyes", "count": 2}]
 
     def test_word_frequency_counts_the_paragraphs_each_character_is_in(self) -> None:
         self.repo.list_sentence_tokens = MagicMock(return_value=[])  # type: ignore[attr-defined]

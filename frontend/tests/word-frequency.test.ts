@@ -9,6 +9,7 @@ const REPORT: WordFrequencyResponse = {
     { name: "Grimes", count: 48, character_id: null, forms: [{ text: "Grimes", count: 48 }] },
   ],
   phrases: [[{ text: "back", count: 425 }], [{ text: "few minutes", count: 39 }], [{ text: "shook his head", count: 52 }], [], []],
+  close_repeats: [{ text: "glance", count: 7 }, { text: "nod", count: 4 }],
   characters: [
     { character_id: "k", title: "Jael", paragraphs: 12, mentioned: 10, speaks: 4 },
     { character_id: "m", title: "Tobi's mum", paragraphs: 6, mentioned: 6, speaks: 0 },
@@ -76,7 +77,7 @@ describe("WordFrequencyDialog", () => {
 
     expect(countWords).toHaveBeenCalledWith("d1");
     const tabs = Array.from(document.querySelectorAll("[role='tab']"), (button) => button.textContent);
-    expect(tabs).toEqual(["Names", "Characters", "1 word", "2 words", "3 words", "4 words", "5 words"]);
+    expect(tabs).toEqual(["Names", "Characters", "1 word", "2 words", "3 words", "4 words", "5 words", "Close together"]);
     expect(tab("Names").getAttribute("aria-selected")).toBe("true");
     expect(byId("word-frequency-list")!.textContent).toContain("Jael310");
     expect(entries()).toEqual(["Jael281", "Jael Adams29", "Grimes48"]);
@@ -89,6 +90,22 @@ describe("WordFrequencyDialog", () => {
     expect(tab("Names").getAttribute("aria-selected")).toBe("false");
     tab("5 words").click();
     expect(byId("word-frequency-list")!.textContent).toBe("Nothing is used twice.");
+  });
+
+  it("shows the words repeated close together, and finds one when it is clicked", async () => {
+    await open();
+    tab("Close together").click();
+    expect(tab("Close together").title).toContain("three paragraphs");
+    expect(entries()).toEqual(["glance7", "nod4"]);
+    clickEntry(0);
+    expect(onWords).toHaveBeenCalledWith("glance");
+  });
+
+  it("says when no word is repeated close together", async () => {
+    countWords.mockResolvedValue({ ...REPORT, close_repeats: [] });
+    await open();
+    tab("Close together").click();
+    expect(byId("word-frequency-list")!.textContent).toBe("No word is repeated close together.");
   });
 
   it("shows how many paragraphs every character is in", async () => {

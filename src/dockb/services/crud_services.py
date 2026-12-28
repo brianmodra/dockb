@@ -796,7 +796,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes,too-many-p
         return [{**row, "spoken": spoken.get(str(row["id"]), [])} for row in rows]
 
     def word_frequency(self, document_id: str, *, owner: str) -> dict[str, Any] | None:
-        """The document's most frequent names, words, and phrases, and the paragraphs each character is in.
+        """The document's most frequent names, words, and phrases, its close repeats, and the paragraphs each character is in.
 
         None when *owner* does not own the document.
         """

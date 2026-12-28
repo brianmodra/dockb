@@ -115,10 +115,12 @@ export interface CharacterPresence {
   speaks: number;
 }
 
-/** GET /api/documents/{id}/word-frequency response; `phrases` holds the lists of one to five words. */
+/** GET /api/documents/{id}/word-frequency response; `phrases` holds the lists of one to five words, and
+ * `close_repeats` counts the uses of a word that have another use within three paragraphs. */
 export interface WordFrequencyResponse {
   names: WordFrequencyName[];
   phrases: WordFrequencyEntry[][];
+  close_repeats: WordFrequencyEntry[];
   characters: CharacterPresence[];
 }
 

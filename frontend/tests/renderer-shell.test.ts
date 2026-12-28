@@ -868,7 +868,7 @@ describe("renderer shell", () => {
   });
 
   it("File → Word frequency… filters by a clicked phrase, and its menubar button brings the dialog back", async () => {
-    const getWordFrequency = vi.fn(async () => ({ names: [], phrases: [[], [], [{ text: "shook his head", count: 52 }], [], []], characters: [] }));
+    const getWordFrequency = vi.fn(async () => ({ names: [], phrases: [[], [], [{ text: "shook his head", count: 52 }], [], []], close_repeats: [], characters: [] }));
     const matchWords = vi.fn(async () => ["c1"]);
     const { api, bridge } = localModeApi({
       getAppState: vi.fn(async () => ({ last_document_id: "d1", panel_widths: null, edit_mode: null })),

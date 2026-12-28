@@ -185,7 +185,7 @@ def get_word_frequency(
     svc: Any = Depends(get_ch_service),
     owner: str = Depends(get_owner),
 ) -> dict[str, Any]:
-    """The names, words, and phrases the document's manuscript chapters use most."""
+    """The names, words, and phrases the document's manuscript chapters use most, and the words they repeat close together."""
     report: dict[str, Any] | None = svc.word_frequency(document_id, owner=owner)
     if report is None:
         raise HTTPException(status_code=404, detail=f"document_not_found: {document_id}")

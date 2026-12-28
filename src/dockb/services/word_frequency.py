@@ -7,7 +7,7 @@ from bisect import bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
-from itertools import accumulate
+from itertools import accumulate, pairwise
 from operator import attrgetter
 
 from dockb.services.titles import ABBREVIATED_TITLES
@@ -15,6 +15,7 @@ from dockb.services.titles import ABBREVIATED_TITLES
 LIST_LENGTH = 100
 MINIMUM_COUNT = 2
 LONGEST_PHRASE = 5
+CLOSE_PARAGRAPHS = 3
 _LONGEST_PHRASE_WITHOUT_GRAMMAR = 2
 
 _WORD = re.compile(r"[^\W_]+(?:['’-][^\W_]+)*")
@@ -131,12 +132,40 @@ def count_phrases(sentences: Sequence[Sequence[Word]]) -> dict[int, list[Entry]]
     for sentence in sentences:
         for run in _unbroken_runs(sentence):
             shown = [spellings.shown(word) for word in run]
-            in_short_lists = [not word.is_name and not _is_grammar(word.key) for word in run]
+            in_short_lists = [_is_in_short_lists(word) for word in run]
             for size, size_counts in counts.items():
                 for start in range(len(run) - size + 1):
                     if size > _LONGEST_PHRASE_WITHOUT_GRAMMAR or all(in_short_lists[start : start + size]):
                         size_counts[" ".join(shown[start : start + size])] += 1
     return {size: top_entries(size_counts) for size, size_counts in counts.items()}
+
+
+def count_close_repeats(chapters: Sequence[Sequence[Sequence[Word]]]) -> list[Entry]:
+    """The words used again within ``CLOSE_PARAGRAPHS`` paragraphs, with the number of uses that have another that close.
+
+    Each chapter is given as the words of its paragraphs, in reading order.
+    """
+    spellings = _Spellings([word for chapter in chapters for paragraph in chapter for word in paragraph])
+    counts: Counter[str] = Counter()
+    for chapter in chapters:
+        places: dict[str, list[int]] = defaultdict(list)
+        for number, paragraph in enumerate(chapter):
+            for word in paragraph:
+                if _is_in_short_lists(word):
+                    places[spellings.shown(word)].append(number)
+        for text, numbers in places.items():
+            counts[text] += _uses_close_to_another(numbers)
+    return top_entries(counts)
+
+
+def _uses_close_to_another(paragraph_numbers: Sequence[int]) -> int:
+    """How many of a word's uses, given in reading order, have the use before or after them close by."""
+    close_to_next = [following - number <= CLOSE_PARAGRAPHS for number, following in pairwise(paragraph_numbers)]
+    return sum(before or after for before, after in zip([False, *close_to_next], [*close_to_next, False], strict=True))
+
+
+def _is_in_short_lists(word: Word) -> bool:
+    return not word.is_name and not _is_grammar(word.key)
 
 
 def _unbroken_runs(sentence: Sequence[Word]) -> list[list[Word]]:

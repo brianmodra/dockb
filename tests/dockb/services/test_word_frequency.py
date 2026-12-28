@@ -2,7 +2,7 @@
 
 import pytest
 
-from dockb.services.word_frequency import FrequencyToken, Word, count_phrases, read_words
+from dockb.services.word_frequency import FrequencyToken, Word, count_close_repeats, count_phrases, read_words
 
 
 def _sentence(text: str, *, names: tuple[str, ...] = ()) -> list[Word]:
@@ -116,3 +116,43 @@ class TestCountPhrases:
 
     def test_shows_apostrophes_as_the_document_writes_them(self) -> None:
         assert _counts(1, "let’s", "let’s", "let's") == {"let’s": 3}
+
+
+def _close_repeats(*chapters: list[str], names: tuple[str, ...] = ()) -> list[tuple[str, int]]:
+    """The close repeats of *chapters*, each given as the texts of its paragraphs."""
+    entries = count_close_repeats([[_sentence(paragraph, names=names) for paragraph in chapter] for chapter in chapters])
+    return [(entry.text, entry.count) for entry in entries]
+
+
+class TestCountCloseRepeats:
+    """Counting the uses of a word that have another use close by."""
+
+    def test_counts_words_repeated_within_three_paragraphs(self) -> None:
+        assert _close_repeats(["glance", "one", "two", "glance"]) == [("glance", 2)]
+
+    def test_leaves_out_words_repeated_four_paragraphs_apart(self) -> None:
+        assert not _close_repeats(["glance", "one", "two", "three", "glance"])
+
+    def test_counts_words_repeated_inside_one_paragraph(self) -> None:
+        assert _close_repeats(["glance after glance"]) == [("glance", 2)]
+
+    def test_leaves_out_of_the_count_the_uses_with_no_other_close_by(self) -> None:
+        assert _close_repeats(["glance", "glance", "one", "two", "three", "four", "glance"]) == [("glance", 2)]
+
+    def test_counts_each_use_of_a_chain_once(self) -> None:
+        assert _close_repeats(["glance", "one", "two", "glance", "three", "four", "glance"]) == [("glance", 3)]
+
+    def test_does_not_reach_from_one_chapter_into_the_next(self) -> None:
+        assert not _close_repeats(["glance"], ["glance"])
+
+    def test_adds_up_the_uses_of_every_chapter(self) -> None:
+        assert _close_repeats(["glance glance"], ["glance", "glance"]) == [("glance", 4)]
+
+    def test_lists_the_most_repeated_first_and_ties_alphabetically(self) -> None:
+        assert _close_repeats(["shrug nod nod wink", "shrug wink nod"]) == [("nod", 3), ("shrug", 2), ("wink", 2)]
+
+    def test_leaves_out_grammar_words_and_names(self) -> None:
+        assert not _close_repeats(["the Finch and it's", "the Finch and it's"], names=("Finch",))
+
+    def test_ignores_case_and_keeps_other_forms_apart(self) -> None:
+        assert _close_repeats(["Look", "look", "looked"]) == [("look", 2)]

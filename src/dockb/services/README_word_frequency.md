@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-This note describes the report behind **File → Word frequency…**, which shows a writer the words, phrases, and names a document uses most. It exists so a writer can find habits they cannot see from inside a chapter, such as a gesture repeated fifty times.
+This note describes the report behind **File → Word frequency…**, which shows a writer the words, phrases, and names a document uses most. It exists so a writer can find habits they cannot see from inside a chapter, such as a gesture repeated fifty times, or a word used again too soon after its last use.
 
 The report is counted from the saved text each time it is asked for, and nothing about it is stored. It works for any English document. A document with character sheets also gets its names grouped by character, and a count of the paragraphs each character is in.
 
@@ -14,6 +14,12 @@ The report is counted from the saved text each time it is asked for, and nothing
 - Each list holds its 100 most frequent entries that occur at least twice.
 - The one-word and two-word lists leave out names and any entry containing an article, preposition, conjunction, pronoun, "not", "there", or a form of "to be", "to have", or another helper verb, because those would fill both lists. The longer lists leave out nothing.
 - "I", names, and words the document almost always capitalises are shown with their capitals, and everything else in lower case. Apostrophes are shown as the document writes them, because a click on an entry searches the text for it.
+
+## Words repeated close together
+
+- Two uses of a word are close when they are in the same chapter and at most three paragraphs apart: a word in one paragraph is close to its uses in that paragraph and in the three before and after it. A blank paragraph is not counted.
+- An entry's count is the number of its uses that have another use close by, so a word used often but always far apart is not listed, and a lone use elsewhere does not add to the count.
+- The list leaves out what the one-word list leaves out. It holds the 100 entries with the highest counts, highest first.
 
 ## What is a name
 
