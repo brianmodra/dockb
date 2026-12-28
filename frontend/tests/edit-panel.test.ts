@@ -342,7 +342,7 @@ describe("EditPanel", () => {
     expect(onDiagnostic).not.toHaveBeenCalled();
   });
 
-  it("leaves the browser menu alone when no text is selected", async () => {
+  it("offers nothing, not even the browser menu, when no text is selected", async () => {
     const api = fakeApi({ getChapterDocument: vi.fn(async () => doc("Body text.")) });
     const onSelectionActions = vi.fn();
     const panel = new EditPanel({ api, onSelectionActions });
@@ -353,7 +353,7 @@ describe("EditPanel", () => {
     const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
     paragraph.dispatchEvent(event);
 
-    expect(event.defaultPrevented).toBe(false);
+    expect(event.defaultPrevented).toBe(true);
     expect(onSelectionActions).not.toHaveBeenCalled();
     expect(document.querySelector("[data-testid='context-menu']")).toBeNull();
   });

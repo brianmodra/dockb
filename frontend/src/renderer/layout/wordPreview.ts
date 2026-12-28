@@ -20,7 +20,7 @@ export type DropCapSize = Pick<TemplateSettings["drop_cap"], "height_lines" | "g
  */
 const PREVIEW_CSS = `
 :host { all: initial; display: block; }
-.docx-wrapper { padding: 16px !important; }
+.docx-wrapper { padding: 16px !important; background: var(--accent-stone) !important; }
 p.docx_dropcap { margin-right: var(--drop-cap-gap) !important; }
 p.docx_dropcap span { position: relative; top: var(--letter-shift, 0); }
 p.docx_dropcap:not([style*="float"]) { position: absolute; transform: translateX(-100%); margin-right: 0 !important; padding-right: var(--drop-cap-gap); }

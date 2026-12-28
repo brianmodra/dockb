@@ -144,6 +144,7 @@
   --surface-secondary: #EEF2F6;
   --surface-selected: #D6E4F0;
   --surface-handle: #C7D3C0;
+  --scrollbar: #778800;
   --surface-handle-active: #A5D4BC;
   --surface-seam: #FCFBF9;
   --handle-hover-tint: rgba(0, 100, 0, 0.12);
@@ -155,7 +156,7 @@
 
   /* Shadows and overlays */
   --shadow-menu: 0 2px 8px rgba(0, 0, 0, 0.18);
-  --shadow-paper: 3px 3px 4px rgba(0, 0, 0, 0.22);
+  --shadow-paper: 2px 2px 2px rgba(0, 0, 0, 0.22);
   --shadow-dialog: 0 4px 16px rgba(0, 0, 0, 0.3);
   --backdrop: rgba(0, 0, 0, 0.35);
 

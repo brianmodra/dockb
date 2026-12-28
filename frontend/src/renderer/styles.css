@@ -234,7 +234,7 @@ body {
 ::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
   border-radius: 9px;
-  background: var(--surface-handle);
+  background: var(--scrollbar);
   background-clip: padding-box;
 }
 
@@ -245,7 +245,7 @@ body {
 /* Chromium ignores the `::-webkit-scrollbar` sizes on an element that has a `scrollbar-color`. */
 @supports not selector(::-webkit-scrollbar) {
   * {
-    scrollbar-color: var(--surface-handle) transparent;
+    scrollbar-color: var(--scrollbar) transparent;
   }
 }
 
@@ -1180,6 +1180,7 @@ body {
   display: flex;
   flex-direction: column;
   height: 100%;
+  background: var(--accent-very-light-ochre);
   font-family: var(--font-prose);
   font-size: var(--editor-font-size);
 }
@@ -1216,9 +1217,8 @@ body {
 }
 
 /*
- * In raw mode CodeMirror's scroller fills the panel and scrolls both
- * ways. The panel's own scroller would grow to the chapter's full height and put the horizontal
- * scrollbar under the last line instead of at the bottom of the window.
+ * In raw mode CodeMirror's scroller fills the panel and scrolls the text. CodeMirror draws only the lines
+ * in view, which it could not do if the panel's own scroller grew it to the chapter's full height.
  */
 .edit-panel[data-mode="raw"] .edit-scroll {
   overflow: hidden;
@@ -1355,7 +1355,7 @@ body {
   isolation: isolate;
   box-sizing: border-box;
   min-height: 100%;
-  padding: 6px 12px 10px 6px;
+  padding: 6px 7px 7px 6px;
 }
 
 .edit-panel[data-mode="raw"] .edit-sheet {
@@ -1363,34 +1363,40 @@ body {
 }
 
 /*
- * The uneven line outside the paper's border: a light grey that `uneven-line.svg`, a tile of
- * transparent black noise, darkens by a varying amount. The right and bottom insets
- * leave room for the shadow, because the scroller clips anything beyond them.
+ * The uneven line outside the border of the WYSIWYG paper: a light grey that `uneven-line.svg`, a tile of
+ * transparent black noise, darkens by a varying amount. The shadow
+ * stays within the right and bottom insets, because the scroller clips anything beyond it.
  */
-.edit-panel:not([data-mode="raw"]) .edit-sheet::before,
-.edit-panel[data-mode="raw"] .cm-content::before {
+.edit-panel:not([data-mode="raw"]) .edit-sheet::before {
   content: "";
   position: absolute;
   z-index: -1;
-  inset: 4px 10px 8px 4px;
+  inset: 4px 5px 5px 4px;
   background: var(--accent-stone) url("./assets/uneven-line.svg");
   box-shadow: var(--shadow-paper);
 }
 
-/*
- * The gradient lies over the halftone picture at 50%, which leaves the picture 50% opaque without
- * fading the text. It is fixed to the window so that the whole shade shows however long the chapter
- * is; its stops allow for the panels around the edit area.
- * I downloaded the picture from the free site:
- *  https://www.magnific.com/free-vector/stain-halftone-background_27884380.htm#fromView=keyword&page=3&position=7&uuid=42ed20a1-41a7-414e-bcb4-6273fa655890&track=ais_hybrid&query=Parchment+texture+tileable
- */
 .edit-panel:not([data-mode="raw"]) .edit-sheet::after,
 .edit-panel[data-mode="raw"] .cm-content::after {
   content: "";
   position: absolute;
   z-index: -1;
-  inset: 5px 11px 9px 5px;
+  inset: 5px 6px 6px 5px;
   border: 1px solid var(--neutral-light);
+}
+
+.edit-panel[data-mode="raw"] .cm-content::after {
+  background: var(--white);
+}
+
+/*
+ * The WYSIWYG paper. The gradient lies over the halftone picture at 50%, which leaves the picture 50% opaque without
+ * fading the text. It is fixed to the window so that the whole shade shows however long the chapter
+ * is; its stops allow for the panels around the edit area.
+ * I downloaded the picture from the free site:
+ *  https://www.magnific.com/free-vector/stain-halftone-background_27884380.htm#fromView=keyword&page=3&position=7&uuid=42ed20a1-41a7-414e-bcb4-6273fa655890&track=ais_hybrid&query=Parchment+texture+tileable
+ */
+.edit-panel:not([data-mode="raw"]) .edit-sheet::after {
   background-color: var(--color-edit-bg);
   background-image:
     linear-gradient(
@@ -1402,10 +1408,26 @@ body {
   background-attachment: fixed, scroll;
 }
 
-/* The line numbers stand in the white margin; they are opaque because long lines scroll under them. */
+/* A line break means something in the file, so the later rows of a wrapped line are indented to look unlike new lines. */
+.edit-panel .cm-editor .cm-line {
+  padding-left: calc(6px + 2ch);
+  text-indent: -2ch;
+}
+
+/*
+ * An inline block moves to the next row whole, and wraps inside only when it is wider than a row.
+ * `pre-wrap` lets the space at its end hang past the row, where CodeMirror's `break-spaces` would wrap it.
+ */
+.edit-panel .cm-editor .raw-attribute {
+  display: inline-block;
+  max-width: 100%;
+  white-space: pre-wrap;
+  text-indent: 0;
+}
+
 .edit-panel .cm-editor .cm-gutters {
   border-right: none;
-  background: var(--white);
+  background: var(--accent-very-light-ochre);
 }
 
 .editor-search {

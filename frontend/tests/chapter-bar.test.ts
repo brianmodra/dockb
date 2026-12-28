@@ -1,3 +1,4 @@
+import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChapterBar } from "../src/renderer/layout/chapterBar";
 import { EditPanel } from "../src/renderer/layout/editPanel";
@@ -11,6 +12,12 @@ function tab(root: HTMLElement, name: string): HTMLButtonElement {
 
 function selectedTabs(root: HTMLElement): string[] {
   return Array.from(root.querySelectorAll<HTMLElement>("[role='tab'][aria-selected='true']"), (button) => button.dataset.testid!);
+}
+
+function rightClick(target: Element): MouseEvent {
+  const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+  target.dispatchEvent(event);
+  return event;
 }
 
 async function openPanel(): Promise<EditPanel> {
@@ -87,6 +94,32 @@ describe("the chapter bar in the edit panel", () => {
     expect(selectedTabs(panel.element)).toEqual(["chapter-tab-raw"]);
     panel.setMode("wysiwyg");
     expect(selectedTabs(panel.element)).toEqual(["chapter-tab-wysiwyg"]);
+  });
+
+  it("wraps long lines in raw mode without changing the text", async () => {
+    const panel = await openPanel();
+    panel.setMode("raw");
+    expect(panel.element.querySelector("[data-testid='edit-raw'] .cm-content")!.classList).toContain("cm-lineWrapping");
+    expect(panel.content()).toBe(CHAPTER);
+  });
+
+  it.each([
+    ["plain text", "wysiwyg", ".ProseMirror p"],
+    ["raw text", "raw", ".cm-line"],
+    ["the margin", "wysiwyg", ".edit-scroll"],
+    ["the bar", "wysiwyg", ".chapter-bar"],
+  ] as const)("keeps the browser's own menu away on a right-click on %s", async (_name, mode, selector) => {
+    const panel = await openPanel();
+    panel.setMode(mode);
+    // jsdom has no layout to find the text under the pointer with.
+    const raw = EditorView.findFromDOM(panel.element.querySelector<HTMLElement>("[data-testid='edit-raw']")!)!;
+    raw.posAtCoords = (() => null) as never;
+    expect(rightClick(panel.element.querySelector(selector)!).defaultPrevented).toBe(true);
+  });
+
+  it("leaves the search box the browser's menu, which pastes into it", async () => {
+    const panel = await openPanel();
+    expect(rightClick(panel.element.querySelector("[data-testid='editor-search-input']")!).defaultPrevented).toBe(false);
   });
 
   it("asks for the mode of the tab clicked", async () => {

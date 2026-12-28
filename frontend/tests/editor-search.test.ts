@@ -321,6 +321,25 @@ describe("editor search", () => {
     expect(steps()).toEqual([false, true]);
   });
 
+  it("offers the raw match at the caret again when its own row of a wrapped line is out of sight", async () => {
+    Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+    const panel = await openPanel();
+    panel.setMode("raw");
+    search("cat");
+    const raw = EditorView.findFromDOM(byId("edit-raw"))!;
+    Object.defineProperty(raw.scrollDOM, "clientHeight", { value: 100 });
+    raw.scrollDOM.getBoundingClientRect = () => new DOMRect(0, 0, 300, 100);
+    const rowAt = (top: number): void => {
+      raw.coordsAtPos = () => ({ left: 0, right: 0, top, bottom: top + 20 });
+      raw.scrollDOM.dispatchEvent(new Event("scroll"));
+    };
+
+    rowAt(150);
+    expect(steps()).toEqual([true, true]);
+    rowAt(50);
+    expect(steps()).toEqual([false, true]);
+  });
+
   describe("for a character's name", () => {
     const NAMED_CHAPTER = [
       '<span data-par-id="p1" data-mentions="Jael Karakas">\nHe saw <span character="Jael Karakas">the captain</span> at the gate.\n</span>',

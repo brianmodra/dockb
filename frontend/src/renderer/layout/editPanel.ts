@@ -43,6 +43,7 @@ import { frontMatterFields } from "./characterHeader";
 import type { ChapterPreview } from "./chapterPreview";
 import type { ChapterView, ChapterViewStore } from "../state/chapterViewStore";
 import { rawPointAt, rawPosOf } from "./chapterViewPoints";
+import { unbrokenAttributes } from "./rawAttributeWrapping";
 import { rawCaretPlace, rawPosOfPlace, scrollTopKeepingCaretAt, type CaretPlace } from "./modeSwitchCaret";
 import { openModal } from "./modals";
 import { EditorSearchBar } from "./editorSearchBar";
@@ -178,6 +179,12 @@ export class EditPanel {
       onNext: () => this.goToMatch(this.searchSteps().next),
     });
     this.element.append(this.bar.element, scroll, this.formatPopup.element, this.searchBar.element);
+    this.element.addEventListener("contextmenu", (event) => {
+      // The search box keeps the browser's menu, which pastes into it.
+      if (!(event.target instanceof HTMLInputElement)) {
+        event.preventDefault();
+      }
+    });
     this.scroller = scroll;
     scroll.addEventListener("scroll", () => this.formatPopup.close(), { capture: true });
     // A scroll event does not bubble, and the raw view scrolls inside its own element.
@@ -188,6 +195,8 @@ export class EditPanel {
       doc: "",
       extensions: [
         lineNumbers(),
+        EditorView.lineWrapping,
+        unbrokenAttributes,
         history(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         indentOnInput(),
@@ -286,12 +295,13 @@ export class EditPanel {
   }
 
   private showPreview(): void {
-    if (!this.previewing) {
-      this.rememberView();
-      this.setPreviewing(true);
-      if (this.element.contains(document.activeElement)) {
-        (document.activeElement as HTMLElement).blur();
-      }
+    if (this.previewing) {
+      return;
+    }
+    this.rememberView();
+    this.setPreviewing(true);
+    if (this.element.contains(document.activeElement)) {
+      (document.activeElement as HTMLElement).blur();
     }
     this.refreshPreview();
   }
@@ -664,9 +674,12 @@ export class EditPanel {
     if (this.mode === "wysiwyg") {
       return this.wysiwyg.isMatchOnScreen(match, this.scroller);
     }
-    const { scrollTop, clientHeight } = this.view.scrollDOM;
-    const line = this.view.lineBlockAt(match.from);
-    return clientHeight === 0 || (line.bottom > scrollTop && line.top < scrollTop + clientHeight);
+    if (this.view.scrollDOM.clientHeight === 0) {
+      return true;
+    }
+    const scrollerBox = this.view.scrollDOM.getBoundingClientRect();
+    const matchTop = screenTopOf(() => this.view.coordsAtPos(match.from));
+    return matchTop !== null && matchTop >= scrollerBox.top && matchTop <= scrollerBox.bottom;
   }
 
   private goToMatch(match: WordRange | null): void {
@@ -1257,6 +1270,7 @@ export class EditPanel {
       this.notifyDirty();
       this.resetChangeCount(false);
       this.updateHeader();
+      this.refreshPreview();
       this.onSelectionChange?.();
       for (const warning of warnings) {
         this.onWarning?.(warning);
@@ -1369,6 +1383,7 @@ export class EditPanel {
       this.fileCache?.scheduleWrite(this.cachePath, this.lastCanonicalText);
     }
     this.updateHeader();
+    this.refreshPreview();
     this.notifyDirty();
   }
 

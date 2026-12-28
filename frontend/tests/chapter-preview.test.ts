@@ -124,6 +124,25 @@ async function start({ raw = false, electron = false } = {}): Promise<void> {
   await clickChapter("c1");
 }
 
+/** An edit panel without the rest of the window, with c1 open. */
+async function openBarePanel(): Promise<{ panel: EditPanel; viewStore: ChapterViewStore }> {
+  const panel = new EditPanel({ api: { getChapterDocument: async (id) => answer(TEXT_OF[id]), saveChapterDocument } });
+  const viewStore = new ChapterViewStore({ user: "ann" });
+  panel.viewStore = viewStore;
+  panel.attachPreview(
+    new ChapterPreview({
+      api: { listExportTemplates, previewExportTemplate },
+      documentId: () => "d1",
+      saveEdits: async () => null,
+      onFailure: () => undefined,
+      onMessage: () => undefined,
+    }),
+  );
+  document.body.append(panel.element);
+  await panel.open("c1");
+  return { panel, viewStore };
+}
+
 function edit(text: string): void {
   const paragraph = document.querySelector<HTMLElement>("[data-testid='wysiwyg-view'] p")!;
   paragraph.textContent = text;
@@ -197,6 +216,29 @@ describe("the Preview tab", () => {
     expect(shownPages()).toBe("c1 at 10pt");
   });
 
+  it("does nothing when it is clicked while it is already selected", async () => {
+    await start();
+    await openPreview();
+    const page = preview().querySelector(".word-preview-pages")!.firstElementChild;
+    await openPreview();
+    expect(previewExportTemplate).toHaveBeenCalledTimes(1);
+    expect(listExportTemplates).toHaveBeenCalledTimes(1);
+    expect(preview().querySelector(".word-preview-pages")!.firstElementChild).toBe(page);
+    expect(selectedTab()).toBe("chapter-tab-preview");
+  });
+
+  it("builds the preview again when the server's copy of the chapter is shown anew", async () => {
+    const { panel } = await openBarePanel();
+    tab("preview").click();
+    await settle();
+    await panel.load("c1");
+    await settle();
+    expect(previewExportTemplate).toHaveBeenCalledTimes(2);
+    panel.showSavedFrontMatter("c1", TEXT_OF.c1.replace("Opening", "Prologue"));
+    await settle();
+    expect(previewExportTemplate).toHaveBeenCalledTimes(3);
+  });
+
   it("saves unsaved edits before it builds", async () => {
     await start();
     edit("Hail fell.");
@@ -245,6 +287,7 @@ describe("a preview that fails", () => {
     expect(response()).toContain("no templates");
 
     vi.mocked(renderAsync).mockRejectedValueOnce(new Error("bad file"));
+    tab("wysiwyg").click();
     await openPreview();
     expect(response()).toContain("cannot be displayed here");
   });
@@ -343,20 +386,8 @@ describe("leaving the preview", () => {
   });
 
   it("keeps the remembered position, which cannot be measured while the text is hidden", async () => {
-    const panel = new EditPanel({ api: { getChapterDocument: async (id) => answer(TEXT_OF[id]), saveChapterDocument } });
-    panel.viewStore = new ChapterViewStore({ user: "ann" });
-    panel.attachPreview(
-      new ChapterPreview({
-        api: { listExportTemplates, previewExportTemplate },
-        documentId: () => "d1",
-        saveEdits: async () => null,
-        onFailure: () => undefined,
-        onMessage: () => undefined,
-      }),
-    );
-    document.body.append(panel.element);
-    await panel.open("c1");
-    const remember = vi.spyOn(panel.viewStore, "set");
+    const { panel, viewStore } = await openBarePanel();
+    const remember = vi.spyOn(viewStore, "set");
     tab("preview").click();
     expect(remember).toHaveBeenCalledTimes(1);
     panel.rememberView();

@@ -38,6 +38,12 @@ describe("rendering a Word file", () => {
     expect(document.head.innerHTML + document.body.innerHTML).not.toContain("color: red");
   });
 
+  it("stands the pages on a light grey, not on docx-preview's own", async () => {
+    await renderWordFile(container, FILE, { height_lines: 3, gap_mm: 0 });
+    const styles = Array.from(container.shadowRoot!.querySelectorAll("style"), (style) => style.textContent).join("\n");
+    expect(styles).toMatch(/\.docx-wrapper \{[^}]*background: var\(--accent-stone\) !important/);
+  });
+
   it("leaves out empty pages and numbers the rest from the first chapter", async () => {
     rendersAs(page("<p>LINCHPIN</p>") + page("", header()) + page("<p>One</p>", header()) + page("<p>Two</p>", header()));
     await renderWordFile(container, FILE, { height_lines: 3, gap_mm: 0 });

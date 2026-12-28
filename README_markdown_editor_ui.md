@@ -304,8 +304,9 @@ the selected Mode (WYSIWYG | Raw MD) and is where the interactive syntax checkin
 LanguageTool diagnostics, anchored to the sentence text as displayed, in both views, never part of
 a save.
 
-The panel is a sheet of paper, bordered and inset in a narrow white margin, with a faint halftone
-picture behind the text and a subtle shade from white at the top left to grey at the bottom right. Raw
+The panel is a sheet of paper, bordered and inset in a narrow very light ochre margin. In WYSIWYG
+mode it has a shadow, an uneven grey line outside its border, a faint halftone picture behind the text and a
+subtle shade from white at the top left to grey at the bottom right; in Raw MD it is plain white. Raw
 markdown is Courier Prime, falling back to the system monospace face when the web font is
 unavailable; WYSIWYG text is in the font chosen in the user settings (§8), which also set
 the text size of both.
@@ -328,6 +329,11 @@ A bar one line high sits above the text and does not scroll with it. It shows in
 - **"This chapter contains n words."** at the right, for a manuscript chapter only. It follows the
   writer's typing.
 
+### Right-click (decided)
+
+A right-click in the edit panel opens the menu for what is under the pointer, or nothing. The browser's own
+menu appears only in the search box, where it pastes.
+
 ### Preview (decided)
 
 The Preview tab replaces the editor with the open chapter as a Word export would show it, read-only.
@@ -336,6 +342,8 @@ The Preview tab replaces the editor with the open chapter as a Word export would
 - The pulldown starts on the template the document was last exported in. Picking another builds the preview
   again. The pick lasts until the page is reloaded or another document is previewed, and does not change
   the template the export dialog starts with.
+- Clicking the tab while it is selected does nothing. The preview is built again when the chapter's attributes
+  are saved, or the editor loads the chapter from the server again.
 - If the edits cannot be saved, or the preview cannot be built or displayed, the response area says why.
 - Opening another chapter, jumping to a place in the text and going offline return to the WYSIWYG editor,
   even when Preview was reached from Raw MD.
@@ -371,8 +379,10 @@ it restructures the document or the knowledge graph.
 
 ### Editor implementation (decided)
 
-The Raw MD view is CodeMirror 6 (`@codemirror/lang-markdown`). Its lines do not wrap, so it fills
-the panel and scrolls both ways, with its horizontal scrollbar along the bottom of the panel. The WYSIWYG view is ProseMirror
+The Raw MD view is CodeMirror 6 (`@codemirror/lang-markdown`). Its long lines wrap to the panel,
+for display only: the later rows of a line are indented by two characters and have no line number, because a
+line break means something in the file. A tag's attribute, such as `data-speakers="…"`, moves to the next row whole
+unless it is wider than a row. The WYSIWYG view is ProseMirror
 holding the canonical text as a paragraph-per-line document, with markdown-it heading detection
 fed to node decorations — so Mode toggling never serializes text back out and the round trip is
 byte-stable by construction. Spelling and grammar are checked by the backend (LanguageTool over

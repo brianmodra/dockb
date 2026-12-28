@@ -316,7 +316,7 @@ describe("Chapter attributes in the chapter list's menu", () => {
   it("is not offered in the editor", async () => {
     await openChapter();
 
-    expect(rightClick(host("wysiwyg")).defaultPrevented).toBe(false);
+    rightClick(host("wysiwyg"));
     expect(menuItems()).toEqual([]);
   });
 

@@ -182,9 +182,10 @@ scrollbar, and turns green only while it is dragged. Its Lucide grip icon (`grip
 button whose outline and fill appear only on hover or keyboard focus. The divider is 12px wide to
 grab and to fit that button, but only its middle third is painted.
 
-The edit area is a sheet of paper in a narrow white margin. The sheet is part of what scrolls, so its
+The edit area is a sheet of paper in a narrow `--accent-very-light-ochre` margin. The sheet is part of what scrolls, so its
 texture and borders move with the text, and its top and bottom borders show only at the ends of the
-chapter. `.edit-sheet` is the sheet in WYSIWYG mode and CodeMirror's `.cm-content` in raw mode. It
+chapter. `.edit-sheet` is the sheet in WYSIWYG mode and CodeMirror's `.cm-content` in raw mode. The raw
+sheet is plain white with a border. The WYSIWYG sheet
 shows `assets/stain_halftone_tile_25.jpg` tiled at 50% opacity, with a 1px line of uneven grey
 (`assets/uneven-line.svg`) outside its border and a shadow to the right and below. The shade over it,
 from white at the top left to a subtle grey at the bottom right, stays still.

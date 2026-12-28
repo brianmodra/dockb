@@ -48,8 +48,10 @@ function rangeCovers(range: string, character: string): boolean {
 }
 
 describe("theme colours", () => {
-  it("colours the scrollbar thumb #c7d3c0", () => {
-    expect(resolvedRuleBody("::-webkit-scrollbar-thumb")).toContain("#c7d3c0");
+  it("colours the scrollbar thumb with the scrollbar colour", () => {
+    expect(ruleBody("::-webkit-scrollbar-thumb")).toContain("background: var(--scrollbar)");
+    expect(css).toContain("scrollbar-color: var(--scrollbar) transparent");
+    expect(palette).toMatch(/--scrollbar: #/);
   });
 
   it("draws 17px scrollbars, vertical and horizontal, with an 11px thumb", () => {
@@ -191,17 +193,17 @@ describe("theme colours", () => {
   describe("the paper behind the text", () => {
     const sheets = ['.edit-panel:not([data-mode="raw"]) .edit-sheet', '.edit-panel[data-mode="raw"] .cm-content'];
     const rule = (pseudo: string): string => ruleBody(sheets.map((sheet) => sheet + pseudo).join(",\n"));
+    const wysiwygRule = (pseudo: string): string => ruleBody(`${sheets[0]}${pseudo}`);
 
     it("is part of what scrolls in both modes, so its borders move with the text", () => {
       expect(rule("")).toContain("position: relative");
       expect(rule("")).toContain("min-height: 100%");
-      expect(rule("::before")).toContain("position: absolute");
       expect(rule("::after")).toContain("position: absolute");
       expect(ruleBody("\n.edit-scroll")).not.toMatch(/border|background/);
     });
 
     it("tiles the halftone picture under a half-opaque shade that stays still, from white to a subtle grey", () => {
-      const paper = rule("::after");
+      const paper = wysiwygRule("::after");
       expect(paper).toMatch(
         /linear-gradient\(\s*to bottom right,\s*color-mix\(in srgb, var\(--color-paper-lit\) 50%, transparent\) 15%,\s*color-mix\(in srgb, var\(--color-paper-shaded\) 50%, transparent\) 85%\s*\),\s*url\("\.\/assets\/stain_halftone_tile_25\.jpg"\)/,
       );
@@ -210,19 +212,39 @@ describe("theme colours", () => {
       expect(palette).toContain("--color-paper-shaded: var(--accent-stone);");
     });
 
-    it("is inset in plain white, by 4px at the top and left, 10px at the right and 8px at the bottom", () => {
-      expect(rule("::before")).toContain("inset: 4px 10px 8px 4px");
-      expect(palette).toMatch(/--shadow-paper: 3px 3px 4px /);
-      expect(resolvedRuleBody(".main-row")).toContain("background: #ffffff");
-      expect(ruleBody('[data-testid="panel-edit"]')).not.toContain("background");
-      expect(ruleBody(".edit-panel")).not.toContain("background");
+    it("is inset in very light ochre, by 4px at the top and left, and 5px at the right and bottom, which the shadow fits in", () => {
+      expect(wysiwygRule("::before")).toContain("inset: 4px 5px 5px 4px;");
+      expect(palette).toMatch(/--shadow-paper: 2px 2px 2px /);
+      expect(ruleBody("\n.edit-panel")).toContain("background: var(--accent-very-light-ochre)");
+    });
+
+    it("is plain white in raw mode, without the uneven line or the shadow", () => {
+      expect(ruleBody(`}\n\n${sheets[1]}::after`).trim()).toBe("background: var(--white);");
+      expect(css).not.toContain(`${sheets[1]}::before`);
+    });
+
+    it("indents the later rows of a wrapped raw line, so that each line of the file starts further left", () => {
+      const line = ruleBody(".edit-panel .cm-editor .cm-line");
+      expect(line).toContain("padding-left: calc(6px + 2ch)");
+      expect(line).toContain("text-indent: -2ch");
+    });
+
+    it("moves a raw attribute to the next row whole, unless it is wider than a row", () => {
+      const attribute = ruleBody(".edit-panel .cm-editor .raw-attribute");
+      expect(attribute).toContain("display: inline-block");
+      expect(attribute).toContain("max-width: 100%");
+      expect(attribute).toContain("white-space: pre-wrap");
+    });
+
+    it("has the margin's colour behind the raw line numbers, which stand in it", () => {
+      expect(ruleBody(".edit-panel .cm-editor .cm-gutters")).toContain("background: var(--accent-very-light-ochre)");
     });
 
     it("has a mid grey border, an uneven grey line outside it, and a shadow", () => {
-      expect(rule("::after")).toContain("inset: 5px 11px 9px 5px");
+      expect(rule("::after")).toContain("inset: 5px 6px 6px 5px;");
       expect(rule("::after")).toContain("border: 1px solid var(--neutral-light)");
-      expect(rule("::before")).toContain('url("./assets/uneven-line.svg")');
-      expect(rule("::before")).toContain("box-shadow: var(--shadow-paper)");
+      expect(wysiwygRule("::before")).toContain('url("./assets/uneven-line.svg")');
+      expect(wysiwygRule("::before")).toContain("box-shadow: var(--shadow-paper)");
       expect(existsSync(fileURLToPath(new URL("../src/renderer/assets/uneven-line.svg", import.meta.url)))).toBe(true);
     });
   });
