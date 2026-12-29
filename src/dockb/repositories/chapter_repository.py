@@ -14,6 +14,7 @@ from dockb.models.paragraph import Paragraph
 from dockb.models.scene_break import scene_breaks_from_pairs
 from dockb.models.sentence import Sentence, sentence_from_record
 from dockb.models.token import POS, Token, Type
+from dockb.repositories.passage_invalidation import delete_chapter_index, outdate_rearranged_passages
 from dockb.repositories.token_formatting import token_formatting
 
 logger = logging.getLogger(__name__)
@@ -340,7 +341,12 @@ class ChapterRepository(BaseRepository[Chapter]):
         return _DELETE_CYPHER
 
     def save(self, model: Chapter, *, session: SessionLike | None = None, **parent_ids: str) -> None:
-        """Persist *model*, then its scene breaks, which need its paragraphs in the graph first."""
+        """Persist *model*, then its scene breaks, which need its paragraphs in the graph first.
+
+        The passage index is corrected before the write, while the paragraphs that it removes can still be found.
+        """
+        if not model.dirty:
+            self._correct_passage_index(model, session or self._session, parent_ids["owner"])
         super().save(model, session=session, **parent_ids)
         if model.state in (DataState.NEW, DataState.CHANGED):
             (session or self._session).run(
@@ -351,6 +357,13 @@ class ChapterRepository(BaseRepository[Chapter]):
                     "scene_breaks": [{"id": scene.id, "before": scene.before_paragraph_id} for scene in model.scene_breaks],
                 },
             )
+
+    @staticmethod
+    def _correct_passage_index(model: Chapter, session: SessionLike, owner: str) -> None:
+        if model.state is DataState.CHANGED:
+            outdate_rearranged_passages(session, chapter_id=model.id, paragraph_ids=[p.id for p in model.paragraphs], owner=owner)
+        elif model.state is DataState.DELETED:
+            delete_chapter_index(session, chapter_id=model.id, owner=owner)
 
     def _build_params(self, model: Chapter, **parent_ids: str) -> dict[str, Any]:
         return {

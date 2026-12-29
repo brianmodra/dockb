@@ -1,0 +1,220 @@
+"""Repository for the passage index, which `services/README_passage_search.md` specifies."""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from dockb.infrastructure.neo4j.retry import retry_transient_errors
+from dockb.infrastructure.neo4j.session_like import SessionLike
+from dockb.repositories.passage_invalidation import BLANK_TEXT_HASH, passage_text_hash
+
+_CHAPTER_PARAGRAPHS_CYPHER = """
+MATCH (p:Paragraph)-[rp:PART_OF]->(c:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
+WHERE coalesce(c.category, 'Chapter') <> 'Character'
+RETURN p.id AS id, rp.index AS index,
+  COLLECT {
+    MATCH (s:Sentence)-[rs:PART_OF]->(p)
+    RETURN reduce(text = '', part IN COLLECT {
+      MATCH (t:Token)-[rt:PART_OF]->(s)
+      RETURN coalesce(t.text, '') + coalesce(t.trailing_ws, '') ORDER BY rt.index
+    } | text + part) ORDER BY rs.index
+  } AS sentences,
+  head(COLLECT { MATCH (e:ParagraphEmbedding)-[:PART_OF]->(p) RETURN e.text_hash }) AS text_hash,
+  head(COLLECT { MATCH (x:Passage {stale: false})-[:COVERS]->(p) RETURN x.id }) AS passage_id
+ORDER BY index
+"""
+
+_DELETE_OUTDATED_CYPHER = """
+MATCH (x:Passage)-[:PART_OF]->(:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
+WHERE NOT x.id IN $current_ids
+OPTIONAL MATCH (detail:PassageDetail)-[:PART_OF]->(x)
+DETACH DELETE detail, x
+"""
+
+# `db.create.setNodeVectorProperty` stores 4-byte numbers, where SET would store 8-byte ones.
+_ADD_PASSAGES_CYPHER = """
+UNWIND $passages AS row
+MATCH (c:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
+CREATE (x:Passage {id: row.id, summary: row.summary, meaning: row.meaning, keywords: row.keywords, model: row.model, stale: false})
+CREATE (x)-[:PART_OF]->(c)
+WITH c, x, row
+CALL db.create.setNodeVectorProperty(x, 'embedding', row.embedding)
+UNWIND row.paragraph_ids AS paragraph_id
+MATCH (p:Paragraph {id: paragraph_id})-[:PART_OF]->(c)
+CREATE (x)-[:COVERS]->(p)
+"""
+
+_ADD_DETAILS_CYPHER = """
+UNWIND $details AS row
+MATCH (x:Passage {id: row.passage_id})-[:PART_OF]->(:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
+CREATE (detail:PassageDetail {id: row.id, text: row.text})-[:PART_OF]->(x)
+WITH detail, row
+CALL db.create.setNodeVectorProperty(detail, 'embedding', row.embedding)
+"""
+
+_REMOVE_REPLACED_EMBEDDINGS_CYPHER = """
+MATCH (e:ParagraphEmbedding)-[:PART_OF]->(p:Paragraph)-[:PART_OF]->(:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
+WHERE p.id IN $paragraph_ids
+DETACH DELETE e
+"""
+
+_ADD_PARAGRAPH_EMBEDDINGS_CYPHER = """
+UNWIND $embeddings AS row
+MATCH (p:Paragraph {id: row.paragraph_id})-[:PART_OF]->(:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
+CREATE (e:ParagraphEmbedding {id: row.id, text_hash: row.text_hash})-[:PART_OF]->(p)
+WITH e, row
+CALL db.create.setNodeVectorProperty(e, 'embedding', row.embedding)
+"""
+
+
+@dataclass(frozen=True)
+class ChapterParagraph:
+    """A paragraph as it stands in its chapter, and whether a current passage covers it."""
+
+    id: str
+    index: int
+    text: str
+    covered: bool
+
+
+@dataclass(frozen=True)
+class EmbeddedText:
+    """A text and its embedding."""
+
+    text: str
+    embedding: list[float]
+
+
+@dataclass(frozen=True)
+class DescribedParagraph:
+    """A paragraph with the text that was described. A blank one has no embedding."""
+
+    id: str
+    text: str
+    embedding: list[float] | None
+
+
+@dataclass(frozen=True)
+class DescribedPassage:  # pylint: disable=too-many-instance-attributes
+    """A model's description of consecutive paragraphs, with its embeddings."""
+
+    summary: str
+    meaning: str
+    keywords: list[str]
+    model: str
+    embedding: list[float]
+    details: list[EmbeddedText]
+    paragraphs: list[DescribedParagraph]
+
+
+def _are_consecutive(positions: Sequence[int]) -> bool:
+    return max(positions) - min(positions) + 1 == len(set(positions)) == len(positions)
+
+
+class _IndexedChapter:
+    """A chapter's text and passages at one moment."""
+
+    def __init__(self, records: Iterable[Any]) -> None:
+        rows = list(records)
+        self._positions = {str(row["id"]): position for position, row in enumerate(rows)}
+        self._texts = [" ".join(" ".join(sentence.split()) for sentence in row["sentences"]).strip() for row in rows]
+        passages: dict[str, list[int]] = {}
+        for position, row in enumerate(rows):
+            if row["passage_id"] is not None:
+                passages.setdefault(str(row["passage_id"]), []).append(position)
+        embedded_as = [row["text_hash"] or BLANK_TEXT_HASH for row in rows]
+        self.current_passage_ids = [
+            passage_id
+            for passage_id, positions in passages.items()
+            if _are_consecutive(positions) and all(embedded_as[i] == passage_text_hash(self._texts[i]) for i in positions)
+        ]
+        self._covered = {position for passage_id in self.current_passage_ids for position in passages[passage_id]}
+
+    def paragraphs(self) -> list[ChapterParagraph]:
+        """The paragraphs in reading order."""
+        return [ChapterParagraph(id, i, self._texts[i], i in self._covered) for id, i in self._positions.items()]
+
+    def accept(self, passages: list[DescribedPassage]) -> list[DescribedPassage]:
+        """The *passages* that describe this text, without those that overlap a current or an earlier one."""
+        accepted = []
+        for passage in passages:
+            positions = [self._positions[p.id] for p in passage.paragraphs if p.id in self._positions]
+            if (
+                positions
+                and len(positions) == len(passage.paragraphs)
+                and _are_consecutive(positions)
+                and not self._covered.intersection(positions)
+                and all(passage_text_hash(p.text) == passage_text_hash(self._texts[self._positions[p.id]]) for p in passage.paragraphs)
+            ):
+                self._covered.update(positions)
+                accepted.append(passage)
+        return accepted
+
+
+class PassageRepository:
+    """Reads what a chapter's index still lacks, and writes its passages."""
+
+    def __init__(self, session: SessionLike) -> None:
+        self._session = session
+
+    def list_paragraphs(self, chapter_id: str, owner: str) -> list[ChapterParagraph]:
+        """*owner*'s chapter in reading order, or nothing for a character chapter or one that is not theirs."""
+        return self._read(self._session, chapter_id, owner).paragraphs()
+
+    def add_passages(self, chapter_id: str, passages: list[DescribedPassage], owner: str) -> int:
+        """Store the *passages* that still match the chapter, delete its outdated ones, and count the stored."""
+
+        def check_then_write() -> int:
+            with self._session.begin_transaction(metadata={"owner": owner}) as tx:
+                chapter = self._read(tx, chapter_id, owner)
+                accepted = chapter.accept(passages)
+                if accepted:
+                    scope = {"chapter_id": chapter_id, "owner": owner}
+                    tx.run(_DELETE_OUTDATED_CYPHER, {**scope, "current_ids": chapter.current_passage_ids})
+                    self._write(tx, scope, accepted)
+                return len(accepted)
+
+        return retry_transient_errors(check_then_write)
+
+    @staticmethod
+    def _read(session: SessionLike, chapter_id: str, owner: str) -> _IndexedChapter:
+        return _IndexedChapter(session.run(_CHAPTER_PARAGRAPHS_CYPHER, {"chapter_id": chapter_id, "owner": owner}))
+
+    @staticmethod
+    def _write(session: SessionLike, scope: dict[str, str], passages: list[DescribedPassage]) -> None:
+        identified = [(str(uuid.uuid4()), passage) for passage in passages]
+        paragraphs = [paragraph for passage in passages for paragraph in passage.paragraphs]
+        passage_rows = [
+            {
+                "id": passage_id,
+                "summary": passage.summary,
+                "meaning": passage.meaning,
+                "keywords": passage.keywords,
+                "model": passage.model,
+                "embedding": passage.embedding,
+                "paragraph_ids": [paragraph.id for paragraph in passage.paragraphs],
+            }
+            for passage_id, passage in identified
+        ]
+        detail_rows = [
+            {"id": str(uuid.uuid4()), "passage_id": passage_id, "text": detail.text, "embedding": detail.embedding}
+            for passage_id, passage in identified
+            for detail in passage.details
+        ]
+        embedding_rows = [
+            {
+                "id": str(uuid.uuid4()),
+                "paragraph_id": paragraph.id,
+                "text_hash": passage_text_hash(paragraph.text),
+                "embedding": paragraph.embedding,
+            }
+            for paragraph in paragraphs
+            if paragraph.embedding is not None
+        ]
+        session.run(_ADD_PASSAGES_CYPHER, {**scope, "passages": passage_rows})
+        session.run(_ADD_DETAILS_CYPHER, {**scope, "details": detail_rows})
+        session.run(_REMOVE_REPLACED_EMBEDDINGS_CYPHER, {**scope, "paragraph_ids": [paragraph.id for paragraph in paragraphs]})
+        session.run(_ADD_PARAGRAPH_EMBEDDINGS_CYPHER, {**scope, "embeddings": embedding_rows})

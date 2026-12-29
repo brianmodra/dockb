@@ -1,0 +1,455 @@
+"""Integration test: the passage index is stored whole, and follows every edit of the text it describes."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+
+from dockb.infrastructure.neo4j.unit_of_work import UnitOfWork
+from dockb.models.base import DataState, DockbModel
+from dockb.models.chapter import Chapter
+from dockb.models.document import Document
+from dockb.models.paragraph import Paragraph
+from dockb.models.sentence import Sentence
+from dockb.models.token import Token
+from dockb.models.utils.dockb_collection import InsertionMode
+from dockb.repositories.chapter_repository import ChapterRepository
+from dockb.repositories.document_repository import DocumentRepository
+from dockb.repositories.paragraph_repository import ParagraphRepository
+from dockb.repositories.passage_repository import DescribedParagraph, DescribedPassage, EmbeddedText, PassageRepository
+from dockb.repositories.sentence_repository import SentenceRepository
+
+pytestmark = pytest.mark.integration
+
+OWNER = "acct-passages"
+OTHER = "acct-passages-other"
+PREFIX = "passage-test-"
+VECTOR = [0.1, 0.2, 0.3]
+
+_CLEANUP_CYPHER = """
+MATCH (n) WHERE n.id STARTS WITH $prefix
+OPTIONAL MATCH (x:Passage|ParagraphEmbedding)-[:PART_OF|COVERS]->(n)
+OPTIONAL MATCH (detail:PassageDetail)-[:PART_OF]->(x)
+DETACH DELETE detail, x, n
+"""
+_DELETE_LEFTOVERS_CYPHER = "MATCH (n:Passage|PassageDetail|ParagraphEmbedding) WHERE n.id IN $ids DETACH DELETE n"
+_INDEX_IDS_CYPHER = """
+MATCH (:Document {owner: $owner})<-[:PART_OF]-(:Chapter)<-[:PART_OF]-(x:Passage)
+OPTIONAL MATCH (detail:PassageDetail)-[:PART_OF]->(x)
+WITH collect(DISTINCT x.id) + collect(DISTINCT detail.id) AS passage_ids
+OPTIONAL MATCH (:Document {owner: $owner})<-[:PART_OF]-(:Chapter)<-[:PART_OF]-(:Paragraph)<-[:PART_OF]-(e:ParagraphEmbedding)
+WITH passage_ids, collect(DISTINCT e.id) AS embedding_ids
+RETURN passage_ids + embedding_ids AS ids
+"""
+_PASSAGES_CYPHER = """
+MATCH (:Document {owner: $owner})<-[:PART_OF]-(:Chapter)<-[:PART_OF]-(x:Passage)
+RETURN x.summary AS summary, x.stale AS stale
+"""
+
+
+def _sentence(own_id: str, text: str) -> Sentence:
+    sentence = Sentence(id=f"{PREFIX}s{own_id}", state=DataState.NEW)
+    words = text.split()
+    sentence.tokens[:] = [Token(id=f"{PREFIX}t{own_id}-{i}", text=word, trailing_ws=" ") for i, word in enumerate(words)]
+    return sentence
+
+
+class _Book:
+    """Two chapters of four paragraphs. In each, one passage covers paragraphs 1 and 2, and another 3 and 4."""
+
+    def __init__(self, session: Any) -> None:
+        self.session = session
+        self.passages = PassageRepository(session)
+        self.document = Document(id=f"{PREFIX}d", title="Passage test", owner=OWNER, state=DataState.NEW)
+        for c in "12":
+            chapter = Chapter(id=f"{PREFIX}c{c}", title=f"Passages {c}", state=DataState.NEW)
+            self.document.append_child(chapter)
+            for p in "1234":
+                chapter.append_child(self.new_paragraph(f"{c}{p}", f"text {c}{p}"))
+        self.write(self.document, *self.document.chapters, *[p for c in self.document.chapters for p in c.paragraphs])
+
+    @staticmethod
+    def new_paragraph(own_id: str, text: str) -> Paragraph:
+        """A paragraph of one sentence."""
+        paragraph = Paragraph(id=f"{PREFIX}p{own_id}", state=DataState.NEW)
+        paragraph.append_child(_sentence(own_id, text))
+        return paragraph
+
+    def chapter(self, number: int) -> Chapter:
+        """The chapter counted from 1."""
+        return self.document.chapters[number - 1]
+
+    def paragraph(self, own_id: str) -> Paragraph:
+        """The paragraph such as `12`, the second of the first chapter."""
+        return next(p for c in self.document.chapters for p in c.paragraphs if p.id == f"{PREFIX}p{own_id}")
+
+    def write(self, *models: DockbModel) -> None:
+        """Persist *models*, and the sentences of the paragraphs among them, in one unit of work."""
+        uow = UnitOfWork(
+            repos={
+                Document: DocumentRepository(self.session),
+                Chapter: ChapterRepository(self.session),
+                Paragraph: ParagraphRepository(self.session),
+                Sentence: SentenceRepository(self.session),
+            }
+        )
+        written = list(models)
+        for model in models:
+            if isinstance(model, Paragraph) and model.state is not DataState.DELETED:
+                written += model.sentences
+        for model in written:
+            uow.register(model, **self._parent_ids(model))
+        uow.commit()
+        for model in written:
+            model.state = DataState.SYNC
+
+    @staticmethod
+    def _parent_ids(model: DockbModel) -> dict[str, str]:
+        if isinstance(model, Document):
+            return {}
+        key = {Chapter: "document_id", Paragraph: "chapter_id", Sentence: "paragraph_id"}[type(model)]
+        parent = model.get_parent()
+        return {key: parent.id if parent is not None else "", "owner": OWNER}
+
+    def rewrite(self, own_id: str, text: str) -> None:
+        """Save the paragraph with *text* as the editor does."""
+        paragraph = self.paragraph(own_id)
+        paragraph.delete_child(paragraph.sentences[0].id)
+        paragraph.append_child(_sentence(f"{own_id}-new", text))
+        paragraph.state = DataState.CHANGED
+        self.write(paragraph)
+
+    def describe(self, *own_ids: str, summary: str = "") -> DescribedPassage:
+        """A passage of the paragraphs as the graph has them now."""
+        texts = {p.id: p.text for c in "12" for p in self.passages.list_paragraphs(f"{PREFIX}c{c}", OWNER)}
+        return DescribedPassage(
+            summary=summary or "+".join(own_ids),
+            meaning="a meaning",
+            keywords=["loss", "travel"],
+            model="test-model",
+            embedding=VECTOR,
+            details=[EmbeddedText("a cracked bell", VECTOR), EmbeddedText("a red coat", VECTOR)],
+            paragraphs=[
+                DescribedParagraph(f"{PREFIX}p{own}", texts[f"{PREFIX}p{own}"], VECTOR if texts[f"{PREFIX}p{own}"].strip() else None)
+                for own in own_ids
+            ],
+        )
+
+    def index(self) -> None:
+        """Index both chapters whole."""
+        for c in "12":
+            assert (
+                self.passages.add_passages(f"{PREFIX}c{c}", [self.describe(f"{c}1", f"{c}2"), self.describe(f"{c}3", f"{c}4")], OWNER) == 2
+            )
+
+    def stored(self) -> dict[str, bool]:
+        """Each stored passage's summary, and whether it is stale."""
+        return {row["summary"]: row["stale"] for row in self.session.run(_PASSAGES_CYPHER, {"owner": OWNER})}
+
+    def index_ids(self) -> set[str]:
+        """The ids of every index node that can be reached from the document."""
+        return set(self.session.run(_INDEX_IDS_CYPHER, {"owner": OWNER}).single()["ids"])
+
+    def existing(self, ids: set[str]) -> set[str]:
+        """Which of *ids* are still in the graph, reachable or not."""
+        cypher = "MATCH (n:Passage|PassageDetail|ParagraphEmbedding) WHERE n.id IN $ids RETURN n.id AS id"
+        return {row["id"] for row in self.session.run(cypher, {"ids": list(ids)})}
+
+    def embedded(self) -> set[str]:
+        """The paragraphs that have an embedding."""
+        cypher = "MATCH (e:ParagraphEmbedding)-[:PART_OF]->(p:Paragraph) WHERE p.id STARTS WITH $prefix RETURN p.id AS id"
+        return {row["id"].removeprefix(f"{PREFIX}p") for row in self.session.run(cypher, {"prefix": PREFIX})}
+
+    def uncovered(self, chapter: int = 1) -> list[str]:
+        """The paragraphs of the chapter that the index still lacks."""
+        rows = self.passages.list_paragraphs(f"{PREFIX}c{chapter}", OWNER)
+        return [row.id.removeprefix(f"{PREFIX}p") for row in rows if not row.covered]
+
+
+@pytest.fixture(name="book")
+def _book(neo4j_session: Any) -> Iterator[_Book]:
+    neo4j_session.run(_CLEANUP_CYPHER, {"prefix": PREFIX}).consume()
+    book = _Book(neo4j_session)
+    book.index()
+    ids = book.index_ids()
+    yield book
+    neo4j_session.run(_DELETE_LEFTOVERS_CYPHER, {"ids": list(ids)}).consume()
+    neo4j_session.run(_CLEANUP_CYPHER, {"prefix": PREFIX}).consume()
+
+
+_ALL = {"11+12": False, "13+14": False, "21+22": False, "23+24": False}
+_EVERY_PARAGRAPH = {f"{c}{p}" for c in "12" for p in "1234"}
+
+
+def test_a_passage_is_stored_with_its_details_paragraphs_and_embeddings(book: _Book) -> None:
+    record = book.session.run(
+        """
+        MATCH (x:Passage {summary: '11+12'})-[:PART_OF]->(c:Chapter {id: $chapter_id})
+        RETURN x.meaning AS meaning, x.keywords AS keywords, x.model AS model, x.embedding AS embedding,
+          COLLECT { MATCH (x)-[:COVERS]->(p:Paragraph)-[r:PART_OF]->(c) RETURN p.id ORDER BY r.index } AS covers,
+          COLLECT { MATCH (d:PassageDetail)-[:PART_OF]->(x) RETURN [d.text, size(d.embedding)] ORDER BY d.text } AS details,
+          COLLECT { MATCH (x)-[:COVERS]->(p)<-[:PART_OF]-(e:ParagraphEmbedding) RETURN size(e.embedding) } AS sizes
+        """,
+        {"chapter_id": f"{PREFIX}c1"},
+    ).single()
+
+    assert (record["meaning"], record["keywords"], record["model"]) == ("a meaning", ["loss", "travel"], "test-model")
+    assert record["covers"] == [f"{PREFIX}p11", f"{PREFIX}p12"]
+    assert record["details"] == [["a cracked bell", 3], ["a red coat", 3]]
+    assert record["sizes"] == [3, 3]
+    assert record["embedding"] == pytest.approx(VECTOR)
+
+
+def test_every_embedding_is_stored_as_4_byte_numbers(book: _Book) -> None:
+    cypher = "MATCH (n:Passage|PassageDetail|ParagraphEmbedding) WHERE n.id IN $ids RETURN n.embedding[0] AS first"
+    firsts = [row["first"] for row in book.session.run(cypher, {"ids": list(book.index_ids())})]
+
+    assert len(firsts) == 4 + 8 + 8
+    # 0.1 has no exact binary form, so the 4-byte number nearest to it is not the 8-byte one.
+    assert all(first != 0.1 and first == pytest.approx(0.1) for first in firsts)
+
+
+def test_paragraphs_are_listed_in_reading_order_with_their_text(book: _Book) -> None:
+    rows = book.passages.list_paragraphs(f"{PREFIX}c1", OWNER)
+
+    assert [(row.id.removeprefix(PREFIX), row.index, row.text, row.covered) for row in rows] == [
+        (f"p1{n}", n - 1, f"text 1{n}", True) for n in range(1, 5)
+    ]
+
+
+def test_a_changed_paragraph_loses_its_embedding_and_outdates_only_its_passage(book: _Book) -> None:
+    book.rewrite("12", "other words")
+
+    assert book.stored() == {**_ALL, "11+12": True}
+    assert book.embedded() == _EVERY_PARAGRAPH - {"12"}
+    assert book.uncovered() == ["11", "12"]
+
+
+def test_a_paragraph_saved_without_a_batch_is_outdated_too(book: _Book) -> None:
+    paragraph = book.paragraph("12")
+    paragraph.sentences[0].tokens[0].text = "other"
+    paragraph.state = DataState.CHANGED
+
+    ParagraphRepository(book.session).save(paragraph, chapter_id=f"{PREFIX}c1", owner=OWNER)
+
+    assert book.stored() == {**_ALL, "11+12": True}
+    assert book.embedded() == _EVERY_PARAGRAPH - {"12"}
+
+
+def test_a_save_that_keeps_the_text_keeps_the_index(book: _Book) -> None:
+    paragraph = book.paragraph("12")
+    paragraph.manual_speakers = ["1:Mary@3fa2"]
+    paragraph.state = book.chapter(1).state = book.document.state = DataState.CHANGED
+
+    book.write(book.document, book.chapter(1), paragraph)
+
+    assert book.stored() == _ALL
+    assert book.embedded() == _EVERY_PARAGRAPH
+    assert not book.uncovered()
+
+
+@pytest.mark.parametrize("batched", [True, False])
+def test_a_deleted_paragraph_outdates_its_passage_and_takes_its_embedding(book: _Book, batched: bool) -> None:
+    before = book.index_ids()
+    paragraph = book.paragraph("12")
+    paragraph.state = DataState.DELETED
+
+    if batched:
+        book.write(paragraph)
+    else:
+        ParagraphRepository(book.session).save(paragraph, chapter_id="", owner=OWNER)
+
+    assert book.stored() == {**_ALL, "11+12": True}
+    assert len(before - book.existing(before)) == 1
+    assert book.uncovered() == ["11"]
+
+
+def test_a_chapter_that_loses_a_paragraph_outdates_its_passage_and_drops_the_embedding(book: _Book) -> None:
+    before = book.index_ids()
+    book.chapter(1).delete_child(f"{PREFIX}p11")
+    book.chapter(1).state = DataState.CHANGED
+
+    book.write(book.chapter(1))
+
+    assert book.stored() == {**_ALL, "11+12": True}
+    assert len(before - book.existing(before)) == 1
+
+
+def test_a_paragraph_inserted_inside_a_passage_outdates_it(book: _Book) -> None:
+    chapter = book.chapter(1)
+    added = book.new_paragraph("1x", "an insertion")
+    chapter.insert_child(added, InsertionMode.AFTER, after=f"{PREFIX}p11")
+    chapter.state = DataState.CHANGED
+
+    book.write(chapter, added)
+
+    assert book.stored() == {**_ALL, "11+12": True}
+    assert book.uncovered() == ["11", "1x", "12"]
+
+
+def test_a_paragraph_inserted_between_two_passages_outdates_neither(book: _Book) -> None:
+    chapter = book.chapter(1)
+    added = book.new_paragraph("1x", "an insertion")
+    chapter.insert_child(added, InsertionMode.AFTER, after=f"{PREFIX}p12")
+    chapter.state = DataState.CHANGED
+
+    book.write(chapter, added)
+
+    assert book.stored() == _ALL
+    assert book.uncovered() == ["1x"]
+
+
+def test_a_paragraph_moved_to_another_chapter_outdates_its_passage_and_keeps_its_embedding(book: _Book) -> None:
+    source, target = book.document.chapters
+    target.append_child(source.paragraphs[0])
+    source.state = target.state = DataState.CHANGED
+
+    book.write(target, source)
+
+    assert book.stored() == {**_ALL, "11+12": True}
+    assert book.embedded() == _EVERY_PARAGRAPH
+    assert (book.uncovered(1), book.uncovered(2)) == (["12"], ["11"])
+
+
+def test_a_deleted_chapter_takes_its_whole_index(book: _Book) -> None:
+    before = book.index_ids()
+    book.chapter(1).state = DataState.DELETED
+
+    book.write(book.chapter(1))
+
+    assert book.stored() == {"21+22": False, "23+24": False}
+    assert book.existing(before) == book.index_ids()
+    assert len(book.index_ids()) == len(before) / 2
+
+
+def test_a_document_that_loses_a_chapter_drops_only_that_chapters_index(book: _Book) -> None:
+    before = book.index_ids()
+    book.document.delete_child(f"{PREFIX}c1")
+    book.document.state = DataState.CHANGED
+
+    book.write(book.document)
+
+    assert book.stored() == {"21+22": False, "23+24": False}
+    assert book.existing(before) == book.index_ids()
+
+
+def test_a_deleted_document_takes_its_whole_index(book: _Book) -> None:
+    before = book.index_ids()
+    book.document.state = DataState.DELETED
+
+    book.write(book.document)
+
+    assert not book.existing(before)
+
+
+def test_text_changed_without_saving_its_paragraph_is_found_by_the_next_indexing(book: _Book) -> None:
+    sentence = book.paragraph("12").sentences[0]
+    sentence.tokens[0].text = "other"
+    sentence.state = DataState.CHANGED
+
+    book.write(sentence)
+
+    assert book.uncovered() == ["11", "12"]
+
+
+def test_describing_a_passage_again_replaces_the_outdated_one(book: _Book) -> None:
+    before = book.index_ids()
+    book.rewrite("12", "other words")
+
+    assert book.passages.add_passages(f"{PREFIX}c1", [book.describe("11", "12", summary="again")], OWNER) == 1
+
+    assert book.stored() == {"again": False, "13+14": False, "21+22": False, "23+24": False}
+    assert not book.uncovered()
+    assert len(book.index_ids()) == len(before)
+    # The outdated passage, its two details, and both paragraphs' embeddings are gone.
+    assert len(before - book.existing(before)) == 5
+
+
+def test_an_answer_about_text_that_has_since_changed_is_dropped(book: _Book) -> None:
+    book.rewrite("12", "other words")
+    book.rewrite("13", "more words")
+    answers = [book.describe("11", "12", summary="old"), book.describe("13", "14", summary="new")]
+    paragraph = book.paragraph("12")
+    paragraph.sentences[0].tokens[0].text = "changed meanwhile"
+    paragraph.state = paragraph.sentences[0].state = DataState.CHANGED
+    book.write(paragraph)
+
+    assert book.passages.add_passages(f"{PREFIX}c1", answers, OWNER) == 1
+
+    assert book.stored() == {"new": False, "21+22": False, "23+24": False}
+    assert book.uncovered() == ["11", "12"]
+
+
+def test_an_answer_for_paragraphs_that_no_longer_stand_together_is_dropped(book: _Book) -> None:
+    book.rewrite("12", "other words")
+    book.rewrite("13", "more words")
+
+    assert book.passages.add_passages(f"{PREFIX}c1", [book.describe("11", "13")], OWNER) == 0
+
+
+def test_an_answer_for_paragraphs_of_another_chapter_is_dropped(book: _Book) -> None:
+    book.rewrite("12", "other words")
+
+    assert book.passages.add_passages(f"{PREFIX}c2", [book.describe("11", "12")], OWNER) == 0
+
+
+def test_a_paragraph_is_never_covered_twice(book: _Book) -> None:
+    before = book.stored()
+    assert book.passages.add_passages(f"{PREFIX}c1", [book.describe("12", "13", summary="overlap")], OWNER) == 0
+    assert book.stored() == before
+
+    book.rewrite("12", "other words")
+    answers = [book.describe("11", "12", summary="first"), book.describe("12", summary="second")]
+    assert book.passages.add_passages(f"{PREFIX}c1", answers, OWNER) == 1
+    assert "second" not in book.stored()
+
+
+def test_a_blank_paragraph_is_covered_without_an_embedding(book: _Book) -> None:
+    book.rewrite("12", " ")
+
+    assert book.passages.add_passages(f"{PREFIX}c1", [book.describe("11", "12")], OWNER) == 1
+    assert book.embedded() == _EVERY_PARAGRAPH - {"12"}
+    assert not book.uncovered()
+
+    book.paragraph("12").state = DataState.CHANGED
+    book.write(book.paragraph("12"))
+    assert not book.uncovered()
+
+    book.paragraph("12").append_child(_sentence("12-more", "words at last"))
+    book.paragraph("12").state = DataState.CHANGED
+    book.write(book.paragraph("12"))
+    assert book.uncovered() == ["11", "12"]
+
+
+def test_a_character_chapter_is_not_indexed(book: _Book) -> None:
+    book.rewrite("12", "other words")
+    answer = book.describe("11", "12")
+    book.chapter(1).category = "Character"
+    book.chapter(1).state = DataState.CHANGED
+    book.write(book.chapter(1))
+
+    assert not book.passages.list_paragraphs(f"{PREFIX}c1", OWNER)
+    assert book.passages.add_passages(f"{PREFIX}c1", [answer], OWNER) == 0
+
+
+def test_another_account_can_neither_read_nor_change_the_index(book: _Book) -> None:
+    book.rewrite("12", "other words")
+    answer = book.describe("11", "12", summary="intruder")
+    before = (book.stored(), book.index_ids())
+
+    assert not book.passages.list_paragraphs(f"{PREFIX}c1", OTHER)
+    assert book.passages.add_passages(f"{PREFIX}c1", [answer], OTHER) == 0
+
+    paragraph = book.new_paragraph("13", "stolen")
+    chapter = Chapter(id=f"{PREFIX}c1", title="Passages 1")
+    paragraphs, chapters = ParagraphRepository(book.session), ChapterRepository(book.session)
+    for state in (DataState.CHANGED, DataState.DELETED):
+        paragraph.state = chapter.state = state
+        paragraphs.save(paragraph, chapter_id=chapter.id, owner=OTHER)
+        paragraphs.save_many([(paragraph, {"chapter_id": chapter.id, "owner": OTHER})])
+        chapters.save(chapter, document_id=f"{PREFIX}d", owner=OTHER)
+    DocumentRepository(book.session).save(Document(id=f"{PREFIX}d", title="Passage test", owner=OTHER, state=DataState.DELETED))
+
+    assert (book.stored(), book.index_ids()) == before

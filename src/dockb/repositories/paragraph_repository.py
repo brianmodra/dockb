@@ -10,6 +10,7 @@ from dockb.models.paragraph import Paragraph
 from dockb.models.sentence import Sentence, sentence_from_record
 from dockb.models.token import POS, Token, Type
 from dockb.repositories.ownership import owned_node_exists
+from dockb.repositories.passage_invalidation import forget_deleted_paragraphs, outdate_changed_paragraphs, passage_text_hash
 from dockb.repositories.token_formatting import token_formatting
 
 logger = logging.getLogger(__name__)
@@ -146,6 +147,26 @@ class ParagraphRepository(BaseRepository[Paragraph]):
     def _delete_cypher(self) -> str:
         return _DELETE_CYPHER
 
+    def save(self, model: Paragraph, *, session: SessionLike | None = None, **parent_ids: str) -> None:
+        """Persist *model*, correcting the passage index first."""
+        if not model.dirty:
+            self._correct_passage_index([(model, parent_ids)], session or self._session)
+        super().save(model, session=session, **parent_ids)
+
+    @staticmethod
+    def _correct_passage_index(entries: list[tuple[Paragraph, dict[str, str]]], session: SessionLike) -> None:
+        """Runs before the write, while the paragraphs it deletes can still be found."""
+        changed, deleted = (
+            [
+                {"paragraph_id": model.id, "owner": parent_ids["owner"], "text_hash": passage_text_hash(model.get_text())}
+                for model, parent_ids in entries
+                if model.state is state
+            ]
+            for state in (DataState.CHANGED, DataState.DELETED)
+        )
+        outdate_changed_paragraphs(session, changed)
+        forget_deleted_paragraphs(session, deleted)
+
     def _build_params(self, model: Paragraph, **parent_ids: str) -> dict[str, Any]:
         return {
             "chapter_id": parent_ids["chapter_id"],
@@ -167,6 +188,7 @@ class ParagraphRepository(BaseRepository[Paragraph]):
         for model, _ in entries:
             if model.dirty:
                 raise ValueError(f"{type(model).__name__} is dirty, cannot save")
+        self._correct_passage_index(entries, session or self._session)
         for state, cypher in (
             (DataState.NEW, _NEW_ROWS_CYPHER),
             (DataState.CHANGED, _CHANGED_ROWS_CYPHER),

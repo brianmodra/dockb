@@ -28,6 +28,11 @@ chapter's breaks that the model no longer has; `load` and `DocumentRepository.lo
 break whose paragraph was deleted on its own is not read, and goes at the chapter's next save.
 Deleting a chapter or a document deletes its breaks.
 
+The chapter, paragraph and document repositories also keep the passage index true to the text they save,
+through `passage_invalidation.py`. Its statements run before the write, because afterwards the paragraphs
+that the write deletes can no longer be found.
+[`README_passage_search.md`](../services/README_passage_search.md) says what a save does to the index.
+
 Chapter-level paths that only need the document's title or chapter ids use
 `DocumentRepository.load_shell` (attrs + chapter id stubs, no paragraph
 hierarchy). The full `load` is for paths that render whole documents, such as

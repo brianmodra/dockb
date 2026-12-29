@@ -17,9 +17,16 @@ _OWNER = "acct-1"
 # ---------------------------------------------------------------------------
 
 
+def manuscript_calls(mock_session: MagicMock) -> list[Any]:
+    """The session.run() calls, without those for the passage index, which `tests/integration/test_passage_index.py` covers."""
+    return [
+        call for call in mock_session.run.call_args_list if not any(label in call.args[0] for label in (":Passage", ":ParagraphEmbedding"))
+    ]
+
+
 def extract_call(mock_session: MagicMock, call_index: int = 0) -> tuple[str, dict[str, Any]]:
-    """Return (cypher, params_dict) from the *call_index*-th session.run() call."""
-    call = mock_session.run.call_args_list[call_index]
+    """Return (cypher, params_dict) from the *call_index*-th session.run() call that writes or reads the manuscript."""
+    call = manuscript_calls(mock_session)[call_index]
     cypher: str = call.args[0]
     if len(call.args) > 1:
         params: dict[str, Any] = call.args[1]
@@ -302,7 +309,7 @@ class TestSaveMany:
             ]
         )
 
-        assert neo4j_session.run.call_count == 2
+        assert [extract_call(neo4j_session, i)[1]["rows"][0]["paragraph_id"] for i in (0, 1)] == ["p1", "p2"]
 
     def test_raises_on_dirty_entry_without_running(self, paragraph_repo, neo4j_session):
         dirty = Paragraph(id="p1", state=DataState.NEW)

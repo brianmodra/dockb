@@ -20,9 +20,16 @@ _OWNER = "acct-1"
 # ---------------------------------------------------------------------------
 
 
+def manuscript_calls(mock_session: MagicMock) -> list[Any]:
+    """The session.run() calls, without those for the passage index, which `tests/integration/test_passage_index.py` covers."""
+    return [
+        call for call in mock_session.run.call_args_list if not any(label in call.args[0] for label in (":Passage", ":ParagraphEmbedding"))
+    ]
+
+
 def extract_call(mock_session: MagicMock, call_index: int = 0) -> tuple[str, dict[str, Any]]:
-    """Return (cypher, params_dict) from the *call_index*-th session.run() call."""
-    call = mock_session.run.call_args_list[call_index]
+    """Return (cypher, params_dict) from the *call_index*-th session.run() call that writes or reads the manuscript."""
+    call = manuscript_calls(mock_session)[call_index]
     cypher: str = call.args[0]
     if len(call.args) > 1:
         params: dict[str, Any] = call.args[1]
@@ -1097,7 +1104,7 @@ class TestSceneBreaks:
     def test_a_saved_chapter_writes_its_breaks_after_its_paragraphs(self, chapter_repo, neo4j_session, chapter, state):
         chapter_repo.save(self._chapter_with_a_break(chapter, state), document_id="d1", owner=_OWNER)
 
-        assert neo4j_session.run.call_count == 2
+        assert len(manuscript_calls(neo4j_session)) == 2
         cypher, params = extract_call(neo4j_session, 1)
         assert "MERGE (sb:SceneBreak {id: b.id})" in cypher
         assert "MERGE (sb)-[:PRECEDES]->(p)" in cypher
@@ -1125,7 +1132,7 @@ class TestSceneBreaks:
 
         cypher, _ = extract_call(neo4j_session)
         assert "(sb:SceneBreak)-[:PART_OF]->(c)" in cypher
-        assert neo4j_session.run.call_count == 1
+        assert len(manuscript_calls(neo4j_session)) == 1
 
     def test_load_reads_the_breaks(self, chapter_repo, neo4j_session):
         neo4j_session.run.return_value = [

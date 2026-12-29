@@ -5,6 +5,7 @@ from typing import Any
 
 from dockb.dialogue_quotes import stored_dialogue_quotes
 from dockb.infrastructure.neo4j.base import BaseRepository
+from dockb.infrastructure.neo4j.session_like import SessionLike
 from dockb.models.base import DataState
 from dockb.models.chapter import Chapter
 from dockb.models.document import Document
@@ -13,6 +14,7 @@ from dockb.models.scene_break import scene_breaks_from_pairs
 from dockb.models.sentence import Sentence, sentence_from_record
 from dockb.models.token import POS, Token, Type
 from dockb.repositories.chapter_repository import SCENE_BREAKS_COLUMN
+from dockb.repositories.passage_invalidation import delete_document_index
 from dockb.repositories.token_formatting import token_formatting
 
 logger = logging.getLogger(__name__)
@@ -188,6 +190,13 @@ class DocumentRepository(BaseRepository[Document]):  # pylint: disable=too-few-p
     @property
     def _delete_cypher(self) -> str:
         return _DELETE_CYPHER
+
+    def save(self, model: Document, *, session: SessionLike | None = None, **parent_ids: str) -> None:
+        """Persist *model*, deleting the passage index of the chapters it loses while they can still be found."""
+        if not model.dirty and model.state in (DataState.CHANGED, DataState.DELETED):
+            kept = [chapter.id for chapter in model.chapters] if model.state is DataState.CHANGED else []
+            delete_document_index(session or self._session, document_id=model.id, owner=model.owner, keep_chapter_ids=kept)
+        super().save(model, session=session, **parent_ids)
 
     def _build_params(self, model: Document, **parent_ids: str) -> dict[str, Any]:
         return {

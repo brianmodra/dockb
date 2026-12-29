@@ -13,9 +13,16 @@ from dockb.models.chapter import Chapter
 # ---------------------------------------------------------------------------
 
 
+def manuscript_calls(mock_session: MagicMock) -> list[Any]:
+    """The session.run() calls, without those for the passage index, which `tests/integration/test_passage_index.py` covers."""
+    return [
+        call for call in mock_session.run.call_args_list if not any(label in call.args[0] for label in (":Passage", ":ParagraphEmbedding"))
+    ]
+
+
 def extract_call(mock_session: MagicMock, call_index: int = 0) -> tuple[str, dict[str, Any]]:
-    """Return (cypher, params_dict) from the *call_index*-th session.run() call."""
-    call = mock_session.run.call_args_list[call_index]
+    """Return (cypher, params_dict) from the *call_index*-th session.run() call that writes or reads the manuscript."""
+    call = manuscript_calls(mock_session)[call_index]
     cypher: str = call.args[0]
     if len(call.args) > 1:
         params: dict[str, Any] = call.args[1]
