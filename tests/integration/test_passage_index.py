@@ -558,6 +558,82 @@ def test_a_character_chapter_is_never_found(book: _Book) -> None:
     assert sorted(_nearest(book)) == [["21", "22"], ["23", "24"]]
 
 
+def _related(book: _Book, own_id: str, *, owner: str = OWNER, chapter: str = "") -> list[list[str]] | None:
+    """The paragraphs of each passage related to the one at the paragraph, or None when no passage stands for it."""
+    document_id = f"{PREFIX}d"
+    passage_id = book.passages.passage_at(document_id, f"{PREFIX}c{chapter or own_id[0]}", f"{PREFIX}p{own_id}", owner)
+    if passage_id is None:
+        return None
+    found = book.passages.related_passages(document_id, passage_id, owner)
+    return [[paragraph.id.removeprefix(f"{PREFIX}p") for paragraph in passage.paragraphs] for passage in found]
+
+
+def test_related_passages_are_in_other_chapters_and_nearest_first_by_their_own_embeddings(book: _Book) -> None:
+    _set_embedding(book, _EVERYTHING, 0.0)
+    _set_embedding(book, _OWN.format("11+12"), 1.0)
+    _set_embedding(book, _OWN.format("13+14"), 1.0)
+    _set_embedding(book, _OWN.format("23+24"), 0.8)
+    _set_embedding(book, _OWN.format("21+22"), 0.4)
+    _set_embedding(book, _PARAGRAPH.format("21"), 1.0)
+    _set_embedding(book, _DETAIL.format("21+22"), 1.0)
+
+    assert _related(book, "12") == [["23", "24"], ["21", "22"]]
+
+
+def test_a_stale_passage_still_has_related_ones_but_is_not_one(book: _Book) -> None:
+    book.rewrite("12", "other words")
+
+    assert sorted(_related(book, "12") or []) == [["21", "22"], ["23", "24"]]
+    assert _related(book, "21") == [["13", "14"]]
+
+
+def test_a_paragraph_without_a_passage_uses_the_covered_one_before_it_or_else_after_it(book: _Book) -> None:
+    for own_id, mode, after in (("1first", InsertionMode.FIRST, None), ("1middle", InsertionMode.AFTER, f"{PREFIX}p12")):
+        paragraph = book.new_paragraph(own_id, "new words")
+        book.chapter(1).insert_child(paragraph, mode, after=after)
+        book.chapter(1).state = DataState.CHANGED
+        book.write(book.chapter(1), paragraph)
+
+    def passage_at(own_id: str) -> str | None:
+        return book.passages.passage_at(f"{PREFIX}d", f"{PREFIX}c1", f"{PREFIX}p{own_id}", OWNER)
+
+    assert passage_at("1first") == passage_at("11")
+    assert passage_at("1middle") == passage_at("12")
+    assert passage_at("12") != passage_at("13")
+
+
+def test_nothing_stands_for_a_paragraph_of_another_chapter_account_or_unindexed_chapter(book: _Book) -> None:
+    assert _related(book, "11", chapter="2") is None
+    assert _related(book, "11", owner=OTHER) is None
+
+    passage_id = book.passages.passage_at(f"{PREFIX}d", f"{PREFIX}c1", f"{PREFIX}p11", OWNER) or ""
+    assert passage_id
+    assert not book.passages.related_passages(f"{PREFIX}d", passage_id, OTHER)
+
+    book.session.run("MATCH (n:Passage)-[:PART_OF]->(:Chapter {id: $id}) DETACH DELETE n", {"id": f"{PREFIX}c1"}).consume()
+    assert _related(book, "11") is None
+
+
+def test_character_chapters_have_no_related_passages_and_are_not_one(book: _Book) -> None:
+    book.chapter(1).category = "Character"
+    book.chapter(1).state = DataState.CHANGED
+    book.write(book.chapter(1))
+
+    assert _related(book, "11") is None
+    assert _related(book, "21") == []
+
+
+def test_at_most_ten_related_passages_are_found(book: _Book) -> None:
+    for number in range(20, 40):
+        paragraph = book.new_paragraph(f"1{number}", f"text 1{number}")
+        book.chapter(1).append_child(paragraph)
+        book.chapter(1).state = DataState.CHANGED
+        book.write(book.chapter(1), paragraph)
+    book.passages.add_passages(f"{PREFIX}c1", [book.describe(f"1{number}") for number in range(20, 40)], OWNER)
+
+    assert len(_related(book, "21") or []) == 10
+
+
 def test_another_account_can_neither_read_nor_change_the_index(book: _Book) -> None:
     book.rewrite("12", "other words")
     answer = book.describe("11", "12", summary="intruder")

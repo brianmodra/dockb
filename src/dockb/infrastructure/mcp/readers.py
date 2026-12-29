@@ -80,10 +80,12 @@ class MentionsReader(Protocol):
     def token_names(self, owner: str, *, chapter_id: str) -> dict[str, str]: ...
 
 
-class PassageFinder(Protocol):  # pylint: disable=too-few-public-methods
-    """Finds passages by what they are about, which pays OpenAI to embed the description."""
+class PassageFinder(Protocol):
+    """Finds passages by what they are about. Only ``find`` pays OpenAI, to embed the description."""
 
     def find(self, document_id: str, description: str, *, owner: str) -> list[FoundPassage]: ...
+
+    def find_related(self, document_id: str, chapter_id: str, paragraph_id: str, *, owner: str) -> list[FoundPassage]: ...
 
 
 @dataclass(frozen=True)

@@ -43,6 +43,17 @@ RETURN EXISTS {
 } AS indexed
 """
 
+# The text of the found `paragraphs` of the chapter `c`, for each row that a search has scored.
+_FOUND_PASSAGES_CYPHER = f"""
+RETURN c.id AS chapter_id, c.title AS chapter_title, chapter_index,
+  COLLECT {{
+    UNWIND paragraphs AS p
+    MATCH (p)-[rp:PART_OF]->(c)
+    RETURN {{id: p.id, index: rp.index, sentences: {_SENTENCES_CYPHER}}} ORDER BY rp.index
+  }} AS paragraphs
+ORDER BY score DESC, chapter_index
+"""
+
 # A paragraph that no current passage covers is found by itself.
 _NEAREST_PASSAGES_CYPHER = f"""
 MATCH (c:Chapter)-[rc:PART_OF]->(:Document {{id: $document_id, owner: $owner}})
@@ -60,13 +71,25 @@ UNION ALL
   RETURN [p] AS paragraphs, vector.similarity.cosine(e.embedding, $embedding) AS score
 }}
 WITH c, rc.index AS chapter_index, paragraphs, score ORDER BY score DESC, chapter_index LIMIT {MOST_FOUND}
-RETURN c.id AS chapter_id, c.title AS chapter_title, chapter_index,
-  COLLECT {{
-    UNWIND paragraphs AS p
-    MATCH (p)-[rp:PART_OF]->(c)
-    RETURN {{id: p.id, index: rp.index, sentences: {_SENTENCES_CYPHER}}} ORDER BY rp.index
-  }} AS paragraphs
-ORDER BY score DESC, chapter_index
+{_FOUND_PASSAGES_CYPHER}"""
+
+# A paragraph that no passage covers takes the nearest covered one before it, or else after it.
+_PASSAGE_AT_CYPHER = """
+MATCH (p:Paragraph {id: $paragraph_id})-[at:PART_OF]->(c:Chapter {id: $chapter_id})
+MATCH (c)-[:PART_OF]->(:Document {id: $document_id, owner: $owner})
+WHERE coalesce(c.category, 'Chapter') <> 'Character'
+MATCH (x:Passage)-[:COVERS]->(:Paragraph)-[covered:PART_OF]->(c)
+RETURN x.id AS id ORDER BY covered.index > at.index, abs(covered.index - at.index), x.stale LIMIT 1
+"""
+
+_RELATED_PASSAGES_CYPHER = f"""
+MATCH (origin:Passage {{id: $passage_id}})-[:PART_OF]->(own:Chapter)-[:PART_OF]->(d:Document {{id: $document_id, owner: $owner}})
+MATCH (x:Passage {{stale: false}})-[:PART_OF]->(c:Chapter)-[rc:PART_OF]->(d)
+WHERE c <> own AND coalesce(c.category, 'Chapter') <> 'Character'
+WITH x, c, rc.index AS chapter_index, vector.similarity.cosine(x.embedding, origin.embedding) AS score
+ORDER BY score DESC, chapter_index LIMIT {MOST_FOUND}
+WITH c, chapter_index, score, COLLECT {{ MATCH (x)-[:COVERS]->(p:Paragraph) RETURN p }} AS paragraphs
+{_FOUND_PASSAGES_CYPHER}
 """
 
 _DELETE_OUTDATED_CYPHER = """
@@ -236,7 +259,19 @@ class PassageRepository:
 
     def nearest_passages(self, document_id: str, embedding: list[float], owner: str) -> list[FoundPassage]:
         """The passages of *owner*'s document nearest in meaning to *embedding*, best first, ``MOST_FOUND`` at most."""
-        parameters = {"document_id": document_id, "embedding": embedding, "owner": owner}
+        return self._found(_NEAREST_PASSAGES_CYPHER, {"document_id": document_id, "embedding": embedding, "owner": owner})
+
+    def passage_at(self, document_id: str, chapter_id: str, paragraph_id: str, owner: str) -> str | None:
+        """The id of the passage that stands for a paragraph of *owner*'s chapter, current or stale."""
+        scope = {"document_id": document_id, "chapter_id": chapter_id, "paragraph_id": paragraph_id, "owner": owner}
+        records = list(self._session.run(_PASSAGE_AT_CYPHER, scope))
+        return str(records[0]["id"]) if records else None
+
+    def related_passages(self, document_id: str, passage_id: str, owner: str) -> list[FoundPassage]:
+        """The passages in *owner*'s other chapters nearest in meaning to the passage, nearest first, ``MOST_FOUND`` at most."""
+        return self._found(_RELATED_PASSAGES_CYPHER, {"document_id": document_id, "passage_id": passage_id, "owner": owner})
+
+    def _found(self, cypher: str, parameters: dict[str, Any]) -> list[FoundPassage]:
         return [
             FoundPassage(
                 chapter_id=str(row["chapter_id"]),
@@ -244,7 +279,7 @@ class PassageRepository:
                 chapter_index=row["chapter_index"],
                 paragraphs=[FoundParagraph(str(p["id"]), p["index"], _joined(p["sentences"])) for p in row["paragraphs"]],
             )
-            for row in self._session.run(_NEAREST_PASSAGES_CYPHER, parameters)
+            for row in self._session.run(cypher, parameters)
         ]
 
     def add_passages(self, chapter_id: str, passages: list[DescribedPassage], owner: str) -> int:

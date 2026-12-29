@@ -18,6 +18,7 @@ A request is a JSON object. A tool takes only the arguments it needs, always und
 |---|---|
 | `document_id` | The document to read. |
 | `chapter_id` | A chapter of that document. |
+| `paragraph_id` | A paragraph of that chapter. |
 | `character` | A character, by chapter id, chapter title or name. |
 | `text` | The words to find. |
 | `description` | What a passage is about, in the caller's own words. |
@@ -83,6 +84,7 @@ such as `sentences_omitted` or `role_omitted`.
 | `get_character` | `document_id`, `character` | the character |
 | `find_paragraphs` | `document_id`, `criteria`, `include_characters`, `offset` | paragraph that the criteria select |
 | `find_passages` | `document_id`, `description`, `offset` | passage, best first |
+| `find_related_passages` | `document_id`, `chapter_id`, `paragraph_id`, `offset` | passage in another chapter, nearest first |
 | `list_mentions` | `document_id`, `chapter_id`, `offset` | paragraph |
 | `list_quotes` | `document_id`, `chapter_id`, `offset` | quote |
 | `find_quotes` | `document_id`, `character`, `text` (optional), `offset` | quote |
@@ -218,6 +220,13 @@ Finds the passages nearest in meaning to `description` (`services/README_passage
 answered whether or not they are about it, because no score separates the two reliably. The summaries that a passage is
 found by are not answered, because a model wrote them and they can be wrong. A document without an index is an error
 that names the setting.
+
+### `find_related_passages`
+
+Finds the passages of other chapters nearest in meaning to the one that holds the paragraph
+(`services/README_passage_search.md`). An item is the same as that of `find_passages`, and the nearest are answered
+whether or not they share a subject. It makes no paid call. A paragraph that is not in the chapter is an error, and so is
+a chapter that is not indexed yet.
 
 ### `list_mentions`
 

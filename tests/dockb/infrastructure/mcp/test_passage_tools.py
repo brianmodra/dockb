@@ -1,4 +1,4 @@
-"""The MCP tool that finds passages by what they are about."""
+"""The MCP tools that find passages by what they are about."""
 
 from collections.abc import Iterator
 from typing import Any
@@ -14,7 +14,7 @@ from dockb.infrastructure.mcp.auth import _account_id  # pylint: disable=protect
 from dockb.infrastructure.mcp.readers import ManuscriptReaders
 from dockb.infrastructure.mcp.tools import mount_tools
 from dockb.repositories.passage_repository import FoundParagraph, FoundPassage
-from dockb.services.passage_search import BookNotIndexedError
+from dockb.services.passage_search import BookNotIndexedError, ParagraphNotIndexedError
 
 
 def _passage(number: int, text: str = "Oke sat down.") -> FoundPassage:
@@ -26,7 +26,7 @@ class _Book:
 
     def __init__(self) -> None:
         self.found: list[FoundPassage] | Exception = [_passage(2), _passage(1)]
-        self.searches: list[tuple[str, str, str]] = []
+        self.searches: list[tuple[str, ...]] = []
 
     def document_exists(self, document_id: str, owner: str) -> bool:
         return (document_id, owner) == ("d1", "acct-1")
@@ -37,6 +37,15 @@ class _Book:
             raise self.found
         return self.found
 
+    def find_related(self, document_id: str, chapter_id: str, paragraph_id: str, *, owner: str) -> list[FoundPassage]:
+        self.searches.append((document_id, chapter_id, paragraph_id, owner))
+        if isinstance(self.found, Exception):
+            raise self.found
+        return self.found
+
+    def list_by_document(self, document_id: str, owner: str) -> list[dict[str, Any]]:
+        return [{"id": "c5", "title": "Opening 5", "index": 5}] if self.document_exists(document_id, owner) else []
+
 
 @pytest.fixture(name="book")
 def _book() -> _Book:
@@ -46,8 +55,8 @@ def _book() -> _Book:
 @pytest.fixture(name="mcp")
 def _mcp(book: Any) -> MCPServer:
     server = MCPServer("DockB")
-    unused = {name: MagicMock() for name in ("chapter_repo", "documents", "chapters", "utterances", "mentions")}
-    mount_tools(server, ManuscriptReaders(search_repo=book, passages=book, **unused))
+    unused = {name: MagicMock() for name in ("documents", "chapters", "utterances", "mentions")}
+    mount_tools(server, ManuscriptReaders(search_repo=book, chapter_repo=book, passages=book, **unused))
     return server
 
 
@@ -150,3 +159,68 @@ async def test_a_search_is_logged_without_the_description_or_the_text(mcp: MCPSe
     assert "find_passages -> 2 passage(s) of 2" in caplog.text
     for hidden in ("leaves", "Oke", "Opening"):
         assert hidden not in caplog.text
+
+
+async def _find_related(mcp: MCPServer, **arguments: Any) -> Any:
+    arguments = {"document_id": "d1", "chapter_id": "c5", "paragraph_id": "p9", **arguments}
+    return (await mcp.call_tool("find_related_passages", arguments)).structured_content
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("account")
+async def test_related_passages_have_the_shape_of_found_ones_and_are_paged(mcp: MCPServer, book: _Book) -> None:
+    assert await _find_related(mcp) == await _find(mcp)
+    assert book.searches[0] == ("d1", "c5", "p9", "acct-1")
+
+    book.found = [_passage(n, "x" * 12_000) for n in range(1, 4)]
+    first = await _find_related(mcp)
+    rest = await _find_related(mcp, offset=first["next_offset"])
+    assert [item["chapter"]["id"] for item in first["items"] + rest["items"]] == ["c1", "c2", "c3"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("account")
+@pytest.mark.parametrize(
+    ("failure", "message"), [(BookNotIndexedError(), "Index the book every night"), (ParagraphNotIndexedError(), "paragraph")]
+)
+async def test_related_passages_of_unindexed_text_are_an_error_that_says_why(
+    mcp: MCPServer, book: _Book, failure: Exception, message: str
+) -> None:
+    book.found = failure
+
+    with pytest.raises(ToolError, match=message):
+        await _find_related(mcp)
+
+
+@pytest.mark.asyncio
+async def test_another_accounts_or_documents_chapter_has_no_related_passages(mcp: MCPServer, book: _Book) -> None:
+    with pytest.raises(ToolError, match="account"):
+        await _find_related(mcp)
+    token = _account_id.set("acct-2")
+    with pytest.raises(ToolError, match="no such document"):
+        await _find_related(mcp)
+    _account_id.reset(token)
+    token = _account_id.set("acct-1")
+    with pytest.raises(ToolError, match="no such chapter"):
+        await _find_related(mcp, chapter_id="c-elsewhere")
+    _account_id.reset(token)
+
+    assert not book.searches
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("account")
+async def test_a_related_search_is_logged_without_text(mcp: MCPServer, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level("INFO"):
+        await _find_related(mcp)
+
+    assert "find_related_passages -> 2 passage(s) of 2" in caplog.text
+    for hidden in ("Oke", "Opening"):
+        assert hidden not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_the_caller_is_told_to_leave_out_passages_that_share_only_characters(mcp: MCPServer) -> None:
+    [tool] = [tool for tool in await mcp.list_tools() if tool.name == "find_related_passages"]
+
+    assert "share only characters" in (tool.description or "")

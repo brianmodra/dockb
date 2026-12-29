@@ -36,7 +36,7 @@ from dockb.services.mcp_listings import chapter_items, document_item
 from dockb.services.mcp_people import mention_items, quote_item, quotes_spoken_by
 from dockb.services.mcp_queries import find_paragraphs_payload
 from dockb.services.mentions import mentions_markup
-from dockb.services.passage_search import BookNotIndexedError
+from dockb.services.passage_search import BookNotIndexedError, ParagraphNotIndexedError
 from dockb.services.utterances import speaker_markup
 from dockb.services.word_match import word_pattern
 
@@ -48,6 +48,7 @@ _NOT_INDEXED = (
     "this document has no index for search by meaning; the writer can turn it on in the document's settings, under "
     '"Index the book every night so that the assistant can find passages by meaning"'
 )
+_PARAGRAPH_NOT_INDEXED = "no such paragraph in this chapter, or the chapter is not indexed for search by meaning yet"
 
 
 class WordCriterion(BaseModel):
@@ -284,6 +285,22 @@ class _ManuscriptTools:
         logger.info("MCP find_passages -> %d passage(s) of %d", len(answer["items"]), answer["total"])
         return answer
 
+    def find_related_passages(self, document_id: str, chapter_id: str, paragraph_id: str, offset: Offset = 0) -> dict[str, Any]:
+        """The passages of the document's other chapters nearest in meaning to the one that holds the paragraph."""
+        account = self._account()
+        arguments = {"document_id": document_id, "chapter_id": chapter_id, "paragraph_id": paragraph_id, "offset": offset}
+        logger.info("MCP find_related_passages <- %s", json.dumps(arguments))
+        self._chapter_row(document_id, chapter_id, account)
+        try:
+            found = self._readers.passages.find_related(document_id, chapter_id, paragraph_id, owner=account)
+        except BookNotIndexedError as error:
+            raise ToolError(_NOT_INDEXED) from error
+        except ParagraphNotIndexedError as error:
+            raise ToolError(_PARAGRAPH_NOT_INDEXED) from error
+        answer = paged_answer(found, offset, passage_item)
+        logger.info("MCP find_related_passages -> %d passage(s) of %d", len(answer["items"]), answer["total"])
+        return answer
+
     def find_character(self, document_id: str, character: CharacterArgument, offset: Offset = 0) -> dict[str, Any]:
         """Every character of one document whose id, title or name fits *character*."""
         account = self._account()
@@ -452,6 +469,17 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
             "when none of them is about it, so read each one before relying on it. Text that changed since the book was last "
             "indexed, which happens at night, may be missing. A single passage over the limit has paragraphs_omitted, the "
             "number of its last paragraphs left out." + _PAGING_DESCRIPTION
+        ),
+    )
+    _add_read_only_tool(
+        mcp,
+        tools.find_related_passages,
+        description=(
+            "Find where else one document deals with what a paragraph is about: the ten passages of other chapters nearest in "
+            "meaning to the passage that holds the paragraph, nearest first. Use it to trace a theme, find repetition, or compare "
+            "two accounts of an event. Get the paragraph_id from another tool first. Items are the same as those of "
+            "find_passages. The nearest are answered even when they are not related, so read each one, and leave out those that "
+            "share only characters or setting with the paragraph and not its subject." + _PAGING_DESCRIPTION
         ),
     )
     _add_read_only_tool(

@@ -31,10 +31,11 @@ MATCH (d:Document {id: $document_id})
 OPTIONAL MATCH (ch:Chapter)-[:PART_OF]->(d)
 OPTIONAL MATCH (p:Paragraph)-[:PART_OF]->(ch)
 OPTIONAL MATCH (e:ParagraphEmbedding)-[:PART_OF]->(p)
+OPTIONAL MATCH (x:Passage)-[:PART_OF]->(ch)
 OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(p)
 OPTIONAL MATCH (s:Sentence)-[:PART_OF]->(p)
 OPTIONAL MATCH (t:Token)-[:PART_OF]->(s)
-DETACH DELETE d, ch, p, e, u, s, t
+DETACH DELETE d, ch, p, e, x, u, s, t
 """
 
 # The chapter reads: “Where?” Mary asked.
@@ -56,6 +57,12 @@ CREATE (p)-[:MENTIONS {method: 'name', confidence: 1.0}]->(mary)
 CREATE (u:Utterance {id: $document_id + '-u', ordinal: 1, text: 'Where?', text_hash: 'a'})-[:PART_OF]->(p)
 CREATE (u)-[:SPANS {start_token: 0, end_token: 2}]->(s)
 CREATE (u)-[:SPOKEN_BY {method: 'name', confidence: 1.0}]->(mary)
+CREATE (later:Chapter {id: $document_id + '-two', title: 'Opening 2', category: 'Chapter'})-[:PART_OF {index: 2}]->(d)
+CREATE (blank:Paragraph {id: $document_id + '-p2'})-[:PART_OF {index: 0}]->(later)
+CREATE (here:Passage {id: $document_id + '-x1', stale: false, embedding: [1.0, 0.5]})-[:PART_OF]->(ch)
+CREATE (there:Passage {id: $document_id + '-x2', stale: false, embedding: [0.0, 1.0]})-[:PART_OF]->(later)
+CREATE (here)-[:COVERS]->(p)
+CREATE (there)-[:COVERS]->(blank)
 WITH s
 MATCH (t:Token)-[:PART_OF]->(s)
 SET t.lemma = toLower(t.text), t.pos = 'X'
@@ -94,6 +101,14 @@ _CALLS: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
         "find_passages",
         {"description": "Mary looks for a place"},
         {"chapter": _CHAPTER, "paragraphs": [{**_PARAGRAPH, "text": "“Where?” Mary asked."}]},
+    ),
+    (
+        "find_related_passages",
+        {"chapter_id": CHAPTER_ID, "paragraph_id": f"{DOCUMENT_ID}-p"},
+        {
+            "chapter": {"id": f"{DOCUMENT_ID}-two", "title": "Opening 2", "index": 2},
+            "paragraphs": [{"id": f"{DOCUMENT_ID}-p2", "index": 0, "text": ""}],
+        },
     ),
     ("list_mentions", {"chapter_id": CHAPTER_ID}, {"paragraph": _PARAGRAPH, "mentions": [_MARY], "checked": True}),
     ("list_quotes", {"chapter_id": CHAPTER_ID}, _QUOTE),

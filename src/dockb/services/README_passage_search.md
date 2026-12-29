@@ -81,7 +81,13 @@ The model makes mistakes, such as crediting one person with another's words. The
 4. A passage scores the best of its own embedding, its details and its paragraphs. A paragraph with no current passage is scored by itself.
 5. The ten best are answered, best first, with their text.
 
-`find_related_passages` takes `document_id`, `chapter_id` and `paragraph_id`, and answers the ten passages in other chapters nearest to the one that covers the paragraph. It compares the passages' own embeddings, and makes no call to OpenAI. Shared characters alone can bring two passages close, so its description tells the assistant to read each one and leave out those with no subject in common.
+`find_related_passages` takes `document_id`, `chapter_id` and `paragraph_id`, and answers the ten passages in other chapters nearest to the one that covers the paragraph. It compares the passages' own embeddings, and makes no call to OpenAI.
+
+- It compares passages and not paragraphs, because a short paragraph such as "She shook her head." says nothing about its subject, and matches every other one like it.
+- The paragraph's passage serves as the starting point even when it is stale, because its old meaning is nearly right, and the writer asks most about the text being edited. The answers are never stale passages, as in any search.
+- A paragraph that no passage covers, such as a new one, uses the nearest covered paragraph before it, or else the nearest after it.
+- A chapter with no passage at all is a tool error that says so. Empty `items` mean that no other chapter has a passage.
+- There is no lowest score. In one book, good matches on one subject score below poor matches on another. Shared characters alone can bring two passages close, so the tool's description tells the assistant to read each one and leave out those with no subject in common.
 
 An item of either tool:
 

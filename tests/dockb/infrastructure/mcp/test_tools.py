@@ -105,6 +105,7 @@ async def test_mounting_registers_the_manuscript_tools() -> None:
         "get_character",
         "find_paragraphs",
         "find_passages",
+        "find_related_passages",
         "list_mentions",
         "list_quotes",
         "find_quotes",
