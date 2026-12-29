@@ -47,7 +47,7 @@ class _Cast:
 def _mcp() -> MCPServer:
     cast: Any = _Cast()
     server = MCPServer("DockB")
-    unused = {name: MagicMock() for name in ("documents", "utterances", "mentions")}
+    unused = {name: MagicMock() for name in ("documents", "utterances", "mentions", "passages")}
     mount_tools(server, ManuscriptReaders(chapter_repo=cast, search_repo=cast, chapters=cast, **unused))
     return server
 

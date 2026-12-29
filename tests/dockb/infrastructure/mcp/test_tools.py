@@ -79,6 +79,7 @@ def _readers(chapter_repo: Any, search_repo: Any) -> ManuscriptReaders:
         chapters=MagicMock(),
         utterances=MagicMock(),
         mentions=MagicMock(),
+        passages=MagicMock(),
     )
 
 
@@ -103,6 +104,7 @@ async def test_mounting_registers_the_manuscript_tools() -> None:
         "find_character",
         "get_character",
         "find_paragraphs",
+        "find_passages",
         "list_mentions",
         "list_quotes",
         "find_quotes",

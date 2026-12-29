@@ -71,6 +71,7 @@ from dockb.services.import_service import ImportService
 from dockb.services.mentions_scheduler import MentionsScheduler
 from dockb.services.openai_usage import set_usage_store
 from dockb.services.passage_index import PassageIndexer
+from dockb.services.passage_search import PassageSearch
 from dockb.services.pov_analysis import PovAnalysisService
 from dockb.services.proofreading import DEFAULT_LANGUAGE, ProofreadingService
 from dockb.services.session_context import SessionContext
@@ -321,6 +322,7 @@ def wire(  # pylint: disable=too-many-locals
             chapters=ch_svc,
             utterances=repos[Sentence],
             mentions=MentionsRepository(session),
+            passages=PassageSearch(PassageRepository(session)),
         )
     )
     set_mentions_repo(MentionsRepository(session))

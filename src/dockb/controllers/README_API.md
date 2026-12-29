@@ -1251,7 +1251,8 @@ not assume the question's premise. For each person it puts in a character
 criterion it first calls `get_character` for that person's first name,
 middle names, surname, and nicknames, so it knows every way the person is named.
 It answers a question about the books or chapters themselves from `list_documents` and `list_chapters`, and one
-about who a character is from `get_character`. Where a phrase occurs comes from `find_text`, what a
+about who a character is from `get_character`. A question that tells what happens, or what a passage is about, goes to
+`find_passages`, whose results it judges in the same way. Where a phrase occurs comes from `find_text`, what a
 character says from `find_quotes`, who speaks or is mentioned in a chapter from `list_quotes` and `list_mentions`, and
 what a whole chapter says from `get_chapter`. It answers these as plain text, with a button only for a paragraph that
 the answer points to.

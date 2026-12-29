@@ -197,6 +197,10 @@ model call, until the writer approves each such call. Two things hold this: the 
 handed `ManuscriptReaders`, whose types name only methods that read, and every tool is
 registered as read-only.
 
+`find_passages` is the one exception to the rule on paid calls: it has OpenAI embed the description it
+searches for. The call is small and of a limited size, sends OpenAI only what the chat has already sent it,
+changes nothing, and is bounded by `MAX_TOOL_CALLS`.
+
 **Attribution.** `last_used_at` and a client `label` no longer exist, because
 there is no row to hold them. The replacement is the prompt identity bound into
 the token and logged on every MCP call (§3). That is more precise than a

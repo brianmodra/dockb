@@ -87,7 +87,15 @@ def _mcp(book: Any) -> MCPServer:
     server = MCPServer("DockB")
     mount_tools(
         server,
-        ManuscriptReaders(chapter_repo=book, search_repo=book, mentions=book, utterances=book, documents=MagicMock(), chapters=MagicMock()),
+        ManuscriptReaders(
+            chapter_repo=book,
+            search_repo=book,
+            mentions=book,
+            utterances=book,
+            documents=MagicMock(),
+            chapters=MagicMock(),
+            passages=MagicMock(),
+        ),
     )
     return server
 

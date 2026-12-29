@@ -20,7 +20,7 @@ from dockb.repositories.chapter_repository import ChapterRepository
 from dockb.repositories.document_repository import DocumentRepository
 from dockb.repositories.mentions_repository import MentionsRepository
 from dockb.repositories.paragraph_repository import ParagraphRepository
-from dockb.repositories.passage_repository import DescribedParagraph, DescribedPassage, EmbeddedText, PassageRepository
+from dockb.repositories.passage_repository import DescribedParagraph, DescribedPassage, EmbeddedText, FoundParagraph, PassageRepository
 from dockb.repositories.sentence_repository import SentenceRepository
 from dockb.services.passage_index import PassageIndexer
 
@@ -114,7 +114,10 @@ class _Book:
             return {}
         key = {Chapter: "document_id", Paragraph: "chapter_id", Sentence: "paragraph_id"}[type(model)]
         parent = model.get_parent()
-        return {key: parent.id if parent is not None else "", "owner": OWNER}
+        ids = {key: parent.id if parent is not None else "", "owner": OWNER}
+        if isinstance(model, Chapter) and isinstance(parent, Document):
+            ids["index"] = str([chapter.id for chapter in parent.chapters].index(model.id))
+        return ids
 
     def rewrite(self, own_id: str, text: str) -> None:
         """Save the paragraph with *text* as the editor does."""
@@ -466,6 +469,93 @@ def test_indexing_describes_only_what_an_edit_outdated(book: _Book, monkeypatch:
     assert question["context_after"] == ["text 13", "text 14"]
     assert book.stored() == {"again": False, "13+14": False, "21+22": False, "23+24": False}
     assert book.embedded() == _EVERY_PARAGRAPH
+
+
+def _towards(nearness: float) -> list[float]:
+    """A unit vector whose similarity to the first axis grows with *nearness*."""
+    return [nearness, (1 - nearness * nearness) ** 0.5, 0.0]
+
+
+def _nearest(book: _Book, owner: str = OWNER) -> list[list[str]]:
+    found = book.passages.nearest_passages(f"{PREFIX}d", [1.0, 0.0, 0.0], owner)
+    return [[paragraph.id.removeprefix(f"{PREFIX}p") for paragraph in passage.paragraphs] for passage in found]
+
+
+def _set_embedding(book: _Book, match: str, nearness: float) -> None:
+    """Move the embeddings of the nodes *n* that *match* selects."""
+    book.session.run(
+        f"MATCH {match} CALL db.create.setNodeVectorProperty(n, 'embedding', $vector)",  # nosec B608
+        {"vector": _towards(nearness), "prefix": PREFIX},
+    ).consume()
+
+
+_OWN = "(n:Passage {{summary: '{0}'}})-[:PART_OF]->(c:Chapter) WHERE c.id STARTS WITH $prefix WITH n"
+_DETAIL = (
+    "(n:PassageDetail {{text: 'a red coat'}})-[:PART_OF]->(:Passage {{summary: '{0}'}})-[:PART_OF]->(c:Chapter) "
+    "WHERE c.id STARTS WITH $prefix WITH n"
+)
+_PARAGRAPH = "(n:ParagraphEmbedding)-[:PART_OF]->(p:Paragraph) WHERE p.id = $prefix + 'p{0}' WITH n"
+_EVERYTHING = "(n:Passage|PassageDetail|ParagraphEmbedding)-[:PART_OF*1..3]->(d:Document) WHERE d.id = $prefix + 'd' WITH DISTINCT n"
+
+
+def test_a_passage_scores_the_best_of_its_own_embedding_its_details_and_its_paragraphs(book: _Book) -> None:
+    _set_embedding(book, _EVERYTHING, 0.0)
+    _set_embedding(book, _PARAGRAPH.format("24"), 0.9)
+    _set_embedding(book, _DETAIL.format("11+12"), 0.7)
+    _set_embedding(book, _OWN.format("21+22"), 0.5)
+
+    assert _nearest(book) == [["23", "24"], ["11", "12"], ["21", "22"], ["13", "14"]]
+
+
+def test_a_stale_passage_is_left_out_and_its_unchanged_paragraphs_are_found_alone(book: _Book) -> None:
+    _set_embedding(book, _EVERYTHING, 0.1)
+    _set_embedding(book, _OWN.format("11+12"), 1.0)
+    _set_embedding(book, _PARAGRAPH.format("11"), 0.9)
+    book.rewrite("12", "other words")
+
+    nearest = _nearest(book)
+
+    assert nearest[0] == ["11"]
+    assert sorted(nearest) == [["11"], ["13", "14"], ["21", "22"], ["23", "24"]]
+
+
+def test_a_found_passage_has_its_chapter_and_its_text_in_reading_order(book: _Book) -> None:
+    _set_embedding(book, _EVERYTHING, 0.0)
+    _set_embedding(book, _OWN.format("23+24"), 1.0)
+
+    best = book.passages.nearest_passages(f"{PREFIX}d", [1.0, 0.0, 0.0], OWNER)[0]
+
+    assert (best.chapter_id, best.chapter_title, best.chapter_index) == (f"{PREFIX}c2", "Passages 2", 1)
+    assert best.paragraphs == [FoundParagraph(f"{PREFIX}p23", 2, "text 23"), FoundParagraph(f"{PREFIX}p24", 3, "text 24")]
+
+
+def test_at_most_ten_passages_are_found(book: _Book) -> None:
+    for number in range(20, 40):
+        paragraph = book.new_paragraph(f"1{number}", f"text 1{number}")
+        book.chapter(1).append_child(paragraph)
+        book.chapter(1).state = DataState.CHANGED
+        book.write(book.chapter(1), paragraph)
+    book.passages.add_passages(f"{PREFIX}c1", [book.describe(f"1{number}") for number in range(20, 40)], OWNER)
+
+    assert len(_nearest(book)) == 10
+
+
+def test_only_the_owners_indexed_book_is_searched(book: _Book) -> None:
+    assert book.passages.is_indexed(f"{PREFIX}d", OWNER)
+    assert not book.passages.is_indexed(f"{PREFIX}d", OTHER)
+    assert not _nearest(book, OTHER)
+
+    book.session.run("MATCH (n:ParagraphEmbedding) WHERE n.id IN $ids DETACH DELETE n", {"ids": list(book.index_ids())}).consume()
+    book.session.run("MATCH (n:Passage) WHERE n.id IN $ids SET n.stale = true", {"ids": list(book.index_ids())}).consume()
+    assert not book.passages.is_indexed(f"{PREFIX}d", OWNER)
+
+
+def test_a_character_chapter_is_never_found(book: _Book) -> None:
+    book.chapter(1).category = "Character"
+    book.chapter(1).state = DataState.CHANGED
+    book.write(book.chapter(1))
+
+    assert sorted(_nearest(book)) == [["21", "22"], ["23", "24"]]
 
 
 def test_another_account_can_neither_read_nor_change_the_index(book: _Book) -> None:

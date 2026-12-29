@@ -14,6 +14,7 @@ from typing import Any, Protocol
 
 from dockb.models.chapter import Chapter
 from dockb.models.utterance import PlacedUtterance, UtteranceRecord
+from dockb.repositories.passage_repository import FoundPassage
 from dockb.services.chapter_front_matter import CharacterAttributes
 
 
@@ -79,6 +80,12 @@ class MentionsReader(Protocol):
     def token_names(self, owner: str, *, chapter_id: str) -> dict[str, str]: ...
 
 
+class PassageFinder(Protocol):  # pylint: disable=too-few-public-methods
+    """Finds passages by what they are about, which pays OpenAI to embed the description."""
+
+    def find(self, document_id: str, description: str, *, owner: str) -> list[FoundPassage]: ...
+
+
 @dataclass(frozen=True)
 class ManuscriptReaders:
     """Everything the MCP tools read through; each call is scoped to the token's account."""
@@ -89,3 +96,4 @@ class ManuscriptReaders:
     chapters: ChapterReader
     utterances: UtteranceReader
     mentions: MentionsReader
+    passages: PassageFinder

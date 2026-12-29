@@ -14,8 +14,10 @@ from dockb.repositories.chapter_repository import ChapterRepository
 from dockb.repositories.document_repository import DocumentRepository
 from dockb.repositories.mentions_repository import MentionsRepository
 from dockb.repositories.paragraph_search_repository import ParagraphSearchRepository
+from dockb.repositories.passage_repository import PassageRepository
 from dockb.repositories.sentence_repository import SentenceRepository
 from dockb.services.crud_services import ChapterService, DocumentService
+from dockb.services.passage_search import PassageSearch
 
 pytestmark = pytest.mark.integration
 
@@ -28,10 +30,11 @@ _CLEANUP_CYPHER = """
 MATCH (d:Document {id: $document_id})
 OPTIONAL MATCH (ch:Chapter)-[:PART_OF]->(d)
 OPTIONAL MATCH (p:Paragraph)-[:PART_OF]->(ch)
+OPTIONAL MATCH (e:ParagraphEmbedding)-[:PART_OF]->(p)
 OPTIONAL MATCH (u:Utterance)-[:PART_OF]->(p)
 OPTIONAL MATCH (s:Sentence)-[:PART_OF]->(p)
 OPTIONAL MATCH (t:Token)-[:PART_OF]->(s)
-DETACH DELETE d, ch, p, u, s, t
+DETACH DELETE d, ch, p, e, u, s, t
 """
 
 # The chapter reads: “Where?” Mary asked.
@@ -41,6 +44,7 @@ CREATE (mary:Chapter {id: $mary_id, title: 'Mary', category: 'Character', first_
 CREATE (mary)-[:PART_OF {index: 1}]->(d)
 CREATE (ch:Chapter {id: $chapter_id, title: 'Opening 1', category: 'Chapter', pov: $mary_id})-[:PART_OF {index: 0}]->(d)
 CREATE (p:Paragraph {id: $document_id + '-p', mentions_checked_at: '2026-01-01T00:00:00Z'})-[:PART_OF {index: 0}]->(ch)
+CREATE (:ParagraphEmbedding {id: $document_id + '-e', embedding: [1.0, 0.0]})-[:PART_OF]->(p)
 CREATE (s:Sentence {id: $document_id + '-s'})-[:PART_OF {index: 0}]->(p)
 CREATE (:Token {id: $document_id + '-t0', text: '“', trailing_ws: '', type: 'punctuation'})-[:PART_OF {index: 0}]->(s)
 CREATE (:Token {id: $document_id + '-t1', text: 'Where', trailing_ws: '', type: 'word'})-[:PART_OF {index: 1}]->(s)
@@ -86,6 +90,11 @@ _CALLS: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
         {"criteria": {"type": "character", "character": "Mary"}},
         {"chapter": _CHAPTER, "paragraph": _PARAGRAPH, "mentions": [_MARY]},
     ),
+    (
+        "find_passages",
+        {"description": "Mary looks for a place"},
+        {"chapter": _CHAPTER, "paragraphs": [{**_PARAGRAPH, "text": "“Where?” Mary asked."}]},
+    ),
     ("list_mentions", {"chapter_id": CHAPTER_ID}, {"paragraph": _PARAGRAPH, "mentions": [_MARY], "checked": True}),
     ("list_quotes", {"chapter_id": CHAPTER_ID}, _QUOTE),
     ("find_quotes", {"character": "Mary", "text": "where"}, _QUOTE),
@@ -108,6 +117,7 @@ def mcp(neo4j_session):
             chapters=ChapterService(MagicMock(), chapters, mentions_repo=mentions, mentions_sentence_repo=sentences),
             utterances=sentences,
             mentions=mentions,
+            passages=PassageSearch(PassageRepository(neo4j_session), embed=lambda texts, _: [[1.0, 0.5] for _ in texts]),
         ),
     )
     yield server

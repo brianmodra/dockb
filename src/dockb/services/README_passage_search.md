@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-This note specifies a feature that is being built: the index is stored and follows edits, and is built after hours for a book whose writer asks for it, but nothing searches it yet. It lets the chat assistant find a passage by what it is about, such as "the scene where she breaks off the engagement", when the writer does not remember the words. A model divides each chapter into passages and describes each one, and the descriptions and the text are stored as embeddings: lists of numbers that are close together when two texts mean similar things. A search compares the writer's request with them and gives the assistant the ten best passages to read.
+This note specifies how DockB lets the chat assistant find a passage by what it is about, such as "the scene where she breaks off the engagement", when the writer does not remember the words. A model divides each chapter into passages and describes each one, and the descriptions and the text are stored as embeddings: lists of numbers that are close together when two texts mean similar things. A search compares the writer's request with them and gives the assistant the ten best passages to read.
 
 The same index answers which passages elsewhere in the book are about similar things. The index costs money to build, so it is built only for a book whose writer has turned it on, and after an edit only the passages that changed are described again.
 
@@ -73,12 +73,13 @@ The model makes mistakes, such as crediting one person with another's words. The
 
 ## Searching
 
-`find_passages` takes `document_id` and `description`, the passage in the caller's own words, up to 500 characters.
+`find_passages` takes `document_id`, `offset` and `description`, the passage in the caller's own words, up to 500 characters.
 
-1. The description is embedded as it is written. Having a model rewrite it first finds nothing more.
-2. Neo4j compares it with every embedding of the document, for the token's account only. There is no vector index: one covers every account's books, so other people's passages could crowd out the writer's own.
-3. A passage scores the best of its own embedding, its details and its paragraphs. A paragraph with no current passage is scored by itself.
-4. The ten best are answered, best first, with their text.
+1. A book with nothing indexed is refused, before anything is paid for.
+2. The description is embedded as it is written. Having a model rewrite it first finds nothing more.
+3. Neo4j compares it with every embedding of the document, for the token's account only. There is no vector index: one covers every account's books, so other people's passages could crowd out the writer's own.
+4. A passage scores the best of its own embedding, its details and its paragraphs. A paragraph with no current passage is scored by itself.
+5. The ten best are answered, best first, with their text.
 
 `find_related_passages` takes `document_id`, `chapter_id` and `paragraph_id`, and answers the ten passages in other chapters nearest to the one that covers the paragraph. It compares the passages' own embeddings, and makes no call to OpenAI. Shared characters alone can bring two passages close, so its description tells the assistant to read each one and leave out those with no subject in common.
 
@@ -91,7 +92,7 @@ An item of either tool:
 }
 ```
 
-- They have the shared answer shape of `infrastructure/mcp/README_tools.md`, except that items come best first and `total` is never over ten.
+- They have the shared answer shape of `infrastructure/mcp/README_tools.md`, except that items come best first and `total` is never over ten. Each `offset` embeds the description again.
 - A book with nothing indexed is a tool error that names the setting, because empty `items` would say that the book has no such passage.
 - When OpenAI cannot embed the description, the call is a tool error. There is no fallback, because the chat itself needs OpenAI.
 

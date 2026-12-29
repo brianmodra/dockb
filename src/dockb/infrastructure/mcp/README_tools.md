@@ -20,6 +20,7 @@ A request is a JSON object. A tool takes only the arguments it needs, always und
 | `chapter_id` | A chapter of that document. |
 | `character` | A character, by chapter id, chapter title or name. |
 | `text` | The words to find. |
+| `description` | What a passage is about, in the caller's own words. |
 | `offset` | How many results to skip. It is 0 when left out. |
 
 - No tool takes an account name or id. The token names the account, and an argument that could name another one would
@@ -81,6 +82,7 @@ such as `sentences_omitted` or `role_omitted`.
 | `find_character` | `document_id`, `character`, `offset` | character that the name fits |
 | `get_character` | `document_id`, `character` | the character |
 | `find_paragraphs` | `document_id`, `criteria`, `include_characters`, `offset` | paragraph that the criteria select |
+| `find_passages` | `document_id`, `description`, `offset` | passage, best first |
 | `list_mentions` | `document_id`, `chapter_id`, `offset` | paragraph |
 | `list_quotes` | `document_id`, `chapter_id`, `offset` | quote |
 | `find_quotes` | `document_id`, `character`, `text` (optional), `offset` | quote |
@@ -203,6 +205,20 @@ tool's own schema, and `services/README_mentions.md` specifies how a character i
 A character in the criteria resolves as the `character` argument does, so a name that fits nobody or several characters
 is an error. Matching nothing would look like a book that never mentions the person.
 
+### `find_passages`
+
+```json
+{
+  "chapter": {"id": "c7", "title": "Opening 7", "index": 6},
+  "paragraphs": [{"id": "p31", "index": 30, "text": "Oke returned and sat down."}]
+}
+```
+
+Finds the passages nearest in meaning to `description` (`services/README_passage_search.md`). The ten nearest are
+answered whether or not they are about it, because no score separates the two reliably. The summaries that a passage is
+found by are not answered, because a model wrote them and they can be wrong. A document without an index is an error
+that names the setting.
+
 ### `list_mentions`
 
 ```json
@@ -250,7 +266,8 @@ Both answer the same item:
 ## Rules for every tool
 
 - A tool reads through `ManuscriptReaders` and is registered as read-only.
-- A tool starts no paid model call. Mentions and speakers are the stored verdicts.
+- A tool starts no paid model call. Mentions and speakers are the stored verdicts. `find_passages` is the one exception
+  (`README_mcp_auth.md` §4).
 - One chat prompt can make a limited number of calls (`README_mcp_auth.md` §4). The error past the limit asks the model
   to answer from what it has read and to say that the answer may be incomplete.
 - Every read is scoped to the token's account, and every tool has a test that account B is refused account A's data.

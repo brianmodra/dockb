@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from itertools import islice
 from typing import Any, TypeVar
 
+from dockb.repositories.passage_repository import FoundPassage
 from dockb.services.response_limit import leading_items_that_fit
 
 _Result = TypeVar("_Result")
@@ -24,6 +25,14 @@ def character_reference(character_id: str, title: str) -> dict[str, Any]:
 def paragraph_reference(paragraph_id: str, index: int) -> dict[str, Any]:
     """A paragraph, with its position in the chapter from 0."""
     return {"id": paragraph_id, "index": index}
+
+
+def passage_item(passage: FoundPassage) -> dict[str, Any]:
+    """One passage, with the text of its paragraphs."""
+    return {
+        "chapter": chapter_reference(passage.chapter_id, passage.chapter_title, passage.chapter_index),
+        "paragraphs": [{**paragraph_reference(paragraph.id, paragraph.index), "text": paragraph.text} for paragraph in passage.paragraphs],
+    }
 
 
 def paged_answer(results: Sequence[_Result], offset: int, item: Callable[[_Result], dict[str, Any]]) -> dict[str, Any]:

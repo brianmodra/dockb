@@ -11,20 +11,62 @@ from dockb.infrastructure.neo4j.retry import retry_transient_errors
 from dockb.infrastructure.neo4j.session_like import SessionLike
 from dockb.repositories.passage_invalidation import BLANK_TEXT_HASH, passage_text_hash
 
-_CHAPTER_PARAGRAPHS_CYPHER = """
-MATCH (p:Paragraph)-[rp:PART_OF]->(c:Chapter {id: $chapter_id})-[:PART_OF]->(:Document {owner: $owner})
-WHERE coalesce(c.category, 'Chapter') <> 'Character'
-RETURN p.id AS id, rp.index AS index,
-  COLLECT {
+# How many passages one search finds.
+MOST_FOUND = 10
+
+# The text of each sentence of the paragraph `p`, in reading order.
+_SENTENCES_CYPHER = """COLLECT {
     MATCH (s:Sentence)-[rs:PART_OF]->(p)
     RETURN reduce(text = '', part IN COLLECT {
       MATCH (t:Token)-[rt:PART_OF]->(s)
       RETURN coalesce(t.text, '') + coalesce(t.trailing_ws, '') ORDER BY rt.index
     } | text + part) ORDER BY rs.index
-  } AS sentences,
-  head(COLLECT { MATCH (e:ParagraphEmbedding)-[:PART_OF]->(p) RETURN e.text_hash }) AS text_hash,
-  head(COLLECT { MATCH (x:Passage {stale: false})-[:COVERS]->(p) RETURN x.id }) AS passage_id
+  }"""
+
+_CHAPTER_PARAGRAPHS_CYPHER = f"""
+MATCH (p:Paragraph)-[rp:PART_OF]->(c:Chapter {{id: $chapter_id}})-[:PART_OF]->(:Document {{owner: $owner}})
+WHERE coalesce(c.category, 'Chapter') <> 'Character'
+RETURN p.id AS id, rp.index AS index,
+  {_SENTENCES_CYPHER} AS sentences,
+  head(COLLECT {{ MATCH (e:ParagraphEmbedding)-[:PART_OF]->(p) RETURN e.text_hash }}) AS text_hash,
+  head(COLLECT {{ MATCH (x:Passage {{stale: false}})-[:COVERS]->(p) RETURN x.id }}) AS passage_id
 ORDER BY index
+"""
+
+_IS_INDEXED_CYPHER = """
+MATCH (d:Document {id: $document_id, owner: $owner})
+RETURN EXISTS {
+  MATCH (:Passage {stale: false})-[:PART_OF]->(c:Chapter)-[:PART_OF]->(d) WHERE coalesce(c.category, 'Chapter') <> 'Character'
+} OR EXISTS {
+  MATCH (:ParagraphEmbedding)-[:PART_OF]->(:Paragraph)-[:PART_OF]->(c:Chapter)-[:PART_OF]->(d)
+  WHERE coalesce(c.category, 'Chapter') <> 'Character'
+} AS indexed
+"""
+
+# A paragraph that no current passage covers is found by itself.
+_NEAREST_PASSAGES_CYPHER = f"""
+MATCH (c:Chapter)-[rc:PART_OF]->(:Document {{id: $document_id, owner: $owner}})
+WHERE coalesce(c.category, 'Chapter') <> 'Character'
+CALL (c) {{
+  MATCH (x:Passage {{stale: false}})-[:PART_OF]->(c)
+  UNWIND [x.embedding]
+    + COLLECT {{ MATCH (detail:PassageDetail)-[:PART_OF]->(x) RETURN detail.embedding }}
+    + COLLECT {{ MATCH (x)-[:COVERS]->(:Paragraph)<-[:PART_OF]-(e:ParagraphEmbedding) RETURN e.embedding }} AS embedding
+  WITH x, max(vector.similarity.cosine(embedding, $embedding)) AS score
+  RETURN COLLECT {{ MATCH (x)-[:COVERS]->(p:Paragraph) RETURN p }} AS paragraphs, score
+UNION ALL
+  MATCH (e:ParagraphEmbedding)-[:PART_OF]->(p:Paragraph)-[:PART_OF]->(c)
+  WHERE NOT EXISTS {{ (:Passage {{stale: false}})-[:COVERS]->(p) }}
+  RETURN [p] AS paragraphs, vector.similarity.cosine(e.embedding, $embedding) AS score
+}}
+WITH c, rc.index AS chapter_index, paragraphs, score ORDER BY score DESC, chapter_index LIMIT {MOST_FOUND}
+RETURN c.id AS chapter_id, c.title AS chapter_title, chapter_index,
+  COLLECT {{
+    UNWIND paragraphs AS p
+    MATCH (p)-[rp:PART_OF]->(c)
+    RETURN {{id: p.id, index: rp.index, sentences: {_SENTENCES_CYPHER}}} ORDER BY rp.index
+  }} AS paragraphs
+ORDER BY score DESC, chapter_index
 """
 
 _DELETE_OUTDATED_CYPHER = """
@@ -110,6 +152,29 @@ class DescribedPassage:  # pylint: disable=too-many-instance-attributes
     paragraphs: list[DescribedParagraph]
 
 
+@dataclass(frozen=True)
+class FoundParagraph:
+    """A paragraph of a found passage, with its position in its chapter."""
+
+    id: str
+    index: int
+    text: str
+
+
+@dataclass(frozen=True)
+class FoundPassage:
+    """The paragraphs of a passage that a search found, in reading order, and the chapter they are in."""
+
+    chapter_id: str
+    chapter_title: str
+    chapter_index: int
+    paragraphs: list[FoundParagraph]
+
+
+def _joined(sentences: Iterable[str]) -> str:
+    return " ".join(" ".join(sentence.split()) for sentence in sentences).strip()
+
+
 def _are_consecutive(positions: Sequence[int]) -> bool:
     return max(positions) - min(positions) + 1 == len(set(positions)) == len(positions)
 
@@ -120,7 +185,7 @@ class _IndexedChapter:
     def __init__(self, records: Iterable[Any]) -> None:
         rows = list(records)
         self._positions = {str(row["id"]): position for position, row in enumerate(rows)}
-        self._texts = [" ".join(" ".join(sentence.split()) for sentence in row["sentences"]).strip() for row in rows]
+        self._texts = [_joined(row["sentences"]) for row in rows]
         passages: dict[str, list[int]] = {}
         for position, row in enumerate(rows):
             if row["passage_id"] is not None:
@@ -155,7 +220,7 @@ class _IndexedChapter:
 
 
 class PassageRepository:
-    """Reads what a chapter's index still lacks, and writes its passages."""
+    """Reads what a chapter's index still lacks, writes its passages, and finds them by meaning."""
 
     def __init__(self, session: SessionLike) -> None:
         self._session = session
@@ -163,6 +228,24 @@ class PassageRepository:
     def list_paragraphs(self, chapter_id: str, owner: str) -> list[ChapterParagraph]:
         """*owner*'s chapter in reading order, or nothing for a character chapter or one that is not theirs."""
         return self._read(self._session, chapter_id, owner).paragraphs()
+
+    def is_indexed(self, document_id: str, owner: str) -> bool:
+        """Whether a search of *owner*'s document could find anything."""
+        records = list(self._session.run(_IS_INDEXED_CYPHER, {"document_id": document_id, "owner": owner}))
+        return bool(records and records[0]["indexed"])
+
+    def nearest_passages(self, document_id: str, embedding: list[float], owner: str) -> list[FoundPassage]:
+        """The passages of *owner*'s document nearest in meaning to *embedding*, best first, ``MOST_FOUND`` at most."""
+        parameters = {"document_id": document_id, "embedding": embedding, "owner": owner}
+        return [
+            FoundPassage(
+                chapter_id=str(row["chapter_id"]),
+                chapter_title=row["chapter_title"] or "",
+                chapter_index=row["chapter_index"],
+                paragraphs=[FoundParagraph(str(p["id"]), p["index"], _joined(p["sentences"])) for p in row["paragraphs"]],
+            )
+            for row in self._session.run(_NEAREST_PASSAGES_CYPHER, parameters)
+        ]
 
     def add_passages(self, chapter_id: str, passages: list[DescribedPassage], owner: str) -> int:
         """Store the *passages* that still match the chapter, delete its outdated ones, and count the stored."""

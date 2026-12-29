@@ -15,6 +15,7 @@ from collections.abc import Callable
 from functools import wraps
 from typing import Annotated, Any, Literal
 
+import httpx2
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
@@ -28,13 +29,14 @@ from dockb.services.character_references import (
     characters_matching,
     resolve_character,
 )
-from dockb.services.mcp_answers import character_reference, paged_answer
+from dockb.services.mcp_answers import character_reference, paged_answer, passage_item
 from dockb.services.mcp_chapter_text import ChapterMarkup, chapter_answer, text_match_items
 from dockb.services.mcp_characters import character_item, found_character_item
 from dockb.services.mcp_listings import chapter_items, document_item
 from dockb.services.mcp_people import mention_items, quote_item, quotes_spoken_by
 from dockb.services.mcp_queries import find_paragraphs_payload
 from dockb.services.mentions import mentions_markup
+from dockb.services.passage_search import BookNotIndexedError
 from dockb.services.utterances import speaker_markup
 from dockb.services.word_match import word_pattern
 
@@ -42,6 +44,10 @@ logger = logging.getLogger(__name__)
 
 _NO_DOCUMENT = "no such document for this account"
 _NO_CHAPTER = "no such chapter in this document"
+_NOT_INDEXED = (
+    "this document has no index for search by meaning; the writer can turn it on in the document's settings, under "
+    '"Index the book every night so that the assistant can find passages by meaning"'
+)
 
 
 class WordCriterion(BaseModel):
@@ -97,6 +103,10 @@ Offset = Annotated[int, Field(ge=0, description="How many results to skip: 0, or
 CharacterArgument = Annotated[str, Field(description="A person of the story, by character id, chapter title or name.")]
 
 TextArgument = Annotated[str, Field(max_length=500, description="The word or phrase to find.")]
+
+DescriptionArgument = Annotated[
+    str, Field(max_length=500, description="What the passage is about, in your own words. Name the characters instead of using pronouns.")
+]
 
 _PAGING_DESCRIPTION = (
     " Answers {items: [...], total, next_offset}. One answer has a size limit: when next_offset is not null, "
@@ -256,6 +266,24 @@ class _ManuscriptTools:
         logger.info("MCP find_paragraphs -> %d paragraph(s) of %d", len(answer["items"]), len(found))
         return answer
 
+    def find_passages(self, document_id: str, description: DescriptionArgument, offset: Offset = 0) -> dict[str, Any]:
+        """The passages of one document nearest in meaning to *description*, best first."""
+        account = self._account()
+        logger.info("MCP find_passages <- %s", json.dumps({"document_id": document_id, "offset": offset}))
+        self._require_document(document_id, account)
+        if not description.strip():
+            raise ToolError("description must not be blank")
+        try:
+            found = self._readers.passages.find(document_id, description.strip(), owner=account)
+        except BookNotIndexedError as error:
+            raise ToolError(_NOT_INDEXED) from error
+        except (httpx2.HTTPError, RuntimeError) as error:
+            logger.warning("MCP find_passages could not embed the description: %s", type(error).__name__)
+            raise ToolError("the book cannot be searched by meaning now; use the other tools") from None
+        answer = paged_answer(found, offset, passage_item)
+        logger.info("MCP find_passages -> %d passage(s) of %d", len(answer["items"]), answer["total"])
+        return answer
+
     def find_character(self, document_id: str, character: CharacterArgument, offset: Offset = 0) -> dict[str, Any]:
         """Every character of one document whose id, title or name fits *character*."""
         account = self._account()
@@ -412,6 +440,18 @@ def mount_tools(mcp: MCPServer, readers: ManuscriptReaders) -> None:
             "is not null, more items follow, so narrow the criteria or call again with the same "
             "criteria and next_offset as offset. A single paragraph over the limit has "
             "sentences_omitted, the number of its last sentences left out."
+        ),
+    )
+    _add_read_only_tool(
+        mcp,
+        tools.find_passages,
+        description=(
+            "Find the passages of one document that are about something, when the words the book uses for it are not known: an "
+            "event, an exchange, a theme or a small detail. Each item is chapter {id, title, index} and paragraphs, the {id, "
+            "index, text} of the consecutive paragraphs of the passage. The ten nearest are always answered, best first, even "
+            "when none of them is about it, so read each one before relying on it. Text that changed since the book was last "
+            "indexed, which happens at night, may be missing. A single passage over the limit has paragraphs_omitted, the "
+            "number of its last paragraphs left out." + _PAGING_DESCRIPTION
         ),
     )
     _add_read_only_tool(

@@ -64,7 +64,7 @@ def _book() -> _Book:
 @pytest.fixture(name="mcp")
 def _mcp(book: Any) -> MCPServer:
     server = MCPServer("DockB")
-    unused = {name: MagicMock() for name in ("documents", "chapters")}
+    unused = {name: MagicMock() for name in ("documents", "chapters", "passages")}
     mount_tools(server, ManuscriptReaders(chapter_repo=book, search_repo=book, mentions=book, utterances=book, **unused))
     return server
 

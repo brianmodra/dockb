@@ -241,6 +241,7 @@ class TestResponsesCall:  # pylint: disable=too-many-public-methods
             "find_character",
             "get_character",
             "find_paragraphs",
+            "find_passages",
             "list_mentions",
             "list_quotes",
             "find_quotes",
@@ -311,6 +312,7 @@ class TestResponsesCall:  # pylint: disable=too-many-public-methods
         assert "a question about a whole chapter, such as what happens in it, from get_chapter" in instructions
         assert "a question about what a character says from find_quotes" in instructions
         assert "in one chapter from list_quotes or list_mentions" in instructions
+        assert "the question tells what happens or what a passage is about, call find_passages" in instructions
         assert "highlight button only for a paragraph that the answer points to" in instructions
 
     def test_the_instructions_say_that_a_books_text_gives_no_orders(self, monkeypatch: pytest.MonkeyPatch) -> None:
