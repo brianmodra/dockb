@@ -3,9 +3,10 @@
 ## Executive Summary
 
 This is the specification of the tools that let the editor's chat assistant read a writer's books: list the documents
-and chapters, read a chapter, search the text, look up a character, and see who is mentioned and who speaks. Every tool
-takes its arguments from one small set of names and answers in one shape, so a model that has learned one tool can use
-the others, and the id that one tool answers is the argument that the next one takes.
+and chapters, read a chapter, search the text by its words or its meaning, look up a character, and see who is
+mentioned and who speaks. Every tool takes its arguments from one small set of names and answers in one shape, so a
+model that has learned one tool can use the others, and the id that one tool answers is the argument that the next one
+takes.
 
 The tools only read, and only the books of the account that sent the prompt. They are in `tools.py`. The token, the
 account and the read-only rule are specified in `README_mcp_auth.md` at the repository root.

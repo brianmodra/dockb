@@ -2,31 +2,21 @@
 
 ## Executive Summary
 
-The right panel is the editor's reference shelf: it shows other chapters of the
-book, read-only, while the writer works in the main edit panel. A strip of tabs
-sits across its top, one tab per chapter on the shelf. Two things put a chapter
-there: the writer asks for one (a menu item, or a button in the response area),
-and, automatically, the characters that the paragraph under the cursor mentions
-— so the writer sees, at a glance, who is in the scene they are writing. The
-auto character tabs follow the cursor; the writer-added ones stay until closed.
-The panel defaults to the same width as the chapter list.
+The right panel shows the writer other parts of the book while they work in the main editor. Its tabs hold whole
+chapters to read but not edit: those the writer asks for, which stay until closed, and the characters that the paragraph
+under the cursor mentions, which follow the cursor. A chapter is shown from its markdown file as it is, and the
+characters come from the last saved state of the paragraph.
 
 When the book is indexed for search by meaning, the bottom half of the panel lists up to ten paragraphs of other
-chapters that deal with the same thing as the one under the cursor. Clicking one opens it in the editor, and a button
-leads back.
-
-A chapter on the shelf is the writer's own markdown file, shown rendered but
-not editable. The file is never re-read or re-written through the graph just to
-display it: if the file already exists it is shown as-is, and only a missing
-file is hydrated (written from the graph) first. Which characters a paragraph
-mentions comes from the stored MENTIONS verdicts, fetched once per document, so
-an unsaved paragraph shows the verdicts of its last saved state.
+chapters that deal with the same thing as the one under the cursor. This helps the writer trace a theme, notice
+repetition and keep two accounts of an event in step. Clicking one opens it in the editor, a button leads back, and none
+of it costs credits.
 
 ## 1. The panel and the tab strip
 
 The right panel sits to the right of the edit panel, the mirror of the chapter
-list on the left. It defaults to the same width as that list (about 240 px,
-draggable at its seam as today) rather than the 10 px sliver it starts at now.
+list on the left. It defaults to the same width as that list (about 240 px)
+and is dragged at its seam.
 
 A tab strip runs across the top of the panel. Each tab names one chapter, with
 the title truncated to at most 12 characters: a title of 12 or fewer shows

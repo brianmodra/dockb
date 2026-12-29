@@ -2,9 +2,9 @@
 
 ## Executive Summary
 
-This note specifies how DockB lets the chat assistant find a passage by what it is about, such as "the scene where she breaks off the engagement", when the writer does not remember the words. A model divides each chapter into passages and describes each one, and the descriptions and the text are stored as embeddings: lists of numbers that are close together when two texts mean similar things. A search compares the writer's request with them and gives the assistant the ten best passages to read.
+This note specifies how DockB finds a passage by what it is about, such as "the scene where she breaks off the engagement", when the writer does not remember the words. A model divides each chapter into passages and describes each one, and the descriptions and the text are stored as embeddings: lists of numbers that are close together when two texts mean similar things. The chat assistant compares a request with them and reads the ten best passages.
 
-The same index answers which passages elsewhere in the book are about similar things. The index costs money to build, so it is built only for a book whose writer has turned it on, and after an edit only the passages that changed are described again.
+The same index tells which passages of other chapters deal with the same thing as a given one. The chat assistant can ask for them, and the editor lists them beside the text as the cursor moves, without calling a model. Building the index costs money, so it is built only for a book whose writer has turned it on, and after an edit only the passages that changed are described again.
 
 ## Passages
 

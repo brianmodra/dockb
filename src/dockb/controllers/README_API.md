@@ -9,7 +9,7 @@ server. Every manuscript request is limited to the signed-in account, and anothe
 document answers as if it did not exist, so an id cannot reveal that someone else's work is there.
 
 It describes creating, reading, changing, reordering, renumbering and deleting documents and
-chapters, a chapter's point of view, word counts, mentions and the speakers of quotes, history, and
+chapters, a chapter's point of view, word counts, mentions and the speakers of quotes, paragraphs related by meaning, history, and
 notifications. It also covers signing in, two-factor authentication, password recovery,
 proofreading (spelling, grammar, style, and a warning for a quote opened inside another), glossaries,
 AI chat and its daily limit for each account, finding and ignoring breaks of the narrative perspective, import, exporting a manuscript with a template, the editor shell and what its pages may load, and the error codes. Read it before changing either side of the
