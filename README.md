@@ -199,6 +199,12 @@ dependencies, source and git history for security problems, which needs `uv`, `n
 
 Run everything from the repo root. See [`AGENTS.md`](AGENTS.md) for the full developer workflow.
 
+## Start up ngrok for MCP
+
+```
+ngrok http 8001 --url https://wispy-maximize-vividness.ngrok-free.dev
+```
+
 ## Licence
 
 I used the OSI MIT licence
