@@ -37,6 +37,7 @@ import { LeftPanel } from "./layout/leftPanel";
 import { editCharacterAttributes, ensureFrontMatterSaved } from "./layout/characterAttributes";
 import { CHARACTER_TEMPLATE } from "./layout/newChapterDialog";
 import { ChapterViewStore } from "./state/chapterViewStore";
+import { RelatedParagraphs } from "./layout/relatedParagraphs";
 import { RightPanel, type ShelfChapter } from "./layout/rightPanel";
 import { openDocumentPicker, openDocumentPickerConfirm, openDeleteDocumentPicker } from "./layout/documentPicker";
 import { confirmModal, editDocumentModal, openModal, userSettingsModal } from "./layout/modals";
@@ -584,8 +585,41 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         }
       },
     });
+    const related =
+      typeof api.getRelatedParagraphs === "function"
+        ? new RelatedParagraphs({
+            api,
+            documentId: () => panel.currentDocumentId(),
+            place: () => ({
+              chapterId: editPanel.currentChapter(),
+              paragraphId: editPanel.proofreadingParagraph()?.paragraphId ?? null,
+            }),
+            titleOf: (chapterId) => panel.titleOf(chapterId),
+            goTo: async ({ chapterId, paragraphId }) => {
+              const left = editPanel.currentChapter();
+              if (left !== chapterId && chapterId !== null) {
+                panel.select(chapterId);
+                await editPanel.open(chapterId);
+                if (editPanel.currentChapter() !== chapterId) {
+                  panel.select(left);
+                  return false;
+                }
+              }
+              // A place left in an unsaved paragraph has no id; opening its chapter has put the caret back there.
+              if (paragraphId !== null) {
+                editPanel.goToParagraph(paragraphId);
+              }
+              return true;
+            },
+            isOnline: () => connectivity.isOnline(),
+          })
+        : null;
+    if (related !== null) {
+      rightPanel.element.append(related.element);
+    }
     editPanel.searchCharacters = () => panel.characters();
     editPanel.onOpened = (chapterId) => {
+      related?.chapterOpened();
       const documentId = panel.currentDocumentId();
       if (documentId !== null) {
         editPanel.viewStore?.setLastChapter(documentId, chapterId);
@@ -840,6 +874,7 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     editPanel.onSelectionChange = () => {
       layout.closeMenu();
       refreshMentionTabs();
+      related?.caretMoved();
       onCaretMoved();
     };
 

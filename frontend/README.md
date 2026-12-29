@@ -407,6 +407,9 @@ DOM as HTML.
   closed with their `×`; the automatic character tabs follow the characters the
   paragraph under the cursor mentions, replaced as the cursor moves. See
   `src/renderer/layout/README_right_panel.md`.
+- `relatedParagraphs.ts` — the lower half of the right panel, for a book indexed for search by meaning: the paragraphs of
+  other chapters that deal with the same thing as the one under the cursor, and the button that leads back after one is
+  opened. See `src/renderer/layout/README_right_panel.md` §7.
 - `documentPicker.ts`, `signInGate.ts`, `modals.ts` — start-up, confirm, document-edit and
   user-settings dialogs (the delete/document-edit flows live in `main.ts`). The sign-in gate carries
   a **Forgot password?** button and routes a `two_factor_required` result to the challenge dialog.

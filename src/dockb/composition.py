@@ -30,6 +30,7 @@ from dockb.controllers.mentions import set_mentions_repo
 from dockb.controllers.notifications import set_session_context
 from dockb.controllers.paragraphs import set_para_service
 from dockb.controllers.proofreading import get_proofreading_service, set_proofreading_service
+from dockb.controllers.related_paragraphs import set_passage_search
 from dockb.controllers.sentences import set_sent_service
 from dockb.controllers.utterances import set_utterance_repo
 from dockb.controllers.word_notes import set_word_notes_service
@@ -314,6 +315,7 @@ def wire(  # pylint: disable=too-many-locals
     set_sent_service(sent_svc)
     set_session_context(ctx)
     set_mcp_issuer(PromptTokenIssuer())
+    set_passage_search(PassageSearch(PassageRepository(session)))
     set_mcp_readers(
         ManuscriptReaders(
             chapter_repo=repos[Chapter],

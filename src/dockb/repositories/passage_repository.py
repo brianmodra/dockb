@@ -79,15 +79,29 @@ MATCH (p:Paragraph {id: $paragraph_id})-[at:PART_OF]->(c:Chapter {id: $chapter_i
 MATCH (c)-[:PART_OF]->(:Document {id: $document_id, owner: $owner})
 WHERE coalesce(c.category, 'Chapter') <> 'Character'
 MATCH (x:Passage)-[:COVERS]->(:Paragraph)-[covered:PART_OF]->(c)
-RETURN x.id AS id ORDER BY covered.index > at.index, abs(covered.index - at.index), x.stale LIMIT 1
+WITH x, c, covered.index > at.index AS is_after, abs(covered.index - at.index) AS distance ORDER BY is_after, distance, x.stale LIMIT 1
+RETURN x.id AS id, COLLECT { MATCH (x)-[:COVERS]->(near:Paragraph)-[r:PART_OF]->(c) RETURN near.id ORDER BY r.index } AS paragraph_ids
 """
 
-_RELATED_PASSAGES_CYPHER = f"""
+_NEAREST_TO_PASSAGE_CYPHER = f"""
 MATCH (origin:Passage {{id: $passage_id}})-[:PART_OF]->(own:Chapter)-[:PART_OF]->(d:Document {{id: $document_id, owner: $owner}})
 MATCH (x:Passage {{stale: false}})-[:PART_OF]->(c:Chapter)-[rc:PART_OF]->(d)
 WHERE c <> own AND coalesce(c.category, 'Chapter') <> 'Character'
-WITH x, c, rc.index AS chapter_index, vector.similarity.cosine(x.embedding, origin.embedding) AS score
+WITH origin, x, c, rc.index AS chapter_index, vector.similarity.cosine(x.embedding, origin.embedding) AS score
 ORDER BY score DESC, chapter_index LIMIT {MOST_FOUND}
+"""
+
+_RELATED_PARAGRAPHS_CYPHER = f"""{_NEAREST_TO_PASSAGE_CYPHER}
+WITH c, chapter_index, score, head(COLLECT {{
+  MATCH (x)-[:COVERS]->(p:Paragraph)<-[:PART_OF]-(e:ParagraphEmbedding)
+  RETURN p ORDER BY vector.similarity.cosine(e.embedding, origin.embedding) DESC LIMIT 1
+}}) AS p
+WHERE p IS NOT NULL
+RETURN c.id AS chapter_id, c.title AS chapter_title, p.id AS paragraph_id, {_SENTENCES_CYPHER} AS sentences
+ORDER BY score DESC, chapter_index
+"""
+
+_RELATED_PASSAGES_CYPHER = f"""{_NEAREST_TO_PASSAGE_CYPHER}
 WITH c, chapter_index, score, COLLECT {{ MATCH (x)-[:COVERS]->(p:Paragraph) RETURN p }} AS paragraphs
 {_FOUND_PASSAGES_CYPHER}
 """
@@ -194,6 +208,24 @@ class FoundPassage:
     paragraphs: list[FoundParagraph]
 
 
+@dataclass(frozen=True)
+class PassagePlace:
+    """The passage that stands for a paragraph, and the paragraphs it covers in reading order."""
+
+    id: str
+    paragraph_ids: list[str]
+
+
+@dataclass(frozen=True)
+class NearestParagraph:
+    """The one paragraph that shows what a related passage is about."""
+
+    chapter_id: str
+    chapter_title: str
+    paragraph_id: str
+    sentences: list[str]
+
+
 def _joined(sentences: Iterable[str]) -> str:
     return " ".join(" ".join(sentence.split()) for sentence in sentences).strip()
 
@@ -261,15 +293,23 @@ class PassageRepository:
         """The passages of *owner*'s document nearest in meaning to *embedding*, best first, ``MOST_FOUND`` at most."""
         return self._found(_NEAREST_PASSAGES_CYPHER, {"document_id": document_id, "embedding": embedding, "owner": owner})
 
-    def passage_at(self, document_id: str, chapter_id: str, paragraph_id: str, owner: str) -> str | None:
-        """The id of the passage that stands for a paragraph of *owner*'s chapter, current or stale."""
+    def passage_at(self, document_id: str, chapter_id: str, paragraph_id: str, owner: str) -> PassagePlace | None:
+        """The passage that stands for a paragraph of *owner*'s chapter, current or stale."""
         scope = {"document_id": document_id, "chapter_id": chapter_id, "paragraph_id": paragraph_id, "owner": owner}
         records = list(self._session.run(_PASSAGE_AT_CYPHER, scope))
-        return str(records[0]["id"]) if records else None
+        return PassagePlace(str(records[0]["id"]), list(records[0]["paragraph_ids"])) if records else None
 
     def related_passages(self, document_id: str, passage_id: str, owner: str) -> list[FoundPassage]:
         """The passages in *owner*'s other chapters nearest in meaning to the passage, nearest first, ``MOST_FOUND`` at most."""
         return self._found(_RELATED_PASSAGES_CYPHER, {"document_id": document_id, "passage_id": passage_id, "owner": owner})
+
+    def related_paragraphs(self, document_id: str, passage_id: str, owner: str) -> list[NearestParagraph]:
+        """For each related passage, nearest first, its paragraph nearest in meaning to the passage they are related to."""
+        parameters = {"document_id": document_id, "passage_id": passage_id, "owner": owner}
+        return [
+            NearestParagraph(str(row["chapter_id"]), row["chapter_title"] or "", str(row["paragraph_id"]), list(row["sentences"]))
+            for row in self._session.run(_RELATED_PARAGRAPHS_CYPHER, parameters)
+        ]
 
     def _found(self, cypher: str, parameters: dict[str, Any]) -> list[FoundPassage]:
         return [

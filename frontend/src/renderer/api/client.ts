@@ -21,6 +21,7 @@ import type {
   DocumentContentResponse,
   DocumentInfoResponse,
   DocumentMentionsResponse,
+  RelatedParagraphsResponse,
   DocumentWire,
   GlossaryResponse,
   ImportResponse,
@@ -351,6 +352,12 @@ export class ApiClient {
     return request<DocumentMentionsResponse>(
       this.url(`/documents/${encodeURIComponent(documentId)}/mentions`),
     );
+  }
+
+  /** Return the paragraphs of other chapters that deal with the same thing as one paragraph. */
+  async getRelatedParagraphs(documentId: string, chapterId: string, paragraphId: string): Promise<RelatedParagraphsResponse> {
+    const query = new URLSearchParams({ chapter_id: chapterId, paragraph_id: paragraphId });
+    return request<RelatedParagraphsResponse>(this.url(`/documents/${encodeURIComponent(documentId)}/related-paragraphs?${query}`));
   }
 
   async saveChapterDocument(chapterId: string, content: string): Promise<DocumentContentResponse> {

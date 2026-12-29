@@ -20,7 +20,15 @@ from dockb.repositories.chapter_repository import ChapterRepository
 from dockb.repositories.document_repository import DocumentRepository
 from dockb.repositories.mentions_repository import MentionsRepository
 from dockb.repositories.paragraph_repository import ParagraphRepository
-from dockb.repositories.passage_repository import DescribedParagraph, DescribedPassage, EmbeddedText, FoundParagraph, PassageRepository
+from dockb.repositories.passage_repository import (
+    DescribedParagraph,
+    DescribedPassage,
+    EmbeddedText,
+    FoundParagraph,
+    NearestParagraph,
+    PassagePlace,
+    PassageRepository,
+)
 from dockb.repositories.sentence_repository import SentenceRepository
 from dockb.services.passage_index import PassageIndexer
 
@@ -561,10 +569,10 @@ def test_a_character_chapter_is_never_found(book: _Book) -> None:
 def _related(book: _Book, own_id: str, *, owner: str = OWNER, chapter: str = "") -> list[list[str]] | None:
     """The paragraphs of each passage related to the one at the paragraph, or None when no passage stands for it."""
     document_id = f"{PREFIX}d"
-    passage_id = book.passages.passage_at(document_id, f"{PREFIX}c{chapter or own_id[0]}", f"{PREFIX}p{own_id}", owner)
-    if passage_id is None:
+    place = book.passages.passage_at(document_id, f"{PREFIX}c{chapter or own_id[0]}", f"{PREFIX}p{own_id}", owner)
+    if place is None:
         return None
-    found = book.passages.related_passages(document_id, passage_id, owner)
+    found = book.passages.related_passages(document_id, place.id, owner)
     return [[paragraph.id.removeprefix(f"{PREFIX}p") for paragraph in passage.paragraphs] for passage in found]
 
 
@@ -578,6 +586,21 @@ def test_related_passages_are_in_other_chapters_and_nearest_first_by_their_own_e
     _set_embedding(book, _DETAIL.format("21+22"), 1.0)
 
     assert _related(book, "12") == [["23", "24"], ["21", "22"]]
+
+
+def test_each_related_passage_is_shown_by_its_paragraph_nearest_to_the_starting_passage(book: _Book) -> None:
+    _set_embedding(book, _EVERYTHING, 0.0)
+    _set_embedding(book, _OWN.format("11+12"), 1.0)
+    _set_embedding(book, _OWN.format("21+22"), 0.9)
+    _set_embedding(book, _PARAGRAPH.format("22"), 0.8)
+    _set_embedding(book, _PARAGRAPH.format("23"), 0.3)
+    place = book.passages.passage_at(f"{PREFIX}d", f"{PREFIX}c1", f"{PREFIX}p11", OWNER)
+    assert place is not None
+
+    assert book.passages.related_paragraphs(f"{PREFIX}d", place.id, OWNER) == [
+        NearestParagraph(f"{PREFIX}c2", "Passages 2", f"{PREFIX}p22", ["text 22 "]),
+        NearestParagraph(f"{PREFIX}c2", "Passages 2", f"{PREFIX}p23", ["text 23 "]),
+    ]
 
 
 def test_a_stale_passage_still_has_related_ones_but_is_not_one(book: _Book) -> None:
@@ -594,7 +617,7 @@ def test_a_paragraph_without_a_passage_uses_the_covered_one_before_it_or_else_af
         book.chapter(1).state = DataState.CHANGED
         book.write(book.chapter(1), paragraph)
 
-    def passage_at(own_id: str) -> str | None:
+    def passage_at(own_id: str) -> PassagePlace | None:
         return book.passages.passage_at(f"{PREFIX}d", f"{PREFIX}c1", f"{PREFIX}p{own_id}", OWNER)
 
     assert passage_at("1first") == passage_at("11")
@@ -606,9 +629,10 @@ def test_nothing_stands_for_a_paragraph_of_another_chapter_account_or_unindexed_
     assert _related(book, "11", chapter="2") is None
     assert _related(book, "11", owner=OTHER) is None
 
-    passage_id = book.passages.passage_at(f"{PREFIX}d", f"{PREFIX}c1", f"{PREFIX}p11", OWNER) or ""
-    assert passage_id
-    assert not book.passages.related_passages(f"{PREFIX}d", passage_id, OTHER)
+    place = book.passages.passage_at(f"{PREFIX}d", f"{PREFIX}c1", f"{PREFIX}p11", OWNER)
+    assert place is not None and place.paragraph_ids == [f"{PREFIX}p11", f"{PREFIX}p12"]
+    assert not book.passages.related_passages(f"{PREFIX}d", place.id, OTHER)
+    assert not book.passages.related_paragraphs(f"{PREFIX}d", place.id, OTHER)
 
     book.session.run("MATCH (n:Passage)-[:PART_OF]->(:Chapter {id: $id}) DETACH DELETE n", {"id": f"{PREFIX}c1"}).consume()
     assert _related(book, "11") is None

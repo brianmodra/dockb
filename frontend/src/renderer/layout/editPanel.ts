@@ -1017,6 +1017,24 @@ export class EditPanel {
     return this.mode === "wysiwyg" && this.wysiwyg.selectSentences(paragraphId, sentenceIndexes);
   }
 
+  /**
+   * Put the caret at the start of the paragraph, near the top of the view, and select nothing, so that the next key
+   * typed replaces no text. A paragraph that is gone leaves the chapter at its top.
+   */
+  goToParagraph(paragraphId: string): void {
+    this.leavePreview("wysiwyg");
+    this.jumpCount += 1;
+    const chapterId = this.chapterId;
+    const jump = this.jumpCount;
+    this.placeCaret({ paragraphId, paragraphIndex: 0, offset: 0 });
+    // A chapter just opened has no layout until the next frame, so the caret cannot be measured before then.
+    requestAnimationFrame(() => {
+      if (this.chapterId === chapterId && this.jumpCount === jump) {
+        this.scrollCaretTo(0);
+      }
+    });
+  }
+
   proofreadingParagraph(): ProofreadingParagraph | null {
     if (this.mode === "raw") {
       const paragraph = rawProofreadingParagraphAt(

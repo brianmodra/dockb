@@ -117,6 +117,25 @@ describe("EditPanel remembered position", () => {
     expect(wysiwygSelection(panel).anchor).toBeGreaterThan(16);
   });
 
+  it("goes to a paragraph with the caret at its start and nothing selected, in place of the remembered position", async () => {
+    const { panel } = await panelWithStore();
+    wysiwygSelect(panel, 3, 5);
+    await panel.open("c2");
+    await panel.open("c1");
+    panel.goToParagraph("p-2");
+
+    const { anchor, head } = wysiwygSelection(panel);
+    expect(anchor).toBe(head);
+    expect(panel.proofreadingParagraph()).toMatchObject({ paragraphId: "p-2", contentStart: head });
+
+    panel.goToParagraph("gone");
+    expect(panel.proofreadingParagraph()?.paragraphIndex).toBe(0);
+
+    panel.setMode("raw");
+    panel.goToParagraph("p-2");
+    expect(panel.proofreadingParagraph()?.paragraphId).toBe("p-2");
+  });
+
   it("works without a store", async () => {
     const panel = new EditPanel({ api: fakeApi() });
     document.body.append(panel.element);

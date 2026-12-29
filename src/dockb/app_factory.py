@@ -25,6 +25,7 @@ from dockb.controllers.mentions import router as mentions_router
 from dockb.controllers.notifications import router as notifications_router
 from dockb.controllers.paragraphs import router as paragraphs_router
 from dockb.controllers.proofreading import router as proofreading_router
+from dockb.controllers.related_paragraphs import router as related_paragraphs_router
 from dockb.controllers.sentences import router as sentences_router
 from dockb.controllers.utterances import router as utterances_router
 from dockb.controllers.word_notes import router as word_notes_router
@@ -65,6 +66,7 @@ def create_app() -> FastAPI:
     application.include_router(glossary_router, dependencies=_authenticated)
     application.include_router(exports_router, dependencies=_authenticated)
     application.include_router(mentions_router, dependencies=_authenticated)
+    application.include_router(related_paragraphs_router, dependencies=_authenticated)
     application.include_router(utterances_router, dependencies=_authenticated)
     application.include_router(admin_router, dependencies=(Depends(get_current_admin),))
     # The MCP mint route is the operator's, not the editor's: gated by the

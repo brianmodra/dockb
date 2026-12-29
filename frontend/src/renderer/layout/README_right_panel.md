@@ -1,4 +1,4 @@
-# Right panel — read-only chapters
+# Right panel — read-only chapters and related paragraphs
 
 ## Executive Summary
 
@@ -9,8 +9,11 @@ there: the writer asks for one (a menu item, or a button in the response area),
 and, automatically, the characters that the paragraph under the cursor mentions
 — so the writer sees, at a glance, who is in the scene they are writing. The
 auto character tabs follow the cursor; the writer-added ones stay until closed.
-The panel now defaults to the same width as the chapter list instead of hiding
-at the edge.
+The panel defaults to the same width as the chapter list.
+
+When the book is indexed for search by meaning, the bottom half of the panel lists up to ten paragraphs of other
+chapters that deal with the same thing as the one under the cursor. Clicking one opens it in the editor, and a button
+leads back.
 
 A chapter on the shelf is the writer's own markdown file, shown rendered but
 not editable. The file is never re-read or re-written through the graph just to
@@ -125,7 +128,35 @@ a writer-added tab (persisting, with its `×`) and scrolls the named paragraph
 into view. This is the hook the model will later use to offer the writer
 contextually relevant chapters, as `highlight` already offers sentences.
 
-## 7. Backend work this implies
+## 7. Related paragraphs
+
+The bottom half of the panel lists paragraphs of other chapters whose passages are nearest in meaning to the passage
+under the cursor (`services/README_passage_search.md`). Nothing here calls a model.
+
+- A book with no index shows no list at all, and the chapters keep the full height. An indexed book with nothing related
+  says "No related paragraphs."
+- A row is the title of the chapter and the start of the paragraph: its first sentence, or the first ten words and `…`
+  when the sentence is longer.
+- The list is asked for once the cursor has rested for a moment in another passage. Moving within a passage asks for
+  nothing, so the list does not flicker while the writer works.
+- A new paragraph has no id until it is saved, and leaves the list of its chapter as it is.
+- The list needs the server, so there is none offline.
+- Clicking a row opens the chapter in the edit panel, as the chapter list does: unsaved text is saved first, and a failed
+  save leaves the editor where it is. The caret goes to the start of the paragraph, and nothing is selected, so that the
+  next key typed replaces no text.
+
+### The way back
+
+A **Back to …** button above the rows names the chapter that the writer last left by clicking a row. There is only ever
+one. The earlier places are kept behind it, and each click goes one place back.
+
+- It stays while the cursor moves and the list changes, because the writer reads around before returning.
+- It goes when the first place is reached again, and when a chapter is opened in any other way, because the writer has
+  then moved on to something else. Another document forgets the places too.
+- A place in a paragraph that had no id yet opens its chapter where the editor last had the caret.
+- A place whose paragraph has been deleted opens its chapter at the top. A deleted chapter is passed over.
+
+## 8. Backend work this implies
 
 - `GET /api/documents/{document_id}/mentions` — the paragraph → character-chapter
   mention map (the state-3 verdicts `MentionsRepository` already reads).
@@ -135,7 +166,7 @@ contextually relevant chapters, as `highlight` already offers sentences.
   materialise-then-read — without the `apply_chapter_file` reconciliation
   `open_document` performs.
 
-## 8. Later
+## 9. Later
 
 - The model may offer "show me X" buttons that call the scroll-to-paragraph
   function for contextually relevant chapters — no new plumbing, just prompts.

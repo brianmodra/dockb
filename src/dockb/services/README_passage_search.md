@@ -89,6 +89,8 @@ The model makes mistakes, such as crediting one person with another's words. The
 - A chapter with no passage at all is a tool error that says so. Empty `items` mean that no other chapter has a passage.
 - There is no lowest score. In one book, good matches on one subject score below poor matches on another. Shared characters alone can bring two passages close, so the tool's description tells the assistant to read each one and leave out those with no subject in common.
 
+The editor lists the same passages beside the text (`frontend/src/renderer/layout/README_right_panel.md` §7), with one paragraph for each: the one whose embedding is nearest to the starting passage's own, because the first paragraph of a passage is often not about its subject.
+
 An item of either tool:
 
 ```json

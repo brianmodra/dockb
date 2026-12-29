@@ -220,6 +220,13 @@ describe("ApiClient chapters and lifecycle", () => {
     expect(fetchCalls()[0].url).toBe("/api/documents/d-1/mentions");
   });
 
+  it("gets the paragraphs related to one paragraph", async () => {
+    mockFetch(200, { indexed: true, passage_paragraph_ids: ["p/1"], related: [] });
+    const result = await new ApiClient().getRelatedParagraphs("d-1", "ch-1", "p/1");
+    expect(result.passage_paragraph_ids).toEqual(["p/1"]);
+    expect(fetchCalls()[0].url).toBe("/api/documents/d-1/related-paragraphs?chapter_id=ch-1&paragraph_id=p%2F1");
+  });
+
   it("saves a chapter document and returns canonical text", async () => {
     const response: DocumentContentResponse = {
       content: "canonical text",

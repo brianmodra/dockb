@@ -294,6 +294,21 @@ export interface DocumentMentionsResponse {
   mentions: Record<string, string[]>;
 }
 
+/** A paragraph of another chapter that deals with the same thing, and the start of its text. */
+export interface RelatedParagraph {
+  chapter_id: string;
+  chapter_title: string;
+  paragraph_id: string;
+  quote: string;
+}
+
+/** GET /api/documents/{id}/related-paragraphs response. Every paragraph of the passage has the same answer. */
+export interface RelatedParagraphsResponse {
+  indexed: boolean;
+  passage_paragraph_ids: string[];
+  related: RelatedParagraph[];
+}
+
 export interface Status {
   code: string;
   message: string;
