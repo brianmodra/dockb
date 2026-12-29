@@ -17,6 +17,8 @@ class UsagePurpose(str, Enum):
     ATTRIBUTION = "attribution"
     PRONOUNS = "pronouns"
     MENTION_JUDGE = "mention-judge"
+    PASSAGE_INDEX = "passage-index"
+    PASSAGE_EMBEDDING = "passage-embedding"
 
 
 @dataclass(frozen=True)

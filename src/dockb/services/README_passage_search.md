@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-This note specifies a feature that is being built: the index is stored and follows edits, but nothing builds or searches it yet. It lets the chat assistant find a passage by what it is about, such as "the scene where she breaks off the engagement", when the writer does not remember the words. A model divides each chapter into passages and describes each one, and the descriptions and the text are stored as embeddings: lists of numbers that are close together when two texts mean similar things. A search compares the writer's request with them and gives the assistant the ten best passages to read.
+This note specifies a feature that is being built: the index is stored and follows edits, and a chapter can be indexed, but nothing starts the indexing or searches it yet. It lets the chat assistant find a passage by what it is about, such as "the scene where she breaks off the engagement", when the writer does not remember the words. A model divides each chapter into passages and describes each one, and the descriptions and the text are stored as embeddings: lists of numbers that are close together when two texts mean similar things. A search compares the writer's request with them and gives the assistant the ten best passages to read.
 
 The same index answers which passages elsewhere in the book are about similar things. The index costs money to build, so it is built only for a book whose writer has turned it on, and after an edit only the passages that changed are described again.
 
@@ -50,10 +50,14 @@ Keywords are only ever part of an embedded text. Matching them as words fails, b
 
 ## The model's answer
 
-One call describes one run, by default with `gpt-6-luna` (`DOCKB_PASSAGE_MODEL`). It gets the paragraphs with their numbers and mentioned characters, and the chapter's point-of-view character. The text is material to describe and never instructions.
+One call describes one run, by default with `gpt-6-luna` (`DOCKB_PASSAGE_MODEL`), at the standard price, because flex usually refuses that model. It gets the paragraphs with their numbers and mentioned characters, and the chapter's point-of-view character. The text is material to describe and never instructions.
 
+- The two paragraphs either side of the run are context. They have no numbers, so an answer cannot include them in a passage.
+- A run longer than 20,000 characters is divided between two paragraphs, because the descriptions have not been tried on longer ones.
+- Blank paragraphs are not sent, and a run of nothing else makes no call.
 - Paragraphs the answer leaves out join the passage after them, or the last one. The model often leaves out a first line such as "A week later."
-- An answer with overlapping passages, or a paragraph that was not sent, is refused, and the run waits for the next indexing.
+- An answer with overlapping passages, or a paragraph that was not sent, is refused, and the run waits for the next indexing. The chapter's other runs are still indexed, because each is stored on its own.
+- When OpenAI cannot be reached or turns the call down, the chapter's remaining runs are not tried.
 - The number of keywords and details, and the length of every text, are limited before anything is stored.
 
 The model makes mistakes, such as crediting one person with another's words. The summary and the other parts are therefore used only to find a passage. No tool answers them, so the assistant can only quote the book.

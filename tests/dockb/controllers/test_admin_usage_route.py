@@ -94,7 +94,7 @@ def test_the_filters_are_every_account_and_every_purpose(client: TestClient, sto
             {"id": _account_id(store), "username": "abby", "deleted": False},
             {"id": _account_id(store, "zoe"), "username": "zoe", "deleted": True},
         ],
-        "purposes": ["chat", "pov", "attribution", "pronouns", "mention-judge"],
+        "purposes": ["chat", "pov", "attribution", "pronouns", "mention-judge", "passage-index", "passage-embedding"],
     }
 
 

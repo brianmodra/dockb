@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from typing import Any
 
@@ -17,9 +18,11 @@ from dockb.models.token import Token
 from dockb.models.utils.dockb_collection import InsertionMode
 from dockb.repositories.chapter_repository import ChapterRepository
 from dockb.repositories.document_repository import DocumentRepository
+from dockb.repositories.mentions_repository import MentionsRepository
 from dockb.repositories.paragraph_repository import ParagraphRepository
 from dockb.repositories.passage_repository import DescribedParagraph, DescribedPassage, EmbeddedText, PassageRepository
 from dockb.repositories.sentence_repository import SentenceRepository
+from dockb.services.passage_index import PassageIndexer
 
 pytestmark = pytest.mark.integration
 
@@ -432,6 +435,37 @@ def test_a_character_chapter_is_not_indexed(book: _Book) -> None:
 
     assert not book.passages.list_paragraphs(f"{PREFIX}c1", OWNER)
     assert book.passages.add_passages(f"{PREFIX}c1", [answer], OWNER) == 0
+
+
+def test_indexing_describes_only_what_an_edit_outdated(book: _Book, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "unused")
+    questions = []
+
+    def complete(question: str, **_: Any) -> str:
+        questions.append(json.loads(question))
+        passage = {"first": 1, "last": 2, "summary": "again", "meaning": "m", "keywords": ["k"], "details": ["d"]}
+        return json.dumps({"passages": [passage]})
+
+    indexer = PassageIndexer(
+        passage_repo=book.passages,
+        chapter_repo=ChapterRepository(book.session),
+        mentions_repo=MentionsRepository(book.session),
+        complete=complete,
+        embed=lambda texts, _: [VECTOR for _ in texts],
+    )
+    book.rewrite("12", "other words")
+
+    assert indexer.index_chapter(f"{PREFIX}c1", owner=OTHER) == 0
+    assert not questions
+    assert indexer.index_chapter(f"{PREFIX}c1", owner=OWNER) == 1
+    assert indexer.index_chapter(f"{PREFIX}c1", owner=OWNER) == 0
+
+    assert len(questions) == 1
+    question = questions[0]
+    assert [paragraph["text"] for paragraph in question["paragraphs"]] == ["text 11", "other words"]
+    assert question["context_after"] == ["text 13", "text 14"]
+    assert book.stored() == {"again": False, "13+14": False, "21+22": False, "23+24": False}
+    assert book.embedded() == _EVERY_PARAGRAPH
 
 
 def test_another_account_can_neither_read_nor_change_the_index(book: _Book) -> None:

@@ -97,7 +97,15 @@ def test_every_purpose_is_stored_by_its_own_name(tmp_path, purpose: UsagePurpose
 
 
 def test_the_purposes_are_the_ones_in_the_design() -> None:
-    assert [purpose.value for purpose in UsagePurpose] == ["chat", "pov", "attribution", "pronouns", "mention-judge"]
+    assert [purpose.value for purpose in UsagePurpose] == [
+        "chat",
+        "pov",
+        "attribution",
+        "pronouns",
+        "mention-judge",
+        "passage-index",
+        "passage-embedding",
+    ]
 
 
 def test_usage_outlives_an_erased_account(tmp_path) -> None:
