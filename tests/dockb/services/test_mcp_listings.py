@@ -32,6 +32,7 @@ def test_a_document_carries_its_settings_and_word_count() -> None:
         "header_name": "",
         "nightly_attribution": False,
         "nightly_pov_analysis": True,
+        "nightly_passage_index": True,
         "pov_suggestions": False,
     }
 
@@ -43,7 +44,15 @@ def test_a_document_carries_its_settings_and_word_count() -> None:
 
 
 def test_a_document_without_a_title_or_an_author_answers_empty_text() -> None:
-    names = ("narrative_perspective", "dialogue_quotes", "header_name", "nightly_attribution", "nightly_pov_analysis", "pov_suggestions")
+    names = (
+        "narrative_perspective",
+        "dialogue_quotes",
+        "header_name",
+        "nightly_attribution",
+        "nightly_pov_analysis",
+        "nightly_passage_index",
+        "pov_suggestions",
+    )
 
     item = document_item({"id": "d1", "title": None, "author": None, **dict.fromkeys(names, False)}, 0)
 

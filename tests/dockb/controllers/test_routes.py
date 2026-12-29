@@ -72,6 +72,7 @@ class MockDocumentService:
                 "narrative_perspective": d.narrative_perspective,
                 "nightly_attribution": d.nightly_attribution,
                 "nightly_pov_analysis": d.nightly_pov_analysis,
+                "nightly_passage_index": d.nightly_passage_index,
                 "pov_suggestions": d.pov_suggestions,
                 "dialogue_quotes": d.dialogue_quotes,
                 "header_name": d.header_name,
@@ -93,6 +94,7 @@ class MockDocumentService:
             "narrative_perspective": doc.narrative_perspective,
             "nightly_attribution": doc.nightly_attribution,
             "nightly_pov_analysis": doc.nightly_pov_analysis,
+            "nightly_passage_index": doc.nightly_passage_index,
             "pov_suggestions": doc.pov_suggestions,
             "dialogue_quotes": doc.dialogue_quotes,
             "header_name": doc.header_name,
@@ -115,6 +117,7 @@ class MockDocumentService:
         narrative_perspective: str = "",
         nightly_attribution: bool = False,
         nightly_pov_analysis: bool = False,
+        nightly_passage_index: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: str | None = None,
         header_name: str | None = None,
@@ -124,6 +127,7 @@ class MockDocumentService:
         doc = _make_doc(document_id, title, author, narrative_perspective)
         doc.nightly_attribution = nightly_attribution
         doc.nightly_pov_analysis = nightly_pov_analysis
+        doc.nightly_passage_index = nightly_passage_index
         doc.pov_suggestions = pov_suggestions
         if dialogue_quotes is not None:
             doc.dialogue_quotes = dialogue_quotes
@@ -141,6 +145,7 @@ class MockDocumentService:
         narrative_perspective: str = "",
         nightly_attribution: bool = False,
         nightly_pov_analysis: bool = False,
+        nightly_passage_index: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: str | None = None,
         header_name: str | None = None,
@@ -156,6 +161,7 @@ class MockDocumentService:
         doc.narrative_perspective = narrative_perspective
         doc.nightly_attribution = nightly_attribution
         doc.nightly_pov_analysis = nightly_pov_analysis
+        doc.nightly_passage_index = nightly_passage_index
         doc.pov_suggestions = pov_suggestions
         if dialogue_quotes is not None:
             doc.dialogue_quotes = dialogue_quotes
@@ -458,6 +464,7 @@ class TestDocumentRoutes:  # pylint: disable=too-many-public-methods
             "narrative_perspective": "first_person",
             "nightly_attribution": False,
             "nightly_pov_analysis": False,
+            "nightly_passage_index": False,
             "pov_suggestions": False,
             "dialogue_quotes": "double",
             "header_name": "",
@@ -594,7 +601,7 @@ class TestDocumentRoutes:  # pylint: disable=too-many-public-methods
         attrs = {"id": "d1", "title": "Faith", "author": "Paul", "dialogue_quotes": "triple"}
         assert self.client.post("/api/documents", json={"attrs": attrs}).status_code == 422
 
-    @pytest.mark.parametrize("setting", ["nightly_attribution", "nightly_pov_analysis", "pov_suggestions"])
+    @pytest.mark.parametrize("setting", ["nightly_attribution", "nightly_pov_analysis", "nightly_passage_index", "pov_suggestions"])
     def test_an_ai_setting_travels_with_the_document(self, setting: str) -> None:
         attrs = {"id": "d1", "title": "Faith", "author": "Paul", setting: True}
         self.client.post("/api/documents", json={"attrs": attrs})
@@ -611,7 +618,7 @@ class TestDocumentRoutes:  # pylint: disable=too-many-public-methods
 
     def _ai_settings_that_are_on(self) -> list[str]:
         attrs = self.client.get("/api/documents/d1/attrs").json()
-        return [name for name in ("nightly_attribution", "nightly_pov_analysis", "pov_suggestions") if attrs[name]]
+        return [name for name in ("nightly_attribution", "nightly_pov_analysis", "nightly_passage_index", "pov_suggestions") if attrs[name]]
 
     def test_update_document_rejects_an_unknown_narrative_perspective(self) -> None:
         self.svc.create("d1", "Old", "Old")

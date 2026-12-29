@@ -55,6 +55,7 @@ from dockb.repositories.document_repository import DocumentRepository
 from dockb.repositories.mentions_repository import MentionsRepository
 from dockb.repositories.paragraph_repository import ParagraphRepository
 from dockb.repositories.paragraph_search_repository import ParagraphSearchRepository
+from dockb.repositories.passage_repository import PassageRepository
 from dockb.repositories.sentence_repository import SentenceRepository
 from dockb.services.after_hours import AccountAfterHours
 from dockb.services.ai_chat import AiChatService
@@ -69,6 +70,7 @@ from dockb.services.history_service import HistoryService
 from dockb.services.import_service import ImportService
 from dockb.services.mentions_scheduler import MentionsScheduler
 from dockb.services.openai_usage import set_usage_store
+from dockb.services.passage_index import PassageIndexer
 from dockb.services.pov_analysis import PovAnalysisService
 from dockb.services.proofreading import DEFAULT_LANGUAGE, ProofreadingService
 from dockb.services.session_context import SessionContext
@@ -266,6 +268,9 @@ def wire(  # pylint: disable=too-many-locals
         document_locks=document_locks,
         pov_analyses=account_store,
         pov_analysis=PovAnalysisService(nlp, repos[Chapter], store=account_store) if nlp is not None else None,
+        passage_indexer=PassageIndexer(
+            passage_repo=PassageRepository(session), chapter_repo=repos[Chapter], mentions_repo=MentionsRepository(session)
+        ),
     )
     doc_svc = DocumentService(
         uow_factory=uow_factory,

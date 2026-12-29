@@ -245,6 +245,7 @@ class TestListAllDocuments:
                 "narrative_perspective": "first_person",
                 "nightly_attribution": False,
                 "nightly_pov_analysis": False,
+                "nightly_passage_index": False,
                 "pov_suggestions": False,
                 "dialogue_quotes": "double",
                 "header_name": "",
@@ -256,6 +257,7 @@ class TestListAllDocuments:
                 "narrative_perspective": "",
                 "nightly_attribution": False,
                 "nightly_pov_analysis": False,
+                "nightly_passage_index": False,
                 "pov_suggestions": False,
                 "dialogue_quotes": "double",
                 "header_name": "",
@@ -563,6 +565,7 @@ class TestLoadDocumentAttrs:
             "narrative_perspective": "first_person",
             "nightly_attribution": False,
             "nightly_pov_analysis": False,
+            "nightly_passage_index": False,
             "pov_suggestions": False,
             "dialogue_quotes": "double",
             "header_name": "",
@@ -705,7 +708,7 @@ class TestLoadShellDocuments:
         assert [ch.id for ch in doc.chapters] == ["c-1"]
 
 
-@pytest.mark.parametrize("setting", ["nightly_attribution", "nightly_pov_analysis", "pov_suggestions"])
+@pytest.mark.parametrize("setting", ["nightly_attribution", "nightly_pov_analysis", "nightly_passage_index", "pov_suggestions"])
 class TestAiSettings:
     """The document's choices about the work a model does on it."""
 

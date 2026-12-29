@@ -779,6 +779,7 @@ describe("renderer shell", () => {
       narrative_perspective: "first_person",
       nightly_attribution: true,
       nightly_pov_analysis: false,
+      nightly_passage_index: false,
       pov_suggestions: true,
       dialogue_quotes: "double",
     }));
@@ -838,6 +839,7 @@ describe("renderer shell", () => {
       narrative_perspective: "epistolary",
       nightly_attribution: true,
       nightly_pov_analysis: false,
+      nightly_passage_index: false,
       pov_suggestions: true,
       dialogue_quotes: "single",
       header_name: "",

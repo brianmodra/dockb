@@ -14,6 +14,7 @@ _SETTINGS = (
     "header_name",
     "nightly_attribution",
     "nightly_pov_analysis",
+    "nightly_passage_index",
     "pov_suggestions",
 )
 

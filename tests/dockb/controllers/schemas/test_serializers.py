@@ -259,6 +259,7 @@ def test_serialize_document_empty():
             "narrative_perspective": "",
             "nightly_attribution": False,
             "nightly_pov_analysis": False,
+            "nightly_passage_index": False,
             "pov_suggestions": False,
             "dialogue_quotes": "double",
             "header_name": "",

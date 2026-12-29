@@ -134,6 +134,7 @@ export interface EditDocumentResult {
   narrative_perspective: string;
   nightly_attribution: boolean;
   nightly_pov_analysis: boolean;
+  nightly_passage_index: boolean;
   pov_suggestions: boolean;
   dialogue_quotes: DialogueQuotes;
   /** Empty follows the author. */
@@ -345,6 +346,7 @@ export interface EditDocumentOptions {
   narrative_perspective?: string;
   nightly_attribution?: boolean;
   nightly_pov_analysis?: boolean;
+  nightly_passage_index?: boolean;
   pov_suggestions?: boolean;
   dialogue_quotes?: DialogueQuotes;
   header_name?: string;
@@ -450,6 +452,11 @@ export function editDocumentModal(options: EditDocumentOptions): Promise<EditDoc
       "Allow the LLM to reply with suggestions",
       options.pov_suggestions ?? false,
     );
+    const nightlyPassages = labelledCheckbox(
+      "nightly-passages-checkbox",
+      "Index the book every night so that the assistant can find passages by meaning",
+      options.nightly_passage_index ?? false,
+    );
 
     const body = document.createElement("div");
     body.className = "modal-fields";
@@ -468,6 +475,7 @@ export function editDocumentModal(options: EditDocumentOptions): Promise<EditDoc
       nightlyAttribution.label,
       nightlyPov.label,
       povSuggestions.label,
+      nightlyPassages.label,
     );
 
     const save = document.createElement("button");
@@ -504,6 +512,7 @@ export function editDocumentModal(options: EditDocumentOptions): Promise<EditDoc
         narrative_perspective: perspectiveSelect.value,
         nightly_attribution: nightlyAttribution.checkbox.checked,
         nightly_pov_analysis: nightlyPov.checkbox.checked,
+        nightly_passage_index: nightlyPassages.checkbox.checked,
         pov_suggestions: povSuggestions.checkbox.checked,
         dialogue_quotes: dialogueQuotes.value as DialogueQuotes,
         header_name: headerNameInput.value.trim(),

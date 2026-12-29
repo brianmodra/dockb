@@ -214,7 +214,7 @@ asks about every paragraph again, the job asks only about paragraphs not analyse
 break, because an analysis is found again by that text. After a failed call the rest of the chapter
 waits for its next save.
 
-Both settings are kept on the `Document` node and not in `document_metadata.yaml`: they decide what the
+The nightly settings are kept on the `Document` node and not in `document_metadata.yaml`: they decide what the
 account pays for and are no part of the manuscript, so an imported copy starts with them off.
 
 The writer can ignore a sentence (`set_ignored`). That is kept apart from the analyses, in

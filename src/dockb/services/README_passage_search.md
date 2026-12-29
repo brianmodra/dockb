@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-This note specifies a feature that is being built: the index is stored and follows edits, and a chapter can be indexed, but nothing starts the indexing or searches it yet. It lets the chat assistant find a passage by what it is about, such as "the scene where she breaks off the engagement", when the writer does not remember the words. A model divides each chapter into passages and describes each one, and the descriptions and the text are stored as embeddings: lists of numbers that are close together when two texts mean similar things. A search compares the writer's request with them and gives the assistant the ten best passages to read.
+This note specifies a feature that is being built: the index is stored and follows edits, and is built after hours for a book whose writer asks for it, but nothing searches it yet. It lets the chat assistant find a passage by what it is about, such as "the scene where she breaks off the engagement", when the writer does not remember the words. A model divides each chapter into passages and describes each one, and the descriptions and the text are stored as embeddings: lists of numbers that are close together when two texts mean similar things. A search compares the writer's request with them and gives the assistant the ten best passages to read.
 
 The same index answers which passages elsewhere in the book are about similar things. The index costs money to build, so it is built only for a book whose writer has turned it on, and after an edit only the passages that changed are described again.
 
@@ -65,7 +65,7 @@ The model makes mistakes, such as crediting one person with another's words. The
 ## When the index is built
 
 - A document's `nightly_passage_index` setting turns it on. It is off by default, because nothing that costs credits runs unless the writer has asked for it (`README_billing.md` §1).
-- While it is on, a saved chapter is indexed after hours, as its attribution is.
+- While it is on, a saved chapter is indexed after hours, as its attribution is. The job reads the setting when it runs.
 - Turning it on schedules every manuscript chapter for the next after hours, because a search of half a book misleads. Chapters that are already indexed cost nothing.
 - Turning it off stops the indexing. What is indexed stays searchable until it is edited.
 

@@ -4,11 +4,18 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, cast
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 
-from dockb.infrastructure.accounts.pending_work import CHAPTER_ATTRIBUTION, CHAPTER_POV, CHAPTER_RETRY, DOCUMENT_JUDGE, PendingWork
+from dockb.infrastructure.accounts.pending_work import (
+    CHAPTER_ATTRIBUTION,
+    CHAPTER_PASSAGES,
+    CHAPTER_POV,
+    CHAPTER_RETRY,
+    DOCUMENT_JUDGE,
+    PendingWork,
+)
 from dockb.models.chapter import Chapter
 from dockb.services.crud_services import ChapterService
 
@@ -19,15 +26,20 @@ _NO_IDENTITY: tuple[str, str, tuple[str, ...], tuple[str, ...]] = ("", "", (), (
 class _Documents:  # pylint: disable=too-few-public-methods
     """One document of ``_OWNER``, whose nightly setting a test can change."""
 
-    def __init__(self, *, nightly_attribution: bool = True) -> None:
+    def __init__(self, *, nightly_attribution: bool = True, nightly_passage_index: bool = True) -> None:
         self.nightly_attribution = nightly_attribution
+        self.nightly_passage_index = nightly_passage_index
 
     def load_attrs(self, document_id: str, owner: str) -> dict[str, object] | None:
-        return {"nightly_attribution": self.nightly_attribution} if (document_id, owner) == ("d1", _OWNER) else None
+        return dict(vars(self)) if (document_id, owner) == ("d1", _OWNER) else None
 
 
 def _service(
-    *, sentence_repo: MagicMock | None = None, pov_analysis: MagicMock | None = None, documents: _Documents | None = None
+    *,
+    sentence_repo: MagicMock | None = None,
+    pov_analysis: MagicMock | None = None,
+    passage_indexer: MagicMock | None = None,
+    documents: _Documents | None = None,
 ) -> tuple[ChapterService, MagicMock, MagicMock, MagicMock]:
     chapter_repo = MagicMock()
     chapter_repo.find_document_id.side_effect = lambda chapter_id, owner: "d1" if (chapter_id, owner) == ("c1", _OWNER) else None
@@ -42,6 +54,7 @@ def _service(
         mentions_sentence_repo=sentence_repo,
         attribution_scheduler=scheduler,
         pov_analysis=pov_analysis,
+        passage_indexer=passage_indexer,
     )
     return service, chapter_repo, mentions_repo, scheduler
 
@@ -191,6 +204,7 @@ def test_stored_pov_work_is_rebuilt_as_the_analysis_of_the_chapter_it_was_schedu
         PendingWork(key="x1", kind="something_else", owner=_OWNER, saved_at=_SAVED),
         PendingWork(key="k1", kind=DOCUMENT_JUDGE, owner=_OWNER, saved_at=_SAVED, document_id=None),
         PendingWork(key="pov:c1", kind=CHAPTER_POV, owner=_OWNER, saved_at=_SAVED),
+        PendingWork(key="passages:c1", kind=CHAPTER_PASSAGES, owner=_OWNER, saved_at=_SAVED),
     ],
 )
 def test_stored_work_that_cannot_be_rebuilt_is_dropped_with_a_warning(work: PendingWork, caplog) -> None:
@@ -293,3 +307,80 @@ def test_a_stored_retry_runs_whatever_the_nightly_setting(passes: _ModelPasses) 
     assert passes.attribute.call_args.args == ("c1",)
     assert passes.attribute.call_args.kwargs["owner"] == _OWNER
     assert not passes.attribute.call_args.kwargs.get("force")
+
+
+def _passage_jobs(scheduler: MagicMock) -> dict[str, Any]:
+    """Each scheduled indexing job by its key."""
+    calls = [call for call in scheduler.schedule.call_args_list if call.kwargs["kind"] == CHAPTER_PASSAGES]
+    assert all(call.kwargs == {"owner": _OWNER, "kind": CHAPTER_PASSAGES} for call in calls)
+    return {call.args[0]: call.args[1] for call in calls}
+
+
+@pytest.mark.parametrize("on_at_save", [True, False])
+@pytest.mark.parametrize("on_at_run", [True, False])
+def test_a_saved_chapter_is_indexed_if_the_setting_is_on_when_the_work_runs(on_at_save: bool, on_at_run: bool) -> None:
+    indexer, documents = MagicMock(), _Documents(nightly_passage_index=on_at_save)
+    service, _chapter_repo, _mentions_repo, scheduler = _service(sentence_repo=MagicMock(), passage_indexer=indexer, documents=documents)
+
+    service._trigger_mentions(_CHAPTER, "d1", _NO_IDENTITY, _OWNER)  # pylint: disable=protected-access
+
+    jobs = _passage_jobs(scheduler)
+    assert list(jobs) == ["passages:c1"]
+    indexer.index_chapter.assert_not_called()
+    documents.nightly_passage_index = on_at_run
+    jobs["passages:c1"]()
+    assert indexer.index_chapter.call_args_list == ([call("c1", owner=_OWNER)] if on_at_run else [])
+
+
+def test_a_character_save_schedules_no_indexing() -> None:
+    service, _chapter_repo, _mentions_repo, scheduler = _service(sentence_repo=MagicMock(), passage_indexer=MagicMock())
+
+    service._trigger_mentions(_CHARACTER, "d1", _NO_IDENTITY, _OWNER)  # pylint: disable=protected-access
+
+    assert not _passage_jobs(scheduler)
+
+
+def test_indexing_a_book_schedules_each_manuscript_chapter_as_a_save_would() -> None:
+    indexer = MagicMock()
+    service, chapter_repo, _mentions_repo, scheduler = _service(sentence_repo=MagicMock(), passage_indexer=indexer)
+    chapter_repo.list_by_document.return_value = [
+        {"id": "k1", "category": "Character"},
+        {"id": "c1", "category": "Chapter"},
+        {"id": "c2", "category": "Chapter"},
+    ]
+
+    service.index_every_chapter("d1", owner=_OWNER)
+
+    chapter_repo.list_by_document.assert_called_once_with("d1", _OWNER)
+    jobs = _passage_jobs(scheduler)
+    assert list(jobs) == ["passages:c1", "passages:c2"]
+    assert scheduler.schedule.call_count == 2
+    indexer.index_chapter.assert_not_called()
+    jobs["passages:c1"]()
+    indexer.index_chapter.assert_called_once_with("c1", owner=_OWNER)
+
+
+def test_without_an_indexer_nothing_is_scheduled_to_index() -> None:
+    service, _chapter_repo, _mentions_repo, scheduler = _service(sentence_repo=MagicMock())
+
+    service.index_every_chapter("d1", owner=_OWNER)
+
+    scheduler.schedule.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("owner", "chapter_id", "setting", "indexes"),
+    [(_OWNER, "c1", True, True), (_OWNER, "c1", False, False), (_OWNER, "deleted", True, False), ("mallory", "c1", True, False)],
+)
+def test_stored_indexing_work_obeys_the_setting_and_the_owner(owner: str, chapter_id: str, setting: bool, indexes: bool) -> None:
+    indexer = MagicMock()
+    service, _chapter_repo, _mentions_repo, scheduler = _service(
+        sentence_repo=MagicMock(), passage_indexer=indexer, documents=_Documents(nightly_passage_index=setting)
+    )
+    work = PendingWork(key=f"passages:{chapter_id}", kind=CHAPTER_PASSAGES, owner=owner, saved_at=_SAVED)
+
+    service.restore_pending_work([work])
+
+    assert scheduler.restore.call_args.args[0] == work
+    scheduler.restore.call_args.args[1]()
+    assert indexer.index_chapter.call_args_list == ([call(chapter_id, owner=owner)] if indexes else [])

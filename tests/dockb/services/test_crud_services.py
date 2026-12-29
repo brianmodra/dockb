@@ -15,7 +15,7 @@ from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, call
 
 import pytest
 
@@ -109,6 +109,7 @@ class StubDocumentRepo(StubRepo):
             owner=model.owner,
             nightly_attribution=model.nightly_attribution,
             nightly_pov_analysis=model.nightly_pov_analysis,
+            nightly_passage_index=model.nightly_passage_index,
             pov_suggestions=model.pov_suggestions,
             dialogue_quotes=model.dialogue_quotes,
             header_name=model.header_name,
@@ -125,7 +126,7 @@ class StubDocumentRepo(StubRepo):
             if isinstance(m, Document) and m.owner == owner
         ]
 
-    def load_attrs(self, model_id: str, owner: str) -> dict[str, str] | None:
+    def load_attrs(self, model_id: str, owner: str) -> dict[str, Any] | None:
         model = self._store.get(model_id)
         if not isinstance(model, Document) or model.owner != owner:
             return None
@@ -134,6 +135,7 @@ class StubDocumentRepo(StubRepo):
             "title": model.title,
             "author": model.author,
             "narrative_perspective": model.narrative_perspective,
+            "nightly_passage_index": model.nightly_passage_index,
             "dialogue_quotes": model.dialogue_quotes,
         }
 
@@ -423,6 +425,7 @@ class TestDocumentService:  # pylint: disable=too-many-public-methods
             "title": "T",
             "author": "A",
             "narrative_perspective": "third_person_limited",
+            "nightly_passage_index": False,
             "dialogue_quotes": "double",
         }
 
@@ -460,7 +463,7 @@ class TestDocumentService:  # pylint: disable=too-many-public-methods
         doc = self.svc.create("d1", title="T", author="A", owner=self._OWNER)
         assert doc.narrative_perspective == ""
 
-    @pytest.mark.parametrize("setting", ["nightly_attribution", "nightly_pov_analysis", "pov_suggestions"])
+    @pytest.mark.parametrize("setting", ["nightly_attribution", "nightly_pov_analysis", "nightly_passage_index", "pov_suggestions"])
     def test_an_ai_setting_is_off_until_it_is_chosen(self, setting: str) -> None:
         doc = self.svc.create("d1", title="T", author="A", owner=self._OWNER)
         assert getattr(doc, setting) is False
@@ -469,7 +472,7 @@ class TestDocumentService:  # pylint: disable=too-many-public-methods
         updated = self.svc.update("d1", title="T", author="A", owner=self._OWNER, **{setting: True})
 
         assert updated is not None
-        settings = ("nightly_attribution", "nightly_pov_analysis", "pov_suggestions")
+        settings = ("nightly_attribution", "nightly_pov_analysis", "nightly_passage_index", "pov_suggestions")
         assert [name for name in settings if getattr(updated, name)] == [setting]
 
     def test_create_rejects_an_unknown_narrative_perspective(self) -> None:
@@ -812,6 +815,28 @@ class TestDocumentService:  # pylint: disable=too-many-public-methods
 
         assert [call.args for call in chapter_service.recheck_dialogue.call_args_list] == ([("d1",)] if rechecks else [])
 
+    @pytest.mark.parametrize(
+        ("before", "after", "indexes"), [(False, True, True), (True, True, False), (True, False, False), (False, False, False)]
+    )
+    def test_turning_the_passage_index_on_schedules_the_whole_book_once_it_is_saved(self, before: bool, after: bool, indexes: bool) -> None:
+        self.repo._store["d1"] = Document(
+            owner=self._OWNER, id="d1", title="T", author="A", state=DataState.SYNC, nightly_passage_index=before
+        )
+        chapter_service = MagicMock()
+        chapter_service.index_every_chapter.side_effect = lambda *_args, **_kwargs: self.uow.committed or pytest.fail("not saved yet")
+        svc = DocumentService(uow_factory=self.factory, document_repo=self.repo, chapter_service=chapter_service)
+
+        svc.update("d1", title="T", author="A", owner=self._OWNER, nightly_passage_index=after)
+
+        assert chapter_service.index_every_chapter.call_args_list == ([call("d1", owner=self._OWNER)] if indexes else [])
+
+    def test_turning_the_passage_index_on_for_a_missing_document_schedules_nothing(self) -> None:
+        chapter_service = MagicMock()
+        svc = DocumentService(uow_factory=self.factory, document_repo=self.repo, chapter_service=chapter_service)
+
+        assert svc.update("d1", title="T", author="A", owner=self._OWNER, nightly_passage_index=True) is None
+        chapter_service.index_every_chapter.assert_not_called()
+
     def test_changing_the_dialogue_quotes_of_a_missing_document_rechecks_nothing(self) -> None:
         chapter_service = MagicMock()
         svc = DocumentService(uow_factory=self.factory, document_repo=self.repo, chapter_service=chapter_service)
@@ -1089,14 +1114,15 @@ class TestDocumentRenameJournal:  # pylint: disable=too-many-public-methods
         store, doc = self._seed(tmp_path)
         doc.dialogue_quotes = "single"
         doc.header_name = "van der Berg"
-        doc.nightly_attribution = doc.nightly_pov_analysis = doc.pov_suggestions = True
+        doc.nightly_attribution = doc.nightly_pov_analysis = doc.nightly_passage_index = doc.pov_suggestions = True
         self._journal_record(store)
 
         self._service(tmp_path).recover()
 
         recovered = self.uow.registered[-1][0]
         assert recovered.dialogue_quotes == "single"
-        assert (recovered.nightly_attribution, recovered.nightly_pov_analysis, recovered.pov_suggestions) == (True, True, True)
+        assert recovered.nightly_attribution and recovered.nightly_pov_analysis
+        assert recovered.nightly_passage_index and recovered.pov_suggestions
         assert recovered.header_name == "van der Berg"
         assert store.read_metadata("Wheels").dialogue_quotes == "single"
         assert store.read_metadata("Wheels").header_name == "van der Berg"

@@ -35,7 +35,14 @@ from dockb.exceptions import (
     ParagraphNotFoundError,
     UnreadableChapterError,
 )
-from dockb.infrastructure.accounts.pending_work import CHAPTER_ATTRIBUTION, CHAPTER_POV, CHAPTER_RETRY, DOCUMENT_JUDGE, PendingWork
+from dockb.infrastructure.accounts.pending_work import (
+    CHAPTER_ATTRIBUTION,
+    CHAPTER_PASSAGES,
+    CHAPTER_POV,
+    CHAPTER_RETRY,
+    DOCUMENT_JUDGE,
+    PendingWork,
+)
 from dockb.infrastructure.document_store.journal import JournalRecord
 from dockb.infrastructure.document_store.store import ChapterRename, DocumentMetadata
 from dockb.infrastructure.markdown import front_matter
@@ -135,7 +142,15 @@ class SavedChapterPovAnalysis(Protocol):  # pylint: disable=too-few-public-metho
         """Judge the chapter's paragraphs not yet judged, if its document asks for that."""
 
 
+class PassageIndex(Protocol):  # pylint: disable=too-few-public-methods
+    """The index for search by meaning that a saved chapter waits for."""
+
+    def index_chapter(self, chapter_id: str, *, owner: str) -> int:
+        """Index what the chapter still lacks."""
+
+
 _POV_WORK_KEY_PREFIX = "pov:"
+_PASSAGES_WORK_KEY_PREFIX = "passages:"
 _RETRY_WORK_KEY_PREFIX = "retry:"
 _DIALOGUE_RECHECK_KEY_PREFIX = "dialogue:"
 
@@ -301,6 +316,7 @@ class DocumentService:
         narrative_perspective: str = "",
         nightly_attribution: bool = False,
         nightly_pov_analysis: bool = False,
+        nightly_passage_index: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: DialogueQuotes | None = None,
         header_name: str | None = None,
@@ -330,6 +346,7 @@ class DocumentService:
             narrative_perspective=narrative_perspective,
             nightly_attribution=nightly_attribution,
             nightly_pov_analysis=nightly_pov_analysis,
+            nightly_passage_index=nightly_passage_index,
             pov_suggestions=pov_suggestions,
             dialogue_quotes=dialogue_quotes or self._new_document_quotes(owner),
             header_name=header_name or "",
@@ -352,6 +369,7 @@ class DocumentService:
         narrative_perspective: str = "",
         nightly_attribution: bool = False,
         nightly_pov_analysis: bool = False,
+        nightly_passage_index: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: DialogueQuotes | None = None,
         header_name: str | None = None,
@@ -361,7 +379,8 @@ class DocumentService:
         Returns None when *owner* does not own the document, which is deliberately the
         same answer as when no such document exists. *dialogue_quotes* or *header_name*
         left out keeps the document's own, and changed quotes make the document's
-        dialogue be found again in the background. A title change with a document
+        dialogue be found again in the background. Turning *nightly_passage_index* on
+        schedules the whole book to be indexed after hours. A title change with a document
         store is journaled before anything moves: the record names the old and new
         titles, so a crash between the git mv and the graph commit is repaired at the
         next boot by ``recover``. Without a store, or when the title is unchanged,
@@ -370,7 +389,8 @@ class DocumentService:
         never interleaves with a save of one of its chapters.
         """
         with self._document_locks.exclusive(document_id):
-            before = self._document_repo.load_attrs(document_id, owner) if dialogue_quotes is not None else None
+            may_start_work = dialogue_quotes is not None or nightly_passage_index
+            before = self._document_repo.load_attrs(document_id, owner) if may_start_work else None
             doc = self._update(
                 document_id,
                 title,
@@ -379,12 +399,16 @@ class DocumentService:
                 narrative_perspective,
                 nightly_attribution,
                 nightly_pov_analysis,
+                nightly_passage_index,
                 pov_suggestions,
                 dialogue_quotes,
                 header_name,
             )
-        if before is not None and before["dialogue_quotes"] != dialogue_quotes and self._chapter_service is not None:
-            self._chapter_service.recheck_dialogue(document_id, owner=owner)
+        if doc is not None and before is not None and self._chapter_service is not None:
+            if before["dialogue_quotes"] != doc.dialogue_quotes:
+                self._chapter_service.recheck_dialogue(document_id, owner=owner)
+            if doc.nightly_passage_index and not before["nightly_passage_index"]:
+                self._chapter_service.index_every_chapter(document_id, owner=owner)
         return doc
 
     def _update(  # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-locals
@@ -396,6 +420,7 @@ class DocumentService:
         narrative_perspective: str = "",
         nightly_attribution: bool = False,
         nightly_pov_analysis: bool = False,
+        nightly_passage_index: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: DialogueQuotes | None = None,
         header_name: str | None = None,
@@ -413,6 +438,7 @@ class DocumentService:
         doc.narrative_perspective = narrative_perspective
         doc.nightly_attribution = nightly_attribution
         doc.nightly_pov_analysis = nightly_pov_analysis
+        doc.nightly_passage_index = nightly_passage_index
         doc.pov_suggestions = pov_suggestions
         doc.dialogue_quotes = dialogue_quotes or doc.dialogue_quotes
         doc.header_name = doc.header_name if header_name is None else header_name
@@ -508,6 +534,7 @@ class DocumentService:
                 narrative_perspective=shell.narrative_perspective,
                 nightly_attribution=shell.nightly_attribution,
                 nightly_pov_analysis=shell.nightly_pov_analysis,
+                nightly_passage_index=shell.nightly_passage_index,
                 pov_suggestions=shell.pov_suggestions,
                 dialogue_quotes=shell.dialogue_quotes,
                 header_name=shell.header_name,
@@ -591,7 +618,7 @@ _ANALYSIS_TIMEOUT_SECONDS = 600.0
 class ChapterService:  # pylint: disable=too-many-instance-attributes,too-many-public-methods
     """CRUD operations for Chapter entities."""
 
-    def __init__(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    def __init__(  # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-locals
         self,
         uow_factory: UnitOfWorkFactory,
         chapter_repo: ChapterRepository,
@@ -607,7 +634,9 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes,too-many-p
         document_locks: DocumentLocks | None = None,
         pov_analyses: PovRecordEraser | None = None,
         pov_analysis: SavedChapterPovAnalysis | None = None,
+        passage_indexer: PassageIndex | None = None,
     ) -> None:
+        self._passage_indexer = passage_indexer
         self._pov_analyses = pov_analyses
         self._pov_analysis = pov_analysis
         self._uow_factory = uow_factory
@@ -1029,6 +1058,7 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes,too-many-p
             )
             self._schedule_attribution(ch.id, owner=owner)
             self._schedule_pov_analysis(ch.id, owner=owner)
+            self._schedule_passage_index(ch.id, owner=owner)
 
     def recheck_dialogue(self, document_id: str, *, owner: str) -> None:
         """Find the document's dialogue again in the background, after its kind of quote changed.
@@ -1076,22 +1106,22 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes,too-many-p
             _RETRY_WORK_KEY_PREFIX + chapter_id, self._chapter_attribution_job(chapter_id, owner=owner), owner=owner, kind=CHAPTER_RETRY
         )
 
-    def _wants_nightly_attribution(self, document_id: str | None, *, owner: str) -> bool:
-        """Say whether *owner* has the document and has turned its nightly attribution on."""
+    def _wants_nightly(self, setting: str, document_id: str | None, *, owner: str) -> bool:
+        """Say whether *owner* has the document and has turned its *setting* on."""
         if self._document_repo is None or document_id is None:
             return False
         attrs = self._document_repo.load_attrs(document_id, owner)
-        return attrs is not None and bool(attrs["nightly_attribution"])
+        return attrs is not None and bool(attrs[setting])
 
     def _attribute_saved_chapter(self, chapter_id: str, *, owner: str) -> None:
         """Run structured attribution for a saved chapter, if its document asks for that after hours."""
         document_id = self._mentions_chapter_repo.find_document_id(chapter_id, owner)
-        if self._wants_nightly_attribution(document_id, owner=owner):
+        if self._wants_nightly("nightly_attribution", document_id, owner=owner):
             self._chapter_attribution_job(chapter_id, owner=owner)()
 
     def _judge_changed_character(self, document_id: str, *, owner: str) -> None:
         """Judge the names a changed character left ambiguous, if the document asks for that after hours."""
-        if self._wants_nightly_attribution(document_id, owner=owner):
+        if self._wants_nightly("nightly_attribution", document_id, owner=owner):
             self._document_judge_job(document_id, owner=owner)()
 
     def _schedule_pov_analysis(self, chapter_id: str, *, owner: str) -> None:
@@ -1107,6 +1137,31 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes,too-many-p
                 owner=owner,
                 kind=CHAPTER_POV,
             )
+
+    def index_every_chapter(self, document_id: str, *, owner: str) -> None:
+        """Schedule every manuscript chapter to be indexed after hours, because a search of half a book misleads.
+
+        A chapter that is already indexed costs nothing.
+        """
+        for chapter in self._chapter_repo.list_by_document(document_id, owner):
+            if chapter["category"] != "Character":
+                self._schedule_passage_index(str(chapter["id"]), owner=owner)
+
+    def _schedule_passage_index(self, chapter_id: str, *, owner: str) -> None:
+        """Schedule the chapter's index for search by meaning; as for the analysis, the job reads the setting."""
+        if self._passage_indexer is not None:
+            self._attribution_scheduler.schedule(
+                _PASSAGES_WORK_KEY_PREFIX + chapter_id,
+                partial(self._index_saved_chapter, chapter_id, owner=owner),
+                owner=owner,
+                kind=CHAPTER_PASSAGES,
+            )
+
+    def _index_saved_chapter(self, chapter_id: str, *, owner: str) -> None:
+        """Index a chapter for search by meaning, if its document asks for that after hours."""
+        document_id = self._mentions_chapter_repo.find_document_id(chapter_id, owner)
+        if self._passage_indexer is not None and self._wants_nightly("nightly_passage_index", document_id, owner=owner):
+            self._passage_indexer.index_chapter(chapter_id, owner=owner)
 
     def _chapter_attribution_job(self, chapter_id: str, *, owner: str) -> Callable[[], object]:
         return partial(
@@ -1148,6 +1203,9 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes,too-many-p
             elif work.kind == CHAPTER_POV and self._pov_analysis is not None:
                 chapter_id = work.key.removeprefix(_POV_WORK_KEY_PREFIX)
                 self._attribution_scheduler.restore(work, partial(self._pov_analysis.analyse_saved_chapter, chapter_id, owner=work.owner))
+            elif work.kind == CHAPTER_PASSAGES and self._passage_indexer is not None:
+                chapter_id = work.key.removeprefix(_PASSAGES_WORK_KEY_PREFIX)
+                self._attribution_scheduler.restore(work, partial(self._index_saved_chapter, chapter_id, owner=work.owner))
             else:
                 logger.warning("Dropping stored model work for %s: it cannot be rebuilt (kind %r)", work.key, work.kind)
                 self._attribution_scheduler.discard(work.key)

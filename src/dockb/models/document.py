@@ -25,6 +25,7 @@ class Document(DockbModel):
     narrative_perspective: str = ""
     nightly_attribution: bool = False
     nightly_pov_analysis: bool = False
+    nightly_passage_index: bool = False
     pov_suggestions: bool = False
     dialogue_quotes: DialogueQuotes = DEFAULT_DIALOGUE_QUOTES
     header_name: str = ""

@@ -58,6 +58,8 @@ export interface DocumentAttrs {
   nightly_attribution: boolean;
   /** Saved chapters have their point of view analysed with the after-hours AI work. */
   nightly_pov_analysis: boolean;
+  /** The book is indexed with the after-hours AI work, so that the assistant can find passages by meaning. */
+  nightly_passage_index: boolean;
   /** The model may say how to fix the sentences that break the perspective. */
   pov_suggestions: boolean;
   dialogue_quotes: DialogueQuotes;

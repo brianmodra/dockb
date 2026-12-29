@@ -159,7 +159,7 @@ Version 18 added `model_usage` and its indexes, with `IF NOT EXISTS`, and versio
 version 21 `users.last_totp_step`, with the `PRAGMA table_info` check. Version 22 rebuilt
 `pending_model_work` again, to accept `chapter_retry`. Version 23 added `credit_ledger` and
 `credit_buffers`, and version 24 `welcome_credit_addresses` and the indexes for welcome credits, all with
-`IF NOT EXISTS`.
+`IF NOT EXISTS`. Version 25 rebuilt `pending_model_work` to accept `chapter_passages`.
 
 ### `app_state`
 
@@ -218,8 +218,8 @@ glossary rows away with its `users` row.
 
 | Column | Type | Notes |
 | --- | --- | --- |
-| `key` | TEXT | Primary key: the chapter the job belongs to, after `pov:` for a `chapter_pov` and `retry:` for a `chapter_retry`, because one chapter can have all three waiting. |
-| `kind` | TEXT | `chapter_attribution` (the saved chapter's speaker pass), `chapter_pov` (its point-of-view analysis), `chapter_retry` (the paragraphs an analysis the writer asked for did not finish) or `document_judge` (a changed character's mention judge); any other value is refused by a `CHECK`. |
+| `key` | TEXT | Primary key: the chapter the job belongs to, after `pov:` for a `chapter_pov`, `retry:` for a `chapter_retry` and `passages:` for a `chapter_passages`, because one chapter can have them all waiting. |
+| `kind` | TEXT | `chapter_attribution` (the saved chapter's speaker pass), `chapter_pov` (its point-of-view analysis), `chapter_retry` (the paragraphs an analysis the writer asked for did not finish), `chapter_passages` (its index for search by meaning) or `document_judge` (a changed character's mention judge); any other value is refused by a `CHECK`. |
 | `owner` | TEXT | The account id the job runs for. |
 | `document_id` | TEXT | The document a `document_judge` judges; `NULL` otherwise. |
 | `saved_at` | TEXT | ISO-8601 UTC time of the chapter's last save, or of the unfinished analysis for a `chapter_retry`, which decides the after-hours run the job waits for. |

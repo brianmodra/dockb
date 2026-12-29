@@ -7,7 +7,14 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from dockb.infrastructure.accounts.pending_work import CHAPTER_ATTRIBUTION, CHAPTER_POV, CHAPTER_RETRY, DOCUMENT_JUDGE, PendingWork
+from dockb.infrastructure.accounts.pending_work import (
+    CHAPTER_ATTRIBUTION,
+    CHAPTER_PASSAGES,
+    CHAPTER_POV,
+    CHAPTER_RETRY,
+    DOCUMENT_JUDGE,
+    PendingWork,
+)
 from dockb.infrastructure.accounts.store import _SCHEMA_VERSION, AccountStore
 
 _SECRET = "test-secret-key"
@@ -150,3 +157,30 @@ def test_migration_from_v7_adds_the_waiting_work_table(tmp_path) -> None:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == _SCHEMA_VERSION
     finally:
         connection.close()
+
+
+def test_migration_from_v24_accepts_passage_work_and_keeps_the_waiting_rows(tmp_path) -> None:
+    _store(tmp_path).create_user("abby", email="abby@example.com", display_name="Abby")
+    connection = sqlite3.connect(tmp_path / "dockb_app.db")
+    try:
+        connection.executescript("""
+            DROP TABLE pending_model_work;
+            CREATE TABLE pending_model_work (
+                key          TEXT PRIMARY KEY,
+                kind         TEXT NOT NULL CHECK (kind IN ('chapter_attribution', 'document_judge', 'chapter_pov', 'chapter_retry')),
+                owner        TEXT NOT NULL,
+                document_id  TEXT,
+                saved_at     TEXT NOT NULL
+            );
+            INSERT INTO pending_model_work VALUES ('retry:c1', 'chapter_retry', 'acct-1', NULL, '2026-12-13T15:00:00+00:00');
+            PRAGMA user_version = 24;
+            """)
+    finally:
+        connection.close()
+
+    migrated = _store(tmp_path)
+    passages = PendingWork(key="passages:c1", kind=CHAPTER_PASSAGES, owner="acct-1", saved_at=_SAVED + timedelta(days=30))
+    migrated.put_pending_work(passages)
+
+    waiting = datetime(2026, 12, 13, 15, 0, tzinfo=timezone.utc)
+    assert migrated.list_pending_work() == [PendingWork(key="retry:c1", kind=CHAPTER_RETRY, owner="acct-1", saved_at=waiting), passages]

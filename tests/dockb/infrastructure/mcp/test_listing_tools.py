@@ -23,6 +23,7 @@ def _document_row(document_id: str, title: str) -> dict[str, Any]:
         "header_name": "",
         "nightly_attribution": False,
         "nightly_pov_analysis": False,
+        "nightly_passage_index": False,
         "pov_suggestions": False,
     }
 

@@ -115,6 +115,7 @@ def serialize_document(document: Document) -> dict[str, Any]:
             narrative_perspective=document.narrative_perspective,
             nightly_attribution=document.nightly_attribution,
             nightly_pov_analysis=document.nightly_pov_analysis,
+            nightly_passage_index=document.nightly_passage_index,
             pov_suggestions=document.pov_suggestions,
             dialogue_quotes=document.dialogue_quotes,
             header_name=document.header_name,
