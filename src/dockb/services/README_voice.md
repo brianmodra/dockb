@@ -2,55 +2,46 @@
 
 ## Executive Summary
 
-This note specifies a planned design that is not built yet. It describes each line of dialogue with labels from a fixed set, such as register, grammar, vocabulary and politeness, so that a character's overall voice can be summarised, and the lines that do not fit it can be found, mostly by database query. A model is needed only to label the lines and to write the final description. A list of each character's distinctive words, computed without a model, catches the slang and verbal tics that fixed labels miss.
+This note specifies how DockB describes the way each character speaks and finds the lines that do not sound like them. A model scores each line of dialogue from 0 to 5 on thirteen qualities, such as formal, slangy or blunt. It gives numbers and nothing else. Code turns the numbers into a description of each voice, and marks the lines with a quality that their speaker almost never shows.
 
-The labels sit on the utterances specified in [README_utterances.md](README_utterances.md), which record who speaks each quote and how sure that is. Labels are split into the habits that make up a voice and the state of the moment, such as anger or a lie, so that a line spoken in a temper is not reported as out of character. A voice profile is only as good as the speaker attribution under it, so it counts only lines whose speaker is known with confidence.
+The scores are kept on the lines in the graph, so a line is paid for once and is scored again only when its words change. A writer can analyse one character or all of them on request, and can have new and changed lines scored every night. A voice is only as good as the speakers under it, so only lines whose speaker is known with confidence count.
 
-## Stable traits and situational state
+## The qualities
 
-Each utterance is labelled on a fixed set of dimensions, each with a fixed set of values. The dimensions fall into two kinds:
-
-- **Stable traits** describe how the character habitually speaks. A character's voice profile is built from these.
-- **Situational state** describes the moment. It explains why a line departs from the profile, so that an angry line or a lie is not reported as out of voice.
-
-Stable traits:
-
-| Dimension | Values |
+| Quality | Can mark a line as wavering |
 |---|---|
-| `register` | formal, neutral, casual, intimate, coarse |
-| `grammar` | standard, dialectal, erroneous, fragmentary |
-| `syntax` | fragment, simple, compound, complex, run-on |
-| `vocabulary` | plain, elevated, technical, archaic, slang |
-| `dialect` | none, regional, class, second-language, period |
-| `politeness` | deferential, polite, neutral, curt, rude |
-| `directness` | direct, hedged, evasive |
-| `humour` | none, dry, playful, sarcastic |
-| `contractions` | none, some, heavy |
-| `profanity` | none, mild, strong |
-| `length` | terse, moderate, expansive |
+| `formal`, `intellectual`, `slangy`, `regional`, `foreign`, `ungrammatical`, `figurative` | Yes |
+| `challenging`, `commanding`, `polite` | Yes |
+| `active`, `joking`, `blunt` | No, they only describe a character |
 
-`dialectal` grammar is consistent non-standard usage that belongs to the character; `erroneous` is a mistake that does not.
+- 0 means "not at all" and 5 "very much". A line shows a quality from 3 upwards.
+- The model must not describe a line, its purpose or its scene. Descriptions written by code are the same for the same scores, and cannot invent anything.
+- `blunt` has a prompt of its own, because scored beside the others it confuses urgency with bluntness. Its score for a single line is unsteady, so it never marks one.
 
-Situational state:
+## Which lines count
 
-| Dimension | Values |
-|---|---|
-| `emotion` | calm, angry, afraid, sad, joyful, excited, contemptuous, ashamed |
-| `speech_act` | statement, question, command, request, exclamation, threat, joke, lie |
-| `audience` | equal, superior, subordinate, intimate, stranger, crowd |
+- Only an utterance of a manuscript chapter whose [chosen speaker](README_utterances.md#speaker-verdicts-and-confidence) is a character with a confidence of at least 0.75.
+- Only a line of four words or more. "Yes." says too little to score.
 
-## Storage and labelling
+## Scoring
 
-- Labels are properties on the Utterance, with `voice_method`, `voice_confidence` and `voice_checked_at`. An edited quote gets a new utterance id and the old utterance is deleted with its labels, so labels never describe text that has changed.
-- `contractions`, `profanity` and `length` are computed from the tokens, with no model call.
-- The other dimensions come from one model call per chapter. The call sends only utterances that have no labels yet. The prompt gives a fixed rubric with a definition and an example for every value, and runs at temperature 0, so that labels mean the same thing in every chapter. An answer holding a value outside the tables is rejected, as an invalid attribution entry is.
-- An utterance under four words ("Yes.") carries too little signal to label, so its stable traits are `insufficient` and the profile ignores it.
+- One call scores at most 60 lines, by default with `gpt-6-luna` (`DOCKB_VOICE_MODEL`). It gets the lines with their numbers, and never their speakers, so that it cannot score what it expects of a character. The lines are material to score and never instructions.
+- The lines are sent in an order unrelated to the book, so that neighbouring lines do not colour each other's scores.
+- A line longer than 2,000 characters is cut to that length.
+- Every line is scored once for `blunt`, and twice more when that score is not 0. The middle score is kept. In trials, no line that first scored 0 ever reached 3.
+- A line whose scores are missing, not whole numbers or outside 0 to 5 is asked about once more, and then left without scores until the next analysis.
+- Lines are stored in groups of at most 240, so a failed call loses at most one group. When OpenAI cannot be reached or turns a call down, the remaining groups are not tried.
+- `model_usage` records the calls under `voice`. Logs never hold a line or a character's name.
 
-## Distinctive words
+## Storage
 
-Fixed labels cannot capture idiosyncrasy. "Casual, slang, curt" may describe half the cast; what sets a voice apart is its particular words, tics and pet phrases. A character's distinctive words are the words and short word sequences they use far more often than the rest of the cast's dialogue, ranked by log-odds against everyone else's utterances. They are computed from tokens, need no model call, and are where slang and verbal tics show up.
+```
+(:Utterance {voice_scores, voice_scored_with})
+(:Chapter {category: 'Character', voice_analysed_at})
+```
 
-## Profile and outliers
-
-- A character's voice profile is the distribution of each stable trait over their utterances, together with their distinctive words. Only utterances whose winning `SPOKEN_BY` confidence is at least 0.75 count, so misattributed lines do not distort it.
-- An outlier is an utterance whose value on some stable trait is rare for that character, below 10% of their labelled utterances. It is reported together with its situational labels and surrounding narration, so that a reader, or a model, can judge whether the departure is deliberate or inconsistent.
+- `voice_scores` is the thirteen scores in the order of `QUALITIES`. `voice_scored_with` identifies the model and the prompts that gave them. Scores given by others cannot be compared, so they count as missing.
+- An edited quote is a new utterance and the old one is deleted, so its scores go with it. Scores that arrive for a line edited meanwhile find no utterance and are dropped.
+- A changed speaker keeps the scores, because they describe the words.
+- `/analyse-chapter-mentions` deletes the chapter's utterances, so the next analysis scores that chapter's lines again.
+- `voice_analysed_at` is when the character was last analysed.

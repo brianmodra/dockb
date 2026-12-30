@@ -105,6 +105,7 @@ def test_the_purposes_are_the_ones_in_the_design() -> None:
         "mention-judge",
         "passage-index",
         "passage-embedding",
+        "voice",
     ]
 
 

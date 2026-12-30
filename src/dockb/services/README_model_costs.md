@@ -18,6 +18,7 @@ while and then pays the standard price for that call.
 | Speakers, mentions and pronouns | `DOCKB_ATTRIBUTION_MODEL` | `gpt-6-luna` |
 | Judge of ambiguous names | `DOCKB_MENTION_JUDGE_MODEL` | `gpt-6-luna` |
 | Descriptions of passages, for [search by meaning](README_passage_search.md) | `DOCKB_PASSAGE_MODEL` | `gpt-6-luna` |
+| Scores of how lines are spoken, for [character voice](README_voice.md) | `DOCKB_VOICE_MODEL` | `gpt-6-luna` |
 | Embeddings, for search by meaning | None, because embeddings of different models cannot be compared | `text-embedding-3-large` |
 
 `DOCKB_POV_MODEL` does not follow `DOCKB_CHAT_MODEL`, so that changing the chat model cannot change what
@@ -76,7 +77,7 @@ the next time the model judges it.
 | Work | Tier |
 |------|------|
 | Point-of-view analysis of saved chapters, after hours | Flex |
-| Attribution, pronouns, the judge of ambiguous names and the descriptions of passages | Standard, because `gpt-6-luna` costs little there and flex often refuses it |
+| Attribution, pronouns, the judge of ambiguous names, the descriptions of passages and the scores of lines | Standard, because `gpt-6-luna` costs little there and flex often refuses it |
 | Chat and the `/analyse-…` commands | Standard, because the writer is waiting |
 
 A flex call sends `service_tier: "flex"`. When OpenAI answers that the model has no flex tier, the call is made on

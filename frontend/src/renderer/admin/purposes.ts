@@ -6,6 +6,7 @@ const PURPOSE_NAMES: Record<string, string> = {
   "mention-judge": "Mention judge",
   "passage-index": "Passage index",
   "passage-embedding": "Passage embedding",
+  voice: "Voice",
 };
 
 /** What the page calls *purpose*; one that has no name here yet is shown as the server sends it. */

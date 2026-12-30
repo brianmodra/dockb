@@ -19,6 +19,7 @@ class UsagePurpose(str, Enum):
     MENTION_JUDGE = "mention-judge"
     PASSAGE_INDEX = "passage-index"
     PASSAGE_EMBEDDING = "passage-embedding"
+    VOICE = "voice"
 
 
 @dataclass(frozen=True)
