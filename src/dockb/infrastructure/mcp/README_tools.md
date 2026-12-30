@@ -103,6 +103,7 @@ such as `sentences_omitted` or `role_omitted`.
     "nightly_attribution": false,
     "nightly_pov_analysis": false,
     "nightly_passage_index": false,
+    "nightly_voice_analysis": false,
     "pov_suggestions": false
   },
   "word_count": 81250

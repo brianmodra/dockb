@@ -695,7 +695,7 @@ class AccountStore(  # pylint: disable=too-many-public-methods
             connection.close()
 
 
-_SCHEMA_VERSION = 25
+_SCHEMA_VERSION = 26
 
 # The app-state columns the editor writes through ``set_app_state``.
 APP_STATE_FIELDS = (
@@ -925,6 +925,7 @@ _MIGRATIONS: tuple[tuple[int, Callable[[sqlite3.Connection], None]], ...] = (
     (23, add_credit_tables),
     (24, add_welcome_credit_addresses),
     (25, accept_every_kind_of_work),
+    (26, accept_every_kind_of_work),
 )
 
 _BASE_SCHEMA = """

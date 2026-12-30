@@ -71,3 +71,10 @@ This finds a line that stands out. It does not find a voice that is wrong throug
 - `voice_analysed_at` is set on each character of the analysis at its end. A character who has lines but got no scores is left out, because nothing is known about their voice. An analysis that OpenAI's failure stops sets it for no one, and keeps the scores it already stored.
 - The progress of an analysis is forgotten when the server restarts. Its scores are kept.
 - A voice is only answered for a character who was analysed. Lines without scores, because they are new or were edited, are counted as `unscored_lines` so that the writer can be told.
+
+## Analysing at night
+
+- A document's `nightly_voice_analysis` setting turns it on. It is off by default, because nothing that costs credits runs unless the writer has asked for it (`README_billing.md` §1).
+- While it is on, a saved chapter's lines that lack scores are scored after hours, behind the chapter's attribution, which finds who speaks them. The job reads the setting when it runs.
+- Only characters who were analysed before are included, so turning the setting on never sets off the analysis of a whole book.
+- `voice_analysed_at` moves forward for a character when the night leaves none of their lines in the document without scores.

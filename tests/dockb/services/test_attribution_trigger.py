@@ -13,6 +13,7 @@ from dockb.infrastructure.accounts.pending_work import (
     CHAPTER_PASSAGES,
     CHAPTER_POV,
     CHAPTER_RETRY,
+    CHAPTER_VOICES,
     DOCUMENT_JUDGE,
     PendingWork,
 )
@@ -26,9 +27,12 @@ _NO_IDENTITY: tuple[str, str, tuple[str, ...], tuple[str, ...]] = ("", "", (), (
 class _Documents:  # pylint: disable=too-few-public-methods
     """One document of ``_OWNER``, whose nightly setting a test can change."""
 
-    def __init__(self, *, nightly_attribution: bool = True, nightly_passage_index: bool = True) -> None:
+    def __init__(
+        self, *, nightly_attribution: bool = True, nightly_passage_index: bool = True, nightly_voice_analysis: bool = True
+    ) -> None:
         self.nightly_attribution = nightly_attribution
         self.nightly_passage_index = nightly_passage_index
+        self.nightly_voice_analysis = nightly_voice_analysis
 
     def load_attrs(self, document_id: str, owner: str) -> dict[str, object] | None:
         return dict(vars(self)) if (document_id, owner) == ("d1", _OWNER) else None
@@ -39,6 +43,7 @@ def _service(
     sentence_repo: MagicMock | None = None,
     pov_analysis: MagicMock | None = None,
     passage_indexer: MagicMock | None = None,
+    voice_analysis: MagicMock | None = None,
     documents: _Documents | None = None,
 ) -> tuple[ChapterService, MagicMock, MagicMock, MagicMock]:
     chapter_repo = MagicMock()
@@ -55,6 +60,7 @@ def _service(
         attribution_scheduler=scheduler,
         pov_analysis=pov_analysis,
         passage_indexer=passage_indexer,
+        voice_analysis=voice_analysis,
     )
     return service, chapter_repo, mentions_repo, scheduler
 
@@ -205,6 +211,7 @@ def test_stored_pov_work_is_rebuilt_as_the_analysis_of_the_chapter_it_was_schedu
         PendingWork(key="k1", kind=DOCUMENT_JUDGE, owner=_OWNER, saved_at=_SAVED, document_id=None),
         PendingWork(key="pov:c1", kind=CHAPTER_POV, owner=_OWNER, saved_at=_SAVED),
         PendingWork(key="passages:c1", kind=CHAPTER_PASSAGES, owner=_OWNER, saved_at=_SAVED),
+        PendingWork(key="voices:c1", kind=CHAPTER_VOICES, owner=_OWNER, saved_at=_SAVED),
     ],
 )
 def test_stored_work_that_cannot_be_rebuilt_is_dropped_with_a_warning(work: PendingWork, caplog) -> None:
@@ -384,3 +391,44 @@ def test_stored_indexing_work_obeys_the_setting_and_the_owner(owner: str, chapte
     assert scheduler.restore.call_args.args[0] == work
     scheduler.restore.call_args.args[1]()
     assert indexer.index_chapter.call_args_list == ([call(chapter_id, owner=owner)] if indexes else [])
+
+
+@pytest.mark.parametrize("on_at_save", [True, False])
+@pytest.mark.parametrize("on_at_run", [True, False])
+def test_a_saved_chapters_voices_are_analysed_if_the_setting_is_on_when_the_work_runs(on_at_save: bool, on_at_run: bool) -> None:
+    voices, documents = MagicMock(), _Documents(nightly_voice_analysis=on_at_save)
+    service, _chapter_repo, _mentions_repo, scheduler = _service(sentence_repo=MagicMock(), voice_analysis=voices, documents=documents)
+
+    service._trigger_mentions(_CHAPTER, "d1", _NO_IDENTITY, _OWNER)  # pylint: disable=protected-access
+
+    kinds = [scheduled.kwargs["kind"] for scheduled in scheduler.schedule.call_args_list]
+    assert kinds.index(CHAPTER_ATTRIBUTION) < kinds.index(CHAPTER_VOICES)
+    scheduled = scheduler.schedule.call_args_list[kinds.index(CHAPTER_VOICES)]
+    assert (scheduled.args[0], scheduled.kwargs["owner"]) == ("voices:c1", _OWNER)
+    voices.analyse_saved_chapter.assert_not_called()
+    documents.nightly_voice_analysis = on_at_run
+    scheduled.args[1]()
+    assert voices.analyse_saved_chapter.call_args_list == ([call("d1", "c1", owner=_OWNER)] if on_at_run else [])
+
+
+def test_a_character_save_schedules_no_voice_analysis() -> None:
+    service, _chapter_repo, _mentions_repo, scheduler = _service(sentence_repo=MagicMock(), voice_analysis=MagicMock())
+
+    service._trigger_mentions(_CHARACTER, "d1", _NO_IDENTITY, _OWNER)  # pylint: disable=protected-access
+
+    assert CHAPTER_VOICES not in [scheduled.kwargs["kind"] for scheduled in scheduler.schedule.call_args_list]
+
+
+@pytest.mark.parametrize(("owner", "setting", "analyses"), [(_OWNER, True, True), (_OWNER, False, False), ("mallory", True, False)])
+def test_stored_voice_work_obeys_the_setting_and_the_owner(owner: str, setting: bool, analyses: bool) -> None:
+    voices = MagicMock()
+    service, _chapter_repo, _mentions_repo, scheduler = _service(
+        sentence_repo=MagicMock(), voice_analysis=voices, documents=_Documents(nightly_voice_analysis=setting)
+    )
+    work = PendingWork(key="voices:c1", kind=CHAPTER_VOICES, owner=owner, saved_at=_SAVED)
+
+    service.restore_pending_work([work])
+
+    assert scheduler.restore.call_args.args[0] == work
+    scheduler.restore.call_args.args[1]()
+    assert voices.analyse_saved_chapter.call_args_list == ([call("d1", "c1", owner=owner)] if analyses else [])

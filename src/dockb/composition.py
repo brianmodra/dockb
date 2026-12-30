@@ -214,9 +214,17 @@ def _set_prose_services(nlp: Any, chapter_repo: Any, account_store: AccountStore
     set_word_notes_service(WordNotesService(nlp) if nlp is not None else None)
 
 
-def _build_voice_analysis(session: PooledSession, repos: dict[type, Any]) -> VoiceAnalysis:
+def _wire_voice_analysis(session: PooledSession, repos: dict[type, Any]) -> VoiceAnalysis:
+    """Build the voice analysis that the routes and the after-hours work share."""
     voice_repo = VoiceRepository(session)
-    return VoiceAnalysis(voice_repo=voice_repo, chapter_repo=repos[Chapter], sentence_repo=repos[Sentence], scorer=VoiceScorer(voice_repo))
+    analysis = VoiceAnalysis(
+        voice_repo=voice_repo,
+        chapter_repo=repos[Chapter],
+        sentence_repo=repos[Sentence],
+        scorer=VoiceScorer(voice_repo),
+    )
+    set_voice_analysis(analysis)
+    return analysis
 
 
 def wire(  # pylint: disable=too-many-locals
@@ -272,7 +280,6 @@ def wire(  # pylint: disable=too-many-locals
     set_after_hours_listener(_attribution_scheduler.wake)
     mentions_scheduler.on_idle = _attribution_scheduler.wake
     new_document_quotes = AccountDialogueQuotes(account_store) if account_store is not None else default_new_document_quotes
-    voice_analysis = _build_voice_analysis(session, repos)
     ch_svc = ChapterService(
         uow_factory=uow_factory,
         chapter_repo=repos[Chapter],
@@ -290,6 +297,7 @@ def wire(  # pylint: disable=too-many-locals
         passage_indexer=PassageIndexer(
             passage_repo=PassageRepository(session), chapter_repo=repos[Chapter], mentions_repo=MentionsRepository(session)
         ),
+        voice_analysis=_wire_voice_analysis(session, repos),
     )
     doc_svc = DocumentService(
         uow_factory=uow_factory,
@@ -331,7 +339,6 @@ def wire(  # pylint: disable=too-many-locals
     set_session_context(ctx)
     set_mcp_issuer(PromptTokenIssuer())
     set_passage_search(PassageSearch(PassageRepository(session)))
-    set_voice_analysis(voice_analysis)
     set_mcp_readers(
         ManuscriptReaders(
             chapter_repo=repos[Chapter],

@@ -24,6 +24,7 @@ def _document_row(document_id: str, title: str) -> dict[str, Any]:
         "nightly_attribution": False,
         "nightly_pov_analysis": False,
         "nightly_passage_index": False,
+        "nightly_voice_analysis": False,
         "pov_suggestions": False,
     }
 

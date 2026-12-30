@@ -144,6 +144,7 @@ and a flat list of chapter summaries (attrs only, no child content):
     "nightly_attribution": false,
     "nightly_pov_analysis": false,
     "nightly_passage_index": false,
+    "nightly_voice_analysis": false,
     "pov_suggestions": false
   },
   "chapter_summaries": [
@@ -155,7 +156,8 @@ and a flat list of chapter summaries (attrs only, no child content):
 `narrative_perspective` is the stored perspective code, or `""` when none is set.
 `nightly_attribution` says whether a model finds the characters and speakers of saved chapters after hours,
 `nightly_pov_analysis` whether saved chapters have their point of view analysed then,
-`nightly_passage_index` whether the book is indexed then for search by meaning, and
+`nightly_passage_index` whether the book is indexed then for search by meaning,
+`nightly_voice_analysis` whether the new and changed dialogue of analysed characters is scored then, and
 `pov_suggestions` whether the analysis may suggest fixes. The list endpoint's summaries carry the same fields.
 
 The FE loads a chapter via `GET /api/chapters/{id}` to get its full tree.
@@ -163,8 +165,8 @@ The FE loads a chapter via `GET /api/chapters/{id}` to get its full tree.
 ### Schema
 
 ```
-document: { attrs: { id: string, title: string, author: string, narrative_perspective: string, nightly_attribution: boolean, nightly_pov_analysis: boolean, nightly_passage_index: boolean, pov_suggestions: boolean, dialogue_quotes: "double" | "single", header_name: string }, chapter_summaries: chapter_summary* }
-document_summary: { id: string, title: string, author: string, narrative_perspective: string, nightly_attribution: boolean, nightly_pov_analysis: boolean, nightly_passage_index: boolean, pov_suggestions: boolean, dialogue_quotes: "double" | "single", header_name: string }
+document: { attrs: { id: string, title: string, author: string, narrative_perspective: string, nightly_attribution: boolean, nightly_pov_analysis: boolean, nightly_passage_index: boolean, nightly_voice_analysis: boolean, pov_suggestions: boolean, dialogue_quotes: "double" | "single", header_name: string }, chapter_summaries: chapter_summary* }
+document_summary: { id: string, title: string, author: string, narrative_perspective: string, nightly_attribution: boolean, nightly_pov_analysis: boolean, nightly_passage_index: boolean, nightly_voice_analysis: boolean, pov_suggestions: boolean, dialogue_quotes: "double" | "single", header_name: string }
 chapter_summary: { id: string, title: string, act: string, category: "Chapter" | "Character" }
 chapter:   { content: "paragraph+", attrs: { id: string, title: string, act: string, category: "Chapter" | "Character" } }
 paragraph: { content: "sentence+",  attrs: { id: string } }
@@ -494,7 +496,7 @@ it creates an empty document with the supplied attributes.
 The body of a POST method to the /api/document endpoint will conform to the following schema:
 
 ```
-document: { attrs: { id: string, title: string, author: string, narrative_perspective?: string, nightly_attribution?: boolean, nightly_pov_analysis?: boolean, nightly_passage_index?: boolean, pov_suggestions?: boolean, dialogue_quotes?: "double" | "single", header_name?: string } }
+document: { attrs: { id: string, title: string, author: string, narrative_perspective?: string, nightly_attribution?: boolean, nightly_pov_analysis?: boolean, nightly_passage_index?: boolean, nightly_voice_analysis?: boolean, pov_suggestions?: boolean, dialogue_quotes?: "double" | "single", header_name?: string } }
 ```
 `narrative_perspective` defaults to `""` (none). Any other value must be one of the codes from
 `GET /api/documents/narrative-perspectives`; an unknown code is rejected with `422`.
@@ -524,12 +526,12 @@ Note that the ID is passed in from the FE, not generated in the BE.
 The body of a PUT method to the /api/document endpoint will conform to the following schema:
 
 ```
-document: { attrs: { id?: string, title: string, author: string, narrative_perspective?: string, nightly_attribution?: boolean, nightly_pov_analysis?: boolean, nightly_passage_index?: boolean, pov_suggestions?: boolean, dialogue_quotes?: "double" | "single", header_name?: string } }
+document: { attrs: { id?: string, title: string, author: string, narrative_perspective?: string, nightly_attribution?: boolean, nightly_pov_analysis?: boolean, nightly_passage_index?: boolean, nightly_voice_analysis?: boolean, pov_suggestions?: boolean, dialogue_quotes?: "double" | "single", header_name?: string } }
 ```
 When using PUT, the ID is supplied in the URL, so is optional in the body of the PUT,
 but must be exactly the same if included. PUT replaces the document attributes: omitting
 `narrative_perspective`, or sending `""`, clears the stored perspective, and omitting
-`nightly_attribution`, `nightly_pov_analysis`, `nightly_passage_index` or `pov_suggestions` turns it off. Omitting `dialogue_quotes` or
+`nightly_attribution`, `nightly_pov_analysis`, `nightly_passage_index`, `nightly_voice_analysis` or `pov_suggestions` turns it off. Omitting `dialogue_quotes` or
 `header_name` keeps the document's own. Turning `nightly_passage_index` on schedules every manuscript
 chapter to be indexed after hours.
 

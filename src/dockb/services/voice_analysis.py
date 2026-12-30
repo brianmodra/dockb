@@ -121,6 +121,19 @@ class VoiceAnalysis:
             if speaker_id in analysed_at
         ]
 
+    def analyse_saved_chapter(self, document_id: str, chapter_id: str, *, owner: str) -> None:
+        """Score the new and changed lines of *owner*'s chapter, for the characters who were analysed before."""
+        if not has_model_key():
+            return
+        analysed_at = self._voice_repo.analysed_at(document_id, owner=owner)
+        lines = [line for line in self._lines(document_id, owner) if line.speaker_id in analysed_at]
+        if not self._scorer.score(document_id, [line for line in lines if line.chapter_id == chapter_id], owner=owner):
+            return
+        known = self._voice_repo.scores(document_id, owner=owner, scored_with=scored_with(voice_model()))
+        behind = {line.speaker_id for line in lines if line.utterance_id not in known}
+        up_to_date = {line.speaker_id for line in lines if line.chapter_id == chapter_id} - behind
+        self._voice_repo.mark_analysed(document_id, sorted(up_to_date), owner=owner, analysed_at=datetime.now(timezone.utc))
+
     def _run(self, analysis: _Analysis, character_id: str | None, owner: str) -> None:
         progress, document_id = analysis.progress, analysis.document_id
 

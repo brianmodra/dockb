@@ -135,6 +135,7 @@ export interface EditDocumentResult {
   nightly_attribution: boolean;
   nightly_pov_analysis: boolean;
   nightly_passage_index: boolean;
+  nightly_voice_analysis: boolean;
   pov_suggestions: boolean;
   dialogue_quotes: DialogueQuotes;
   /** Empty follows the author. */
@@ -347,6 +348,7 @@ export interface EditDocumentOptions {
   nightly_attribution?: boolean;
   nightly_pov_analysis?: boolean;
   nightly_passage_index?: boolean;
+  nightly_voice_analysis?: boolean;
   pov_suggestions?: boolean;
   dialogue_quotes?: DialogueQuotes;
   header_name?: string;
@@ -457,6 +459,11 @@ export function editDocumentModal(options: EditDocumentOptions): Promise<EditDoc
       "Index the book every night so that the assistant can find passages by meaning",
       options.nightly_passage_index ?? false,
     );
+    const nightlyVoices = labelledCheckbox(
+      "nightly-voices-checkbox",
+      "Analyse new and changed dialogue every night, for characters whose voice was analysed before",
+      options.nightly_voice_analysis ?? false,
+    );
 
     const body = document.createElement("div");
     body.className = "modal-fields";
@@ -476,6 +483,7 @@ export function editDocumentModal(options: EditDocumentOptions): Promise<EditDoc
       nightlyPov.label,
       povSuggestions.label,
       nightlyPassages.label,
+      nightlyVoices.label,
     );
 
     const save = document.createElement("button");
@@ -513,6 +521,7 @@ export function editDocumentModal(options: EditDocumentOptions): Promise<EditDoc
         nightly_attribution: nightlyAttribution.checkbox.checked,
         nightly_pov_analysis: nightlyPov.checkbox.checked,
         nightly_passage_index: nightlyPassages.checkbox.checked,
+        nightly_voice_analysis: nightlyVoices.checkbox.checked,
         pov_suggestions: povSuggestions.checkbox.checked,
         dialogue_quotes: dialogueQuotes.value as DialogueQuotes,
         header_name: headerNameInput.value.trim(),

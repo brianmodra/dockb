@@ -22,14 +22,16 @@ details.
 | Finding character names by simple matching | Speaker and pronoun attribution |
 | Word notes, word frequency, spelling and grammar | Checks by a model on ambiguous names |
 | | Indexing a book for search by meaning |
+| | Analysing how characters speak, on demand or nightly |
 
 The rule is that a job costs credits only if it calls a paid model. Language analysis with spaCy runs on DockB's
 own server at very little cost, so it is free.
 
 **Nothing that costs credits runs unless the writer has asked for it.** The work a model does after hours on
-saved chapters has three settings on each document, all off by default: `nightly_attribution` for attribution,
-pronouns and the check on ambiguous names, `nightly_pov_analysis`, and `nightly_passage_index` for the index that
-[search by meaning](src/dockb/services/README_passage_search.md) needs.
+saved chapters has four settings on each document, all off by default: `nightly_attribution` for attribution,
+pronouns and the check on ambiguous names, `nightly_pov_analysis`, `nightly_passage_index` for the index that
+[search by meaning](src/dockb/services/README_passage_search.md) needs, and `nightly_voice_analysis` for
+[character voice](src/dockb/services/README_voice.md).
 
 Some jobs are charged by the word and others by the call; the charges are not decided yet. Point-of-view
 analysis sends at most about 2,000 characters, or 350 words, in each call, so one pass over an 85,000-word

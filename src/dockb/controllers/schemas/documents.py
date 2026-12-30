@@ -32,6 +32,7 @@ class DocumentAttrs(BaseModel):
     nightly_attribution: bool = False
     nightly_pov_analysis: bool = False
     nightly_passage_index: bool = False
+    nightly_voice_analysis: bool = False
     pov_suggestions: bool = False
     dialogue_quotes: DialogueQuotes | None = None
     header_name: str | None = None
@@ -69,6 +70,7 @@ class DocumentSummary(BaseModel):
     nightly_attribution: bool = False
     nightly_pov_analysis: bool = False
     nightly_passage_index: bool = False
+    nightly_voice_analysis: bool = False
     pov_suggestions: bool = False
     dialogue_quotes: DialogueQuotes = DEFAULT_DIALOGUE_QUOTES
     header_name: str = ""

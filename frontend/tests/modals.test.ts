@@ -141,6 +141,7 @@ describe("modals", () => {
       nightly_attribution: false,
       nightly_pov_analysis: false,
       nightly_passage_index: false,
+      nightly_voice_analysis: false,
       pov_suggestions: false,
       dialogue_quotes: "double",
       header_name: "",
@@ -152,6 +153,11 @@ describe("modals", () => {
     ["nightly_attribution", "nightly-attribution-checkbox", "Identify characters and speakers with AI in saved chapters every night"],
     ["nightly_pov_analysis", "nightly-pov-checkbox", "Analyse the point of view of saved chapters every night"],
     ["nightly_passage_index", "nightly-passages-checkbox", "Index the book every night so that the assistant can find passages by meaning"],
+    [
+      "nightly_voice_analysis",
+      "nightly-voices-checkbox",
+      "Analyse new and changed dialogue every night, for characters whose voice was analysed before",
+    ],
     ["pov_suggestions", "pov-suggestions-checkbox", "Allow the LLM to reply with suggestions"],
   ] as const)("editDocumentModal offers %s, off unless it was chosen", async (setting, testid, label) => {
     const checkbox = (): HTMLInputElement => modal()!.querySelector<HTMLInputElement>(`[data-testid='${testid}']`)!;
@@ -163,7 +169,7 @@ describe("modals", () => {
     checkbox().checked = true;
     save();
     const chosen = await first;
-    const settings = ["nightly_attribution", "nightly_pov_analysis", "nightly_passage_index", "pov_suggestions"] as const;
+    const settings = ["nightly_attribution", "nightly_pov_analysis", "nightly_passage_index", "nightly_voice_analysis", "pov_suggestions"] as const;
     expect(settings.filter((name) => chosen?.[name])).toEqual([setting]);
 
     const second = editDocumentModal({ title: "Faith", author: "Paul", [setting]: true });

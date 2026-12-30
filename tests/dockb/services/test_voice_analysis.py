@@ -49,6 +49,7 @@ class _World:  # pylint: disable=too-many-instance-attributes
             return []
         return [
             {"id": "c1", "title": "One", "category": "Chapter"},
+            {"id": "c2", "title": "Two", "category": "Chapter"},
             *({"id": who, "title": who.title(), "category": "Character"} for who in ("mara", "oke", "una")),
         ]
 
@@ -73,16 +74,24 @@ class _World:  # pylint: disable=too-many-instance-attributes
         assert (document_id, owner) == ("d1", "acct-1")
         return self.analysed
 
-    def score(self, document_id: str, lines: Sequence[SpokenLine], *, owner: str, on_progress: Callable[[int, int], None]) -> int:
+    def score(
+        self,
+        document_id: str,
+        lines: Sequence[SpokenLine],
+        *,
+        owner: str,
+        on_progress: Callable[[int, int], None] = lambda done, total: None,
+    ) -> int:
         """Score every line but the refused ones."""
         assert (document_id, owner) == ("d1", "acct-1")
         self.scored.append([line.utterance_id for line in lines])
         on_progress(1, len(lines))
         if self.failure is not None:
             raise self.failure
+        before = len(self.stored)
         self.stored |= {line.utterance_id: ZEROS for line in lines if line.speaker_id not in self.refused}
         on_progress(len(lines), len(lines))
-        return len(lines)
+        return len(self.stored) - before
 
     def start(self, character_id: str | None = None, *, finish: bool = True) -> None:
         """Start an analysis, and let it finish."""
@@ -95,10 +104,10 @@ class _World:  # pylint: disable=too-many-instance-attributes
         return self.analysis.progress("d1", owner="acct-1")
 
 
-def _utterance(who: str, number: int) -> PlacedUtterance:
+def _utterance(who: str, number: int, chapter_id: str = "c1") -> PlacedUtterance:
     edge = SpeakerEdge(character_id=who, title=who.title(), method="model", confidence=0.9)
     record = UtteranceRecord(f"{who}-{number}", "p1", 1, "Come over here now", "abcd", (edge,))
-    return PlacedUtterance("c1", "One", 0, 0, record)
+    return PlacedUtterance(chapter_id, "One", 0, 0, record)
 
 
 def test_one_character_is_scored_and_marked_alone() -> None:
@@ -250,3 +259,50 @@ def test_a_character_is_compared_with_the_others_when_only_one_is_asked_for() ->
     (voice,) = world.analysis.voices("d1", "mara", owner="acct-1")
 
     assert voice.description == "Compared with the other main characters, Mara is far more slangy."
+
+
+def _night(world: _World) -> None:
+    world.analysis.analyse_saved_chapter("d1", "c1", owner="acct-1")
+
+
+def test_a_saved_chapter_is_scored_only_for_characters_analysed_before() -> None:
+    world = _World()
+    world.utterances.append(_utterance("mara", 9, "c2"))
+    world.stored = {"mara-9": ZEROS}
+    world.analysed = {"mara": BEFORE}
+
+    _night(world)
+
+    assert world.scored == [["mara-0", "mara-1"]]
+    assert set(world.analysed) == {"mara"} and world.analysed["mara"] > BEFORE
+
+
+def test_a_character_with_unscored_lines_in_other_chapters_keeps_their_date() -> None:
+    world = _World()
+    world.utterances.append(_utterance("mara", 9, "c2"))
+    world.analysed = {"mara": BEFORE}
+
+    _night(world)
+
+    assert set(world.stored) == {"mara-0", "mara-1"}
+    assert world.analysed == {"mara": BEFORE}
+
+
+def test_a_night_that_scores_nothing_new_changes_no_date() -> None:
+    world = _World()
+    world.stored = {"mara-0": ZEROS, "mara-1": ZEROS}
+    world.analysed = {"mara": BEFORE}
+
+    _night(world)
+
+    assert world.analysed == {"mara": BEFORE}
+
+
+def test_a_night_without_a_key_scores_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("OPENAI_API_KEY")
+    world = _World()
+    world.analysed = {"mara": BEFORE}
+
+    _night(world)
+
+    assert not world.scored

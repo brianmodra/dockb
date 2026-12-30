@@ -15,6 +15,7 @@ _SETTINGS = (
     "nightly_attribution",
     "nightly_pov_analysis",
     "nightly_passage_index",
+    "nightly_voice_analysis",
     "pov_suggestions",
 )
 

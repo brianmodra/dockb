@@ -109,6 +109,7 @@ export interface UpdateDocumentData {
   nightly_attribution?: boolean;
   nightly_pov_analysis?: boolean;
   nightly_passage_index?: boolean;
+  nightly_voice_analysis?: boolean;
   pov_suggestions?: boolean;
   dialogue_quotes?: DialogueQuotes;
   header_name?: string;

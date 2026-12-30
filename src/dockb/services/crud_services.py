@@ -40,6 +40,7 @@ from dockb.infrastructure.accounts.pending_work import (
     CHAPTER_PASSAGES,
     CHAPTER_POV,
     CHAPTER_RETRY,
+    CHAPTER_VOICES,
     DOCUMENT_JUDGE,
     PendingWork,
 )
@@ -149,8 +150,16 @@ class PassageIndex(Protocol):  # pylint: disable=too-few-public-methods
         """Index what the chapter still lacks."""
 
 
+class SavedChapterVoiceAnalysis(Protocol):  # pylint: disable=too-few-public-methods
+    """The voice analysis that a saved chapter waits for."""
+
+    def analyse_saved_chapter(self, document_id: str, chapter_id: str, *, owner: str) -> None:
+        """Score the chapter's new and changed lines."""
+
+
 _POV_WORK_KEY_PREFIX = "pov:"
 _PASSAGES_WORK_KEY_PREFIX = "passages:"
+_VOICES_WORK_KEY_PREFIX = "voices:"
 _RETRY_WORK_KEY_PREFIX = "retry:"
 _DIALOGUE_RECHECK_KEY_PREFIX = "dialogue:"
 
@@ -307,7 +316,7 @@ class DocumentService:
             store.write_chapter(doc.title, chapter.act, chapter.title, content, chapter.category)
         store.git_commit(doc.title, f"materialize: {doc.id[:8]}")
 
-    def create(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    def create(  # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-locals
         self,
         document_id: str,
         title: str,
@@ -317,6 +326,7 @@ class DocumentService:
         nightly_attribution: bool = False,
         nightly_pov_analysis: bool = False,
         nightly_passage_index: bool = False,
+        nightly_voice_analysis: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: DialogueQuotes | None = None,
         header_name: str | None = None,
@@ -347,6 +357,7 @@ class DocumentService:
             nightly_attribution=nightly_attribution,
             nightly_pov_analysis=nightly_pov_analysis,
             nightly_passage_index=nightly_passage_index,
+            nightly_voice_analysis=nightly_voice_analysis,
             pov_suggestions=pov_suggestions,
             dialogue_quotes=dialogue_quotes or self._new_document_quotes(owner),
             header_name=header_name or "",
@@ -360,7 +371,7 @@ class DocumentService:
             store.write_metadata(title, self._metadata_of(doc))
         return doc
 
-    def update(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    def update(  # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-locals
         self,
         document_id: str,
         title: str,
@@ -370,6 +381,7 @@ class DocumentService:
         nightly_attribution: bool = False,
         nightly_pov_analysis: bool = False,
         nightly_passage_index: bool = False,
+        nightly_voice_analysis: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: DialogueQuotes | None = None,
         header_name: str | None = None,
@@ -400,6 +412,7 @@ class DocumentService:
                 nightly_attribution,
                 nightly_pov_analysis,
                 nightly_passage_index,
+                nightly_voice_analysis,
                 pov_suggestions,
                 dialogue_quotes,
                 header_name,
@@ -421,6 +434,7 @@ class DocumentService:
         nightly_attribution: bool = False,
         nightly_pov_analysis: bool = False,
         nightly_passage_index: bool = False,
+        nightly_voice_analysis: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: DialogueQuotes | None = None,
         header_name: str | None = None,
@@ -439,6 +453,7 @@ class DocumentService:
         doc.nightly_attribution = nightly_attribution
         doc.nightly_pov_analysis = nightly_pov_analysis
         doc.nightly_passage_index = nightly_passage_index
+        doc.nightly_voice_analysis = nightly_voice_analysis
         doc.pov_suggestions = pov_suggestions
         doc.dialogue_quotes = dialogue_quotes or doc.dialogue_quotes
         doc.header_name = doc.header_name if header_name is None else header_name
@@ -535,6 +550,7 @@ class DocumentService:
                 nightly_attribution=shell.nightly_attribution,
                 nightly_pov_analysis=shell.nightly_pov_analysis,
                 nightly_passage_index=shell.nightly_passage_index,
+                nightly_voice_analysis=shell.nightly_voice_analysis,
                 pov_suggestions=shell.pov_suggestions,
                 dialogue_quotes=shell.dialogue_quotes,
                 header_name=shell.header_name,
@@ -635,7 +651,9 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes,too-many-p
         pov_analyses: PovRecordEraser | None = None,
         pov_analysis: SavedChapterPovAnalysis | None = None,
         passage_indexer: PassageIndex | None = None,
+        voice_analysis: SavedChapterVoiceAnalysis | None = None,
     ) -> None:
+        self._voice_analysis = voice_analysis
         self._passage_indexer = passage_indexer
         self._pov_analyses = pov_analyses
         self._pov_analysis = pov_analysis
@@ -1059,6 +1077,8 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes,too-many-p
             self._schedule_attribution(ch.id, owner=owner)
             self._schedule_pov_analysis(ch.id, owner=owner)
             self._schedule_passage_index(ch.id, owner=owner)
+            # It waits behind the attribution, which finds who speaks the new lines.
+            self._schedule_voice_analysis(ch.id, owner=owner)
 
     def recheck_dialogue(self, document_id: str, *, owner: str) -> None:
         """Find the document's dialogue again in the background, after its kind of quote changed.
@@ -1163,6 +1183,26 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes,too-many-p
         if self._passage_indexer is not None and self._wants_nightly("nightly_passage_index", document_id, owner=owner):
             self._passage_indexer.index_chapter(chapter_id, owner=owner)
 
+    def _schedule_voice_analysis(self, chapter_id: str, *, owner: str) -> None:
+        """Schedule the scoring of the chapter's dialogue; as for the analysis, the job reads the setting."""
+        if self._voice_analysis is not None:
+            self._attribution_scheduler.schedule(
+                _VOICES_WORK_KEY_PREFIX + chapter_id,
+                partial(self._analyse_saved_chapter_voices, chapter_id, owner=owner),
+                owner=owner,
+                kind=CHAPTER_VOICES,
+            )
+
+    def _analyse_saved_chapter_voices(self, chapter_id: str, *, owner: str) -> None:
+        """Score a chapter's new and changed lines, if its document asks for that after hours."""
+        document_id = self._mentions_chapter_repo.find_document_id(chapter_id, owner)
+        if (
+            self._voice_analysis is not None
+            and document_id is not None
+            and self._wants_nightly("nightly_voice_analysis", document_id, owner=owner)
+        ):
+            self._voice_analysis.analyse_saved_chapter(document_id, chapter_id, owner=owner)
+
     def _chapter_attribution_job(self, chapter_id: str, *, owner: str) -> Callable[[], object]:
         return partial(
             evaluate_chapter_structured_attribution,
@@ -1206,6 +1246,9 @@ class ChapterService:  # pylint: disable=too-many-instance-attributes,too-many-p
             elif work.kind == CHAPTER_PASSAGES and self._passage_indexer is not None:
                 chapter_id = work.key.removeprefix(_PASSAGES_WORK_KEY_PREFIX)
                 self._attribution_scheduler.restore(work, partial(self._index_saved_chapter, chapter_id, owner=work.owner))
+            elif work.kind == CHAPTER_VOICES and self._voice_analysis is not None:
+                chapter_id = work.key.removeprefix(_VOICES_WORK_KEY_PREFIX)
+                self._attribution_scheduler.restore(work, partial(self._analyse_saved_chapter_voices, chapter_id, owner=work.owner))
             else:
                 logger.warning("Dropping stored model work for %s: it cannot be rebuilt (kind %r)", work.key, work.kind)
                 self._attribution_scheduler.discard(work.key)

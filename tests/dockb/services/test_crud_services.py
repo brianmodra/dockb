@@ -50,6 +50,8 @@ from dockb.services.crud_services import (
 )
 from dockb.services.document_locks import DocumentLocks
 
+_SETTINGS = ("nightly_attribution", "nightly_pov_analysis", "nightly_passage_index", "nightly_voice_analysis", "pov_suggestions")
+
 # ---------------------------------------------------------------------------
 # Stubs
 # ---------------------------------------------------------------------------
@@ -110,6 +112,7 @@ class StubDocumentRepo(StubRepo):
             nightly_attribution=model.nightly_attribution,
             nightly_pov_analysis=model.nightly_pov_analysis,
             nightly_passage_index=model.nightly_passage_index,
+            nightly_voice_analysis=model.nightly_voice_analysis,
             pov_suggestions=model.pov_suggestions,
             dialogue_quotes=model.dialogue_quotes,
             header_name=model.header_name,
@@ -136,6 +139,7 @@ class StubDocumentRepo(StubRepo):
             "author": model.author,
             "narrative_perspective": model.narrative_perspective,
             "nightly_passage_index": model.nightly_passage_index,
+            "nightly_voice_analysis": model.nightly_voice_analysis,
             "dialogue_quotes": model.dialogue_quotes,
         }
 
@@ -426,6 +430,7 @@ class TestDocumentService:  # pylint: disable=too-many-public-methods
             "author": "A",
             "narrative_perspective": "third_person_limited",
             "nightly_passage_index": False,
+            "nightly_voice_analysis": False,
             "dialogue_quotes": "double",
         }
 
@@ -463,7 +468,7 @@ class TestDocumentService:  # pylint: disable=too-many-public-methods
         doc = self.svc.create("d1", title="T", author="A", owner=self._OWNER)
         assert doc.narrative_perspective == ""
 
-    @pytest.mark.parametrize("setting", ["nightly_attribution", "nightly_pov_analysis", "nightly_passage_index", "pov_suggestions"])
+    @pytest.mark.parametrize("setting", _SETTINGS)
     def test_an_ai_setting_is_off_until_it_is_chosen(self, setting: str) -> None:
         doc = self.svc.create("d1", title="T", author="A", owner=self._OWNER)
         assert getattr(doc, setting) is False
@@ -472,7 +477,7 @@ class TestDocumentService:  # pylint: disable=too-many-public-methods
         updated = self.svc.update("d1", title="T", author="A", owner=self._OWNER, **{setting: True})
 
         assert updated is not None
-        settings = ("nightly_attribution", "nightly_pov_analysis", "nightly_passage_index", "pov_suggestions")
+        settings = _SETTINGS
         assert [name for name in settings if getattr(updated, name)] == [setting]
 
     def test_create_rejects_an_unknown_narrative_perspective(self) -> None:
@@ -1114,7 +1119,8 @@ class TestDocumentRenameJournal:  # pylint: disable=too-many-public-methods
         store, doc = self._seed(tmp_path)
         doc.dialogue_quotes = "single"
         doc.header_name = "van der Berg"
-        doc.nightly_attribution = doc.nightly_pov_analysis = doc.nightly_passage_index = doc.pov_suggestions = True
+        doc.nightly_attribution = doc.nightly_pov_analysis = doc.nightly_passage_index = True
+        doc.nightly_voice_analysis = doc.pov_suggestions = True
         self._journal_record(store)
 
         self._service(tmp_path).recover()
@@ -1122,7 +1128,7 @@ class TestDocumentRenameJournal:  # pylint: disable=too-many-public-methods
         recovered = self.uow.registered[-1][0]
         assert recovered.dialogue_quotes == "single"
         assert recovered.nightly_attribution and recovered.nightly_pov_analysis
-        assert recovered.nightly_passage_index and recovered.pov_suggestions
+        assert recovered.nightly_passage_index and recovered.nightly_voice_analysis and recovered.pov_suggestions
         assert recovered.header_name == "van der Berg"
         assert store.read_metadata("Wheels").dialogue_quotes == "single"
         assert store.read_metadata("Wheels").header_name == "van der Berg"

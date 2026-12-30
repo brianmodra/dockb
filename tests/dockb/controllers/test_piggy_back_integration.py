@@ -47,6 +47,7 @@ class _MockDocService:
                 "nightly_attribution": d.nightly_attribution,
                 "nightly_pov_analysis": d.nightly_pov_analysis,
                 "nightly_passage_index": d.nightly_passage_index,
+                "nightly_voice_analysis": d.nightly_voice_analysis,
                 "pov_suggestions": d.pov_suggestions,
             }
             for d in self._docs.values()
@@ -68,6 +69,7 @@ class _MockDocService:
         nightly_attribution: bool = False,
         nightly_pov_analysis: bool = False,
         nightly_passage_index: bool = False,
+        nightly_voice_analysis: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: str | None = None,
         header_name: str | None = None,
@@ -92,6 +94,7 @@ class _MockDocService:
         nightly_attribution: bool = False,
         nightly_pov_analysis: bool = False,
         nightly_passage_index: bool = False,
+        nightly_voice_analysis: bool = False,
         pov_suggestions: bool = False,
         dialogue_quotes: str | None = None,
         header_name: str | None = None,

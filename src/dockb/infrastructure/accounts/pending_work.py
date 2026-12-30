@@ -11,8 +11,9 @@ DOCUMENT_JUDGE = "document_judge"
 CHAPTER_POV = "chapter_pov"
 CHAPTER_RETRY = "chapter_retry"
 CHAPTER_PASSAGES = "chapter_passages"
+CHAPTER_VOICES = "chapter_voices"
 
-_KINDS = (CHAPTER_ATTRIBUTION, DOCUMENT_JUDGE, CHAPTER_POV, CHAPTER_RETRY, CHAPTER_PASSAGES)
+_KINDS = (CHAPTER_ATTRIBUTION, DOCUMENT_JUDGE, CHAPTER_POV, CHAPTER_RETRY, CHAPTER_PASSAGES, CHAPTER_VOICES)
 
 PENDING_WORK_SCHEMA_SQL = f"""
 CREATE TABLE IF NOT EXISTS pending_model_work (
@@ -32,8 +33,8 @@ class PendingWork:
     *key* is the chapter the job belongs to: the saved manuscript chapter for
     ``CHAPTER_ATTRIBUTION``, or the changed character chapter for
     ``DOCUMENT_JUDGE``, whose *document_id* names the document to judge. A
-    ``CHAPTER_POV``, ``CHAPTER_RETRY`` or ``CHAPTER_PASSAGES`` key has a prefix before
-    the chapter, because that chapter's attribution can wait at the same time.
+    ``CHAPTER_POV``, ``CHAPTER_RETRY``, ``CHAPTER_PASSAGES`` or ``CHAPTER_VOICES`` key has a prefix
+    before the chapter, because that chapter's attribution can wait at the same time.
     """
 
     key: str

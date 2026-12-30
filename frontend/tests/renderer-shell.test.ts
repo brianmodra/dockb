@@ -780,6 +780,7 @@ describe("renderer shell", () => {
       nightly_attribution: true,
       nightly_pov_analysis: false,
       nightly_passage_index: false,
+      nightly_voice_analysis: false,
       pov_suggestions: true,
       dialogue_quotes: "double",
     }));
@@ -840,6 +841,7 @@ describe("renderer shell", () => {
       nightly_attribution: true,
       nightly_pov_analysis: false,
       nightly_passage_index: false,
+      nightly_voice_analysis: false,
       pov_suggestions: true,
       dialogue_quotes: "single",
       header_name: "",

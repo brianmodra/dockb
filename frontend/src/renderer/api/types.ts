@@ -60,6 +60,8 @@ export interface DocumentAttrs {
   nightly_pov_analysis: boolean;
   /** The book is indexed with the after-hours AI work, so that the assistant can find passages by meaning. */
   nightly_passage_index: boolean;
+  /** The new and changed lines of analysed characters are scored with the after-hours AI work. */
+  nightly_voice_analysis: boolean;
   /** The model may say how to fix the sentences that break the perspective. */
   pov_suggestions: boolean;
   dialogue_quotes: DialogueQuotes;

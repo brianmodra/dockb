@@ -33,6 +33,7 @@ def test_a_document_carries_its_settings_and_word_count() -> None:
         "nightly_attribution": False,
         "nightly_pov_analysis": True,
         "nightly_passage_index": True,
+        "nightly_voice_analysis": True,
         "pov_suggestions": False,
     }
 
@@ -51,6 +52,7 @@ def test_a_document_without_a_title_or_an_author_answers_empty_text() -> None:
         "nightly_attribution",
         "nightly_pov_analysis",
         "nightly_passage_index",
+        "nightly_voice_analysis",
         "pov_suggestions",
     )
 
