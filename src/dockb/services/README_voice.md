@@ -62,3 +62,12 @@ Most lines score 0 on most qualities, so an average hides the lines that make a 
 A line wavers when it shows a quality that at most 2% of its speaker's lines show, counting the line itself. A character with fewer than 50 scored lines therefore has no wavering lines, because one line in 49 is already more than 2%. The note beside the line names the qualities, as in "More slangy and regional than Jael almost ever is."
 
 This finds a line that stands out. It does not find a voice that is wrong throughout, which only the description shows.
+
+## Analysing on request
+
+- An analysis covers one character or, without one, every character who has a line that counts. It scores the lines that lack scores, so repeating it costs nothing until lines change.
+- It runs in the background, because a whole book takes longer than a request may. The writer can go on working, and asks for its progress meanwhile.
+- An account has one analysis running at a time, whichever document it is for. This limits what a caller can spend by asking repeatedly.
+- `voice_analysed_at` is set on each character of the analysis at its end. A character who has lines but got no scores is left out, because nothing is known about their voice. An analysis that OpenAI's failure stops sets it for no one, and keeps the scores it already stored.
+- The progress of an analysis is forgotten when the server restarts. Its scores are kept.
+- A voice is only answered for a character who was analysed. Lines without scores, because they are new or were edited, are counted as `unscored_lines` so that the writer can be told.

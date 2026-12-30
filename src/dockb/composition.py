@@ -33,6 +33,7 @@ from dockb.controllers.proofreading import get_proofreading_service, set_proofre
 from dockb.controllers.related_paragraphs import set_passage_search
 from dockb.controllers.sentences import set_sent_service
 from dockb.controllers.utterances import set_utterance_repo
+from dockb.controllers.voices import set_voice_analysis
 from dockb.controllers.word_notes import set_word_notes_service
 from dockb.dialogue_quotes import AccountDialogueQuotes, default_new_document_quotes
 from dockb.infrastructure.accounts.store import AccountStore
@@ -58,6 +59,7 @@ from dockb.repositories.paragraph_repository import ParagraphRepository
 from dockb.repositories.paragraph_search_repository import ParagraphSearchRepository
 from dockb.repositories.passage_repository import PassageRepository
 from dockb.repositories.sentence_repository import SentenceRepository
+from dockb.repositories.voice_repository import VoiceRepository
 from dockb.services.after_hours import AccountAfterHours
 from dockb.services.ai_chat import AiChatService
 from dockb.services.attribution_scheduler import AfterHoursScheduler
@@ -77,6 +79,8 @@ from dockb.services.pov_analysis import PovAnalysisService
 from dockb.services.proofreading import DEFAULT_LANGUAGE, ProofreadingService
 from dockb.services.session_context import SessionContext
 from dockb.services.usage_report import UsageReportService
+from dockb.services.voice_analysis import VoiceAnalysis
+from dockb.services.voice_scoring import VoiceScorer
 from dockb.services.word_notes import WordNotesService
 
 _ctx: SessionContext | None = None
@@ -203,6 +207,18 @@ def _build_proofreading_service() -> ProofreadingService:
     )
 
 
+def _set_prose_services(nlp: Any, chapter_repo: Any, account_store: AccountStore | None) -> None:
+    """Wire the services that check the open chapter's prose."""
+    set_proofreading_service(_build_proofreading_service())
+    set_pov_service(PovAnalysisService(nlp, chapter_repo, store=account_store) if nlp is not None else None)
+    set_word_notes_service(WordNotesService(nlp) if nlp is not None else None)
+
+
+def _build_voice_analysis(session: PooledSession, repos: dict[type, Any]) -> VoiceAnalysis:
+    voice_repo = VoiceRepository(session)
+    return VoiceAnalysis(voice_repo=voice_repo, chapter_repo=repos[Chapter], sentence_repo=repos[Sentence], scorer=VoiceScorer(voice_repo))
+
+
 def wire(  # pylint: disable=too-many-locals
     session_factory: Any,
     *,
@@ -256,6 +272,7 @@ def wire(  # pylint: disable=too-many-locals
     set_after_hours_listener(_attribution_scheduler.wake)
     mentions_scheduler.on_idle = _attribution_scheduler.wake
     new_document_quotes = AccountDialogueQuotes(account_store) if account_store is not None else default_new_document_quotes
+    voice_analysis = _build_voice_analysis(session, repos)
     ch_svc = ChapterService(
         uow_factory=uow_factory,
         chapter_repo=repos[Chapter],
@@ -306,9 +323,7 @@ def wire(  # pylint: disable=too-many-locals
             token_issuer=get_mcp_issuer,
         )
     )
-    set_proofreading_service(_build_proofreading_service())
-    set_pov_service(PovAnalysisService(nlp, repos[Chapter], store=account_store) if nlp is not None else None)
-    set_word_notes_service(WordNotesService(nlp) if nlp is not None else None)
+    _set_prose_services(nlp, repos[Chapter], account_store)
     set_doc_service(doc_svc)
     set_ch_service(ch_svc)
     set_para_service(para_svc)
@@ -316,6 +331,7 @@ def wire(  # pylint: disable=too-many-locals
     set_session_context(ctx)
     set_mcp_issuer(PromptTokenIssuer())
     set_passage_search(PassageSearch(PassageRepository(session)))
+    set_voice_analysis(voice_analysis)
     set_mcp_readers(
         ManuscriptReaders(
             chapter_repo=repos[Chapter],

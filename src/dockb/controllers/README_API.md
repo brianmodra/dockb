@@ -368,6 +368,9 @@ A non-error response will have code `"ok"` and message `"success"` and a 2xx HTT
 | `DELETE` | `/api/documents/{id}` | Delete doc + all children |
 | `GET` | `/api/documents/{id}/mentions` | Return the paragraph → mentioned-character-chapter map from the cached MENTIONS verdicts |
 | `GET` | `/api/documents/{id}/related-paragraphs` | The paragraphs of other chapters about the same thing (see **GET Related Paragraphs**) |
+| `POST` | `/api/documents/{id}/voice-analysis` | Start analysing how one character, or every character, speaks (see **Voices**) |
+| `GET` | `/api/documents/{id}/voice-analysis` | How far that analysis has got |
+| `GET` | `/api/documents/{id}/voices?character_id=…` | How each analysed character speaks, and the lines where that wavers |
 | `GET` | `/api/documents/{id}/characters/match?name=…` | Name the character a typed name matches, without changing anything (see **GET Character Match**) |
 
 The mention map answers `{ "mentions": { "<paragraph_id>": ["<character_id>", …] } }` —
@@ -392,6 +395,31 @@ deal with the same thing as the one named (`services/README_passage_search.md`).
 ten words and `…`. Every paragraph in `passage_paragraph_ids` has the same answer. `indexed` is false for a book without
 an index, and for one that does not exist or belongs to another account. A paragraph that no passage stands for answers
 an empty `related`.
+
+#### Voices
+
+`services/README_voice.md` specifies what these routes answer. Only the `POST` calls a model.
+
+`POST /api/documents/{id}/voice-analysis` takes `{ "character_id": "k1" }`, or `null` for every character, and answers
+202 as soon as the analysis has started. It answers 404 for a document or character the caller does not own, 409
+`voice_analysis_running` while the account has another one running, and 503 `ai_key_missing` without a model key.
+
+`GET /api/documents/{id}/voice-analysis` answers `{ "state": "running", "done": 240, "total": 1200 }`, counted in lines.
+`state` is `running`, `finished`, `failed`, or `none` when the server knows of no analysis of the document.
+
+`GET /api/documents/{id}/voices` answers one entry for each analysed character, or for the one that `character_id` names.
+A character who was never analysed has no entry.
+
+```
+{
+  "voices": [{
+    "character_id": "k1", "title": "Mara", "description": "Compared with the other main characters, Mara is …",
+    "analysed_at": "2026-12-31T09:30:00+00:00", "unscored_lines": 3,
+    "wavering": [{ "utterance_id": "p9:0a1b2c3d4e5f:1", "chapter_id": "c1", "paragraph_id": "p9", "text": "Ta, mate.",
+                   "note": "More slangy than Mara almost ever is." }]
+  }]
+}
+```
 
 #### GET Utterance
 

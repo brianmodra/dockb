@@ -46,6 +46,7 @@ class SpokenLine:
     speaker_title: str
 
 
+_OnProgress = Callable[[int, int], Any]
 _Reader = Callable[[str, int], Sequence[Any]]
 _Ask = Callable[[str, _Reader, Sequence[SpokenLine]], dict[str, Any]]
 
@@ -89,11 +90,11 @@ class VoiceScorer:  # pylint: disable=too-few-public-methods
         self._complete = complete
 
     def score(
-        self, document_id: str, lines: Sequence[SpokenLine], *, owner: str, on_progress: Callable[[int], Any] = lambda done: None
+        self, document_id: str, lines: Sequence[SpokenLine], *, owner: str, on_progress: _OnProgress = lambda done, total: None
     ) -> int:
         """Score those of *lines* that lack scores, and count the stored.
 
-        *on_progress* hears how many lines have been dealt with after each group.
+        *on_progress* hears how many lines have been dealt with, and of how many, at the start and after each group.
         """
         model = voice_model()
         provenance = scored_with(model)
@@ -101,15 +102,16 @@ class VoiceScorer:  # pylint: disable=too-few-public-methods
         unscored = [line for line in lines if line.utterance_id not in known]
         ask = partial(self._ask, model, UsageContext(account_id=owner, purpose=UsagePurpose.VOICE, document_id=document_id))
         stored = done = 0
+        on_progress(done, len(unscored))
         for group in _parts(_shuffled(unscored, "group"), _LINES_PER_GROUP):
             scores = _score_group(group, ask)
             if scores:
                 stored += self._voice_repo.store_scores(document_id, scores, owner=owner, scored_with=provenance)
             done += len(group)
-            on_progress(done)
+            on_progress(done, len(unscored))
         return stored
 
-    def _ask(self, model: str, usage_context: UsageContext, prompt: str, read: _Reader, lines: Sequence[SpokenLine]) -> dict[str, Any]:
+    def _ask(self, model: str, usage: UsageContext, prompt: str, read: _Reader, lines: Sequence[SpokenLine]) -> dict[str, Any]:
         """What the model answers about each of *lines*, asked once more about those it gave no usable answer for."""
         answers: dict[str, Any] = {}
         for _ in range(2):
@@ -119,13 +121,13 @@ class VoiceScorer:  # pylint: disable=too-few-public-methods
             try:
                 reply = self._complete(
                     lines_question([line.text[:_LONGEST_LINE] for line in left]),
-                    usage_context=usage_context,
+                    usage_context=usage,
                     model=model,
                     instructions=prompt,
                     timeout_seconds=_TIMEOUT_SECONDS,
                 )
             except (RuntimeError, ValueError) as exc:
-                logger.warning("An answer about the voices of document %s was unusable: %s", usage_context.document_id, exc)
+                logger.warning("An answer about the voices of document %s was unusable: %s", usage.document_id, exc)
                 continue
             found = read(reply, len(left))
             answers |= {line.utterance_id: answer for line, answer in zip(left, found, strict=True) if answer is not None}

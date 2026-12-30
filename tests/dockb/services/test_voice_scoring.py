@@ -277,11 +277,12 @@ def test_a_refused_answer_leaves_its_lines_without_scores_and_logs_none_of_them(
 
 
 def test_progress_counts_the_lines_dealt_with() -> None:
-    world, heard = _World(), []
+    world = _World()
+    heard: list[tuple[int, int]] = []
 
-    world.score([_line(f"u{n}") for n in range(250)], on_progress=heard.append)
+    world.score([_line(f"u{n}") for n in range(250)], on_progress=lambda done, total: heard.append((done, total)))
 
-    assert heard == [240, 250]
+    assert heard == [(0, 250), (240, 250), (250, 250)]
 
 
 def test_the_model_can_be_set(monkeypatch: pytest.MonkeyPatch) -> None:
