@@ -45,3 +45,20 @@ The scores are kept on the lines in the graph, so a line is paid for once and is
 - A changed speaker keeps the scores, because they describe the words.
 - `/analyse-chapter-mentions` deletes the chapter's utterances, so the next analysis scores that chapter's lines again.
 - `voice_analysed_at` is when the character was last analysed.
+
+## Describing a voice
+
+Most lines score 0 on most qualities, so an average hides the lines that make a voice. The size of a quality in a voice is therefore its **peak**, the average of the strongest tenth of the character's lines, and never of fewer than three.
+
+- A character with at least 80 scored lines is a main character. Each is compared with the other main characters, one vote each, because a character who speaks a lot would otherwise set the standard.
+- A quality is mentioned when the character's peak differs from the others' by at least 0.3 and the averages differ by more than chance explains, at least twice the standard error. A gap under 0.7 is "a little" more or less, and one of 1.5 or more is "far" more or less.
+- Two things are counted from the text without the model: how often the character contracts words where they could, and how many of their words have nine letters or more. Capitalised words are left out, so that names do not count as hard words.
+- The description says that the voice wavers when a style quality that sets the character apart by 0.7 or more, one of `formal`, `intellectual`, `slangy`, `regional` and `foreign`, is wholly absent from at least 40% of their lines.
+- A character with 30 to 79 scored lines, or one with fewer than two others to compare with, is described by what they often show, and the description says why there is no comparison. One with fewer than 30 is not described.
+- A description holds no numbers.
+
+## Finding where a voice wavers
+
+A line wavers when it shows a quality that at most 2% of its speaker's lines show, counting the line itself. A character with fewer than 50 scored lines therefore has no wavering lines, because one line in 49 is already more than 2%. The note beside the line names the qualities, as in "More slangy and regional than Jael almost ever is."
+
+This finds a line that stands out. It does not find a voice that is wrong throughout, which only the description shows.
