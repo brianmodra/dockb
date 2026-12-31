@@ -539,3 +539,30 @@ export interface UsageReport {
   rows: UsageRow[];
   total: UsageCounts;
 }
+
+/** A line that does not sound like its speaker, and a sentence that says how. */
+export interface WaveringLine {
+  utterance_id: string;
+  chapter_id: string;
+  paragraph_id: string;
+  text: string;
+  note: string;
+}
+
+/** How one analysed character speaks. */
+export interface CharacterVoice {
+  character_id: string;
+  title: string;
+  description: string;
+  analysed_at: string;
+  /** The character's lines that are new or were edited since they were last scored. */
+  unscored_lines: number;
+  wavering: WaveringLine[];
+}
+
+/** How many lines of a voice analysis have been dealt with; `none` when the server knows of no analysis. */
+export interface VoiceAnalysisProgress {
+  state: "running" | "finished" | "failed" | "none";
+  done: number;
+  total: number;
+}

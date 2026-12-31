@@ -1188,6 +1188,7 @@ body {
 
 .edit-panel .filtered-mention,
 .edit-panel .filtered-speech,
+.edit-panel .wavering-line,
 .edit-panel .filtered-words,
 .edit-panel .search-words {
   background: var(--accent-light-bright-bronze);

@@ -8,6 +8,8 @@ import type {
 } from "./exportTypes";
 import { request, requestFile, type NamedFile } from "./http";
 import type {
+  CharacterVoice,
+  VoiceAnalysisProgress,
   AppState,
   AppStatePatch,
   AuthConfig,
@@ -204,6 +206,27 @@ export class ApiClient {
       method: "POST",
       body: JSON.stringify({ chapter_id: chapterId, paragraphs, preceding, scene_starts: sceneStarts }),
     });
+  }
+
+  /** Start analysing how a character speaks, or every character with none named. */
+  async startVoiceAnalysis(documentId: string, characterId: string | null): Promise<void> {
+    await request<{ started: boolean }>(this.url(`/documents/${encodeURIComponent(documentId)}/voice-analysis`), {
+      method: "POST",
+      body: JSON.stringify({ character_id: characterId }),
+    });
+  }
+
+  async getVoiceAnalysisProgress(documentId: string): Promise<VoiceAnalysisProgress> {
+    return request<VoiceAnalysisProgress>(this.url(`/documents/${encodeURIComponent(documentId)}/voice-analysis`));
+  }
+
+  /** The voices of the characters analysed so far, or of the one named; empty when that one never was. */
+  async getVoices(documentId: string, characterId: string | null): Promise<CharacterVoice[]> {
+    const query = characterId === null ? "" : `?character_id=${encodeURIComponent(characterId)}`;
+    const response = await request<{ voices: CharacterVoice[] }>(
+      this.url(`/documents/${encodeURIComponent(documentId)}/voices${query}`),
+    );
+    return response.voices;
   }
 
   /** Ignore the point-of-view problems of *sentence* in a chapter, or stop ignoring them. */

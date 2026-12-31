@@ -2,6 +2,7 @@ import type { ChapterAttrs, ChapterListField, ChapterListRow } from "../api/type
 import { ChapterFilterBar, type ChapterFilterMethod } from "./chapterFilterBar";
 import { ChapterList, orderedForDisplay } from "./chapterList";
 import { chapterListValues } from "./chapterText";
+import { voiceFilterLines, voiceNotes, waveringChapters } from "./voiceFilter";
 import { openContextMenu, type ContextMenuItem } from "./contextMenu";
 import { confirmCheckboxModal, confirmModal, povModal, promptModal } from "./modals";
 import { MoveMode } from "./moveMode";
@@ -22,6 +23,7 @@ export type LeftPanelApi = Pick<
   | "setPov"
   | "matchCharacter"
   | "matchWords"
+  | "getVoices"
 >;
 
 export interface LeftPanelOptions {
@@ -43,6 +45,10 @@ export interface LeftPanelOptions {
   onSpokenFilter?: (title: string | null) => void;
   /** Hears the words a Word filter searched for, or null when no Word filter is set. */
   onWordFilter?: (words: string | null) => void;
+  /** Hears the note on each line where the voice of a Voice filter wavers, by utterance, or null when no Voice filter is set. */
+  onVoiceFilter?: (notes: Map<string, string> | null) => void;
+  /** Hears what a Voice filter found, or why it found nothing. */
+  onVoiceExplained?: (lines: string[]) => void;
   /** Another document is being loaded, or the panel was cleared. */
   onDocumentChanged?: () => void;
   /** Hears a chapter just created by New chapter or New character, to open it. */
@@ -67,6 +73,8 @@ export class LeftPanel {
   private onMentionsFilter?: (title: string | null) => void;
   private onSpokenFilter?: (title: string | null) => void;
   private onWordFilter?: (words: string | null) => void;
+  private onVoiceFilter?: (notes: Map<string, string> | null) => void;
+  private onVoiceExplained?: (lines: string[]) => void;
   private onCreated?: (chapterId: string, category: "Chapter" | "Character") => void;
   private onDeleted?: (chapterId: string) => void;
   private onDocumentChanged?: () => void;
@@ -93,6 +101,8 @@ export class LeftPanel {
     this.onMentionsFilter = options.onMentionsFilter;
     this.onSpokenFilter = options.onSpokenFilter;
     this.onWordFilter = options.onWordFilter;
+    this.onVoiceFilter = options.onVoiceFilter;
+    this.onVoiceExplained = options.onVoiceExplained;
     this.onDocumentChanged = options.onDocumentChanged;
     this.onCreated = options.onCreated;
     this.onDeleted = options.onDeleted;
@@ -210,6 +220,11 @@ export class LeftPanel {
     void this.applyFilter(method, character.title, character);
   }
 
+  /** Set the Voice filter to *character*, and explain it below *introduction*. */
+  filterByVoice(character: { id: string; title: string }, introduction: string[]): void {
+    void this.applyFilter("voice", character.title, character, introduction);
+  }
+
   /**
    * Filter the list to the manuscript chapters whose POV is, which mention, or in
    * which speaks *known*, or without it the character *name* matches. No method, or a name that matches nobody, clears the
@@ -220,6 +235,7 @@ export class LeftPanel {
     method: ChapterFilterMethod,
     name: string,
     known?: { id: string; title: string },
+    introduction: string[] = [],
   ): Promise<void> {
     const request = ++this.filterRequest;
     if (method === "" || this.documentId === null) {
@@ -233,6 +249,10 @@ export class LeftPanel {
     }
     if (method === "word") {
       await this.applyWordFilter(name);
+      return;
+    }
+    if (method === "voice") {
+      await this.applyVoiceFilter(name, known, introduction);
       return;
     }
     try {
@@ -250,9 +270,10 @@ export class LeftPanel {
       } else {
         this.filter = { method, characterId: character.id };
         this.filterBar.set(method, character.title);
-        this.onMentionsFilter?.(method === "mentions" ? character.title : null);
-        this.onSpokenFilter?.(method === "spoken" ? character.title : null);
-        this.onWordFilter?.(null);
+        this.tellFilter({
+          mentions: method === "mentions" ? character.title : null,
+          spoken: method === "spoken" ? character.title : null,
+        });
       }
       this.showChapters();
     } catch (error) {
@@ -283,10 +304,53 @@ export class LeftPanel {
       this.chapters = chapters;
       this.filter = { method: "word", chapterIds: new Set(chapterIds) };
       this.filterBar.set("word", words);
-      this.onMentionsFilter?.(null);
-      this.onSpokenFilter?.(null);
-      this.onWordFilter?.(words);
+      this.tellFilter({ words });
       this.showChapters();
+    } catch (error) {
+      reportError("Filter chapters", error, this.onMessage);
+    }
+  }
+
+  /**
+   * Show only the chapters with a line where the voice of the character *name* matches wavers, or anybody's when
+   * *name* is blank. No chapter is shown for a character whose voice was never analysed.
+   */
+  private async applyVoiceFilter(
+    name: string,
+    known: { id: string; title: string } | undefined,
+    introduction: string[],
+  ): Promise<void> {
+    const documentId = this.documentId;
+    if (documentId === null) {
+      return;
+    }
+    const request = this.filterRequest;
+    const isOvertaken = (): boolean => documentId !== this.documentId || request !== this.filterRequest;
+    const typed = name.trim();
+    try {
+      const character = known ?? (typed === "" ? null : await this.api.matchCharacter(documentId, typed));
+      if (isOvertaken()) {
+        return;
+      }
+      if (character === null && typed !== "") {
+        this.clearFilter();
+        this.showChapters();
+        this.onVoiceExplained?.([`No character is called “${typed}”.`]);
+        return;
+      }
+      const [voices, chapters] = await Promise.all([
+        this.api.getVoices(documentId, character?.id ?? null),
+        this.api.listChapters(documentId),
+      ]);
+      if (isOvertaken()) {
+        return;
+      }
+      this.chapters = chapters;
+      this.filter = { method: "voice", chapterIds: waveringChapters(voices) };
+      this.filterBar.set("voice", character?.title ?? "");
+      this.tellFilter({ voiceNotes: voiceNotes(voices) });
+      this.showChapters();
+      this.onVoiceExplained?.([...introduction, ...voiceFilterLines(voices, character?.title ?? null, Date.now())]);
     } catch (error) {
       reportError("Filter chapters", error, this.onMessage);
     }
@@ -295,9 +359,20 @@ export class LeftPanel {
   private clearFilter(): void {
     this.filter = null;
     this.filterBar.clear();
-    this.onMentionsFilter?.(null);
-    this.onSpokenFilter?.(null);
-    this.onWordFilter?.(null);
+    this.tellFilter({});
+  }
+
+  /** Tell each listener what to mark for the filter now set, or null for the filters that are not. */
+  private tellFilter(marks: {
+    mentions?: string | null;
+    spoken?: string | null;
+    words?: string;
+    voiceNotes?: Map<string, string>;
+  }): void {
+    this.onMentionsFilter?.(marks.mentions ?? null);
+    this.onSpokenFilter?.(marks.spoken ?? null);
+    this.onWordFilter?.(marks.words ?? null);
+    this.onVoiceFilter?.(marks.voiceNotes ?? null);
   }
 
   /** Render the loaded chapters, narrowed by the filter when one is set. */
@@ -706,8 +781,8 @@ export class LeftPanel {
   }
 }
 type ChapterFilter =
-  | { method: Exclude<ChapterFilterMethod, "" | "word">; characterId: string }
-  | { method: "word"; chapterIds: Set<string> };
+  | { method: Exclude<ChapterFilterMethod, "" | "word" | "voice">; characterId: string }
+  | { method: "word" | "voice"; chapterIds: Set<string> };
 
 function matchesFilter(chapter: ChapterListRow, filter: ChapterFilter): boolean {
   switch (filter.method) {
@@ -718,6 +793,7 @@ function matchesFilter(chapter: ChapterListRow, filter: ChapterFilter): boolean 
     case "spoken":
       return (chapter.spoken ?? []).includes(filter.characterId);
     case "word":
+    case "voice":
       return filter.chapterIds.has(chapter.id);
   }
 }

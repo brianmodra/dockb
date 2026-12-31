@@ -551,6 +551,8 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       onMentionsFilter: (title) => editPanel.highlightFilteredMentionsOf(title),
       onSpokenFilter: (title) => editPanel.highlightFilteredSpeechOf(title),
       onWordFilter: (words) => editPanel.highlightFilteredWords(words),
+      onVoiceFilter: (notes) => editPanel.markWaveringLines(notes),
+      onVoiceExplained: (lines) => layout.showResponse(lines.map((text) => ({ text }))),
       onDocumentChanged: () => wordFrequency.forget(),
       onReadonly: (chapterId, title) => {
         rightPanel.addWriterChapter(chapterId, title);

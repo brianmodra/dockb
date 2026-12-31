@@ -442,7 +442,7 @@ DOM as HTML.
   Hiding it takes it off the page, so Ctrl+F and other checks for an open dialog do not see it.
   `LeftPanel` runs the Word filter for a clicked entry and says when the document changes.
 - `chapterFilterBar.ts` — the filter bar across the top of the chapter column, which stays
-  in view as the list scrolls: a method pulldown (blank, POV, Mentions, Spoken), a character name box
+  in view as the list scrolls: a method pulldown (blank, POV, Mentions, Spoken, Voice, Word), a character name box
   and a Lucide `list-filter` icon button with the tooltip "Filter chapters" (Enter in the box
   does the same), then an X button that clears the filter. `LeftPanel` resolves the name with
   `GET /api/documents/{id}/characters/match`, so it matches exactly as the POV dialog does,
@@ -459,6 +459,10 @@ DOM as HTML.
   (`filtered-mention`) in every chapter the editor opens until the filter clears. A Spoken
   filter's title goes to `EditPanel.highlightFilteredSpeechOf`, which marks the text inside
   each speaker span titled with that character (`filtered-speech`), the quote's words only.
+- `voiceFilter.ts` — what the response area says about a Voice filter, and the notes and chapters it takes from
+  `GET /api/documents/{id}/voices`. `EditPanel.markWaveringLines` marks the lines by the utterance of their speaker
+  span (`wavering-line`) and shows each note in the tooltip that marked text shares. Editing a marked line takes its
+  mark away, because the note is about the words as they were.
 - `chapterListSettings.ts` — the Chapter list dialog (Settings ⚙ → Chapter list…):
   checkboxes for POV and Word count. The choice applies at once and is saved per user as
   `chapter_list_fields` in app state (when online); before the first choice the list shows POV.

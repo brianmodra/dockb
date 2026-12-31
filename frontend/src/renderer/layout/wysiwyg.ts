@@ -958,9 +958,10 @@ const NOTE_TOOLTIP_GAP = 4;
 
 /** The innermost point-of-view or word-note mark that *target* is in, or null. */
 function markAt(target: EventTarget | null): Element | null {
-  return target instanceof Element ? target.closest(".pov-problem, .word-note") : null;
+  return target instanceof Element ? target.closest(".pov-problem, .word-note, .wavering-line") : null;
 }
 const povProblemsKey = new PluginKey<DecorationSet>("pov-problems");
+const waveringLinesKey = new PluginKey<DecorationSet>("wavering-lines");
 
 /** What a note's decoration carries: the text it was made for, and what to tell the writer about it. */
 export interface NoteSpec {
@@ -1339,7 +1340,7 @@ export class WysiwygView {
 
   /** What every note covering *target* says, a line for each, or null when it is in no marked text. */
   private noteAt(target: EventTarget | null): string | null {
-    const notes = this.notesAt(target, [povProblemsKey, wordNotesKey]);
+    const notes = this.notesAt(target, [povProblemsKey, wordNotesKey, waveringLinesKey]);
     return notes.length > 0 ? notes.map((note) => note.message).join("\n") : null;
   }
 
@@ -1872,7 +1873,7 @@ export class WysiwygView {
       const state = EditorState.create({
         schema,
         doc: bufferToDocWithIds(display, ids, layouts, speakers),
-        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo, "Mod-i": this.toggleCommand("italic"), "Mod-b": this.toggleCommand("bold"), "Mod-u": this.toggleCommand("underline") }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), notesPlugin(wordNotesKey), notesPlugin(povProblemsKey), characterMarksPlugin(mentionHighlightKey, CHARACTER_NAME, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), characterMarksPlugin(filteredSpeechKey, SPEAKER, "filtered-speech"), markedWordsPlugin(filteredWordsKey, "filtered-words"), markedWordsPlugin(searchWordsKey, "search-words")],
+        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo, "Mod-i": this.toggleCommand("italic"), "Mod-b": this.toggleCommand("bold"), "Mod-u": this.toggleCommand("underline") }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), notesPlugin(wordNotesKey), notesPlugin(povProblemsKey), notesPlugin(waveringLinesKey), characterMarksPlugin(mentionHighlightKey, CHARACTER_NAME, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), characterMarksPlugin(filteredSpeechKey, SPEAKER, "filtered-speech"), markedWordsPlugin(filteredWordsKey, "filtered-words"), markedWordsPlugin(searchWordsKey, "search-words")],
       });
       this.innerView = new EditorView(this.element, {
         state,
@@ -1892,6 +1893,7 @@ export class WysiwygView {
       this.innerView.dom.setAttribute("lang", this.language);
       this.applyFilteredMentions();
       this.applyFilteredSpeech();
+      this.applyWaveringLines();
       this.applyFilteredWords();
       this.applySearchWords();
       return;
@@ -1901,12 +1903,13 @@ export class WysiwygView {
       EditorState.create({
         schema,
         doc: bufferToDocWithIds(display, ids, layouts, speakers),
-        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo, "Mod-i": this.toggleCommand("italic"), "Mod-b": this.toggleCommand("bold"), "Mod-u": this.toggleCommand("underline") }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), notesPlugin(wordNotesKey), notesPlugin(povProblemsKey), characterMarksPlugin(mentionHighlightKey, CHARACTER_NAME, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), characterMarksPlugin(filteredSpeechKey, SPEAKER, "filtered-speech"), markedWordsPlugin(filteredWordsKey, "filtered-words"), markedWordsPlugin(searchWordsKey, "search-words")],
+        plugins: [history(), keymap({ Enter: this.enterCommand, "Shift-Enter": insertHardBreak, "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo, "Mod-i": this.toggleCommand("italic"), "Mod-b": this.toggleCommand("bold"), "Mod-u": this.toggleCommand("underline") }), keymap(baseKeymap), headingDecorations(new MarkdownIt()), proofreadingPlugin(), notesPlugin(wordNotesKey), notesPlugin(povProblemsKey), notesPlugin(waveringLinesKey), characterMarksPlugin(mentionHighlightKey, CHARACTER_NAME, "mention-highlight"), paragraphClassPlugin(filteredMentionKey, "filtered-mention"), characterMarksPlugin(filteredSpeechKey, SPEAKER, "filtered-speech"), markedWordsPlugin(filteredWordsKey, "filtered-words"), markedWordsPlugin(searchWordsKey, "search-words")],
       }),
     );
     this.setNotes(povProblemsKey, "pov-problem", (text) => povNotes.get(text));
     this.applyFilteredMentions();
     this.applyFilteredSpeech();
+    this.applyWaveringLines();
     this.applyFilteredWords();
     this.applySearchWords();
   }
@@ -2075,6 +2078,36 @@ export class WysiwygView {
   }
 
   private filteredSpeaker: string | null = null;
+
+  /**
+   * Mark each utterance in *notes*, the chapter list's Voice filter, in this chapter and every chapter loaded
+   * after it, with its note as the tooltip; null clears them. Editing a marked line takes its mark away,
+   * because the note is about the words as they were.
+   */
+  markWaveringLines(notes: Map<string, string> | null): void {
+    this.waveringLines = notes ?? new Map();
+    this.applyWaveringLines();
+  }
+
+  private waveringLines = new Map<string, string>();
+
+  private applyWaveringLines(): void {
+    if (!this.innerView) {
+      return;
+    }
+    const { state } = this.innerView;
+    const marks: Decoration[] = [];
+    state.doc.descendants((node, pos) => {
+      const speaker = node.isText ? node.marks.find((mark) => mark.type.name === SPEAKER) : undefined;
+      const message = speaker && this.waveringLines.get(String(speaker.attrs.utterance));
+      if (message !== undefined) {
+        const end = pos + node.nodeSize;
+        const spec: NoteSpec = { text: textByPosition(state.doc, pos, end), message };
+        marks.push(Decoration.inline(pos, end, { class: "wavering-line" }, spec));
+      }
+    });
+    this.innerView.dispatch(state.tr.setMeta(waveringLinesKey, DecorationSet.create(state.doc, marks)));
+  }
 
   /**
    * Mark the words matching the chapter list's Word filter, in this chapter

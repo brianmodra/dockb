@@ -185,7 +185,7 @@ comes from the server.
   document contains 81,204 words.` Uploading several cached chapters logs it once.
   The selected row draws its title and number in green on a pastel-blue background.
 - A **filter bar** spans the top of the column and stays in view as the list scrolls: a pulldown
-  (blank, **POV**, **Mentions**, **Spoken**, **Word**), a character name box (the words to find, for
+  (blank, **POV**, **Mentions**, **Spoken**, **Voice**, **Word**), a character name box (the words to find, for
   **Word**), and a list-filter icon button with the
   tooltip "Filter chapters" (Enter does the same). The name is matched exactly as the POV modal
   matches, accents ignored ("jon" finds "Jón"), but a near miss suggests nothing.
@@ -208,6 +208,11 @@ comes from the server.
   paragraph around them; the quotes come from the chapter's speaker spans as last loaded, so a
   paragraph a save changed, or a switch to raw and back with unsaved edits, shows no mark until the
   chapter is loaded again after the attribution passes.
+  **Voice** lists the manuscript chapters with a line that does not sound like the named character, or like
+  whoever speaks it when the name is blank, and gives those lines the same background. Pointing at one shows how it
+  differs. The response area says how many lines were found, that a character's voice has not been analysed, in which
+  case no chapter is listed, or that it was last analysed a week or more ago and how many lines have changed since.
+  [`README_voice.md`](src/dockb/services/README_voice.md) specifies which lines waver.
   **Word** lists the manuscript chapters with a paragraph containing the typed words, by the rule
   in `README_API.md` under **Word Match** (each word a case-insensitive word start, in order, any
   whitespace between); the box keeps the words as typed, and blank words list every chapter. While

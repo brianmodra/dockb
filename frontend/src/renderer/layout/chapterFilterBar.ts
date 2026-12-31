@@ -1,8 +1,8 @@
 import { createListFilterIcon } from "./listFilterIcon";
 import { createXIcon } from "./searchIcons";
 
-/** How the chapter list is filtered: by POV character, by mentioned character, by speaking character, by words in the text, or not at all. */
-export type ChapterFilterMethod = "" | "pov" | "mentions" | "spoken" | "word";
+/** How the chapter list is filtered: by POV character, by mentioned character, by speaking character, by where a character's voice wavers, by words in the text, or not at all. */
+export type ChapterFilterMethod = "" | "pov" | "mentions" | "spoken" | "voice" | "word";
 
 export interface ChapterFilterBarOptions {
   onFilter: (method: ChapterFilterMethod, name: string) => void;
@@ -13,6 +13,7 @@ const METHODS: Array<[ChapterFilterMethod, string]> = [
   ["pov", "POV"],
   ["mentions", "Mentions"],
   ["spoken", "Spoken"],
+  ["voice", "Voice"],
   ["word", "Word"],
 ];
 

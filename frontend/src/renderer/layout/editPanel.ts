@@ -1001,6 +1001,11 @@ export class EditPanel {
     this.wysiwyg.highlightFilteredWords(words);
   }
 
+  /** Mark the lines where a voice wavers, by utterance, with the note to show on each; null clears them. */
+  markWaveringLines(notes: Map<string, string> | null): void {
+    this.wysiwyg.markWaveringLines(notes);
+  }
+
   highlightFilteredSpeechOf(title: string | null): void {
     this.wysiwyg.highlightFilteredSpeechOf(title);
   }
