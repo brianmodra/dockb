@@ -107,7 +107,7 @@ describe("renderer shell", () => {
     chat.dispatchEvent(new Event("input", { bubbles: true }));
 
     const names = Array.from(document.querySelectorAll("[data-testid='command-completion']")).map((n) => n.textContent);
-    expect(names).toEqual(["/analyse-chapter-mentions", "/analyse-chapter-pov", "/analyse-pov"]);
+    expect(names).toEqual(["/analyse-chapter-mentions", "/analyse-chapter-pov", "/analyse-pov", "/analyse-voice"]);
   });
 
   it("mounts an empty shell window with a menubar placeholder", () => {

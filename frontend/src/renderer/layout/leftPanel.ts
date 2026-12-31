@@ -2,7 +2,7 @@ import type { ChapterAttrs, ChapterListField, ChapterListRow } from "../api/type
 import { ChapterFilterBar, type ChapterFilterMethod } from "./chapterFilterBar";
 import { ChapterList, orderedForDisplay } from "./chapterList";
 import { chapterListValues } from "./chapterText";
-import { voiceFilterLines, voiceNotes, waveringChapters } from "./voiceFilter";
+import { noSuchCharacter, voiceFilterLines, voiceNotes, waveringChapters } from "./voiceFilter";
 import { openContextMenu, type ContextMenuItem } from "./contextMenu";
 import { confirmCheckboxModal, confirmModal, povModal, promptModal } from "./modals";
 import { MoveMode } from "./moveMode";
@@ -51,6 +51,8 @@ export interface LeftPanelOptions {
   onVoiceExplained?: (lines: string[]) => void;
   /** Another document is being loaded, or the panel was cleared. */
   onDocumentChanged?: () => void;
+  /** Analyse voice was chosen for a character. */
+  onAnalyseVoice?: (character: { id: string; title: string }) => void;
   /** Hears a chapter just created by New chapter or New character, to open it. */
   onCreated?: (chapterId: string, category: "Chapter" | "Character") => void;
   /** Hears a chapter the writer has just deleted. */
@@ -75,6 +77,7 @@ export class LeftPanel {
   private onWordFilter?: (words: string | null) => void;
   private onVoiceFilter?: (notes: Map<string, string> | null) => void;
   private onVoiceExplained?: (lines: string[]) => void;
+  private onAnalyseVoice?: (character: { id: string; title: string }) => void;
   private onCreated?: (chapterId: string, category: "Chapter" | "Character") => void;
   private onDeleted?: (chapterId: string) => void;
   private onDocumentChanged?: () => void;
@@ -104,6 +107,7 @@ export class LeftPanel {
     this.onVoiceFilter = options.onVoiceFilter;
     this.onVoiceExplained = options.onVoiceExplained;
     this.onDocumentChanged = options.onDocumentChanged;
+    this.onAnalyseVoice = options.onAnalyseVoice;
     this.onCreated = options.onCreated;
     this.onDeleted = options.onDeleted;
     this.element = document.createElement("div");
@@ -335,7 +339,7 @@ export class LeftPanel {
       if (character === null && typed !== "") {
         this.clearFilter();
         this.showChapters();
-        this.onVoiceExplained?.([`No character is called “${typed}”.`]);
+        this.onVoiceExplained?.([noSuchCharacter(typed)]);
         return;
       }
       const [voices, chapters] = await Promise.all([
@@ -442,6 +446,11 @@ export class LeftPanel {
       // A character is neither moved within the manuscript nor numbered.
       items.push(
         { label: "New character", disabled: offline, onSelect: () => void this.newCharacter(chapterId) },
+        {
+          label: "Analyse voice",
+          disabled: offline,
+          onSelect: () => this.onAnalyseVoice?.({ id: chapterId, title: chapter.title }),
+        },
         {
           label: "Delete",
           disabled: offline,

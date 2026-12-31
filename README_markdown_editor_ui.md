@@ -5,7 +5,7 @@
 This document specifies the DockB writing window: menubar, chapter list, editor, message panel,
 right-hand reference shelf, and the dialogs behind each command. It records why each interaction
 behaves as it does, including chapter open/save, rename/move/renumber/POV, what the chapter list
-shows after each title and how it is filtered by a character's POV, mentions or speech, the bar above the text
+shows after each title, how it is filtered by a character's POV, mentions or speech, or by where their voice wavers, the bar above the text
 with its tabs for raw Markdown, WYSIWYG and a preview of the exported chapter, proofreading corrections, the purple marks under gerunds and point-of-view problems, AI chat, sign-in/recovery/two-factor flows, and the
 settings for the AI work done overnight on saved chapters: which of it each document wants, none by default, and
 when it may start, 22:00 in the writer's time zone by default. An administrator's menu also leads to the token usage
@@ -145,8 +145,8 @@ comes from the server.
   building, supporting research — to be defined later.
 - Width is user-resizable via the vertical seam.
 - Right-clicking a chapter opens the context menu: **Edit, Read-only view, Rename,
-  Chapter attributes, New chapter, Move, Renumber, POV, Delete** for a manuscript chapter; a character chapter offers **New character** in place of
-  **New chapter** and drops **Move**, **Renumber**, and **POV** (they
+  Chapter attributes, New chapter, Move, Renumber, POV, Delete** for a manuscript chapter; a
+  character chapter offers **New character** and **Analyse voice** in place of **New chapter** and drops **Move**, **Renumber**, and **POV** (they
   are not a manuscript's to move or number, and a character has no point of view). **POV** opens
   a name modal: the typed name is matched case-insensitively against the document's characters —
   each nickname, then the first name, then the surname, then the full first-plus-middle-plus-surname
@@ -517,9 +517,11 @@ response-area function that opens a chapter scrolled to a paragraph, is in
   title, author, narrative perspective, and dialogue quotes; the perspective field is a select containing
   **None** and the codes from `GET /api/documents/narrative-perspectives`. **Dialogue uses** chooses
   double or single quotes; **Save** asks for confirmation when it changed, and declining returns to the
-  dialog with its edits. Two checkboxes, both off by default, choose the AI work done on saved chapters every
-  night: **Identify characters and speakers with AI in saved chapters every night**, and **Analyse the
-  point of view of saved chapters every night**, which does nothing while the perspective is **None**.
+  dialog with its edits. Four checkboxes, all off by default, choose the AI work done on saved chapters every
+  night: **Identify characters and speakers with AI in saved chapters every night**; **Analyse the
+  point of view of saved chapters every night**, which does nothing while the perspective is **None**;
+  **Index the book every night so that the assistant can find passages by meaning**; and
+  **Analyse new and changed dialogue every night, for characters whose voice was analysed before**.
   The checkbox under them, **Allow the LLM to reply with
   suggestions**, also off by default, lets every point-of-view analysis, nightly or not, say how to fix
   a sentence at fault. A paragraph analysed before it was ticked gets them once `/analyse-pov` is run on it

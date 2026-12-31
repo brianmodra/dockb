@@ -22,6 +22,7 @@ import { choiceOfEntry, dialogAttribution, runChangeSpeaker, type SpeakerChange 
 import { ChapterPreview } from "./layout/chapterPreview";
 import { EditPanel } from "./layout/editPanel";
 import type { NoteSpec } from "./layout/wysiwyg";
+import { analyseNamedVoice, analyseVoice, type AnalyseVoiceDeps } from "./layout/analyseVoice";
 import { analyseOpenChapter } from "./layout/analyseChapter";
 import { analyseCaretParagraph, ChapterPovAnalysis } from "./layout/analysePov";
 import { runPromptCommand, type PromptCommand } from "./promptCommands";
@@ -139,7 +140,8 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
   let runFormat: (rawArgs: unknown) => void = () => {};
   let runReadonlyScroll: (rawArgs: unknown) => void = () => {};
   let loadDocumentMentions: (documentId: string) => void = () => {};
-  const promptCommands: ReadonlyMap<string, PromptCommand> = new Map([
+  let runAnalyseVoice: (name: string) => void = () => {};
+  const promptCommands: ReadonlyMap<string, PromptCommand> = new Map<string, PromptCommand>([
     [
       "/analyse-chapter-mentions",
       { description: "find the open chapter's mentions and speakers again", run: () => runAnalyseChapter() },
@@ -151,6 +153,10 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
     [
       "/analyse-pov",
       { description: "find where the cursor's paragraph breaks the narrative perspective", run: () => runAnalysePov() },
+    ],
+    [
+      "/analyse-voice",
+      { description: "describe how a character speaks: type the name after it, or none for every character", run: (name) => runAnalyseVoice(name) },
     ],
   ]);
   let proofreading: ProofreadingController | null = null;
@@ -539,6 +545,14 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       }
     };
 
+    const showLines = (lines: string[]): void => layout.showResponse(lines.map((text) => ({ text })));
+    const voiceDeps: AnalyseVoiceDeps = {
+      api,
+      documentId: () => currentDocumentId(),
+      onMessage: (text) => layout.pushMessage(text),
+      showLines,
+    };
+
     const panel = new LeftPanel({
       api: options.api,
       offline: () => !connectivity.isOnline(),
@@ -552,7 +566,14 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
       onSpokenFilter: (title) => editPanel.highlightFilteredSpeechOf(title),
       onWordFilter: (words) => editPanel.highlightFilteredWords(words),
       onVoiceFilter: (notes) => editPanel.markWaveringLines(notes),
-      onVoiceExplained: (lines) => layout.showResponse(lines.map((text) => ({ text }))),
+      onVoiceExplained: showLines,
+      onAnalyseVoice: (character) => {
+        void analyseVoice(voiceDeps, character).then((voices) => {
+          if (voices !== null) {
+            panel.filterByVoice(character, voices.map((voice) => voice.description));
+          }
+        });
+      },
       onDocumentChanged: () => wordFrequency.forget(),
       onReadonly: (chapterId, title) => {
         rightPanel.addWriterChapter(chapterId, title);
@@ -852,6 +873,14 @@ export function mountShell(root: HTMLElement, options: MountShellOptions = {}): 
         return;
       }
       void chapterPovAnalysis.run();
+    };
+
+    runAnalyseVoice = (name): void => {
+      if (!connectivity.isOnline()) {
+        layout.pushMessage("Unavailable offline.");
+        return;
+      }
+      void analyseNamedVoice(voiceDeps, name);
     };
 
     runAnalyseChapter = (): void => {

@@ -18,7 +18,7 @@ usage. The server keeps the manuscript and its history, and serves the editor fr
 address as its API so the sign-in cookie reaches every request.
 
 The guide also records what a screenshot does not show: the menus and dialogs, the chapter list's
-fields and its filters by point of view, mentions or speech, the read-only reference shelf, the
+fields and its filters by point of view, mentions, speech or a wavering voice, the read-only reference shelf, the
 response strip and its speaker dialog, how the raw and WYSIWYG views share one text, what happens
 when the local copy and the server disagree, going offline, and signing out. It ends with the
 commands and a map of the files. The writer-facing design is in `../README_markdown_editor_ui.md`,
@@ -206,7 +206,7 @@ from white at the top left to a subtle grey at the bottom right, stays still.
   appending the model's reply to the same log (a reply in the response syntax is
   shown in the response area instead; see `src/renderer/layout/README_response_area.md`),
   and reporting failures to it. A prompt starting with `/` is a command
-  (`promptCommands.ts`) and is never sent to the model; an unknown one lists the commands.
+  (`promptCommands.ts`) and is never sent to the model; an unknown one lists the commands. What follows the name is the command's argument.
   While a word starting with `/` at the start of a line is typed, the response area lists up to
   five commands it could become (`promptCompletion.ts`), in the order the commands are listed,
   ignoring case, the first highlighted in blue. Focus stays in the chat box: the up and down
@@ -233,6 +233,11 @@ from white at the top left to a subtle grey at the bottom right, stays still.
   go to the message log, not the response area, because its spinner would hide the chat box for the whole
   run. The chapter stays editable and can be left: the answers are remembered. A failed batch ends the
   run, and running the command again starts from the first paragraph.
+  `/analyse-voice` (`analyseVoice.ts`) analyses the voice of the character named after it, or of every character,
+  and describes them in the response area. It sets no filter. **Analyse voice** on a character chapter's
+  context menu does the same for that character and then sets the Voice filter to them, whose explanation appears
+  below the description. Progress goes to the message log every time a group of lines has been scored, so the
+  chat box stays usable. Opening another document stops the reports but not the analysis.
 - `ignorePov.ts` — the buttons that ignore a sentence's point-of-view problems and stop ignoring them
   (`PUT /api/ai/ignored-pov-sentences`). Every problem arrives with its `ignored` flag: the editor view
   leaves ignored ones unmarked, and `/analyse-chapter-pov` leaves them out of its count.

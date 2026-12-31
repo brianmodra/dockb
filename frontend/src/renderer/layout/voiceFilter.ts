@@ -19,6 +19,10 @@ export function voiceFilterLines(voices: CharacterVoice[], asked: string | null,
   ];
 }
 
+export function noSuchCharacter(name: string): string {
+  return `No character is called “${name}”.`;
+}
+
 /** The note on each wavering line, by its utterance. */
 export function voiceNotes(voices: CharacterVoice[]): Map<string, string> {
   return new Map(voices.flatMap((voice) => voice.wavering.map((line) => [line.utterance_id, line.note] as const)));

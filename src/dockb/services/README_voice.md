@@ -72,6 +72,9 @@ This finds a line that stands out. It does not find a voice that is wrong throug
 - The progress of an analysis is forgotten when the server restarts. Its scores are kept.
 - A voice is only answered for a character who was analysed. Lines without scores, because they are new or were edited, are counted as `unscored_lines` so that the writer can be told.
 
+The writer starts one with `/analyse-voice`, which describes the voices, or with **Analyse voice** on a character
+chapter, which also shows where the voice wavers (`README_markdown_editor_ui.md`, the **Voice** filter).
+
 ## Analysing at night
 
 - A document's `nightly_voice_analysis` setting turns it on. It is off by default, because nothing that costs credits runs unless the writer has asked for it (`README_billing.md` §1).

@@ -2,7 +2,8 @@
 
 export interface PromptCommand {
   description: string;
-  run: () => void;
+  /** Runs the command with whatever was typed after its name. */
+  run: (argument: string) => void;
 }
 
 /** Run the command *prompt* names, or list the commands when there is no such one. False when *prompt* is no command. */
@@ -20,7 +21,7 @@ export function runPromptCommand(
     const known = Array.from(commands, ([name, { description }]) => `${name} — ${description}`);
     onMessage([`Unknown command "${typedName}". The commands are:`, ...known].join("\n"));
   } else {
-    command.run();
+    command.run(prompt.slice(typedName.length).trim());
   }
   return true;
 }

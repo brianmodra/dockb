@@ -476,7 +476,7 @@ describe("LeftPanel", () => {
     const labels = Array.from(document.querySelectorAll<HTMLElement>("[data-testid='context-menu'] .context-item")).map(
       (n) => n.textContent,
     );
-    expect(labels).toEqual(["Edit", "Read-only view", "Rename", "Chapter attributes", "New character", "Delete"]);
+    expect(labels).toEqual(["Edit", "Read-only view", "Rename", "Chapter attributes", "New character", "Analyse voice", "Delete"]);
   });
 
   it("sets the POV from the modal and closes it", async () => {
